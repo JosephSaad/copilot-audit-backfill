@@ -266,3 +266,10 @@
 .wb th[aria-sort="ascending"] .th-sort::after { content: "\25B2"; opacity: .8; }
 .wb th[aria-sort="descending"] .th-sort::after { content: "\25BC"; opacity: .8; }
 .wb th.num .th-inner { justify-content: flex-end; }
+
+/* A short form on one line (a period: name, from, to, button); it wraps on a narrow screen. */
+.wb .row-form { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-end; }
+.wb .row-form .field { flex: 1 1 12rem; min-width: 10rem; margin: 0; }
+.wb .row-form .field:first-of-type { flex: 2 1 16rem; }
+.wb .row-form .btn-row { flex: 0 0 auto; margin: 0; }
+.wb input[type=month] { font: inherit; padding: .45rem .6rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); min-height: 2.4rem; box-sizing: border-box; width: 100%; }

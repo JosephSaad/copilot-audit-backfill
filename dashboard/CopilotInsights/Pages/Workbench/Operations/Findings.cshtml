@@ -25,7 +25,7 @@
     <div class="task">
         <div class="task-head"><div class="task-title">@f.Title</div><div class="btn-row">@Ui.Pill(f.Severity) @Ui.Pill(f.FindingType, "info") @Ui.Pill(f.Status)</div></div>
         <div class="kv"><span>@(f.FundingOwnerName ?? "No funding owner")</span>@if (f.WorkloadPublicId is Guid g) { <span><a href="/workbench/Registry/Workloads/@g">@f.WorkloadName</a></span> }<span class="mono">@f.ExternalId</span><span>raised @Ui.Local(f.RaisedUtc)</span><span>last seen @Ui.Ago(f.LastSeenUtc)</span></div>
-        @if (f.Expected is not null || f.Actual is not null) { <p class="small">Approved: <strong>@f.Expected</strong> · Read back: <strong>@f.Actual</strong></p> }
+        @if (f.Expected is not null || f.Actual is not null) { <p class="small">Expected: <strong>@f.Expected</strong> · Found: <strong>@f.Actual</strong></p> }
         @if (!string.IsNullOrEmpty(f.Details)) { <p class="small">@f.Details</p> }
         @if (!string.IsNullOrEmpty(f.Resolution)) { <p class="small muted">Resolution: @f.Resolution</p> }
         @if (Model.CanAct && f.Status is "OPEN" or "ACKNOWLEDGED")

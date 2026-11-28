@@ -54,14 +54,23 @@ public class Release370Tests
     }
 
     [Fact]
-    public void Blank_manager_and_hierarchy_is_a_new_hire_unless_the_hire_date_says_otherwise_and_the_same_leader_is_no_alternative()
+    public void A_blank_record_takes_its_manager_from_AD_is_new_only_by_date_and_the_same_leader_is_no_alternative()
     {
         var today = new DateTime(2027, 1, 15);
         var fin = new M(Guid.NewGuid(), "Finance", "Finance", "robert@contoso.com", 2);
         var fin2 = new M(Guid.NewGuid(), "Finance analytics", "Finance", "robert@contoso.com", 2);
         var cib = new M(Guid.NewGuid(), "CIB", "CIB", "michael@contoso.com", 2);
         var blank = new List<P> { new("new@contoso.com", "new", null) };
-        Assert.Equal(SeatAuditRules.NewHire, SeatAuditRules.Evaluate(fin, blank, null, today, 90, [fin, cib]).Status);
+        // A blank record alone is not a new hire (an account from 2014 with no manager is missing data); a recent AD account date is.
+        Assert.Equal(SeatAuditRules.MissingData, SeatAuditRules.Evaluate(fin, blank, null, today, 90, [fin, cib]).Status);
+        Assert.Equal(SeatAuditRules.NewHire, SeatAuditRules.Evaluate(fin, blank, today.AddDays(-20), today, 90, [fin, cib]).Status);
+        // The manager from on-premises AD gives the chain: one level below the manager, then the manager's chain.
+        var managerChain = new List<P> { new("boss@contoso.com", "boss", 3), new("robert@contoso.com", "robert", 2), new("ceo@contoso.com", "ceo", 1) };
+        var fromAd = SeatAudit.ChainFromManager("amanda@contoso.com", "Amanda", managerChain);
+        Assert.Equal((4, 4), (fromAd.Count, fromAd[0].Level ?? 0));
+        Assert.Equal(SeatAuditRules.Pass, SeatAuditRules.Evaluate(fin, fromAd, new DateTime(2014, 5, 1), today, 90, [fin, cib]).Status);
+        Assert.True(SeatAudit.Blank(blank));
+        Assert.False(SeatAudit.Blank(fromAd));
         Assert.Equal(SeatAuditRules.MissingData, SeatAuditRules.Evaluate(fin, blank, today.AddYears(-3), today, 90, [fin, cib]).Status);
         // In Finance analytics but under Robert: Finance has the same leader, so it is not suggested.
         var chain = new List<P> { new("a@contoso.com", "a", 4), new("b@contoso.com", "b", 3), new("robert@contoso.com", "robert", 2), new("ceo@contoso.com", "ceo", 1) };
@@ -164,5 +173,37 @@ public class Release370NamesTests
         var brief = Repo("dashboard", "CopilotInsights", "Pages", "Leadership", "Brief.cs");
         Assert.Contains("if (await SeatsKpiAsync() is { } seatsKpi) Kpis.Add(seatsKpi);", brief);
         Assert.Contains("Copilot seats charged (", brief);
+    }
+}
+
+/// <summary>3.7.1: the Exception and New hire reports at addresses of their own; the period form on one line.</summary>
+public class Release371Tests
+{
+    static string Repo(params string[] path)
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
+            if (File.Exists(Path.Combine([d.FullName, .. path]))) return File.ReadAllText(Path.Combine([d.FullName, .. path]));
+        throw new FileNotFoundException(string.Join('/', path));
+    }
+
+    [Fact]
+    public void The_exception_and_new_hire_reports_have_their_own_addresses_so_the_menu_marks_them()
+    {
+        var setup = Repo("dashboard", "CopilotInsights", "Workbench", "WorkbenchSetup.cs");
+        Assert.Contains("AddPageRoute($\"{PagesFolder}/SeatReports/SeatAuditDetail\", \"workbench/Reports/SeatAudit/Exceptions\")", setup);
+        Assert.Contains("AddPageRoute($\"{PagesFolder}/SeatReports/SeatAuditDetail\", \"workbench/Reports/SeatAudit/NewHires\")", setup);
+        var nav = Repo("dashboard", "CopilotInsights", "Workbench", "WorkbenchNav.cs");
+        Assert.Contains("new(\"Exception report\", $\"{P}/Reports/SeatAudit/Exceptions\")", nav);
+        Assert.Contains("new(\"New hire report\", $\"{P}/Reports/SeatAudit/NewHires\")", nav);
+        Assert.True(Governance.Application.WorkbenchScope.PageOpen("/workbench/Reports/SeatAudit/Exceptions", true));
+    }
+
+    [Fact]
+    public void The_period_form_is_one_line_and_the_inactive_help_names_its_setting()
+    {
+        Assert.Contains("asp-page-handler=\"SavePeriod\" class=\"row-form mt\"", Repo("dashboard", "CopilotInsights", "Pages", "Workbench", "SeatReports", "ReservationSummary.cshtml"));
+        Assert.Contains(".wb .row-form { display: flex;", Repo("dashboard", "CopilotInsights", "wwwroot", "workbench.css"));
+        Assert.Contains("Seats.InactiveDays, on Seat groups", Repo("dashboard", "CopilotInsights", "Pages", "Workbench", "Registry", "Seats.cshtml"));
+        Assert.Contains("'Seats.AdHireDateAttribute'", Repo("governance", "src", "Governance.Database", "Scripts", "070-seats.sql"));
     }
 }

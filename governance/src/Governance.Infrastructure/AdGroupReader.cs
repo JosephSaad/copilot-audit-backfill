@@ -13,8 +13,81 @@ namespace Governance.Infrastructure;
 /// Any authenticated account in a trusted domain can read these by default.
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class AdGroupReader : IAdGroupApi
+public sealed class AdGroupReader : IAdGroupApi, IAdUserApi
 {
+    /// <summary>The Global Catalog: the named domain's, else the first the server's forest offers.</summary>
+    static DirectoryEntry GlobalCatalog(string? domain)
+    {
+        if (!string.IsNullOrWhiteSpace(domain)) return new DirectoryEntry($"GC://{domain.Trim()}");
+        using var gc = new DirectoryEntry("GC:");
+        foreach (DirectoryEntry forest in gc.Children) return forest;
+        throw new InvalidOperationException("No Global Catalog was found for this server's forest.");
+    }
+
+    static DateTime? Date(SearchResult r, string name)
+    {
+        if (!r.Properties.Contains(name) || r.Properties[name].Count == 0) return null;
+        return r.Properties[name][0] switch
+        {
+            DateTime d => d,
+            long ft when ft > 0 && ft < DateTime.MaxValue.ToFileTimeUtc() => DateTime.FromFileTimeUtc(ft),
+            string s when DateTime.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var d) => d,
+            string s when s.Length >= 8 && DateTime.TryParseExact(s[..8], "yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) => d,
+            _ => null,
+        };
+    }
+
+    public Task<IReadOnlyList<AdPersonData>> PeopleAsync(IReadOnlyCollection<string> userPrincipalNames, string? domain, string? hireDateAttribute, CancellationToken ct) => Task.Run(() =>
+    {
+        var found = new List<(string Upn, string Dn, string? Name, DateTime? Created, string? ManagerDn)>();
+        using (var gc = GlobalCatalog(domain))
+        {
+            foreach (var chunk in userPrincipalNames.Where(u => !string.IsNullOrWhiteSpace(u)).Distinct(StringComparer.OrdinalIgnoreCase).Chunk(Chunk))
+            {
+                ct.ThrowIfCancellationRequested();
+                var filter = "(&(objectCategory=person)(objectClass=user)(|" + string.Concat(chunk.Select(u => $"(userPrincipalName={AdGroups.Escape(u)})")) + "))";
+                using var s = new DirectorySearcher(gc, filter, ["userPrincipalName", "distinguishedName", "displayName", "whenCreated", "manager"]) { PageSize = 100, SizeLimit = 0 };
+                using var results = s.FindAll();
+                foreach (SearchResult r in results)
+                    if (Str(r, "userprincipalname") is { } upn && Str(r, "distinguishedname") is { } dn)
+                        found.Add((upn, dn, Str(r, "displayname"), Date(r, "whencreated"), Str(r, "manager")));
+            }
+            // Managers by their distinguished name, to their sign-in.
+            var managers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var chunk in found.Select(f => f.ManagerDn).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).Chunk(Chunk))
+            {
+                ct.ThrowIfCancellationRequested();
+                var filter = "(|" + string.Concat(chunk.Select(d => $"(distinguishedName={AdGroups.Escape(d)})")) + ")";
+                using var s = new DirectorySearcher(gc, filter, ["distinguishedName", "userPrincipalName"]) { PageSize = 100, SizeLimit = 0 };
+                using var results = s.FindAll();
+                foreach (SearchResult r in results)
+                    if (Str(r, "distinguishedname") is { } dn && Str(r, "userprincipalname") is { } upn) managers[dn] = upn;
+            }
+            // The hire-date attribute, when named, from each person's own domain (it may not be in the Global Catalog).
+            var hired = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+            if (!string.IsNullOrWhiteSpace(hireDateAttribute))
+                foreach (var inDomain in found.GroupBy(f => AdGroups.NamingContextOf(f.Dn) ?? "", StringComparer.OrdinalIgnoreCase).Where(g => g.Key.Length > 0))
+                {
+                    try
+                    {
+                        using var root = new DirectoryEntry(Root(AdGroups.DnsDomainOf(inDomain.First().Dn)) + PathOf(inDomain.Key));
+                        foreach (var chunk in inDomain.Chunk(Chunk))
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            var filter = "(|" + string.Concat(chunk.Select(f => $"(distinguishedName={AdGroups.Escape(f.Dn)})")) + ")";
+                            using var s = new DirectorySearcher(root, filter, ["distinguishedName", hireDateAttribute.Trim()]) { PageSize = 100, SizeLimit = 0 };
+                            using var results = s.FindAll();
+                            foreach (SearchResult r in results)
+                                if (Str(r, "distinguishedname") is { } dn && Date(r, hireDateAttribute.Trim().ToLowerInvariant()) is DateTime h) hired[dn] = h;
+                        }
+                    }
+                    catch (COMException) { /* a domain this account cannot reach: its people keep their account creation date */ }
+                }
+            return (IReadOnlyList<AdPersonData>)found.Select(f => new AdPersonData(f.Upn, f.Name, f.Created, hired.TryGetValue(f.Dn, out var h) ? h : null,
+                f.ManagerDn is { } m && managers.TryGetValue(m, out var mu) ? mu : null)).ToList();
+        }
+    }, ct);
+
     const int Chunk = 50;
 
     static string Root(string? domain) => string.IsNullOrWhiteSpace(domain) ? "LDAP://" : $"LDAP://{domain.Trim()}/";

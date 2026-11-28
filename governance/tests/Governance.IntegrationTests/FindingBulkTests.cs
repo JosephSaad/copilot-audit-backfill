@@ -58,4 +58,20 @@ public sealed class FindingBulkTests(DatabaseFixture db) : IClassFixture<Databas
         var all = await appDb.InTransactionAsync(u => writer.ResolveMissingAsync(u, type, Array.Empty<string>(), "gone"));
         Assert.Equal(29_500, all);
     }
-}
+
+    [Fact]
+    public async Task A_finding_seen_again_takes_the_new_words_and_figures()
+    {
+        var appDb = new Db(Options.Create(new DbOptions { ConnectionString = db.WorkerConnectionString, CommandTimeoutSeconds = 60 }), SystemPrincipal.Instance);
+        var writer = new FindingWriter(new OutboxWriter(), new FixedClock(new DateTime(2026, 11, 28, 12, 0, 0, DateTimeKind.Utc)));
+        const string key = "SEAT_OVER_RESERVATION:test-refresh";
+        await appDb.InTransactionAsync(u => writer.RaiseAsync(u, key, new FindingWriter.NewFinding("SEAT_OVER_RESERVATION", "MEDIUM", "Over by 462", "Reservation of 0", Expected: "0 seats", Actual: "462 seats")));
+        await appDb.InTransactionAsync(u => writer.RaiseAsync(u, key, new FindingWriter.NewFinding("SEAT_OVER_RESERVATION", "MEDIUM", "Over by 180", "Reservation of 282", Expected: "282 seats", Actual: "462 seats")));
+        await appDb.InTransactionAsync(u => writer.RaiseManyAsync(u, [(key + "-bulk", new FindingWriter.NewFinding("SEAT_NO_LOB", "MEDIUM", "old", "old"))]));
+        await appDb.InTransactionAsync(u => writer.RaiseManyAsync(u, [(key + "-bulk", new FindingWriter.NewFinding("SEAT_NO_LOB", "MEDIUM", "new", "new details"))]));
+        using var w = await appDb.OpenSystemAsync();
+        var one = await w.QuerySingleAsync<(string Title, string Details, string Expected)>("SELECT Title, Details, Expected FROM ops.Finding WHERE DedupeKey = @key", new { key });
+        Assert.Equal(("Over by 180", "Reservation of 282", "282 seats"), one);
+        Assert.Equal("new details", await w.ExecuteScalarAsync<string>("SELECT Details FROM ops.Finding WHERE DedupeKey = @k", new { k = key + "-bulk" }));
+        Assert.Equal(2, await w.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM ops.Finding WHERE DedupeKey LIKE @k", new { k = key + "%" }));   // refreshed, not raised twice
+    }}

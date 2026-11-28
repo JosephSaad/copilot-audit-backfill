@@ -59,7 +59,7 @@
             <partial name="_Th" model='("", "Assigned", "People in the LOB tracking group who hold an active Copilot seat.")' />
             <partial name="_Th" model='("", "Over", "Seats assigned above the reservation. They are charged on top (FIN-06).")' />
             <partial name="_Th" model='("", "Unused reserved", "Reserved seats nobody holds. The LOB still pays for them until a true-down (FIN-05).")' />
-            <partial name="_Th" model='("", "Inactive", "Seat holders with no Copilot activity in the usage report period: candidates for reclaim.")' />
+            <partial name="_Th" model='("", "Inactive", $"Seat holders with no Copilot use in the last {s.Settings.InactiveDays} days (Seats.InactiveDays, on Seat groups): candidates for reclaim.")' />
             <partial name="_Th" model='("", "Asked for", "Extra seats asked for in open reservation requests.")' />
             <partial name="_Th" model='("", "Findings", "Open seat findings for this LOB (for example license errors or people in two LOBs).")' />
             <th scope="col"><span class="sr-only">Actions</span></th>

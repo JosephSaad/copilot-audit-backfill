@@ -13,9 +13,9 @@
         <p class="lead">@Model.Lead <help>Expected leader and level come from Hierarchy mapping; the actual name at the expected level from each holder's manager chain in Copilot Insights' AD directory. A person in two tracking groups has a row for each.</help></p>
     </div>
     <div class="page-actions">
-        <a class="btn btn-small @(Model.Status is null or "" ? "" : "btn-ghost")" href="?">Detailed audit</a>
-        <a class="btn btn-small @(review ? "" : "btn-ghost")" href="?status=review">Exception report</a>
-        <a class="btn btn-small @(Model.Status == "newhire" ? "" : "btn-ghost")" href="?status=newhire">New hire report</a>
+        <a class="btn btn-small @(Model.Status is null or "" ? "" : "btn-ghost")" href="/workbench/Reports/SeatAudit/Detail">Detailed audit</a>
+        <a class="btn btn-small @(review ? "" : "btn-ghost")" href="/workbench/Reports/SeatAudit/Exceptions">Exception report</a>
+        <a class="btn btn-small @(Model.Status == "newhire" ? "" : "btn-ghost")" href="/workbench/Reports/SeatAudit/NewHires">New hire report</a>
     </div>
 </div>
 

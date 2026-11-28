@@ -176,6 +176,8 @@ public sealed record SeatSettings(
             "Seats.OperationalBufferSeats" => Whole(v, 0, 1_000_000, "The buffer"),
             "Seats.InactiveDays" => Whole(v, 1, 730, "Inactive days"),
             "Seats.NewHireDays" => Whole(v, 0, 730, "New-hire days"),
+            "Seats.AdHireDateAttribute" => v.Length == 0 || (v.Length <= 64 && char.IsAsciiLetter(v[0]) && v.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
+                ? v : throw new DomainException("The hire-date attribute is an AD attribute name, for example extensionAttribute5, or empty."),
             "Seats.TrackingStart" => DateTime.TryParseExact(v, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var ts) && ts.Day == 1
                 ? ts.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : throw new DomainException("Tracking starts on the first day of a month, as yyyy-MM-dd, for example 2026-12-01."),
             "Seats.DailyReadTime" => v.Length == 0 ? "" : TimeSpan.TryParseExact(v, @"hh\:mm", CultureInfo.InvariantCulture, out var rt) && rt < TimeSpan.FromDays(1)

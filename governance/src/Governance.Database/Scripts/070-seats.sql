@@ -339,6 +339,7 @@ USING (VALUES
     ('Seats.GateBaselineUnassigned', N'0',     N'Purchase gate: the unassigned seats counted when the gate started. 0 until an administrator sets it.'),
     ('Seats.GroupMembersFrom',       N'AUTO',  N'Where the seat read takes the seat groups'' members: ENTRA (Microsoft Graph, needs GroupMember.Read.All), AD (on-premises Active Directory over LDAP, as the worker''s account) or AUTO (Entra, and AD for on-premises groups when Graph refuses).'),
     ('Seats.NewHireDays',            N'90',    N'Hierarchy audit: a license holder hired this many days ago or less is a new hire, left out of the hierarchy check (their manager may not be set yet).'),
+    ('Seats.AdHireDateAttribute',    N'',      N'Hierarchy audit: the on-premises AD attribute that holds the hire date (for example extensionAttribute5), read for holders the nightly directory has no manager for. Empty: the day the AD account was created.'),
     ('Seats.TrackingStart',          N'2026-12-01', N'The first day the seats are recorded day by day: monthly peaks, charges and cumulative overages count from this day''s month.'),
     ('Seats.DailyReadTime',          N'08:00', N'When the web site reads the seats each day, in the Workbench time zone (Calendar.TimeZone), as HH:mm. Empty turns the daily read off.'),
     ('Seats.AdDomain',               N'',      N'The AD domain that holds the seat groups: its DNS name or one of its domain controllers. Empty: the users'' AD domain set on Copilot Insights'' Admin > Directory quality, else the domain the server is in.')
