@@ -4,6 +4,32 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.7.2] - 2026-11-28
+
+Seat findings that say what is true: a shortage is raised only when the seats held need more than were bought,
+reservations above the seats bought become a note, and people in two tracking groups are listed on Duplicate review
+only, not also as findings.
+
+**Install over 3.7.1** (the change bundle runs from v3.7.1): build and deploy the dashboard
+(docs\BUILD-FROM-SOURCE.md). Nothing changes in either database or on the job server. The findings change at the next
+seat read (*Read seats now*, or the 08:00 read).
+
+### Changed
+- **Seats held, not reserved, decide a shortage**: *Copilot seat reservations exceed the seats purchased* (HIGH)
+  compared reservations plus the buffer with the seats bought, and was raised while hundreds of seats were free. Now a
+  HIGH finding, with a notice, is raised only when the seats held plus the operational buffer exceed the seats bought.
+  Reservations plus the buffer above the seats bought is a LOW note, without a notice, giving the seats held and free.
+  The old finding closes at the next seat read.
+- **People in more than one LOB tracking group** are no longer raised as findings (each one showed as an object ID):
+  they are listed on *Duplicate review*. The open ones close at the next seat read.
+
+### Fixed
+- **Object IDs in place of names**: a seat finding about someone the Workbench has no name for now shows their
+  sign-in from the license read before the object ID.
+
+### Known limits
+- Someone in a tracking group with no license and no record in the Workbench still shows as an object ID (no name
+  is read for them).
 ## [3.7.1] - 2026-11-28
 
 Fixes from the first days on 3.7.0: the hierarchy audit no longer calls long-standing employees new hires (holders the

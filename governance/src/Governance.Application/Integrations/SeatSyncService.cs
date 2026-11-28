@@ -544,11 +544,18 @@ public sealed class SeatFindingRules(FindingWriter findings, DateTime today, lon
             WHERE r.SyncRunId = (SELECT MAX(SyncRunId) FROM intg.SeatSkuReading)
             """);
         var reserved = await uow.ScalarAsync<int?>("SELECT SUM(ReservedSeats) FROM rpt.fn_SeatPosition(@today) WHERE FundingOwnerId IS NOT NULL", new { today }) ?? 0;
+        var held = await uow.ScalarAsync<int?>("SELECT COUNT(*) FROM rpt.fn_SeatHolders()") ?? 0;
         var inventoryHits = new List<Hit>();
-        if (purchased is int bought && reserved + settings.BufferSeats > bought)
-            inventoryHits.Add(new Hit($"{FindingTypes.SeatReservationsOverInventory}:TENANT", "HIGH", "Copilot seat reservations exceed the seats purchased",
-                $"Lines of business reserve {reserved:N0} seats and the operational buffer (Seats.OperationalBufferSeats) keeps {settings.BufferSeats:N0}: {reserved + settings.BufferSeats:N0} in all, {reserved + settings.BufferSeats - bought:N0} more than the {bought:N0} Copilot add-on seats bought. Buy seats (J8), lower a reservation, or hold new reservations until the April true-down.",
-                null, null, $"{bought:N0} bought", $"{reserved:N0} reserved + {settings.BufferSeats:N0} buffer = {reserved + settings.BufferSeats:N0}"));
+        // A real shortage (HIGH, notified): the seats held and the buffer need more seats than were bought.
+        if (purchased is int bought && held + settings.BufferSeats > bought)
+            inventoryHits.Add(new Hit($"{FindingTypes.SeatReservationsOverInventory}:TENANT", "HIGH", "Copilot seats held leave less than the operational buffer",
+                $"{held:N0} people hold a Copilot seat and the operational buffer (Seats.OperationalBufferSeats) keeps {settings.BufferSeats:N0}: {held + settings.BufferSeats:N0} in all, {held + settings.BufferSeats - bought:N0} more than the {bought:N0} Copilot add-on seats bought. Buy seats (J8) or reclaim unused seats.",
+                null, null, $"{bought:N0} bought", $"{held:N0} held + {settings.BufferSeats:N0} buffer = {held + settings.BufferSeats:N0}"));
+        // Reservations above the seats bought (LOW, a note): nobody is short of a seat yet, but the promises add up to more.
+        if (purchased is int b2 && reserved + settings.BufferSeats > b2)
+            inventoryHits.Add(new Hit($"{FindingTypes.SeatReservationsOverInventory}:RESERVED", "LOW", "Copilot seat reservations add up to more than the seats bought",
+                $"Lines of business reserve {reserved:N0} seats and the operational buffer keeps {settings.BufferSeats:N0}: {reserved + settings.BufferSeats:N0} in all, {reserved + settings.BufferSeats - b2:N0} more than the {b2:N0} seats bought, while {held:N0} are held ({b2 - held:N0} free). If every line filled its reservation, seats would run short: buy seats (J8), lower a reservation, or hold new reservations until the April true-down.",
+                null, null, $"{b2:N0} bought", $"{reserved:N0} reserved + {settings.BufferSeats:N0} buffer = {reserved + settings.BufferSeats:N0}"));
         raised += await ApplyAsync(uow, FindingTypes.SeatReservationsOverInventory, notify: true, inventoryHits);
 
         // Licensed with no LOB: nobody is charged for the seat.
@@ -561,21 +568,13 @@ public sealed class SeatFindingRules(FindingWriter findings, DateTime today, lon
             .Select(r => new Hit($"{FindingTypes.SeatNoLob}:{r.MemberObjectId}", "MEDIUM", $"{r.Name} holds a Copilot seat but is in no LOB tracking group",
                 "No LOB is charged for this seat. Request the person's LOB role in OIM (which adds the tracking group), or remove the license role.", null, r.MemberObjectId.ToString())));
 
-        // In two tracking groups: the seat would be counted, and charged, twice.
-        raised += await ApplyAsync(uow, FindingTypes.SeatTwoLobs, notify: false, (await uow.QueryAsync<(Guid MemberObjectId, string Name, string Groups)>(
-            $"""
-            SELECT gm.MemberObjectId, COALESCE(MAX(p.DisplayName), CONVERT(nvarchar(36), gm.MemberObjectId)) AS Name, STRING_AGG(g.DisplayName, N', ') AS Groups
-            FROM intg.GroupMember gm JOIN {TrackingGroups} AND gm.GroupId IN (g.EntraGroupId, g.AdObjectGuid)
-            LEFT JOIN sec.Person p ON p.EntraObjectId = gm.MemberObjectId
-            GROUP BY gm.MemberObjectId HAVING COUNT(DISTINCT g.FundingOwnerId) > 1
-            """, new { today }))
-            .Select(r => new Hit($"{FindingTypes.SeatTwoLobs}:{r.MemberObjectId}", "MEDIUM", $"{r.Name} is in more than one LOB tracking group",
-                $"Tracking groups: {r.Groups}. Each LOB counts the seat. Remove the OIM role of the LOB the person does not belong to.", null, r.MemberObjectId.ToString(), "one LOB", r.Groups)));
+        // In two tracking groups: listed on Duplicate review, not raised as a finding; ones raised before are closed.
+        await findings.ResolveMissingAsync(uow, FindingTypes.SeatTwoLobs, Array.Empty<string>(), "Listed on Copilot Seat Management > Duplicate review instead.");
 
         // In a tracking group without a seat: the OIM role is half done, or the license failed.
         raised += await ApplyAsync(uow, FindingTypes.SeatTrackedNoLicense, notify: false, (await uow.QueryAsync<(Guid MemberObjectId, string Name, int FundingOwnerId, string GroupName)>(
             $"""
-            SELECT gm.MemberObjectId, COALESCE(p.DisplayName, CONVERT(nvarchar(36), gm.MemberObjectId)) AS Name, g.FundingOwnerId, g.DisplayName AS GroupName
+            SELECT gm.MemberObjectId, COALESCE(p.DisplayName, (SELECT TOP (1) x.UserPrincipalName FROM intg.SeatHolder x WHERE x.MemberObjectId = gm.MemberObjectId AND x.UserPrincipalName IS NOT NULL), CONVERT(nvarchar(36), gm.MemberObjectId)) AS Name, g.FundingOwnerId, g.DisplayName AS GroupName
             FROM intg.GroupMember gm JOIN {TrackingGroups} AND gm.GroupId IN (g.EntraGroupId, g.AdObjectGuid)
             LEFT JOIN sec.Person p ON p.EntraObjectId = gm.MemberObjectId
             WHERE NOT EXISTS (SELECT 1 FROM rpt.fn_SeatHolders() s WHERE s.MemberObjectId = gm.MemberObjectId)
@@ -714,7 +713,7 @@ public sealed class SeatFindingRules(FindingWriter findings, DateTime today, lon
                 FundingOwnerId: h.FundingOwnerId, ExternalId: h.ExternalId, Expected: h.Expected, Actual: h.Actual, SyncRunId: runId));
             if (id is not long fid) continue;
             raised++;
-            if (!notify) continue;
+            if (!notify || h.Severity == "LOW") continue;   // a note: no notice
             var roles = new List<RoleTarget> { new(Roles.PlatformOperator, ScopeTypes.Tenant, null) };
             if (h.FundingOwnerId is int fo) roles.Add(new RoleTarget(Roles.LobBusinessOwner, ScopeTypes.FundingOwner, fo));
             await findings.NotifyAsync(uow, "N10", fid, $"Copilot seats: {h.Title}", h.Title + ".", Array.Empty<int>(), roles, new[] { "OPERATIONS" }, h.FundingOwnerId,
