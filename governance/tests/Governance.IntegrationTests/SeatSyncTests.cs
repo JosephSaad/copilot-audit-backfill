@@ -164,7 +164,7 @@ public sealed class SeatSyncTests(DatabaseFixture db) : IClassFixture<DatabaseFi
         Assert.All(readings, r => Assert.Equal("AD", r.MembersFrom));
         Assert.Equal(1, readings.Single(r => r.DisplayName == "GSGu_MCO_ATracking").Unmatched);
         Assert.False(readings.Single(r => r.DisplayName == "GSGu_MCO_Gone").Found);
-        Assert.Equal(1, await w.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM ops.Finding WHERE FindingType = @t AND Status = 'OPEN'", new { t = FindingTypes.SeatTwoLobs }));
+        Assert.Equal(0, await w.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM ops.Finding WHERE FindingType = @t AND Status = 'OPEN'", new { t = FindingTypes.SeatTwoLobs }));   // on Duplicate review, not a finding
 
         // Back on Entra (the permission granted): the AD rows go, so nobody is counted twice.
         var (graph, _, _) = Build(new DateTime(2026, 11, 3, 13, 0, 0, DateTimeKind.Utc));
@@ -299,9 +299,11 @@ public sealed class SeatSyncTests(DatabaseFixture db) : IClassFixture<DatabaseFi
         var open = (await w.QueryAsync<(string FindingType, string DedupeKey)>("SELECT FindingType, DedupeKey FROM ops.Finding WHERE Status = 'OPEN'")).ToList();
         int Count(string type) => open.Count(f => f.FindingType == type);
         Assert.Equal(1, Count(FindingTypes.SeatOverReservation));             // A
-        Assert.Equal(1, Count(FindingTypes.SeatReservationsOverInventory));   // 7 reserved + 25 buffer > 10 bought
+        Assert.Equal(2, Count(FindingTypes.SeatReservationsOverInventory));   // held + 25 buffer > 10 bought (HIGH), 7 reserved + 25 > 10 (LOW note)
+        Assert.Equal(["HIGH", "LOW"], (await w.QueryAsync<string>("SELECT Severity FROM ops.Finding WHERE FindingType = @t AND Status = 'OPEN' ORDER BY DedupeKey DESC", new { t = FindingTypes.SeatReservationsOverInventory })).ToArray());
+        Assert.Equal(1, await w.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM ops.Finding WHERE FindingType = @t AND Status = 'OPEN' AND DedupeKey LIKE '%:RESERVED' AND Title LIKE '%add up to more than the seats bought'", new { t = FindingTypes.SeatReservationsOverInventory }));
         Assert.Equal(1, Count(FindingTypes.SeatNoLob));                       // 5
-        Assert.Equal(1, Count(FindingTypes.SeatTwoLobs));                     // 4
+        Assert.Equal(0, Count(FindingTypes.SeatTwoLobs));                     // 4 is on Duplicate review, not a finding
         Assert.Equal(2, Count(FindingTypes.SeatTrackedNoLicense));            // 6 (error) and 8
         Assert.Equal(1, Count(FindingTypes.SeatDirectAssignment));            // 5; person 9's direct row is the suite, not the add-on
         Assert.Equal(1, Count(FindingTypes.SeatLicenseError));                // 6
