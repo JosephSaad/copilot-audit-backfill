@@ -124,8 +124,13 @@ public sealed class FindingWriter(OutboxWriter outbox, IClock clock)
         var existing = await uow.ScalarAsync<long?>("SELECT FindingId FROM ops.Finding WHERE DedupeKey = @dedupeKey AND Status IN ('OPEN','ACKNOWLEDGED')", new { dedupeKey });
         if (existing is long id)
         {
-            await uow.ExecuteAsync("UPDATE ops.Finding SET LastSeenUtc = @now, Actual = COALESCE(@Actual, Actual), SyncRunId = COALESCE(@SyncRunId, SyncRunId) WHERE FindingId = @id",
-                new { now = clock.UtcNow, f.Actual, f.SyncRunId, id });
+            // Seen again: its words and figures are rewritten from this read (a reservation changed since it was raised).
+            await uow.ExecuteAsync(
+                """
+                UPDATE ops.Finding SET LastSeenUtc = @now, Title = @Title, Details = COALESCE(@Details, Details), Severity = @Severity,
+                       Expected = COALESCE(@Expected, Expected), Actual = COALESCE(@Actual, Actual), SyncRunId = COALESCE(@SyncRunId, SyncRunId)
+                WHERE FindingId = @id
+                """, new { now = clock.UtcNow, f.Title, f.Details, f.Severity, f.Expected, f.Actual, f.SyncRunId, id });
             return null;
         }
         return await uow.ScalarAsync<long>(
@@ -187,7 +192,7 @@ public sealed class FindingWriter(OutboxWriter outbox, IClock clock)
                 FROM OPENJSON(@rows) WITH (K nvarchar(300), T varchar(40), S varchar(10), Fo int, W int, X nvarchar(200), Ti nvarchar(300),
                     D nvarchar(2000), E nvarchar(400), A nvarchar(400), R bigint, Du nvarchar(40)) AS j WHERE j.K IS NOT NULL) AS x
             WHERE x.n = 1;
-            UPDATE f SET LastSeenUtc = @now, Actual = COALESCE(h.A, f.Actual), SyncRunId = COALESCE(h.R, f.SyncRunId)
+            UPDATE f SET LastSeenUtc = @now, Title = h.Ti, Details = COALESCE(h.D, f.Details), Severity = h.S, Expected = COALESCE(h.E, f.Expected), Actual = COALESCE(h.A, f.Actual), SyncRunId = COALESCE(h.R, f.SyncRunId)
             FROM ops.Finding AS f JOIN #hit AS h ON h.K = f.DedupeKey
             WHERE f.Status IN ('OPEN','ACKNOWLEDGED');
             INSERT ops.Finding (FindingType, Severity, FundingOwnerId, WorkloadId, ExternalId, Title, Details, Expected, Actual, Status, DedupeKey, SyncRunId, RaisedUtc, LastSeenUtc, DueUtc)

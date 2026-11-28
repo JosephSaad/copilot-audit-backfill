@@ -299,7 +299,7 @@ else
             var last = Model.Periods.LastOrDefault();
             var nextStart = editing?.StartMonth ?? (last is null ? new DateTime(2026, 12, 1) : last.EndMonth.AddMonths(1));
             var nextEnd = editing?.EndMonth ?? nextStart.AddMonths(11);
-            <form method="post" asp-page-handler="SavePeriod" class="form-grid mt">
+            <form method="post" asp-page-handler="SavePeriod" class="row-form mt">
                 <idem />
                 @if (editing is not null) { <input type="hidden" name="periodId" value="@editing.SeatPeriodId" /> }
                 <div class="field"><label for="pn" class="req">@(editing is null ? "New period" : "Change " + editing.Name) <help>A name, for example FY2027.</help></label><input id="pn" name="name" maxlength="100" value="@(editing?.Name ?? "")" required /></div>

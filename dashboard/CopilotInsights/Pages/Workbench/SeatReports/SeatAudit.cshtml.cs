@@ -49,7 +49,7 @@ public class SeatAuditModel(SeatAudit audit, SeatQueries seats) : GovPage
         {
             new("Total seat holders audited", total.ToString("N0"), "Copilot license holders in an active tracking group, once for each tracking group they are in.", Detail, true),
             new("PASS", pass.ToString("N0"), SeatAuditRules.Definition(SeatAuditRules.Pass), $"{Detail}?status=pass"),
-            new(SeatAuditRules.Label(SeatAuditRules.NewHire), hires.ToString("N0"), $"Hired in the last {newHireDays} days, or manager and hierarchy both blank with no hire date saying otherwise: hierarchy validation deferred; no investigation now.", $"{Detail}?status=newhire"),
+            new(SeatAuditRules.Label(SeatAuditRules.NewHire), hires.ToString("N0"), $"Hired, or the AD account created, in the last {newHireDays} days: hierarchy validation deferred; no investigation now.", $"{Detail}?status=newhire"),
             new("Total REVIEW requiring investigation", review.ToString("N0"), "All investigation statuses.", $"{Detail}?status=review", true),
         };
         list.AddRange(SeatAuditRules.Reviews.Select(s => new AuditMetric(SeatAuditRules.Label(s), rows.Count(r => r.Status == s).ToString("N0"), SeatAuditRules.Definition(s), $"{Detail}?status={s}")));
@@ -151,8 +151,18 @@ public class SeatAuditDetailModel(SeatAudit audit) : GovPage
         return r;
     }
 
+    /// <summary>The report the address names: …/Exceptions is REVIEW only, …/NewHires the new hires; ?status= still works.</summary>
+    void StatusFromPath()
+    {
+        if (!string.IsNullOrEmpty(Status)) return;
+        var path = HttpContext.Request.Path.Value ?? "";
+        if (path.EndsWith("/Exceptions", StringComparison.OrdinalIgnoreCase)) Status = "review";
+        else if (path.EndsWith("/NewHires", StringComparison.OrdinalIgnoreCase)) Status = "newhire";
+    }
+
     private async Task<List<SeatAuditRow>> LoadAsync()
     {
+        StatusFromPath();
         Outcome = await audit.GetAsync();
         GroupChoices = Outcome.Rows.Select(r => (r.GroupPublicId, r.GroupName)).Distinct().OrderBy(g => g.GroupName, StringComparer.OrdinalIgnoreCase).ToList();
         return ListSort.By(Filter(Outcome.Rows, Status, Group, Search), Sort, Desc, Keys).ToList();

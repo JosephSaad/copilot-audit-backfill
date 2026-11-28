@@ -4,6 +4,42 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.7.1] - 2026-11-28
+
+Fixes from the first days on 3.7.0: the hierarchy audit no longer calls long-standing employees new hires (holders the
+nightly directory has no manager for are looked up in on-premises AD), the Exception and New hire reports are
+highlighted as themselves in the menu, seat findings stay current at every read and say plainly what they compare,
+and two smaller layout and help fixes.
+
+**Install over 3.7.0** (the change bundle runs from v3.7.0): in SSMS on the Workbench database, run `070-seats.sql`
+again (one new setting, Seats.AdHireDateAttribute; nothing dropped or renamed); then build and deploy the dashboard
+(docs\BUILD-FROM-SOURCE.md). Nothing changes in the Copilot Insights database or on the job server.
+
+### Fixed
+- **New hires that were not**: a holder whose record in the nightly directory had no manager and no hierarchy was
+  counted a new hire, whatever their start date (an account from 2014 among them). Such holders are now looked up in
+  on-premises AD from the web server, through the Global Catalog: the AD manager gives their chain, the account's
+  creation date (or the attribute named in the new setting **Seats.AdHireDateAttribute**) the hire date, and the AD
+  display name the name. A holder is a new hire only by that date; a blank record with an old account and no AD
+  manager is *Missing data*. The Hierarchy audit says how many blank records AD filled.
+- **Exception report highlighted Detailed audit in the menu**: Exception report and New hire report now have their own
+  addresses (/workbench/Reports/SeatAudit/Exceptions and /NewHires); the old links keep working.
+- **Seat findings kept old words**: a finding seen again had only its figures refreshed, so its details kept an old
+  reservation (a "reservation of 0") or an old total. Every read now rewrites the title, details, severity and
+  figures of a finding still open.
+- **Seat findings said "Approved" and "Read back"** for figures that are neither. Finding cards now read *Expected*
+  and *Found*; reservations over the seats bought read "18,640 bought" against "reserved + buffer = total", and a line
+  over its reservation "reserved" against "held".
+- **Periods form on two lines**: From and To sit on one line on Reservation summary.
+- **Inactive**: the column's help on Copilot seats names its period, Seats.InactiveDays, and where to change it (Seat
+  groups).
+
+### Known limits
+- The AD lookup could not be tested here (no Active Directory on the test machine); it is covered by unit tests of
+  the chain and new-hire rules only. Without AD, or when the web site's account cannot read the Global Catalog, the
+  audit works as before for those holders and marks them *Missing data*, not new hires.
+- The rule behind *Copilot seat reservations exceed the seats purchased* is unchanged: it compares reservations plus
+  the buffer with the seats bought, not the seats held.
 ## [3.7.0] - 2026-11-28
 
 Copilot seats month by month, from 1 December 2026: the site reads the seats every day at 08:00, each month shows

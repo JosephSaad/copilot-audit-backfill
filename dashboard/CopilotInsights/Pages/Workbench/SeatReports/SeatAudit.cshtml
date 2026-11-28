@@ -24,7 +24,7 @@
                 <noscript><button class="btn btn-small" type="submit">Show</button></noscript>
             </form>
         }
-        <a class="btn" href="@Detail?status=review">Exception report</a>
+        <a class="btn" href="/workbench/Reports/SeatAudit/Exceptions">Exception report</a>
         <a class="btn btn-ghost" href="?handler=Csv">Export CSV</a>
     </div>
 </div>
@@ -32,6 +32,10 @@
 @if (Model.Frozen is DateTime fm)
 {
     <div class="alert alert-info" role="note">As certified with @fm.ToString("MMMM yyyy"): the audit as it stood on @Ui.Local(o.TakenUtc). The people behind each figure are only kept for the live audit. <a href="?">Show the live audit</a>.</div>
+}
+@if (Model.Frozen is null && o.AdNote is not null)
+{
+    <div class="alert alert-info" role="note">@o.AdNote <help>For holders whose record in Copilot Insights' nightly directory has no manager, the audit asks on-premises AD for their manager (the chain is then the manager's, one level below), when the account was created (or the hire date, Seats.AdHireDateAttribute) and their name. A new hire is someone hired, or whose account was created, within Seats.NewHireDays.</help></div>
 }
 @if (!o.DirectoryRead)
 {

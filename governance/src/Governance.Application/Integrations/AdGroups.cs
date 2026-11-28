@@ -19,6 +19,22 @@ public interface IAdGroupApi
     Task<AdGroupMembersData> MembersAsync(AdGroupData group, string? domain, CancellationToken ct);
 }
 
+/// <summary>
+/// People in on-premises AD by sign-in, for the hierarchy audit where the nightly directory has no manager: their
+/// manager (as a sign-in), when the account was created, an optional hire-date attribute, and their display name.
+/// </summary>
+public interface IAdUserApi
+{
+    /// <summary>
+    /// The people found, searched in the forest's Global Catalog (<paramref name="domain"/>: a domain or server to reach it
+    /// by; null: the server's own forest). <paramref name="hireDateAttribute"/>, when named, is read from each person's
+    /// own domain. Those not found are left out.
+    /// </summary>
+    Task<IReadOnlyList<AdPersonData>> PeopleAsync(IReadOnlyCollection<string> userPrincipalNames, string? domain, string? hireDateAttribute, CancellationToken ct);
+}
+
+public sealed record AdPersonData(string UserPrincipalName, string? DisplayName, DateTime? Created, DateTime? HireDate, string? ManagerUpn);
+
 public sealed record AdGroupData(Guid ObjectGuid, string DistinguishedName, string Name, bool DuplicateName = false);
 
 /// <summary>A user member. <paramref name="Sid"/> as S-1-5-..., the way Copilot Insights' directory load keeps it.</summary>

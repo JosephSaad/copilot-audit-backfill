@@ -71,6 +71,9 @@ public static class WorkbenchSetup
             o.Conventions.AuthorizeFolder($"{PagesFolder}/Queues", Policies.Central);
             o.Conventions.AuthorizeFolder($"{PagesFolder}/Reports", Policies.Auditor);
             o.Conventions.AuthorizeFolder($"{PagesFolder}/SeatReports", Policies.SeatReports);
+            /* The Exception report and the New hire report: the detailed audit at addresses of their own, so the menu marks the right one. */
+            o.Conventions.AddPageRoute($"{PagesFolder}/SeatReports/SeatAuditDetail", "workbench/Reports/SeatAudit/Exceptions");
+            o.Conventions.AddPageRoute($"{PagesFolder}/SeatReports/SeatAuditDetail", "workbench/Reports/SeatAudit/NewHires");
             /* The two everyday sections, each granted in Admin › Access like every other section. */
             foreach (var page in new[] { "Start", "MyWork", "Me", "Recertification", "Exceptions", "Retirement", "Evidence" })
                 o.Conventions.AuthorizePage($"{PagesFolder}/{page}", Policies.Ownership);

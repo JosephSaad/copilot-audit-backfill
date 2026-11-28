@@ -534,8 +534,8 @@ public sealed class SeatFindingRules(FindingWriter findings, DateTime today, lon
         raised += await ApplyAsync(uow, FindingTypes.SeatOverReservation, notify: true, (await uow.QueryAsync<(int FundingOwnerId, string Name, int ReservedSeats, int AssignedSeats, int OverSeats)>(
             "SELECT FundingOwnerId, Name, ReservedSeats, AssignedSeats, OverSeats FROM rpt.fn_SeatPosition(@today) WHERE FundingOwnerId IS NOT NULL AND OverSeats > 0", new { today }))
             .Select(r => new Hit($"{FindingTypes.SeatOverReservation}:{r.FundingOwnerId}", "MEDIUM", $"{r.Name} holds more Copilot seats than it reserved",
-                $"{r.AssignedSeats} people in the LOB's tracking group hold a seat against a reservation of {r.ReservedSeats}. The {r.OverSeats} seat(s) above it are billed on top of the reservation (FIN-06). Raise the reservation (J9) or remove people through OIM.",
-                r.FundingOwnerId, null, $"{r.ReservedSeats} seats", $"{r.AssignedSeats} seats")));
+                $"{r.AssignedSeats:N0} people in the LOB's tracking group hold a seat against a reservation of {r.ReservedSeats:N0}: {r.OverSeats:N0} above it, billed on top of the reservation (FIN-06). Raise the reservation or remove people through OIM.",
+                r.FundingOwnerId, null, $"{r.ReservedSeats:N0} reserved", $"{r.AssignedSeats:N0} held")));
 
         // Reservations plus the buffer above what was purchased (Section 4.4).
         var purchased = await uow.ScalarAsync<int?>(
@@ -547,8 +547,8 @@ public sealed class SeatFindingRules(FindingWriter findings, DateTime today, lon
         var inventoryHits = new List<Hit>();
         if (purchased is int bought && reserved + settings.BufferSeats > bought)
             inventoryHits.Add(new Hit($"{FindingTypes.SeatReservationsOverInventory}:TENANT", "HIGH", "Copilot seat reservations exceed the seats purchased",
-                $"LOB reservations total {reserved} seats and the operational buffer is {settings.BufferSeats}, but the tenant has {bought} Copilot add-on seats. Buy seats (J8) or hold new reservations until the April true-down.",
-                null, null, $"at most {bought} seats (reservations + buffer)", $"{reserved + settings.BufferSeats} seats"));
+                $"Lines of business reserve {reserved:N0} seats and the operational buffer (Seats.OperationalBufferSeats) keeps {settings.BufferSeats:N0}: {reserved + settings.BufferSeats:N0} in all, {reserved + settings.BufferSeats - bought:N0} more than the {bought:N0} Copilot add-on seats bought. Buy seats (J8), lower a reservation, or hold new reservations until the April true-down.",
+                null, null, $"{bought:N0} bought", $"{reserved:N0} reserved + {settings.BufferSeats:N0} buffer = {reserved + settings.BufferSeats:N0}"));
         raised += await ApplyAsync(uow, FindingTypes.SeatReservationsOverInventory, notify: true, inventoryHits);
 
         // Licensed with no LOB: nobody is charged for the seat.

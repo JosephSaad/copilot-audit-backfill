@@ -36,7 +36,7 @@ public static class SeatAuditRules
     public static string Definition(string status) => status switch
     {
         Pass => "The person at the group's expected level in the holder's manager chain is the expected leader.",
-        NewHire => "Hired within the new-hire days (Seats.NewHireDays), or manager and hierarchy both blank with no hire date saying otherwise: hierarchy validation deferred, no investigation now.",
+        NewHire => "Hired, or the AD account created, within the new-hire days (Seats.NewHireDays): hierarchy validation deferred, no investigation now.",
         IncorrectGroup => "Another group's designated leader (not the current one) appears in the holder's chain at the level that group requires; the deepest such group is suggested.",
         DifferentLevel => "The expected leader is in the holder's chain, but not at the required level.",
         Mismatch => "The expected leader is not in the holder's chain, and no other mapped leader fits.",
@@ -62,10 +62,9 @@ public static class SeatAuditRules
     /// </summary>
     public static Result Evaluate(Mapping group, IReadOnlyList<Person> chain, DateTime? hired, DateTime today, int newHireDays, IReadOnlyList<Mapping> all)
     {
+        // A new hire by date only: the hire date, else (from on-premises AD) the day the account was created. A blank
+        // manager alone is not enough: an account from years ago with no manager is missing data, not a new hire.
         if (hired is DateTime h && h.Date > today.AddDays(-newHireDays) && h.Date <= today) return new(NewHire, null, null);
-        // The workbook's new-hire test: manager and hierarchy both blank (in the directory, with no manager above them and
-        // no level), unless the hire date shows the person joined long ago: then their record is missing data, not new.
-        if (chain.Count == 1 && chain[0].Level is null && hired is null) return new(NewHire, null, null);
         if (string.IsNullOrWhiteSpace(group.LeaderUpn) || group.Level is null) return new(UnknownGroup, null, null);
         if (chain.Count == 0 || chain[0].Level is null) return new(MissingData, null, null);
         if (chain[0].Level == 1) return new(Pass, chain[0], null);               // the top of the organization
@@ -107,12 +106,21 @@ public sealed class SeatAuditRow
 }
 
 /// <summary>The audit of every seat holder, read when asked and kept five minutes on each web server.</summary>
-public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.Db insights, IMemoryCache cache, ILogger<SeatAudit> log)
+public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.Db insights, IMemoryCache cache, ILogger<SeatAudit> log, Governance.Application.Integrations.IAdUserApi? ad = null)
 {
     const string CacheKey = "seat-hierarchy-audit";
     public static void Forget(IMemoryCache cache) => cache.Remove(CacheKey);
 
-    public sealed record Outcome(IReadOnlyList<SeatAuditRow> Rows, DateTime TakenUtc, int NewHireDays, bool DirectoryRead, IReadOnlyList<SeatAuditRules.Mapping> Mappings);
+    public sealed record Outcome(IReadOnlyList<SeatAuditRow> Rows, DateTime TakenUtc, int NewHireDays, bool DirectoryRead, IReadOnlyList<SeatAuditRules.Mapping> Mappings, string? AdNote = null);
+
+    /// <summary>
+    /// A holder whose chain the nightly directory cannot give (not in it, or in it with no manager above and no level)
+    /// gets one from on-premises AD: their AD manager's chain, one level below the manager. Pure, for the tests.
+    /// </summary>
+    public static List<SeatAuditRules.Person> ChainFromManager(string upn, string? name, IReadOnlyList<SeatAuditRules.Person> managerChain)
+        => managerChain.Count == 0 ? [] : [new SeatAuditRules.Person(upn, name, managerChain[0].Level is int l ? l + 1 : null), .. managerChain];
+
+    public static bool Blank(IReadOnlyList<SeatAuditRules.Person> chain) => chain.Count == 0 || (chain.Count == 1 && chain[0].Level is null);
 
     public async Task<Outcome> GetAsync()
     {
@@ -145,6 +153,45 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
             Incident.Note(log, ex, "reading manager chains from Copilot Insights' directory for the hierarchy audit");
         }
 
+        // Holders the nightly directory leaves blank: their manager, account date and name from on-premises AD.
+        var adNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string? adNote = null;
+        var blank = members.Select(m => m.UserPrincipalName).OfType<string>().Where(u => Blank(chains.TryGetValue(u, out var c) ? c : [])).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (blank.Count > 0 && ad is not null)
+        {
+            try
+            {
+                var domain = settings.FirstOrDefault(s => s.SettingKey == "Seats.AdDomain")?.SettingValue;
+                var attribute = settings.FirstOrDefault(s => s.SettingKey == "Seats.AdHireDateAttribute")?.SettingValue;
+                var people = await ad.PeopleAsync(blank, string.IsNullOrWhiteSpace(domain) ? null : domain, string.IsNullOrWhiteSpace(attribute) ? null : attribute, CancellationToken.None);
+                var managers = people.Select(p => p.ManagerUpn).OfType<string>().Where(u => !chains.ContainsKey(u)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (managers.Count > 0)
+                    foreach (var r in await insights.QueryAsync<(string Root, string Upn, string? DisplayName, int? Level, int Depth)>(ChainSqlChains, new { upns = System.Text.Json.JsonSerializer.Serialize(managers) }, 600))
+                    {
+                        if (!chains.TryGetValue(r.Root, out var list)) chains[r.Root] = list = [];
+                        list.Add(new(r.Upn, r.DisplayName, r.Level));
+                    }
+                var filled = 0;
+                foreach (var p in people)
+                {
+                    if (!string.IsNullOrWhiteSpace(p.DisplayName)) adNames[p.UserPrincipalName] = p.DisplayName!;
+                    if ((p.HireDate ?? p.Created) is DateTime since && !hired.ContainsKey(p.UserPrincipalName)) hired[p.UserPrincipalName] = since;
+                    if (p.ManagerUpn is { } mu && chains.TryGetValue(mu, out var mc) && ChainFromManager(p.UserPrincipalName, p.DisplayName, mc) is { Count: > 0 } fromAd)
+                    {
+                        chains[p.UserPrincipalName] = fromAd;
+                        filled++;
+                    }
+                }
+                adNote = $"{blank.Count:N0} holders have no manager in Copilot Insights' directory: on-premises AD gave a manager for {filled:N0} and an account date for {people.Count(p => (p.HireDate ?? p.Created) is not null):N0}.";
+            }
+            catch (Exception ex)
+            {
+                adNote = $"{blank.Count:N0} holders have no manager in Copilot Insights' directory, and on-premises AD could not be read for them: they show as missing data. The error is in this web server's Windows Application log.";
+                Incident.Note(log, ex, "reading managers from on-premises AD for the hierarchy audit");
+            }
+        }
+        else if (blank.Count > 0) adNote = $"{blank.Count:N0} holders have no manager in Copilot Insights' directory, and on-premises AD cannot be read from this server: they show as missing data.";
+
         var today = DateTime.UtcNow.Date;
         string? NameOf(string? upn) => upn is not null && chains.TryGetValue(upn, out var c) && c.Count > 0 ? c[0].Name : null;
         var rows = new List<SeatAuditRow>(members.Count);
@@ -157,7 +204,7 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
             rows.Add(new SeatAuditRow
             {
                 MemberObjectId = m.MemberObjectId, Upn = m.UserPrincipalName,
-                Name = m.DisplayName ?? (chain.Count > 0 ? chain[0].Name : null) ?? m.UserPrincipalName ?? m.MemberObjectId.ToString("D"),
+                Name = m.DisplayName ?? (chain.Count > 0 ? chain[0].Name : null) ?? (m.UserPrincipalName is { } an && adNames.TryGetValue(an, out var adn) ? adn : null) ?? m.UserPrincipalName ?? m.MemberObjectId.ToString("D"),
                 GroupName = m.GroupName, GroupPublicId = m.GroupPublicId, LobName = m.LobName,
                 ExpectedLeaderUpn = group.LeaderUpn, ExpectedLeaderName = NameOf(group.LeaderUpn) ?? group.LeaderUpn, ExpectedLevel = group.Level,
                 ActualAtLevelName = r.AtLevel?.Name ?? r.AtLevel?.Upn, ActualAtLevelUpn = r.AtLevel?.Upn,
@@ -166,7 +213,7 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
                 Chain = chain.Count == 0 ? null : string.Join(" > ", chain.AsEnumerable().Reverse().Select(p => p.Name ?? p.Upn)),
             });
         }
-        var outcome = new Outcome(rows.OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), DateTime.UtcNow, newHireDays, read, maps);
+        var outcome = new Outcome(rows.OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), DateTime.UtcNow, newHireDays, read, maps, adNote);
         cache.Set(CacheKey, outcome, TimeSpan.FromMinutes(5));
         return outcome;
     }
