@@ -14,7 +14,7 @@ namespace Governance.Infrastructure;
 /// every call visible, and lets the contract tests replay recorded responses.
 /// </summary>
 public sealed class GraphClient(HttpClient http, IOptions<GraphOptions> options, TenantSettings tenant, ILogger<GraphClient> log)
-    : IDirectoryApi, IEntitlementApi, IAccessReviewApi, IMailSender, ITeamsActivitySender, ITeamsActivityBulkSender, ISeatLicenseApi
+    : IDirectoryApi, IEntitlementApi, IAccessReviewApi, IMailSender, ITeamsActivitySender, ITeamsActivityBulkSender, ISeatLicenseApi, IEntraPeopleApi
 {
     private const string Integration = "Microsoft Graph";
     private const string FullSelect = "id,displayName,userPrincipalName,mail,jobTitle,department,accountEnabled,employeeOrgData,employeeLeaveDateTime,manager";
@@ -386,6 +386,53 @@ public sealed class GraphClient(HttpClient http, IOptions<GraphOptions> options,
     }
 
     private static int Int(JsonElement e, string name) => e.Dec(name) is decimal d ? (int)d : 0;
+
+    // ------------------------------------------------------------------------------------------
+    // People and their manager chains (hierarchy audit)
+    // ------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Each person with every manager above them in one call ($expand=manager($levels=max), an advanced query:
+    /// ConsistencyLevel eventual and $count), eight at a time. Not found: left out. Refused: <see cref="EntraRefusedException"/>.
+    /// </summary>
+    public async Task<IReadOnlyList<EntraPersonData>> PeopleWithManagersAsync(IReadOnlyList<string> userPrincipalNames, CancellationToken ct)
+    {
+        var found = new System.Collections.Concurrent.ConcurrentBag<EntraPersonData>();
+        using var gate = new SemaphoreSlim(8);
+        await Task.WhenAll(userPrincipalNames.Where(u => !string.IsNullOrWhiteSpace(u)).Distinct(StringComparer.OrdinalIgnoreCase).Select(async upn =>
+        {
+            await gate.WaitAsync(ct);
+            try
+            {
+                var url = $"{Base}/users/{Uri.EscapeDataString(upn.Trim())}?$select=id,displayName,userPrincipalName,employeeHireDate"
+                          + "&$expand=manager($levels=max;$select=id,displayName,userPrincipalName)&$count=true";
+                using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                request.Headers.Add("ConsistencyLevel", "eventual");
+                using var response = await http.SendAsync(request, ct);
+                if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest) return;
+                if (response.StatusCode == HttpStatusCode.Forbidden)
+                    throw new EntraRefusedException("Microsoft Graph refused to read users and their managers: the app needs User.Read.All.");
+                await Http.EnsureAsync(response, Integration, ct);
+                using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+                found.Add(ParsePersonWithManagers(doc.RootElement, upn.Trim()));
+            }
+            finally { gate.Release(); }
+        }));
+        return found.ToList();
+    }
+
+    /// <summary>A user with $expand=manager($levels=max): each manager holds the next one up. Pure, for the tests.</summary>
+    public static EntraPersonData ParsePersonWithManagers(JsonElement u, string asked)
+    {
+        var managers = new List<EntraManagerData>();
+        var m = u.Obj("manager");
+        for (var guard = 0; m.ValueKind == JsonValueKind.Object && guard < 40; guard++)
+        {
+            managers.Add(new EntraManagerData(m.Str("userPrincipalName"), m.Str("displayName")));
+            m = m.Obj("manager");
+        }
+        return new EntraPersonData(u.Str("userPrincipalName") ?? asked, u.Str("displayName"), u.Date("employeeHireDate"), managers);
+    }
 
     // ------------------------------------------------------------------------------------------
 

@@ -39,18 +39,29 @@ public sealed class AdGroupReader : IAdGroupApi, IAdUserApi
 
     public Task<IReadOnlyList<AdPersonData>> PeopleAsync(IReadOnlyCollection<string> userPrincipalNames, string? domain, string? hireDateAttribute, CancellationToken ct) => Task.Run(() =>
     {
-        var found = new List<(string Upn, string Dn, string? Name, DateTime? Created, string? ManagerDn)>();
+        var found = new List<(string Upn, string Dn, string? Name, DateTime? Created, string? ManagerDn, string OnPremUpn, string? EmployeeType)>();
+        var asked = new HashSet<string>(userPrincipalNames.Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u.Trim()), StringComparer.OrdinalIgnoreCase);
         using (var gc = GlobalCatalog(domain))
         {
             foreach (var chunk in userPrincipalNames.Where(u => !string.IsNullOrWhiteSpace(u)).Distinct(StringComparer.OrdinalIgnoreCase).Chunk(Chunk))
             {
                 ct.ThrowIfCancellationRequested();
-                var filter = "(&(objectCategory=person)(objectClass=user)(|" + string.Concat(chunk.Select(u => $"(userPrincipalName={AdGroups.Escape(u)})")) + "))";
-                using var s = new DirectorySearcher(gc, filter, ["userPrincipalName", "distinguishedName", "displayName", "whenCreated", "manager"]) { PageSize = 100, SizeLimit = 0 };
+                // By userPrincipalName, mail or SMTP proxy address: Entra ID may use another sign-in than the one on premises.
+                var filter = "(&(objectCategory=person)(objectClass=user)(|" + string.Concat(chunk.Select(u =>
+                    $"(userPrincipalName={AdGroups.Escape(u.Trim())})(mail={AdGroups.Escape(u.Trim())})(proxyAddresses=smtp:{AdGroups.Escape(u.Trim())})")) + "))";
+                using var s = new DirectorySearcher(gc, filter, ["userPrincipalName", "distinguishedName", "displayName", "whenCreated", "manager", "mail", "proxyAddresses", "employeeType"]) { PageSize = 100, SizeLimit = 0 };
                 using var results = s.FindAll();
                 foreach (SearchResult r in results)
-                    if (Str(r, "userprincipalname") is { } upn && Str(r, "distinguishedname") is { } dn)
-                        found.Add((upn, dn, Str(r, "displayname"), Date(r, "whencreated"), Str(r, "manager")));
+                {
+                    if (Str(r, "distinguishedname") is not { } dn) continue;
+                    var own = Str(r, "userprincipalname");
+                    var candidates = new List<string?> { own, Str(r, "mail") };
+                    if (r.Properties.Contains("proxyaddresses"))
+                        foreach (var a in r.Properties["proxyaddresses"])
+                            if (a?.ToString() is { } pa && pa.StartsWith("smtp:", StringComparison.OrdinalIgnoreCase)) candidates.Add(pa[5..]);
+                    if (candidates.FirstOrDefault(c => c is not null && asked.Contains(c)) is { } match && !found.Any(x => string.Equals(x.Upn, match, StringComparison.OrdinalIgnoreCase)))
+                        found.Add((match, dn, Str(r, "displayname"), Date(r, "whencreated"), Str(r, "manager"), own ?? match, Str(r, "employeetype")));
+                }
             }
             // Managers by their distinguished name, to their sign-in.
             var managers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -84,7 +95,8 @@ public sealed class AdGroupReader : IAdGroupApi, IAdUserApi
                     catch (COMException) { /* a domain this account cannot reach: its people keep their account creation date */ }
                 }
             return (IReadOnlyList<AdPersonData>)found.Select(f => new AdPersonData(f.Upn, f.Name, f.Created, hired.TryGetValue(f.Dn, out var h) ? h : null,
-                f.ManagerDn is { } m && managers.TryGetValue(m, out var mu) ? mu : null)).ToList();
+                f.ManagerDn is { } m && managers.TryGetValue(m, out var mu) ? mu : null,
+                string.Equals(f.OnPremUpn, f.Upn, StringComparison.OrdinalIgnoreCase) ? null : f.OnPremUpn, f.EmployeeType, AdGroups.DnsDomainOf(f.Dn))).ToList();
         }
     }, ct);
 

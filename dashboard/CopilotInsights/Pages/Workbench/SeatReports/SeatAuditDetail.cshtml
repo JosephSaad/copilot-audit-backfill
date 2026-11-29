@@ -21,6 +21,7 @@
 
 <form method="get" class="btn-row mt" role="search">
     @if (!string.IsNullOrEmpty(Model.Status)) { <input type="hidden" name="status" value="@Model.Status" /> }
+    @if (Model.MissingView && !string.IsNullOrEmpty(Model.Why)) { <input type="hidden" name="why" value="@Model.Why" /> }
     <label for="grp">Tracking group <help>Show one tracking group's holders only.</help></label>
     <select id="grp" name="group">
         <option value="">Every tracking group</option>
@@ -31,6 +32,41 @@
     <button class="btn btn-small" type="submit">Show</button>
 </form>
 
+@if (Model.MissingView && (Model.WhyCounts.Count > 0 || Model.AdCounts.Count > 0 || Model.EntraCounts.Count > 0))
+{
+    var baseHref = $"/workbench/Reports/SeatAudit/Detail?status={SeatAuditRules.MissingData}" + (Model.Group is Guid gg ? $"&group={gg}" : "") + (string.IsNullOrEmpty(Model.Search) ? "" : $"&q={Uri.EscapeDataString(Model.Search)}");
+    var panels = new (string Title, string Help, string Head, IReadOnlyList<(string Kind, int Count)> Counts)[]
+    {
+        ("1. Copilot Insights' directory", "The nightly directory (from the users' AD domain): why the holder's manager chain does not reach the level their tracking group expects.", "Where the chain breaks", Model.WhyCounts),
+        ("2. On-premises AD", "For holders the directory has no manager for, the audit asks on-premises AD (the Global Catalog) by sign-in, mail and proxy address.", "What AD said", Model.AdCounts),
+        ("3. Entra ID", "For holders still not placed, the audit asks Entra ID for their whole manager chain (the chain Teams shows), and places them under the first manager the directory knows.", "What Entra ID said", Model.EntraCounts),
+    };
+    if (!string.IsNullOrEmpty(Model.Outcome?.AdNote)) { <div class="alert alert-info mt">@Model.Outcome!.AdNote</div> }
+    <div class="grid-3 mt">
+        @foreach (var p in panels.Where(p => p.Counts.Count > 0))
+        {
+            <div class="card">
+                <h2>@p.Title <help>@p.Help Click an answer to list its holders.</help></h2>
+                <table class="stack"><thead><tr><th>@p.Head</th><th class="num">Holders</th><th>How to fix it</th></tr></thead><tbody>
+                @foreach (var (k, n) in p.Counts)
+                {
+                    <tr class="@(Model.Why == k ? "selected" : "")"><td data-label="@p.Head"><a href="@baseHref&why=@k">@SeatAuditWhy.Label(k)</a></td><td class="num" data-label="Holders">@n.ToString("N0")</td><td data-label="How to fix it" class="small">@SeatAuditWhy.Fix(k)</td></tr>
+                }
+                </tbody></table>
+            </div>
+        }
+    </div>
+    if (Model.AdPlaces.Count > 0)
+    {
+        <div class="card mt">
+            <h2>In on-premises AD but not in the directory <help>Holders the nightly directory does not have, though AD has them: their AD domain and employeeType. The directory load reads one domain (-TargetDomain) and only the employee types in -EmployeeTypes, so a domain or type here that the load leaves out is the cause.</help></h2>
+            <table class="stack"><thead><tr><th>AD domain</th><th>employeeType</th><th class="num">Holders</th></tr></thead><tbody>
+            @foreach (var (d, ty, n) in Model.AdPlaces) { <tr><td data-label="AD domain">@d</td><td data-label="employeeType">@ty</td><td class="num" data-label="Holders">@n.ToString("N0")</td></tr> }
+            </tbody></table>
+        </div>
+    }
+    if (!string.IsNullOrEmpty(Model.Why)) { <p class="mt">Showing: <strong>@SeatAuditWhy.Label(Model.Why)</strong> · <a href="@baseHref">every reason</a></p> }
+}
 <div class="card mt">
     <div class="table-wrap">
         <table class="stack">
@@ -50,12 +86,12 @@
             {
                 var isReview = SeatAuditRules.IsReview(r.Status);
                 <tr>
-                    <td data-label="Employee name">@r.Name<div class="small muted">@(r.Upn ?? r.MemberObjectId.ToString("D"))</div>@if (r.HireDate is DateTime h) { <div class="small muted">hired @Ui.Date(h)</div> }</td>
+                    <td data-label="Employee name">@r.Name<div class="small muted">@(r.Upn ?? r.MemberObjectId.ToString("D"))</div>@if (r.HireDate is DateTime h) { <div class="small muted">hired @Ui.Date(h)</div> }@if (r.AdDomain is not null) { <div class="small muted">AD: @r.AdDomain · @r.AdEmployeeType@(r.AdSignIn is null ? "" : " · signs in on premises as " + r.AdSignIn)</div> }</td>
                     <td data-label="Current tracking group">@r.GroupName@if (r.LobName is not null) { <div class="small muted">@r.LobName</div> }</td>
                     <td data-label="Expected leader">@(r.ExpectedLeaderName ?? "")</td>
                     <td data-label="Expected level">@(r.ExpectedLevel is int l ? $"Level {l}" : "")</td>
                     <td data-label="Actual name at expected level" title="@r.Chain">@(r.ActualAtLevelName ?? "")</td>
-                    <td data-label="Primary audit status" class="@(isReview ? "status-review" : r.Status == SeatAuditRules.Pass ? "status-pass" : "status-new")">@SeatAuditRules.Label(r.Status)</td>
+                    <td data-label="Primary audit status" class="@(isReview ? "status-review" : r.Status == SeatAuditRules.Pass ? "status-pass" : "status-new")">@SeatAuditRules.Label(r.Status)@if (r.Why is not null) { <div class="small why">@r.Why</div> }</td>
                     <td data-label="Potential correct tracking group">@(r.PotentialGroup ?? "")</td>
                     <td data-label="Potential correct leader">@(r.PotentialLeaderName ?? "")</td>
                 </tr>

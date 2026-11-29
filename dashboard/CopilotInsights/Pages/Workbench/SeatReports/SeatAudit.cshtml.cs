@@ -108,6 +108,15 @@ public class SeatAuditDetailModel(SeatAudit audit) : GovPage
     public const int Size = 50;
     [BindProperty(SupportsGet = true, Name = "status")] public string? Status { get; set; }
     [BindProperty(SupportsGet = true, Name = "group")] public Guid? Group { get; set; }
+    /// <summary>Missing data only: one reason (a SeatAuditWhy kind or AD kind).</summary>
+    [BindProperty(SupportsGet = true, Name = "why")] public string? Why { get; set; }
+    /// <summary>Missing data: how many holders each reason covers, before the reason filter.</summary>
+    public IReadOnlyList<(string Kind, int Count)> WhyCounts { get; private set; } = Array.Empty<(string, int)>();
+    public IReadOnlyList<(string Kind, int Count)> AdCounts { get; private set; } = Array.Empty<(string, int)>();
+    public IReadOnlyList<(string Kind, int Count)> EntraCounts { get; private set; } = Array.Empty<(string, int)>();
+    /// <summary>Missing data not in the directory but found in on-premises AD: how many, by AD domain and employee type.</summary>
+    public IReadOnlyList<(string Domain, string EmployeeType, int Count)> AdPlaces { get; private set; } = Array.Empty<(string, string, int)>();
+    public bool MissingView => Status == SeatAuditRules.MissingData;
     public IReadOnlyList<SeatAuditRow> Rows { get; private set; } = Array.Empty<SeatAuditRow>();
     public int Total { get; private set; }
     public int Pages => Math.Max(1, (Total + Size - 1) / Size);
@@ -132,7 +141,7 @@ public class SeatAuditDetailModel(SeatAudit audit) : GovPage
     };
 
     /// <summary>The rows a filter and search keep; pure, for the tests.</summary>
-    public static IEnumerable<SeatAuditRow> Filter(IEnumerable<SeatAuditRow> rows, string? status, Guid? group, string? search)
+    public static IEnumerable<SeatAuditRow> Filter(IEnumerable<SeatAuditRow> rows, string? status, Guid? group, string? search, string? why = null)
     {
         var r = status switch
         {
@@ -143,6 +152,7 @@ public class SeatAuditDetailModel(SeatAudit audit) : GovPage
             _ => rows,
         };
         if (group is Guid g) r = r.Where(x => x.GroupPublicId == g);
+        if (!string.IsNullOrWhiteSpace(why)) r = r.Where(x => x.WhyKind == why || x.AdKind == why || x.EntraKind == why);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var q = search.Trim();
@@ -165,7 +175,17 @@ public class SeatAuditDetailModel(SeatAudit audit) : GovPage
         StatusFromPath();
         Outcome = await audit.GetAsync();
         GroupChoices = Outcome.Rows.Select(r => (r.GroupPublicId, r.GroupName)).Distinct().OrderBy(g => g.GroupName, StringComparer.OrdinalIgnoreCase).ToList();
-        return ListSort.By(Filter(Outcome.Rows, Status, Group, Search), Sort, Desc, Keys).ToList();
+        if (MissingView)
+        {
+            var missing = Filter(Outcome.Rows, Status, Group, Search).ToList();
+            WhyCounts = SeatAuditWhy.Kinds.Select(k => (k, missing.Count(x => x.WhyKind == k))).Where(x => x.Item2 > 0).ToList();
+            AdCounts = SeatAuditWhy.AdKinds.Append(SeatAuditWhy.LevelGap).Select(k => (k, missing.Count(x => x.AdKind == k))).Where(x => x.Item2 > 0).ToList();
+            EntraCounts = SeatAuditWhy.EntraKinds.Select(k => (k, missing.Count(x => x.EntraKind == k))).Where(x => x.Item2 > 0).ToList();
+            AdPlaces = missing.Where(x => x.WhyKind == SeatAuditWhy.NotInDirectory && x.AdDomain is not null)
+                .GroupBy(x => (Domain: x.AdDomain!, Type: x.AdEmployeeType ?? "(empty)"))
+                .Select(g => (g.Key.Domain, g.Key.Type, g.Count())).OrderByDescending(x => x.Item3).ToList();
+        }
+        return ListSort.By(Filter(Outcome.Rows, Status, Group, Search, MissingView ? Why : null), Sort, Desc, Keys).ToList();
     }
 
     /// <summary>The headings the list sorts by (?sort=).</summary>
@@ -196,6 +216,7 @@ public class SeatAuditDetailModel(SeatAudit audit) : GovPage
             EmployeeName = r.Name, SignIn = r.Upn, CurrentTrackingGroup = r.GroupName, LineOfBusiness = r.LobName, ExpectedLeader = r.ExpectedLeaderName,
             ExpectedLevel = r.ExpectedLevel is int l ? $"Level {l}" : null, ActualNameAtExpectedLevel = r.ActualAtLevelName, PrimaryAuditStatus = SeatAuditRules.Label(r.Status),
             PotentialCorrectTrackingGroup = r.PotentialGroup, PotentialCorrectLeader = r.PotentialLeaderName, HireDate = r.HireDate?.ToString("yyyy-MM-dd"), ManagerChain = r.Chain,
+            WhyMissing = r.WhyKind is null ? null : SeatAuditWhy.Label(r.WhyKind), WhatAdSaid = r.AdKind is null ? null : SeatAuditWhy.Label(r.AdKind), WhatEntraIdSaid = r.EntraKind is null ? null : SeatAuditWhy.Label(r.EntraKind), AdDomain = r.AdDomain, AdEmployeeType = r.AdEmployeeType, AdSignIn = r.AdSignIn, Details = r.Why,
         }), name);
     }
 }

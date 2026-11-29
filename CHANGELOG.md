@@ -4,6 +4,41 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.7.3] - 2026-11-29
+
+The hierarchy audit's *Missing Data* drilled down, and fewer people in it: every holder says where their manager chain
+breaks and what each source said, and holders the nightly directory misses are placed through on-premises AD (now
+matched by sign-in, mail or proxy address) or, last, Entra ID's manager chain, the one Teams shows.
+
+**Install over 3.7.2** (the change bundle runs from v3.7.2): build and deploy the dashboard
+(docs\BUILD-FROM-SOURCE.md). Nothing changes in either database or on the job server. Entra ID is read with the
+Workbench's existing app and certificate on the web servers; it needs the Microsoft Graph application permission
+User.Read.All (without it, the page says Entra ID refused, and nothing else changes).
+
+### Added
+- **Why each holder is missing data**: *REVIEW - Missing Data* gives each row the reason, and counts that filter the
+  list, in three steps. (1) Copilot Insights' directory: not in it, no manager, manager not in it, chain not reaching
+  the top, nobody at the expected level. (2) On-premises AD: not readable, not found, no manager, manager not in the
+  directory; with each person's AD domain and employeeType, and a table of them by domain and type, which shows a
+  domain or employee type the nightly directory load (`-TargetDomain`, `EmployeeTypes`) leaves out. (3) Entra ID. Each
+  reason says how to fix it. The CSV has the same columns.
+- **Entra ID places holders the directory and AD cannot**: their whole manager chain in one Microsoft Graph call
+  (`$expand=manager($levels=max)`), placed under the first manager the directory knows. Answers are kept six hours on
+  each web server.
+
+### Changed
+- **On-premises AD is searched by sign-in, mail and SMTP proxy address**: a person whose Entra ID sign-in is not
+  their on-premises userPrincipalName is now found, and placed by their on-premises sign-in when the directory knows it.
+
+### Known limits
+- Not tested against a real AD or Entra ID (none on the test machine): the Graph call and the LDAP filter are
+  covered by contract and unit tests of their parsing and rules only.
+- Entra ID is asked one person at a time, eight at once; thousands of holders missing data take a while on the
+  first visit (then six hours from memory).
+- Most missing data comes from the directory load's employee types, not from AD: the load reads only the codes in
+  `EmployeeTypes` (EMP and NONW by default), so accounts of any other type (OTHER, or none) are not in the directory.
+  Add the codes to `EmployeeTypes` in copilot-audit.settings.psd1 (`@()` loads every type) and *Load the directory
+  now*. Check-DirectoryEmployeeTypes.txt (on the 3.7.2 release) counts the accounts by type.
 ## [3.7.2] - 2026-11-28
 
 Seat findings that say what is true: a shortage is raised only when the seats held need more than were bought,

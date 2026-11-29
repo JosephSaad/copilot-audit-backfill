@@ -103,10 +103,138 @@ public sealed class SeatAuditRow
     public DateTime? HireDate { get; init; }
     /// <summary>The manager chain from the top down, as names.</summary>
     public string? Chain { get; init; }
+    /// <summary>For missing data: what is missing (a SeatAuditWhy kind) and, in words, where the chain breaks.</summary>
+    public string? WhyKind { get; init; }
+    public string? Why { get; init; }
+    /// <summary>For missing data: what on-premises AD said (a SeatAuditWhy AD kind), when it was asked.</summary>
+    public string? AdKind { get; init; }
+    /// <summary>For missing data: what Entra ID said (a SeatAuditWhy Entra kind), when it was asked.</summary>
+    public string? EntraKind { get; init; }
+    /// <summary>For missing data found in on-premises AD: their AD domain, employeeType and, when it differs, their AD sign-in.</summary>
+    public string? AdDomain { get; init; }
+    public string? AdEmployeeType { get; init; }
+    public string? AdSignIn { get; init; }
+}
+
+/// <summary>
+/// Why a holder is missing data: where the manager chain breaks in Copilot Insights' directory and what on-premises AD
+/// said about them. Pure, for the tests.
+/// </summary>
+public static class SeatAuditWhy
+{
+    public const string NoSignIn = "NO_SIGNIN", NotInDirectory = "NOT_IN_DIRECTORY", NoManager = "NO_MANAGER",
+        ManagerMissing = "MANAGER_NOT_IN_DIRECTORY", NotUnderTop = "NOT_UNDER_TOP", LevelGap = "LEVEL_GAP";
+    public const string AdUnavailable = "AD_UNAVAILABLE", AdFailed = "AD_FAILED", AdNotFound = "AD_NOT_FOUND",
+        AdNoManager = "AD_NO_MANAGER", AdManagerMissing = "AD_MANAGER_NOT_IN_DIRECTORY", AdManagerNotUnderTop = "AD_MANAGER_NOT_UNDER_TOP";
+
+    public static readonly IReadOnlyList<string> Kinds = [NotInDirectory, NoManager, ManagerMissing, NotUnderTop, LevelGap, NoSignIn];
+    public static readonly IReadOnlyList<string> AdKinds = [AdUnavailable, AdFailed, AdNotFound, AdNoManager, AdManagerMissing, AdManagerNotUnderTop];
+    public const string EntraUnavailable = "ENTRA_UNAVAILABLE", EntraRefused = "ENTRA_REFUSED", EntraFailed = "ENTRA_FAILED", EntraNotFound = "ENTRA_NOT_FOUND",
+        EntraNoManager = "ENTRA_NO_MANAGER", EntraNotInDirectory = "ENTRA_CHAIN_NOT_IN_DIRECTORY";
+    public static readonly IReadOnlyList<string> EntraKinds = [EntraUnavailable, EntraRefused, EntraFailed, EntraNotFound, EntraNoManager, EntraNotInDirectory];
+
+    public static string Label(string kind) => kind switch
+    {
+        NotInDirectory => "Not in the directory",
+        NoManager => "No manager in the directory",
+        ManagerMissing => "Manager not in the directory",
+        NotUnderTop => "Chain does not reach the top",
+        LevelGap => "Nobody at the expected level",
+        NoSignIn => "No sign-in",
+        AdUnavailable => "AD not readable from this server",
+        AdFailed => "AD read failed",
+        AdNotFound => "Not found in AD",
+        AdNoManager => "No manager in AD",
+        AdManagerMissing => "AD manager not in the directory",
+        AdManagerNotUnderTop => "AD manager's chain does not reach the top",
+        EntraUnavailable => "Entra ID not readable from this server",
+        EntraRefused => "Entra ID refused (User.Read.All)",
+        EntraFailed => "Entra ID read failed",
+        EntraNotFound => "Not found in Entra ID",
+        EntraNoManager => "No manager in Entra ID",
+        EntraNotInDirectory => "Entra ID chain has nobody in the directory",
+        _ => kind,
+    };
+
+    public static string Fix(string kind) => kind switch
+    {
+        NotInDirectory => "The nightly directory load (tools\\Export-UsersWithHierarchy-ToSql.ps1) left them out: it reads one domain (-TargetDomain) and only the employee types in -EmployeeTypes (EMP and NONW unless the settings file says otherwise); its log counts those skipped. The table below gives each one's AD domain and employee type.",
+        NoManager => "Set the manager attribute on their AD account; the next nightly directory load picks it up.",
+        ManagerMissing => "The manager is not in the nightly directory (another domain, a disabled or service account): fix the manager attribute, or bring that account into the directory load.",
+        NotUnderTop => "Someone in the chain has no manager and is not the top of the organization (Admin › Access › Settings): set that person's manager in AD.",
+        LevelGap => "The chain reaches the top but skips the expected level: check the levels on Hierarchy mapping and the managers in the chain.",
+        NoSignIn => "The seat read has no sign-in for this member: check the account in Entra ID.",
+        AdUnavailable => "This web server cannot reach on-premises AD (no domain, or not joined): set Seats.AdDomain on Seat groups.",
+        AdFailed => "Reading on-premises AD failed: the error is in this web server's Windows Application log.",
+        AdNotFound => "No AD account has this sign-in as its userPrincipalName in the Global Catalog.",
+        AdNoManager => "Their AD account has no manager: set it in AD.",
+        AdManagerMissing => "Their AD manager is not in Copilot Insights' nightly directory.",
+        AdManagerNotUnderTop => "Their AD manager is in the directory, but that manager's chain does not reach the top.",
+        EntraUnavailable => "This web server has no Microsoft Graph connection (the Workbench's Tenant section and certificate).",
+        EntraRefused => "Grant the Workbench's app the Microsoft Graph application permission User.Read.All (admin consent).",
+        EntraFailed => "Reading Entra ID failed: the error is in this web server's Windows Application log.",
+        EntraNotFound => "No Entra ID user has this sign-in.",
+        EntraNoManager => "Their Entra ID account has no manager (it comes from on-premises AD through Entra Connect).",
+        EntraNotInDirectory => "Entra ID has a manager chain, but none of those managers is in Copilot Insights' nightly directory: the directory load misses that part of the organization.",
+        _ => "",
+    };
+
+    /// <summary>What Entra ID said about a holder still not placed. <paramref name="state"/>: UNAVAILABLE, REFUSED, FAILED or READ. Pure, for the tests.</summary>
+    public static (string Kind, string Text) ExplainEntra(string state, Governance.Application.Integrations.EntraPersonData? person) => state switch
+    {
+        "UNAVAILABLE" => (EntraUnavailable, "Entra ID cannot be read from this server."),
+        "REFUSED" => (EntraRefused, "Entra ID refused to read their manager (User.Read.All)."),
+        "FAILED" => (EntraFailed, "Entra ID could not be read (the error is in this server's Application log)."),
+        _ when person is null => (EntraNotFound, "Not found in Entra ID."),
+        _ when person.Managers.Count == 0 => (EntraNoManager, "In Entra ID with no manager."),
+        _ => (EntraNotInDirectory, $"Entra ID's chain ({string.Join(" > ", person.Managers.AsEnumerable().Reverse().Select(m => m.DisplayName ?? m.UserPrincipalName))}) has nobody in Copilot Insights' directory."),
+    };
+
+    /// <summary>
+    /// <paramref name="directory"/> is the chain Copilot Insights' directory gave (the holder first, empty when not in it),
+    /// <paramref name="stopManager"/> the manager of its last person when that manager is not in the directory.
+    /// <paramref name="adState"/> is null when AD was not asked, else "UNAVAILABLE", "FAILED" or "READ";
+    /// <paramref name="adManager"/> the AD manager's sign-in when AD found the person (empty string: found, no manager);
+    /// <paramref name="adChain"/> that manager's chain in the directory, and <paramref name="adStopManager"/> where it stops.
+    /// </summary>
+    public static (string Kind, string? AdKind, string Text) Explain(string? upn, IReadOnlyList<SeatAuditRules.Person> directory, string? stopManager,
+        string? adState, string? adManager, IReadOnlyList<SeatAuditRules.Person> adChain, string? adStopManager, int? expectedLevel)
+    {
+        if (string.IsNullOrWhiteSpace(upn)) return (NoSignIn, null, "The seat read has no sign-in for this member, so the directory cannot be searched.");
+        static string Who(SeatAuditRules.Person p) => p.Name ?? p.Upn;
+        string kind, text;
+        if (directory.Count == 0) { kind = NotInDirectory; text = "Not in Copilot Insights' directory."; }
+        else if (directory[^1].Level is int && expectedLevel is int el) { kind = LevelGap; text = $"Their chain reaches the top, but nobody in it is at level {el}: {string.Join(" > ", directory.Reverse().Select(p => $"{Who(p)} (level {p.Level?.ToString() ?? "?"})"))}."; }
+        else if (directory.Count == 1 && stopManager is null) { kind = NoManager; text = "In Copilot Insights' directory with no manager."; }
+        else if (stopManager is not null) { kind = ManagerMissing; text = directory.Count == 1 ? $"Their manager {stopManager} is not in Copilot Insights' directory." : $"Their chain stops at {Who(directory[^1])}, whose manager {stopManager} is not in Copilot Insights' directory."; }
+        else { kind = NotUnderTop; text = $"Their chain ends at {Who(directory[^1])}, who has no manager and is not the top of the organization."; }
+
+        if (adState is null) return (kind, null, text);
+        string adKind, adText;
+        switch (adState)
+        {
+            case "UNAVAILABLE": adKind = AdUnavailable; adText = "On-premises AD cannot be read from this server."; break;
+            case "FAILED": adKind = AdFailed; adText = "On-premises AD could not be read (the error is in this server's Application log)."; break;
+            default:
+                if (adManager is null) { adKind = AdNotFound; adText = "Not found in on-premises AD by this sign-in."; }
+                else if (adManager.Length == 0) { adKind = AdNoManager; adText = "In on-premises AD with no manager."; }
+                else if (adChain.Count == 0) { adKind = AdManagerMissing; adText = $"Their AD manager {adManager} is not in Copilot Insights' directory."; }
+                else if (adChain[^1].Level is int && expectedLevel is int al) { adKind = LevelGap; adText = $"Their AD manager {Who(adChain[0])}'s chain reaches the top, but nobody in it is at level {al}."; }
+                else
+                {
+                    adKind = AdManagerNotUnderTop;
+                    adText = adStopManager is not null
+                        ? $"Their AD manager {Who(adChain[0])}'s chain stops at {Who(adChain[^1])}, whose manager {adStopManager} is not in the directory."
+                        : $"Their AD manager {Who(adChain[0])}'s chain ends at {Who(adChain[^1])}, who has no manager and is not the top of the organization.";
+                }
+                break;
+        }
+        return (kind, adKind, text + " " + adText);
+    }
 }
 
 /// <summary>The audit of every seat holder, read when asked and kept five minutes on each web server.</summary>
-public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.Db insights, IMemoryCache cache, ILogger<SeatAudit> log, Governance.Application.Integrations.IAdUserApi? ad = null)
+public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.Db insights, IMemoryCache cache, ILogger<SeatAudit> log, Governance.Application.Integrations.IAdUserApi? ad = null, Governance.Application.Integrations.IEntraPeopleApi? entra = null)
 {
     const string CacheKey = "seat-hierarchy-audit";
     public static void Forget(IMemoryCache cache) => cache.Remove(CacheKey);
@@ -122,6 +250,24 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
 
     public static bool Blank(IReadOnlyList<SeatAuditRules.Person> chain) => chain.Count == 0 || (chain.Count == 1 && chain[0].Level is null);
 
+    /// <summary>
+    /// A holder's chain from Entra ID's managers (nearest first): up to the first manager the directory places at a level,
+    /// then that manager's directory chain; each person below is one level deeper. Empty when no manager is placed. Pure, for the tests.
+    /// </summary>
+    public static List<SeatAuditRules.Person> ChainFromEntra(string upn, string? name, IReadOnlyList<Governance.Application.Integrations.EntraManagerData> managers,
+        IReadOnlyDictionary<string, List<SeatAuditRules.Person>> directory)
+    {
+        for (var i = 0; i < managers.Count; i++)
+            if (managers[i].UserPrincipalName is { } mu && directory.TryGetValue(mu, out var dc) && dc.Count > 0 && dc[0].Level is int level)
+            {
+                var list = new List<SeatAuditRules.Person> { new(upn, name, level + i + 1) };
+                for (var j = 0; j < i; j++) list.Add(new(managers[j].UserPrincipalName ?? "", managers[j].DisplayName, level + i - j));
+                list.AddRange(dc);
+                return list;
+            }
+        return [];
+    }
+
     public async Task<Outcome> GetAsync()
     {
         if (cache.TryGetValue(CacheKey, out Outcome? known) && known is not null) return known;
@@ -135,14 +281,16 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
             .Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var chains = new Dictionary<string, List<SeatAuditRules.Person>>(StringComparer.OrdinalIgnoreCase);
         var hired = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        var stops = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var read = true;
         try
         {
             var json = System.Text.Json.JsonSerializer.Serialize(upns);
-            foreach (var r in await insights.QueryAsync<(string Root, string Upn, string? DisplayName, int? Level, int Depth)>(ChainSqlChains, new { upns = json }, 600))
+            foreach (var r in await insights.QueryAsync<(string Root, string Upn, string? DisplayName, int? Level, int Depth, string? ManagerUpn)>(ChainSqlChains, new { upns = json }, 600))
             {
                 if (!chains.TryGetValue(r.Root, out var list)) chains[r.Root] = list = [];
                 list.Add(new(r.Upn, r.DisplayName, r.Level));
+                stops[r.Root] = string.Equals(r.ManagerUpn, r.Upn, StringComparison.OrdinalIgnoreCase) ? null : r.ManagerUpn;   // the last row's manager: set when the chain breaks on someone not in the directory
             }
             foreach (var r in await insights.QueryAsync<(string Upn, DateTime? Hired)>(HireSql, new { upns = json }, 600))
                 if (r.Hired is DateTime h) hired[r.Upn] = h;
@@ -153,10 +301,28 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
             Incident.Note(log, ex, "reading manager chains from Copilot Insights' directory for the hierarchy audit");
         }
 
+        async Task ReadChainsAsync(IEnumerable<string> roots)
+        {
+            var list = roots.Where(u => !string.IsNullOrWhiteSpace(u) && !chains.ContainsKey(u)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (list.Count == 0) return;
+            foreach (var r in await insights.QueryAsync<(string Root, string Upn, string? DisplayName, int? Level, int Depth, string? ManagerUpn)>(ChainSqlChains, new { upns = System.Text.Json.JsonSerializer.Serialize(list) }, 600))
+            {
+                if (!chains.TryGetValue(r.Root, out var l)) chains[r.Root] = l = [];
+                l.Add(new(r.Upn, r.DisplayName, r.Level));
+                stops[r.Root] = string.Equals(r.ManagerUpn, r.Upn, StringComparison.OrdinalIgnoreCase) ? null : r.ManagerUpn;
+            }
+        }
+        bool Placed(string u) => chains.TryGetValue(u, out var c) && !Blank(c) && c.Any(p => p.Level is int);
+
         // Holders the nightly directory leaves blank: their manager, account date and name from on-premises AD.
         var adNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        string? adNote = null;
-        var blank = members.Select(m => m.UserPrincipalName).OfType<string>().Where(u => Blank(chains.TryGetValue(u, out var c) ? c : [])).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var adManagers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // found in AD: their manager, "" for none
+        var adOwnUpn = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);     // found in AD under another sign-in
+        var adFacts = new Dictionary<string, Governance.Application.Integrations.AdPersonData>(StringComparer.OrdinalIgnoreCase);
+        var directory = new Dictionary<string, List<SeatAuditRules.Person>>(chains, StringComparer.OrdinalIgnoreCase);   // before AD fills any
+        string? adState = null;
+        var notes = new List<string>();
+        var blank = members.Select(m => m.UserPrincipalName).OfType<string>().Select(u => u.Trim()).Where(u => Blank(chains.TryGetValue(u, out var c) ? c : [])).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (blank.Count > 0 && ad is not null)
         {
             try
@@ -164,34 +330,98 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
                 var domain = settings.FirstOrDefault(s => s.SettingKey == "Seats.AdDomain")?.SettingValue;
                 var attribute = settings.FirstOrDefault(s => s.SettingKey == "Seats.AdHireDateAttribute")?.SettingValue;
                 var people = await ad.PeopleAsync(blank, string.IsNullOrWhiteSpace(domain) ? null : domain, string.IsNullOrWhiteSpace(attribute) ? null : attribute, CancellationToken.None);
-                var managers = people.Select(p => p.ManagerUpn).OfType<string>().Where(u => !chains.ContainsKey(u)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                if (managers.Count > 0)
-                    foreach (var r in await insights.QueryAsync<(string Root, string Upn, string? DisplayName, int? Level, int Depth)>(ChainSqlChains, new { upns = System.Text.Json.JsonSerializer.Serialize(managers) }, 600))
-                    {
-                        if (!chains.TryGetValue(r.Root, out var list)) chains[r.Root] = list = [];
-                        list.Add(new(r.Upn, r.DisplayName, r.Level));
-                    }
-                var filled = 0;
+                adState = "READ";
+                foreach (var p in people)
+                {
+                    adManagers[p.UserPrincipalName] = p.ManagerUpn ?? "";
+                    adFacts[p.UserPrincipalName] = p;
+                    if (p.OnPremisesUpn is { } own) adOwnUpn[p.UserPrincipalName] = own;
+                }
+                // The directory may know them under their on-premises sign-in, and their manager under theirs.
+                await ReadChainsAsync(people.Select(p => p.OnPremisesUpn).OfType<string>().Concat(people.Select(p => p.ManagerUpn).OfType<string>()));
+                int byOwn = 0, filled = 0;
                 foreach (var p in people)
                 {
                     if (!string.IsNullOrWhiteSpace(p.DisplayName)) adNames[p.UserPrincipalName] = p.DisplayName!;
                     if ((p.HireDate ?? p.Created) is DateTime since && !hired.ContainsKey(p.UserPrincipalName)) hired[p.UserPrincipalName] = since;
-                    if (p.ManagerUpn is { } mu && chains.TryGetValue(mu, out var mc) && ChainFromManager(p.UserPrincipalName, p.DisplayName, mc) is { Count: > 0 } fromAd)
+                    if (p.OnPremisesUpn is { } own && chains.TryGetValue(own, out var oc) && !Blank(oc))
+                    {
+                        chains[p.UserPrincipalName] = oc;
+                        byOwn++;
+                    }
+                    else if (p.ManagerUpn is { } mu && chains.TryGetValue(mu, out var mc) && ChainFromManager(p.UserPrincipalName, p.DisplayName, mc) is { Count: > 0 } fromAd)
                     {
                         chains[p.UserPrincipalName] = fromAd;
                         filled++;
                     }
                 }
-                adNote = $"{blank.Count:N0} holders have no manager in Copilot Insights' directory: on-premises AD gave a manager for {filled:N0} and an account date for {people.Count(p => (p.HireDate ?? p.Created) is not null):N0}.";
+                notes.Add($"{blank.Count:N0} holders have no manager in Copilot Insights' directory. On-premises AD found {people.Count:N0} of them"
+                          + (byOwn > 0 ? $" ({byOwn:N0} under another sign-in, which the directory knows)" : "") + $" and gave a manager chain for {filled:N0}.");
             }
             catch (Exception ex)
             {
-                adNote = $"{blank.Count:N0} holders have no manager in Copilot Insights' directory, and on-premises AD could not be read for them: they show as missing data. The error is in this web server's Windows Application log.";
+                adState = "FAILED";
+                notes.Add($"{blank.Count:N0} holders have no manager in Copilot Insights' directory, and on-premises AD could not be read for them (the error is in this web server's Windows Application log).");
                 Incident.Note(log, ex, "reading managers from on-premises AD for the hierarchy audit");
             }
         }
-        else if (blank.Count > 0) adNote = $"{blank.Count:N0} holders have no manager in Copilot Insights' directory, and on-premises AD cannot be read from this server: they show as missing data.";
+        else if (blank.Count > 0)
+        {
+            adState = "UNAVAILABLE";
+            notes.Add($"{blank.Count:N0} holders have no manager in Copilot Insights' directory, and on-premises AD cannot be read from this server.");
+        }
 
+        // Still not placed: Entra ID, whose manager chain is the one Teams shows.
+        var entraState = (string?)null;
+        var entraPeople = new Dictionary<string, Governance.Application.Integrations.EntraPersonData?>(StringComparer.OrdinalIgnoreCase);
+        var unplaced = blank.Where(u => !Placed(u)).ToList();
+        if (unplaced.Count > 0 && entra is null) entraState = "UNAVAILABLE";
+        else if (unplaced.Count > 0)
+        {
+            try
+            {
+                var ask = new List<string>();
+                foreach (var u in unplaced)
+                    if (cache.TryGetValue("entra-person:" + u.ToLowerInvariant(), out Governance.Application.Integrations.EntraPersonData? cached)) entraPeople[u] = cached; else ask.Add(u);
+                if (ask.Count > 0)
+                {
+                    var got = (await entra!.PeopleWithManagersAsync(ask, CancellationToken.None)).GroupBy(p => p.UserPrincipalName, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+                    foreach (var u in ask)
+                    {
+                        got.TryGetValue(u, out var p);
+                        entraPeople[u] = p;
+                        cache.Set("entra-person:" + u.ToLowerInvariant(), p, TimeSpan.FromHours(6));
+                    }
+                }
+                entraState = "READ";
+                await ReadChainsAsync(entraPeople.Values.OfType<Governance.Application.Integrations.EntraPersonData>().SelectMany(p => p.Managers.Select(m => m.UserPrincipalName)).OfType<string>());
+                var filled = 0;
+                foreach (var (u, p) in entraPeople)
+                {
+                    if (p is null) continue;
+                    if (!string.IsNullOrWhiteSpace(p.DisplayName)) adNames.TryAdd(u, p.DisplayName!);
+                    if (p.HireDate is DateTime h && !hired.ContainsKey(u)) hired[u] = h;
+                    if (ChainFromEntra(u, p.DisplayName, p.Managers, chains) is { Count: > 0 } fromEntra)
+                    {
+                        chains[u] = fromEntra;
+                        filled++;
+                    }
+                }
+                notes.Add($"Entra ID was asked about the {unplaced.Count:N0} still not placed: it found {entraPeople.Values.Count(p => p is not null):N0} and gave a manager chain that reaches the directory for {filled:N0}.");
+            }
+            catch (Governance.Application.Integrations.EntraRefusedException)
+            {
+                entraState = "REFUSED";
+                notes.Add($"Entra ID refused to read the managers of the {unplaced.Count:N0} still not placed: the Workbench's app needs the Microsoft Graph permission User.Read.All.");
+            }
+            catch (Exception ex)
+            {
+                entraState = "FAILED";
+                notes.Add($"Entra ID could not be read for the {unplaced.Count:N0} still not placed (the error is in this web server's Windows Application log).");
+                Incident.Note(log, ex, "reading managers from Entra ID for the hierarchy audit");
+            }
+        }
+        var adNote = notes.Count == 0 ? null : string.Join(" ", notes);
         var today = DateTime.UtcNow.Date;
         string? NameOf(string? upn) => upn is not null && chains.TryGetValue(upn, out var c) && c.Count > 0 ? c[0].Name : null;
         var rows = new List<SeatAuditRow>(members.Count);
@@ -201,6 +431,20 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
             var chain = m.UserPrincipalName is { } u && chains.TryGetValue(u, out var c) ? c : [];
             DateTime? hire = m.UserPrincipalName is { } hu && hired.TryGetValue(hu, out var hd) ? hd : null;
             var r = SeatAuditRules.Evaluate(group, chain, hire, today, newHireDays, maps);
+            (string Kind, string? AdKind, string Text)? why = null;
+            (string Kind, string Text)? entraWhy = null;
+            if (r.Status == SeatAuditRules.MissingData)
+            {
+                var upn = m.UserPrincipalName?.Trim();
+                var dir = upn is not null && directory.TryGetValue(upn, out var dc) ? dc : [];
+                var asked = upn is not null && blank.Contains(upn, StringComparer.OrdinalIgnoreCase);
+                var adm = upn is not null && adManagers.TryGetValue(upn, out var am) ? am : null;
+                var adChain = adm is { Length: > 0 } && chains.TryGetValue(adm, out var ac) ? ac : [];
+                why = SeatAuditWhy.Explain(upn, dir, upn is not null ? stops.GetValueOrDefault(upn) : null, asked ? adState : null, adm, adChain,
+                    adm is { Length: > 0 } ? stops.GetValueOrDefault(adm) : null, group.Level);
+                if (upn is not null && unplaced.Contains(upn, StringComparer.OrdinalIgnoreCase) && entraState is not null)
+                    entraWhy = SeatAuditWhy.ExplainEntra(entraState, entraPeople.GetValueOrDefault(upn));
+            }
             rows.Add(new SeatAuditRow
             {
                 MemberObjectId = m.MemberObjectId, Upn = m.UserPrincipalName,
@@ -211,6 +455,11 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
                 Status = r.Status, PotentialGroup = r.Potential?.GroupName, PotentialLeaderName = r.Potential is null ? null : NameOf(r.Potential.LeaderUpn) ?? r.Potential.LeaderUpn,
                 HireDate = hire,
                 Chain = chain.Count == 0 ? null : string.Join(" > ", chain.AsEnumerable().Reverse().Select(p => p.Name ?? p.Upn)),
+                WhyKind = why?.Kind, AdKind = why?.AdKind, EntraKind = entraWhy?.Kind,
+                AdDomain = why is not null && m.UserPrincipalName is { } fu && adFacts.TryGetValue(fu.Trim(), out var fact) ? fact.Domain : null,
+                AdEmployeeType = why is not null && m.UserPrincipalName is { } fu2 && adFacts.TryGetValue(fu2.Trim(), out var fact2) ? fact2.EmployeeType ?? "(empty)" : null,
+                AdSignIn = why is not null && m.UserPrincipalName is { } fu3 && adFacts.TryGetValue(fu3.Trim(), out var fact3) ? fact3.OnPremisesUpn : null,
+                Why = why is null ? null : entraWhy is null ? why.Value.Text : why.Value.Text + " " + entraWhy.Value.Text,
             });
         }
         var outcome = new Outcome(rows.OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), DateTime.UtcNow, newHireDays, read, maps, adNote);
@@ -228,7 +477,7 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
             SELECT c.Root, m.Upn, m.DisplayName, m.ManagerUpn, m.Level, c.Depth + 1
             FROM c JOIN dash.Person AS m ON m.Upn = c.ManagerUpn
             WHERE c.Depth < 20 AND c.ManagerUpn <> c.Upn)
-        SELECT Root, Upn, DisplayName, CAST(Level AS int) AS Level, Depth FROM c ORDER BY Root, Depth OPTION (MAXRECURSION 25);
+        SELECT Root, Upn, DisplayName, CAST(Level AS int) AS Level, Depth, ManagerUpn FROM c ORDER BY Root, Depth OPTION (MAXRECURSION 25);
         """;
 
     /// <summary>Hire dates from the license load, where it recorded them.</summary>

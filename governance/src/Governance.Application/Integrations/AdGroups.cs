@@ -28,12 +28,18 @@ public interface IAdUserApi
     /// <summary>
     /// The people found, searched in the forest's Global Catalog (<paramref name="domain"/>: a domain or server to reach it
     /// by; null: the server's own forest). <paramref name="hireDateAttribute"/>, when named, is read from each person's
-    /// own domain. Those not found are left out.
+    /// own domain. A sign-in is matched to the account's userPrincipalName, mail or an SMTP proxy address: the Entra ID
+    /// sign-in is not always the on-premises one. Those not found are left out.
     /// </summary>
     Task<IReadOnlyList<AdPersonData>> PeopleAsync(IReadOnlyCollection<string> userPrincipalNames, string? domain, string? hireDateAttribute, CancellationToken ct);
 }
 
-public sealed record AdPersonData(string UserPrincipalName, string? DisplayName, DateTime? Created, DateTime? HireDate, string? ManagerUpn);
+/// <summary>
+/// One person found. <paramref name="UserPrincipalName"/> is the sign-in asked for; <paramref name="OnPremisesUpn"/> the
+/// account's own userPrincipalName in AD, when the person was found by mail or proxy address under another one.
+/// </summary>
+public sealed record AdPersonData(string UserPrincipalName, string? DisplayName, DateTime? Created, DateTime? HireDate, string? ManagerUpn, string? OnPremisesUpn = null,
+    string? EmployeeType = null, string? Domain = null);
 
 public sealed record AdGroupData(Guid ObjectGuid, string DistinguishedName, string Name, bool DuplicateName = false);
 
