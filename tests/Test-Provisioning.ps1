@@ -226,10 +226,15 @@ Assert-That ((@($n[0].Arguments.EmployeeTypes) -join ',') -eq 'EMP' -and $n[0].A
     'the directory step reads AD with no Graph sign-in'
 # DepartmentAttribute, in the settings, is where the nightly directory load finds the department.
 Assert-That (-not $n[0].Arguments.ContainsKey('DepartmentAttribute')) 'the directory step passes no -DepartmentAttribute unless the settings name one (it reads department)'
-$dn = Get-PipelineStep -Setting ($s + @{ DepartmentAttribute = @('pncUCustom08', 'department') }) -Today $today -Root 'R:'
-Assert-That ((@($dn[0].Arguments.DepartmentAttribute) -join ',') -eq 'pncUCustom08,department') 'DepartmentAttribute in the settings reaches the directory step, in order'
-$dn1 = Get-PipelineStep -Setting ($s + @{ DepartmentAttribute = 'pncUCustom08' }) -Today $today -Root 'R:'
-Assert-That ((@($dn1[0].Arguments.DepartmentAttribute) -join ',') -eq 'pncUCustom08') 'one attribute written as a string works too'
+# OtherDomains (3.7.4): more users' domains, passed on with their own employee types.
+$od = @{}; foreach ($k in $s.Keys) { $od[$k] = $s[$k] }; $od.OtherDomains = @('prod.contoso.net'); $od.OtherDomainEmployeeTypes = @()
+$odStep = (Get-PipelineStep -Setting $od -Today $today -Root 'R:')[0]   # the directory step comes first, as $n[0] is
+Assert-That ((@($odStep.Arguments.OtherDomains) -join ',') -eq 'prod.contoso.net' -and $odStep.Arguments.ContainsKey('OtherDomainEmployeeTypes') -and @($odStep.Arguments.OtherDomainEmployeeTypes).Count -eq 0 -and -not $n[0].Arguments.ContainsKey('OtherDomains')) `
+    'OtherDomains and OtherDomainEmployeeTypes in the settings reach the directory step, and nothing when they are not set'
+$dn = Get-PipelineStep -Setting ($s + @{ DepartmentAttribute = @('extensionAttribute8', 'department') }) -Today $today -Root 'R:'
+Assert-That ((@($dn[0].Arguments.DepartmentAttribute) -join ',') -eq 'extensionAttribute8,department') 'DepartmentAttribute in the settings reaches the directory step, in order'
+$dn1 = Get-PipelineStep -Setting ($s + @{ DepartmentAttribute = 'extensionAttribute8' }) -Today $today -Root 'R:'
+Assert-That ((@($dn1[0].Arguments.DepartmentAttribute) -join ',') -eq 'extensionAttribute8') 'one attribute written as a string works too'
 $dn0 = Get-PipelineStep -Setting ($s + @{ DepartmentAttribute = @() }) -Today $today -Root 'R:'
 Assert-That (-not $dn0[0].Arguments.ContainsKey('DepartmentAttribute')) 'an empty DepartmentAttribute passes nothing'
 
@@ -362,13 +367,13 @@ $read2 = Import-PowerShellDataFile -LiteralPath $f2
 Assert-That (@($read2.EmployeeTypes).Count -eq 0 -and $read2.IncludeLeaveDates -eq $true -and $read2.At -eq '03:30' -and $read2.Custom -eq 'kept') 'and writes them all back, a key it does not know included'
 
 # DepartmentAttribute is a setting of its own: given, saved, read back and kept by a re-run; there is no default.
-$dm = Merge-Setting -Saved @{ SqlServer = 'SQL1' } -Given @{ DepartmentAttribute = [string[]] @('pncUCustom08', 'department') }
-Assert-That ((@($dm.DepartmentAttribute) -join ',') -eq 'pncUCustom08,department') '-DepartmentAttribute given is a setting'
+$dm = Merge-Setting -Saved @{ SqlServer = 'SQL1' } -Given @{ DepartmentAttribute = [string[]] @('extensionAttribute8', 'department') }
+Assert-That ((@($dm.DepartmentAttribute) -join ',') -eq 'extensionAttribute8,department') '-DepartmentAttribute given is a setting'
 $f3 = Join-Path $tmp 'dept.psd1'
 Set-Content -LiteralPath $f3 -Value (ConvertTo-SettingText $dm)
 $read3 = Import-PowerShellDataFile -LiteralPath $f3
-Assert-That ((@($read3.DepartmentAttribute) -join ',') -eq 'pncUCustom08,department') 'it reads back from the settings file in order'
-Assert-That ((@((Merge-Setting -Saved $read3 -Given @{ TenantId = 'contoso.onmicrosoft.com' }).DepartmentAttribute) -join ',') -eq 'pncUCustom08,department') 'a re-run keeps it'
+Assert-That ((@($read3.DepartmentAttribute) -join ',') -eq 'extensionAttribute8,department') 'it reads back from the settings file in order'
+Assert-That ((@((Merge-Setting -Saved $read3 -Given @{ TenantId = 'contoso.onmicrosoft.com' }).DepartmentAttribute) -join ',') -eq 'extensionAttribute8,department') 'a re-run keeps it'
 Assert-That (-not (Merge-Setting -Saved @{ SqlServer = 'SQL1' } -Given @{}).Contains('DepartmentAttribute')) 'with none given there is no default: the directory load reads department'
 $ip = (Get-Command (Join-Path (Join-Path $root 'tools') 'Install-CopilotJobServer.ps1')).Parameters['DepartmentAttribute']
 Assert-That ($null -ne $ip -and @($ip.Attributes | Where-Object { $_ -is [System.Management.Automation.ValidatePatternAttribute] }).Count -eq 1) 'the installer takes -DepartmentAttribute, an attribute name and nothing else'
@@ -432,14 +437,14 @@ Assert-That (@($fab | Where-Object { $_.Arguments.Database -eq 'CopilotAudit' })
 Assert-That ((Get-PipelineTenant -Setting $multi -Only 'Fabrikam').Count -eq 1) '-Tenant runs one'
 # A tenant reads the shared DepartmentAttribute, or its own.
 $deptMulti = @{} + $multi
-$deptMulti.DepartmentAttribute = @('pncUCustom08', 'department')
+$deptMulti.DepartmentAttribute = @('extensionAttribute8', 'department')
 $deptMulti.Tenants = @(@{ Name = 'Fabrikam'; TenantId = 'fabrikam.onmicrosoft.com'; ClientId = 'f1'; Database = 'CopilotAudit_Fabrikam'; TargetDomain = 'fabrikam.local'; DepartmentAttribute = @('extensionAttribute3') })
 $dts = Get-PipelineTenant -Setting $deptMulti
 $plan0 = Get-PipelineStep -Setting $dts[0] -Today $today -Root 'R:'     # the plan is one array: filter it from a variable, as above
 $plan1 = Get-PipelineStep -Setting $dts[1] -Today $today -Root 'R:'
 $dirStep0 = @($plan0 | Where-Object { $_.Name -eq 'User directory from AD' })[0]
 $dirStep1 = @($plan1 | Where-Object { $_.Name -eq 'User directory from AD' })[0]
-Assert-That ((@($dirStep0.Arguments.DepartmentAttribute) -join ',') -eq 'pncUCustom08,department' -and (@($dirStep1.Arguments.DepartmentAttribute) -join ',') -eq 'extensionAttribute3') `
+Assert-That ((@($dirStep0.Arguments.DepartmentAttribute) -join ',') -eq 'extensionAttribute8,department' -and (@($dirStep1.Arguments.DepartmentAttribute) -join ',') -eq 'extensionAttribute3') `
     'each tenant''s directory step reads the shared DepartmentAttribute, or the tenant''s own'
 $bad = try { Get-PipelineTenant -Setting $multi -Only 'Nobody'; '' } catch { $_.Exception.Message }
 Assert-That ($bad -like '*No tenant*Contoso, Fabrikam*') 'an unknown -Tenant lists the tenants there are'

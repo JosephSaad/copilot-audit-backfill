@@ -148,12 +148,12 @@ function Get-Entry([hashtable] $Extra, [string[]] $Attribute) {
 
 # Department: the first attribute named that has a value.
 Assert-That ((Get-Entry @{ department = 'Finance' }).dept -eq 'Finance') 'by default the department is AD''s department'
-Assert-That ($null -eq (Get-Entry @{ pncucustom08 = 'Applied Research' }).dept) 'by default a custom attribute is not read'
-Assert-That ((Get-Entry @{ pncucustom08 = 'Applied Research' } 'pncUCustom08').dept -eq 'Applied Research') '-DepartmentAttribute pncUCustom08 reads the custom attribute (any case)'
-Assert-That ((Get-Entry @{ pncucustom08 = 'Applied Research'; department = 'Finance' } 'pncUCustom08', 'department').dept -eq 'Applied Research') 'the first attribute with a value wins'
-Assert-That ((Get-Entry @{ department = 'Finance' } 'pncUCustom08', 'department').dept -eq 'Finance') 'a missing first attribute falls back to the next'
-Assert-That ((Get-Entry @{ pncucustom08 = '   '; department = 'Finance' } 'pncUCustom08', 'department').dept -eq 'Finance') 'a first attribute that is only spaces falls back too'
-Assert-That ($null -eq (Get-Entry @{ company = 'x' } 'pncUCustom08', 'department').dept) 'no attribute with a value gives no department'
+Assert-That ($null -eq (Get-Entry @{ extensionattribute8 = 'Applied Research' }).dept) 'by default a custom attribute is not read'
+Assert-That ((Get-Entry @{ extensionattribute8 = 'Applied Research' } 'extensionAttribute8').dept -eq 'Applied Research') '-DepartmentAttribute extensionAttribute8 reads the custom attribute (any case)'
+Assert-That ((Get-Entry @{ extensionattribute8 = 'Applied Research'; department = 'Finance' } 'extensionAttribute8', 'department').dept -eq 'Applied Research') 'the first attribute with a value wins'
+Assert-That ((Get-Entry @{ department = 'Finance' } 'extensionAttribute8', 'department').dept -eq 'Finance') 'a missing first attribute falls back to the next'
+Assert-That ((Get-Entry @{ extensionattribute8 = '   '; department = 'Finance' } 'extensionAttribute8', 'department').dept -eq 'Finance') 'a first attribute that is only spaces falls back too'
+Assert-That ($null -eq (Get-Entry @{ company = 'x' } 'extensionAttribute8', 'department').dept) 'no attribute with a value gives no department'
 Assert-That ((Get-Entry @{ extensionattribute3 = 'Risk' } 'extensionAttribute3').dept -eq 'Risk' -and (Get-Entry @{ 'x-y' = 'Ops' } 'x-y').dept -eq 'Ops') 'any attribute name, hyphens included'
 
 # Country: co, else the English name of the two-letter code in c.
@@ -166,7 +166,7 @@ Assert-That ((ConvertFrom-CountryCode 'CAN') -eq 'CAN' -and (ConvertFrom-Country
 Assert-That ($null -eq (ConvertFrom-CountryCode '') -and $null -eq (ConvertFrom-CountryCode $null) -and $null -eq (ConvertFrom-CountryCode '  ')) 'a blank code is nothing'
 
 # The rest of the entry is unchanged, and the row carries both.
-$e = Get-Entry @{ pncucustom08 = 'Applied Research'; c = 'CA'; mail = 'pl1@mail.contoso.com' } 'pncUCustom08'
+$e = Get-Entry @{ extensionattribute8 = 'Applied Research'; c = 'CA'; mail = 'pl1@mail.contoso.com' } 'extensionAttribute8'
 Assert-That ($e.upn -eq 'pl1@contoso.com' -and $e.disp -eq 'Pat Lee' -and $e.title -eq 'Architect' -and $e.div -eq 'Shared Services' -and $e.etype -eq 'NONW' -and
              $e.uac -eq 512 -and $null -eq $e.expires -and $null -eq $e.sid -and $e.mail -eq 'pl1@mail.contoso.com') 'the other attributes read as before'
 $row = (ConvertTo-UserDirectoryTable -Entries @($e) -EmployeeTypeMap $map -EmployeeTypes @('EMP', 'NONW')).Table.Rows[0]
@@ -185,7 +185,7 @@ Assert-That ((ConvertTo-UserDirectoryTable -Entries $entries -EmployeeTypeMap $m
 # The parameter takes an attribute name and nothing else: it is read into a directory search.
 $cmd = Get-Command (Join-Path (Join-Path $root 'tools') 'Export-UsersWithHierarchy-ToSql.ps1')
 $pattern = @($cmd.Parameters['DepartmentAttribute'].Attributes | Where-Object { $_ -is [System.Management.Automation.ValidatePatternAttribute] })[0].RegexPattern
-Assert-That (@('pncUCustom08', 'department', 'extensionAttribute3', 'x-y' | Where-Object { $_ -notmatch $pattern }).Count -eq 0 -and
+Assert-That (@('extensionAttribute8', 'department', 'extensionAttribute3', 'x-y' | Where-Object { $_ -notmatch $pattern }).Count -eq 0 -and
              @('bad name', 'a;b', '1abc', '(x)', '*', 'a=b' | Where-Object { $_ -match $pattern }).Count -eq 0) `
     '-DepartmentAttribute accepts attribute names, and not a space, a separator, a leading digit or a filter character'
 # ---------------------------------------------------------------------------
@@ -213,6 +213,43 @@ Assert-That ((Get-Entry @{ co = 'USA' }).country -eq 'United States' -and (Get-E
 Assert-That ($script:CountryRenamed.Count -eq 1 -and $script:CountryRenamed['USA -> United States'] -eq 1) "each spelling changed is counted for the log, and one already right is not ($(($script:CountryRenamed.Keys | Sort-Object) -join '; '))"
 Assert-That ((ConvertTo-DirectoryEntry -Properties (New-PropertyBag ($person + @{ co = 'usa' })) -CountryNames @{ 'United States' = 'US' }).country -eq 'US') 'an entry takes the names it is given'
 
+# ---------------------------------------------------------------------------
+Write-Host "`nOther users' domains: keyed by mail, chains across domains" -ForegroundColor Cyan
+
+function New-ProdEntry {
+    param([string] $Id, [string] $Manager, [string] $Mail, [string] $ManagerDn)
+    ConvertTo-OtherDomainEntry ([pscustomobject]@{
+        dn = "CN=$Id,OU=Users,DC=prod,DC=contoso,DC=net"; upn = "$Id@prod.contoso.net"; mail = $Mail; disp = "Name $Id"
+        title = $null; dept = 'Branch'; div = $null; off = $null; city = $null; country = $null; company = $null; etype = $null
+        mgr = $(if ($ManagerDn) { $ManagerDn } elseif ($Manager) { "CN=$Manager,OU=Users,DC=prod,DC=contoso,DC=net" })
+        uac = 512; sid = $null; expires = $null
+    })
+}
+$two = @(
+    New-Entry 'chief' $null
+    New-Entry 'exec' 'chief'
+    New-Entry 'both' 'exec' -Upn 'both@contoso.com'                                   # in the first domain too
+    New-ProdEntry 'PT1' -Mail 'region.lead@contoso.com' -ManagerDn 'CN=exec,OU=Users,DC=contoso,DC=com'   # reports across domains
+    New-ProdEntry 'LL2' 'PT1' -Mail 'jane@contoso.com'                               # the Microsoft 365 sign-in is the mail
+    New-ProdEntry 'XX3' 'PT1' -Mail $null                                              # no mail: not loaded
+    New-ProdEntry 'MM4' 'XX3' -Mail 'below.nomail@contoso.com'                         # reports to one with no mail
+    New-ProdEntry 'DP5' 'PT1' -Mail 'both@contoso.com'                                 # the first domain's wins
+)
+$r2 = ConvertTo-UserDirectoryTable -Entries $two -EmployeeTypeMap $map -EmployeeTypes @('EMP', 'NONW')
+$rows2 = @{}; foreach ($x in $r2.Table.Rows) { $rows2[$x.UserPrincipalName] = $x }
+$jane = $rows2['jane@contoso.com']
+Assert-That ($null -ne $jane) 'a person in another domain is keyed by mail, their Microsoft 365 sign-in, not their employee-ID UPN'
+Assert-That (-not $rows2.ContainsKey('LL2@prod.contoso.net')) 'their on-premises UPN is not a key'
+Assert-That ($jane.ManagerUPN -eq 'region.lead@contoso.com' -and $jane.Mgr1 -eq 'Name chief' -and $jane.Mgr2 -eq 'Name exec' -and $jane.Mgr3 -eq 'Name PT1' -and $jane.OrgDepth -eq 3) `
+    "the chain runs across domains to the top ($($jane.Mgr1) > $($jane.Mgr2) > $($jane.Mgr3))"
+Assert-That ($jane.EmployeeType -is [DBNull]) 'an empty employee type in another domain is loaded (every type by default)'
+Assert-That ($rows2['below.nomail@contoso.com'].ManagerUPN -eq 'region.lead@contoso.com' -and $rows2['below.nomail@contoso.com'].OrgDepth -eq 4) `
+    'someone whose manager has no mail reports to the next one up with a key, and keeps their depth'
+Assert-That ($r2.Skipped.OtherDomainNoMail -eq 1 -and $r2.Skipped.OtherDomainLoaded -eq 3) "counted: $($r2.Skipped.OtherDomainLoaded) loaded from other domains, $($r2.Skipped.OtherDomainNoMail) without mail"
+Assert-That ($rows2['both@contoso.com'].ManagerUPN -eq 'exec@contoso.com' -and $r2.Skipped.DuplicateUpn -eq 1) 'a key both domains have keeps the first domain''s person'
+$r3 = ConvertTo-UserDirectoryTable -Entries $two -EmployeeTypes @('EMP', 'NONW') -OtherDomainEmployeeTypes @('EMP')
+Assert-That (-not (@($r3.Table.Rows) | Where-Object { $_.UserPrincipalName -eq 'jane@contoso.com' })) 'OtherDomainEmployeeTypes filters the other domains, as EmployeeTypes does the first'
+Assert-That (@($r3.Table.Rows | Where-Object { $_.UserPrincipalName -eq 'exec@contoso.com' }).Count -eq 1) 'and leaves the first domain to EmployeeTypes'
 Write-Host ''
 if ($script:Failures.Count) { Write-Host "$($script:Failures.Count) assertion(s) failed." -ForegroundColor Red; exit 1 }
 Write-Host 'All user directory tests passed.' -ForegroundColor Green

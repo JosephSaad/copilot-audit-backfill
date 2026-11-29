@@ -10597,7 +10597,7 @@ figure changes. If your directory keeps the department in another attribute, set
   ends with what to run, in order. RUNBOOK section 5g says how to read it, and how to rebuild
   everything from the stored records without searching the audit log again.
 - **The department can come from another AD attribute.** `tools\Export-UsersWithHierarchy-ToSql.ps1
-  -DepartmentAttribute pncUCustom08, department` reads the first attribute with a value, so a
+  -DepartmentAttribute extensionAttribute8, department` reads the first attribute with a value, so a
   directory that keeps the department in a custom attribute needs no edit to the script. Set
   `DepartmentAttribute` in `copilot-audit.settings.psd1`, or pass `-DepartmentAttribute` to
   `Install-CopilotJobServer.ps1`, so the nightly run reads the same; a tenant can have its own. The

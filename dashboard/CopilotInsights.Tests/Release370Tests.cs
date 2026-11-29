@@ -66,7 +66,7 @@ public class Release370Tests
         Assert.Equal(SeatAuditRules.NewHire, SeatAuditRules.Evaluate(fin, blank, today.AddDays(-20), today, 90, [fin, cib]).Status);
         // The manager from on-premises AD gives the chain: one level below the manager, then the manager's chain.
         var managerChain = new List<P> { new("boss@contoso.com", "boss", 3), new("robert@contoso.com", "robert", 2), new("ceo@contoso.com", "ceo", 1) };
-        var fromAd = SeatAudit.ChainFromManager("amanda@contoso.com", "Amanda", managerChain);
+        var fromAd = SeatAudit.ChainFromManager("jane@contoso.com", "Jane", managerChain);
         Assert.Equal((4, 4), (fromAd.Count, fromAd[0].Level ?? 0));
         Assert.Equal(SeatAuditRules.Pass, SeatAuditRules.Evaluate(fin, fromAd, new DateTime(2014, 5, 1), today, 90, [fin, cib]).Status);
         Assert.True(SeatAudit.Blank(blank));
@@ -212,19 +212,19 @@ public class Release371Tests
 public class SeatAuditWhyTests
 {
     static readonly Governance.Application.Integrations.EntraManagerData[] Managers =
-        [new("jared@contoso.com", "Jared"), new("melissa@contoso.com", "Melissa"), new("alex@contoso.com", "Alex"), new("bill@contoso.com", "Bill")];
+        [new("sam@contoso.com", "Sam"), new("pat@contoso.com", "Pat"), new("lee@contoso.com", "Lee"), new("kim@contoso.com", "Kim")];
 
     [Fact]
     public void Entra_places_a_holder_under_the_first_manager_the_directory_knows()
     {
         var directory = new Dictionary<string, List<P>>(StringComparer.OrdinalIgnoreCase)
         {
-            ["alex@contoso.com"] = [new("alex@contoso.com", "Alex", 3), new("mark@contoso.com", "Mark", 2), new("bill@contoso.com", "Bill", 1)],
+            ["lee@contoso.com"] = [new("lee@contoso.com", "Lee", 3), new("mark@contoso.com", "Mark", 2), new("kim@contoso.com", "Kim", 1)],
         };
-        var chain = SeatAudit.ChainFromEntra("amanda@contoso.com", "Amanda", Managers, directory);
-        Assert.Equal(["amanda@contoso.com", "jared@contoso.com", "melissa@contoso.com", "alex@contoso.com", "mark@contoso.com", "bill@contoso.com"], chain.Select(p => p.Upn));
+        var chain = SeatAudit.ChainFromEntra("jane@contoso.com", "Jane", Managers, directory);
+        Assert.Equal(["jane@contoso.com", "sam@contoso.com", "pat@contoso.com", "lee@contoso.com", "mark@contoso.com", "kim@contoso.com"], chain.Select(p => p.Upn));
         Assert.Equal([6, 5, 4, 3, 2, 1], chain.Select(p => p.Level ?? 0));
-        Assert.Empty(SeatAudit.ChainFromEntra("amanda@contoso.com", "Amanda", Managers, new Dictionary<string, List<P>>()));
+        Assert.Empty(SeatAudit.ChainFromEntra("jane@contoso.com", "Jane", Managers, new Dictionary<string, List<P>>()));
     }
 
     [Fact]
@@ -248,7 +248,7 @@ public class SeatAuditWhyTests
         Assert.Equal(SeatAuditWhy.EntraNoManager, SeatAuditWhy.ExplainEntra("READ", new("a@contoso.com", "A", null, [])).Kind);
         var notIn = SeatAuditWhy.ExplainEntra("READ", new("a@contoso.com", "A", null, Managers));
         Assert.Equal(SeatAuditWhy.EntraNotInDirectory, notIn.Kind);
-        Assert.Contains("Bill > Alex > Melissa > Jared", notIn.Text);
+        Assert.Contains("Kim > Lee > Pat > Sam", notIn.Text);
         Assert.All(SeatAuditWhy.Kinds.Concat(SeatAuditWhy.AdKinds).Concat(SeatAuditWhy.EntraKinds), k => Assert.NotEqual("", SeatAuditWhy.Fix(k)));
     }
 
@@ -262,5 +262,25 @@ public class SeatAuditWhyTests
         };
         Assert.Equal(["A"], Governance.Web.Pages.Reports.SeatAuditDetailModel.Filter(rows, SeatAuditRules.MissingData, null, null, SeatAuditWhy.EntraNotInDirectory).Select(r => r.Name));
         Assert.Equal(["B"], Governance.Web.Pages.Reports.SeatAuditDetailModel.Filter(rows, SeatAuditRules.MissingData, null, null, SeatAuditWhy.NoManager).Select(r => r.Name));
+    }
+}
+
+/// <summary>The directory load across several domains: the setting typed on Directory quality, and the audit asking AD and Entra ID about anyone not placed.</summary>
+public class OtherDomainsTests
+{
+    [Fact]
+    public void Other_domains_are_typed_as_a_list_and_checked()
+    {
+        Assert.Equal("prod.contoso.net, eu.contoso.net", CopilotInsights.Pages.Admin.DirectoryModel.OtherDomainsValue(" prod.contoso.net; eu.contoso.net,PROD.contoso.net "));
+        Assert.Null(CopilotInsights.Pages.Admin.DirectoryModel.OtherDomainsValue("  "));
+        Assert.Throws<ArgumentException>(() => CopilotInsights.Pages.Admin.DirectoryModel.OtherDomainsValue("prod.contoso.net, not a domain!"));
+    }
+
+    [Fact]
+    public void A_chain_that_reaches_no_level_is_not_placed_and_is_asked_about()
+    {
+        Assert.True(SeatAudit.Blank([new P("rob@contoso.com", "Rob", null), new P("dana@contoso.com", "Dana", null)]));
+        Assert.False(SeatAudit.Blank([new P("rob@contoso.com", "Rob", 4), new P("max@contoso.com", "Max", 3)]));
+        Assert.True(SeatAudit.Blank([]));
     }
 }

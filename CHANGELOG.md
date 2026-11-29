@@ -4,6 +4,43 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.7.4] - 2026-11-29
+
+The user directory across several domains: where some people's accounts sit in another domain than the users' domain,
+signing in on premises with an ID of their own and to Microsoft 365 with their mail address, the nightly load now
+reads that domain too and keys them by mail, so they are in the directory, the org chart and every report. The
+hierarchy audit also asks on-premises AD and Entra ID about anyone whose chain stops short of a known level.
+
+**Install over 3.7.3** (the change bundle runs from v3.7.3): the bundle updates the job server's scripts
+(`tools\Export-UsersWithHierarchy-ToSql.ps1`, `Invoke-CopilotPipeline.ps1`) where it is split; build and deploy the
+dashboard (docs\BUILD-FROM-SOURCE.md). Nothing changes in the Workbench
+database; nothing needs to run in the Copilot database (the new setting is written the first time it is saved, and
+`Install-CopilotAudit.ps1` adds its description on the next install). Then name the other domains on Admin › Directory
+quality › *Other users' domains* and press *Load the directory now*.
+
+### Added
+- **Other users' domains** (Admin › Directory quality, or `OtherDomains` in copilot-audit.settings.psd1, which the
+  page overrides): more domains the nightly directory load reads after the users' domain. Their people are keyed by
+  mail, the Microsoft 365 sign-in, with only those with mail loaded, of every employee type unless
+  `OtherDomainEmployeeTypes` names some; someone in the users' domain with the same key wins; a manager in any of the
+  domains joins the chain. One of them may be the domain the job server is in. A domain that cannot be read stops the
+  load, and the directory keeps the last one. The load's log counts, per run, the people each other domain added.
+
+### Fixed
+- **Holders whose chain stopped at someone outside the directory stayed missing data**: on-premises AD and Entra ID
+  were asked only about holders with no chain at all. Now anyone whose chain reaches no known level is looked up.
+
+### Changed
+- Change bundles leave out the Workbench's tests and demo seeder, as they leave out the other tests.
+- Examples and tests use placeholder names only.
+
+### Known limits
+- Not tested against a real directory with two domains: the load's rules (keys, chains across domains, filters,
+  duplicates) are covered by script tests without AD.
+- The role groups and the weekly report's two groups are still read from the users' domain only: a member whose
+  account is in another domain is not counted there.
+- Disabled accounts with mail in another domain are loaded too, as disabled accounts are in the users' domain: they
+  attribute past Copilot use, and are not counted as People in the directory.
 ## [3.7.3] - 2026-11-29
 
 The hierarchy audit's *Missing Data* drilled down, and fewer people in it: every holder says where their manager chain
@@ -3783,7 +3820,7 @@ figure changes. If your directory keeps the department in another attribute, set
   ends with what to run, in order. RUNBOOK section 5g says how to read it, and how to rebuild
   everything from the stored records without searching the audit log again.
 - **The department can come from another AD attribute.** `tools\Export-UsersWithHierarchy-ToSql.ps1
-  -DepartmentAttribute pncUCustom08, department` reads the first attribute with a value, so a
+  -DepartmentAttribute extensionAttribute8, department` reads the first attribute with a value, so a
   directory that keeps the department in a custom attribute needs no edit to the script. Set
   `DepartmentAttribute` in `copilot-audit.settings.psd1`, or pass `-DepartmentAttribute` to
   `Install-CopilotJobServer.ps1`, so the nightly run reads the same; a tenant can have its own. The
