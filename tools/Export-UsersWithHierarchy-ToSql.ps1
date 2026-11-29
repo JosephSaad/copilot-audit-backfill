@@ -197,7 +197,7 @@ function Get-DirectoryEntry {
     $searcher.SizeLimit    = 0
     $searcher.CacheResults = $false
     $load = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-    foreach ($a in @('userPrincipalName', 'mail', 'displayName', 'title', 'division',
+    foreach ($a in @('userPrincipalName', 'mail', 'displayName', 'title', 'division', 'sAMAccountName', 'cn',
                      'physicalDeliveryOfficeName', 'l', 'co', 'c', 'company', 'employeeType', 'manager',
                      'distinguishedName', 'userAccountControl', 'objectSid', 'accountExpires') + @($DepartmentAttribute)) {
         if ($load.Add($a)) { [void] $searcher.PropertiesToLoad.Add($a) }
@@ -355,6 +355,8 @@ function ConvertTo-DirectoryEntry {
         company = Get-DirectoryValue $p 'company'
         etype   = Get-DirectoryValue $p 'employeetype'
         mgr     = Get-DirectoryValue $p 'manager'
+        sam     = Get-DirectoryValue $p 'samaccountname'
+        cn      = Get-DirectoryValue $p 'cn'
         uac     = [int] (Get-DirectoryValue $p 'useraccountcontrol')
         sid     = Get-DirectorySid $p
         expires = ConvertFrom-AccountExpiry (Get-DirectoryValue $p 'accountexpires')
@@ -372,6 +374,98 @@ function ConvertTo-OtherDomainEntry {
     $Entry | Add-Member -NotePropertyName other -NotePropertyValue $true -Force
     $Entry.upn = if ([string]::IsNullOrWhiteSpace($Entry.mail)) { $null } else { ([string] $Entry.mail).Trim() }
     $Entry
+}
+
+function Join-OtherDomainTwin {
+    <#
+        Links each account of -OtherDomains to the same person's account in TargetDomain, its twin: the one with the same
+        sAMAccountName, else whose sAMAccountName or CN is its CN (an organization that gives a person an account in each
+        domain under one ID). Then:
+          - a chain that reaches an other-domain account with no mail (no key, often a manager whose mailbox account is in
+            TargetDomain) goes on through its twin, instead of stopping there;
+          - an other-domain person with mail takes what their own account lacks from their twin: the manager, title,
+            department, division, office, city, country, company and employee type.
+        Returns how many accounts were linked. Pure, for the tests: it changes the entries in place.
+    #>
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]] $Entries)
+    $bySam = [System.Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
+    $byCn  = [System.Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($e in $Entries) {
+        if ($e.PSObject.Properties['other'] -and $e.other) { continue }
+        if ($e.PSObject.Properties['sam'] -and $e.sam -and -not $bySam.ContainsKey($e.sam)) { $bySam[$e.sam] = $e }
+        if ($e.PSObject.Properties['cn'] -and $e.cn -and -not $byCn.ContainsKey($e.cn)) { $byCn[$e.cn] = $e }
+    }
+    $twinOf = [System.Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)   # dn of a keyless other account -> its twin's dn
+    $linked = 0
+    foreach ($e in $Entries) {
+        if (-not ($e.PSObject.Properties['other'] -and $e.other)) { continue }
+        $twin = $null
+        $sam = if ($e.PSObject.Properties['sam']) { $e.sam }
+        $cn  = if ($e.PSObject.Properties['cn']) { $e.cn }
+        if ($sam -and $bySam.TryGetValue($sam, [ref] $twin)) { }
+        elseif ($cn -and $bySam.TryGetValue($cn, [ref] $twin)) { }
+        elseif ($cn -and $byCn.TryGetValue($cn, [ref] $twin)) { }
+        if (-not $twin) { continue }
+        $linked++
+        $e | Add-Member -NotePropertyName twin -NotePropertyValue ([string] $twin.dn) -Force
+        if ([string]::IsNullOrWhiteSpace($e.upn)) { if ($e.dn -and $twin.dn) { $twinOf[$e.dn] = $twin.dn } ; continue }
+        foreach ($n in 'mgr', 'title', 'dept', 'div', 'off', 'city', 'country', 'company', 'etype') {
+            if ([string]::IsNullOrWhiteSpace([string] $e.$n) -and -not [string]::IsNullOrWhiteSpace([string] $twin.$n)) { $e.$n = $twin.$n }
+        }
+    }
+    # Whoever reports to a keyless other-domain account reports to its twin.
+    foreach ($e in $Entries) {
+        $to = $null
+        if ($e.mgr -and $twinOf.TryGetValue([string] $e.mgr, [ref] $to)) { $e.mgr = $to }
+    }
+    $linked
+}
+
+function Select-OtherDomainCopilotUser {
+    <#
+        Keeps, of the other domains' accounts with no twin in TargetDomain, only the Copilot users: those whose key (their
+        mail) is in -CopilotUsers, the people in the Copilot audit data and the Copilot license holders. The rest lose their
+        key, so they are not loaded, but still carry a chain (as any account without a UPN does). An account with a twin
+        needs nothing here: its twin, in TargetDomain, is the one loaded. Returns how many were left out. Pure, for the tests.
+    #>
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]] $Entries,
+          [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.HashSet[string]] $CopilotUsers)
+    $left = 0
+    foreach ($e in $Entries) {
+        if (-not ($e.PSObject.Properties['other'] -and $e.other)) { continue }
+        if ($e.PSObject.Properties['twin'] -and $e.twin) { continue }
+        if ([string]::IsNullOrWhiteSpace($e.upn) -or $CopilotUsers.Contains([string] $e.upn)) { continue }
+        $e.upn = $null
+        $left++
+    }
+    $left
+}
+
+function Get-CopilotUserKey {
+    <#
+        The sign-ins of the Copilot users the audit database knows: everyone in the Copilot audit data (bi.DimUser) and
+        everyone the license load found with a Copilot license (audit.CopilotLicense). Read from the summary tables, not
+        from the interactions themselves. Empty when neither table is there yet.
+    #>
+    param([Parameter(Mandatory)][string] $ConnString)
+    $set = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $conn = [System.Data.SqlClient.SqlConnection]::new($ConnString)
+    $conn.Open()
+    try {
+        $cmd = $conn.CreateCommand()
+        $cmd.CommandTimeout = 600
+        $cmd.CommandText = @"
+IF OBJECT_ID(N'bi.DimUser', N'U') IS NOT NULL EXEC (N'SELECT UserPrincipalName FROM bi.DimUser;');
+IF OBJECT_ID(N'audit.CopilotLicense', N'U') IS NOT NULL EXEC (N'SELECT UserPrincipalName FROM audit.CopilotLicense WHERE IsCopilotLic = 1;');
+"@
+        $r = $cmd.ExecuteReader()
+        try {
+            do { while ($r.Read()) { if (-not $r.IsDBNull(0)) { [void] $set.Add([string] $r.GetValue(0)) } } } while ($r.NextResult())
+        }
+        finally { $r.Dispose() }
+    }
+    finally { $conn.Dispose() }
+    , $set
 }
 
 function ConvertFrom-AccountExpiry {
@@ -873,6 +967,19 @@ function Invoke-Main {
         $more = Get-DirectoryEntry -Domain $od -DepartmentAttribute $DepartmentAttribute -CountryNames $CountryNames -Other
         Write-Log ("{0:N0} user object(s) read from {1}, {2:N0} with mail." -f $more.Count, $od, @($more | Where-Object { $_.upn }).Count)
         $entries.AddRange($more)
+    }
+    if ($OtherDomains.Count -gt 0) {
+        $twins = Join-OtherDomainTwin -Entries $entries
+        Write-Log ("{0:N0} account(s) in {1} linked to the same person's account in {2} (same sAMAccountName or CN): chains go on through them, and missing attributes come from them." -f $twins, ($OtherDomains -join ', '), $TargetDomain)
+        # Of the accounts with no twin, only Copilot users are loaded: the rest are thin accounts reports have no use for.
+        $copilotUsers = Get-CopilotUserKey -ConnString $connStr
+        if ($copilotUsers.Count -eq 0) {
+            Write-Log 'No Copilot users are known yet (no bi.DimUser or audit.CopilotLicense rows): every account with mail and no twin in the other domains is loaded.' -Level WARN
+        }
+        else {
+            $notCopilot = Select-OtherDomainCopilotUser -Entries $entries -CopilotUsers $copilotUsers
+            Write-Log ("{0:N0} account(s) in {1} with no twin and no Copilot use or license left out ({2:N0} Copilot users known)." -f $notCopilot, ($OtherDomains -join ', '), $copilotUsers.Count)
+        }
     }
     # Said each night, so a spelling nobody expected to be changed is seen, and one that was missed is not in the list.
     if ($script:CountryRenamed.Count -gt 0) {

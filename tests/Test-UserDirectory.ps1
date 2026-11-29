@@ -250,6 +250,49 @@ Assert-That ($rows2['both@contoso.com'].ManagerUPN -eq 'exec@contoso.com' -and $
 $r3 = ConvertTo-UserDirectoryTable -Entries $two -EmployeeTypes @('EMP', 'NONW') -OtherDomainEmployeeTypes @('EMP')
 Assert-That (-not (@($r3.Table.Rows) | Where-Object { $_.UserPrincipalName -eq 'jane@contoso.com' })) 'OtherDomainEmployeeTypes filters the other domains, as EmployeeTypes does the first'
 Assert-That (@($r3.Table.Rows | Where-Object { $_.UserPrincipalName -eq 'exec@contoso.com' }).Count -eq 1) 'and leaves the first domain to EmployeeTypes'
+# ---------------------------------------------------------------------------
+Write-Host "`nOther users' domains: an account linked to the same person's account in the users' domain" -ForegroundColor Cyan
+
+function Add-Id($e, [string] $Sam) { $e | Add-Member -NotePropertyName sam -NotePropertyValue $Sam -Force; $e | Add-Member -NotePropertyName cn -NotePropertyValue $Sam -Force; $e }
+$tw = @(
+    (Add-Id (New-Entry 'boss2' $null) 'BOSS2')
+    (Add-Id (New-Entry 'mgr2' 'boss2') 'XY100')                                        # the manager's mailbox account, in the users' domain
+    (Add-Id (New-ProdEntry 'XY100' -Mail $null -ManagerDn $null) 'XY100')              # the same manager in the other domain: no mail, no manager
+    (Add-Id (New-ProdEntry 'AB200' 'XY100' -Mail 'pat@contoso.com') 'AB200')           # reports to the keyless account
+    (Add-Id (New-ProdEntry 'CD300' $null -Mail 'sam@contoso.com') 'CD300')             # thin account: no manager, title or department
+    (Add-Id (New-Entry 'cd300' 'mgr2' -Upn 'cd300@contoso.com') 'CD300')               # their twin in the users' domain has them
+)
+$tw[4].dept = $null
+$linked = Join-OtherDomainTwin -Entries $tw
+$rt = ConvertTo-UserDirectoryTable -Entries $tw -EmployeeTypes @('EMP', 'NONW')
+$rowsT = @{}; foreach ($x in $rt.Table.Rows) { $rowsT[$x.UserPrincipalName] = $x }
+Assert-That ($linked -eq 2) "two other-domain accounts are linked to their twins by the same ID ($linked)"
+Assert-That ($rowsT['pat@contoso.com'].ManagerUPN -eq 'mgr2@contoso.com' -and $rowsT['pat@contoso.com'].Mgr1 -eq 'Name boss2') `
+    'reporting to a keyless other-domain account, the chain goes on through its twin to the top'
+Assert-That ($rowsT['sam@contoso.com'].ManagerUPN -eq 'mgr2@contoso.com' -and $rowsT['sam@contoso.com'].JobTitle -eq 'Title cd300' -and $rowsT['sam@contoso.com'].Department -eq 'Finance') `
+    'a thin other-domain account takes its manager, title and department from its twin'
+Assert-That ((Join-OtherDomainTwin -Entries @((New-Entry 'solo' $null))) -eq 0) 'with no other domain, nothing is linked'
+# ---------------------------------------------------------------------------
+Write-Host "`nOther users' domains: an account with no twin is loaded only for a Copilot user" -ForegroundColor Cyan
+
+$cp = @(
+    (Add-Id (New-Entry 'boss3' $null) 'BOSS3')
+    (Add-Id (New-Entry 'twin3' 'boss3' -Upn 'twin3@contoso.com') 'TW300')
+    (Add-Id (New-ProdEntry 'TW300' -Mail 'twin3@contoso.com' -ManagerDn $null) 'TW300')                       # has a twin: the twin is loaded
+    (Add-Id (New-ProdEntry 'CU400' -Mail 'copilot.user@contoso.com' -ManagerDn 'CN=twin3,OU=Users,DC=contoso,DC=com') 'CU400')   # no twin, a Copilot user
+    (Add-Id (New-ProdEntry 'TH500' -Mail 'thin@contoso.com' -ManagerDn 'CN=twin3,OU=Users,DC=contoso,DC=com') 'TH500')           # no twin, no Copilot use
+    (Add-Id (New-ProdEntry 'BE600' -Mail 'below.thin@contoso.com' -ManagerDn 'CN=TH500,OU=Users,DC=prod,DC=contoso,DC=net') 'BE600')  # reports to the thin one
+)
+$null = Join-OtherDomainTwin -Entries $cp
+$known = [System.Collections.Generic.HashSet[string]]::new([string[]] @('Copilot.User@contoso.com', 'below.thin@contoso.com'), [StringComparer]::OrdinalIgnoreCase)
+$left = Select-OtherDomainCopilotUser -Entries $cp -CopilotUsers $known
+$rc = ConvertTo-UserDirectoryTable -Entries $cp -EmployeeTypes @('EMP', 'NONW')
+$rowsC = @{}; foreach ($x in $rc.Table.Rows) { $rowsC[$x.UserPrincipalName] = $x }
+Assert-That ($left -eq 1 -and -not $rowsC.ContainsKey('thin@contoso.com')) "an account with no twin and no Copilot use or license is left out ($left)"
+Assert-That ($rowsC.ContainsKey('copilot.user@contoso.com') -and $rowsC['copilot.user@contoso.com'].ManagerUPN -eq 'twin3@contoso.com') 'a Copilot user with no twin is loaded, whatever the case of their sign-in'
+Assert-That ($rowsC['below.thin@contoso.com'].ManagerUPN -eq 'twin3@contoso.com' -and $rowsC['below.thin@contoso.com'].OrgDepth -eq 3) `
+    'someone reporting to an account left out reports to the next one up, and keeps their depth'
+Assert-That ($rowsC['twin3@contoso.com'].ManagerUPN -eq 'boss3@contoso.com') 'an account with a twin is left to its twin'
 Write-Host ''
 if ($script:Failures.Count) { Write-Host "$($script:Failures.Count) assertion(s) failed." -ForegroundColor Red; exit 1 }
 Write-Host 'All user directory tests passed.' -ForegroundColor Green

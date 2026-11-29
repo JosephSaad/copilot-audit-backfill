@@ -4,6 +4,31 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.7.5] - 2026-11-29
+
+The other users' domains, tidied: an account there is linked to the same person's account in the users' domain, so
+chains run through it and missing attributes come from it, and an account with no twin is loaded only when that
+person uses Copilot or holds a Copilot license, so thin accounts no longer fill the directory with people who have no
+manager, title or department.
+
+**Install over 3.7.4** (the change bundle runs from v3.7.4): the bundle updates the job server's
+`tools\Export-UsersWithHierarchy-ToSql.ps1` where it is split; then *Load the directory now* on Admin › Directory
+quality. Nothing changes in either database or in the dashboard (no build needed). Fix-DirectoryTwins-3.7.4.txt, on
+the 3.7.4 release, is the first half of this change; this file replaces it.
+
+### Changed
+- **Twins**: each account of an other users' domain is linked to the same person's account in the users' domain
+  (same sAMAccountName, else CN). A chain that reaches an account there with no mail goes on through its twin; a
+  person there takes the manager, title, department and the rest their own account lacks from their twin.
+- **Accounts with no twin are loaded only for Copilot users**: in the Copilot audit data (bi.DimUser) or with a
+  Copilot license (audit.CopilotLicense). The others still carry chains (as any account without a key does) but are
+  not loaded. With neither table filled yet, every account with mail is loaded, and the log says so.
+- The load's log counts the twins linked and the accounts left out.
+
+### Known limits
+- Not tested against the real two domains: the rules are covered by script tests without AD, and the Copilot-user
+  read by a run against a demo database.
+- A Copilot user with no twin keeps what their own account has: often no title or department.
 ## [3.7.4] - 2026-11-29
 
 The user directory across several domains: where some people's accounts sit in another domain than the users' domain,
