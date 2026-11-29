@@ -12,6 +12,8 @@ public static partial class FieldTips
     /// <summary>By "page|field" first, then by field: what a field takes, its unit, and what it changes.</summary>
     public static readonly IReadOnlyDictionary<string, string> Fixed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
+        /* Admin › Directory quality: a setting saved before the next install has no description in dash.Setting yet. */
+        ["/admin/directory|OtherDirectoryDomains"] = "More AD domains the nightly load reads, comma-separated (prod.contoso.com): for people whose account there signs in on premises with an ID of its own and to Microsoft 365 with its mail. They are keyed by mail; an account linked to the same person in the users' domain is left to that account. Empty: OtherDomains in the settings file.",
         /* Admin › Targets and assumptions: the price list and the suites. */
         ["/admin/assumptions|price"] = "What one unit costs a month (a credit: each), in the currency set in Admin › Access, after any discount your agreement gives.",
         ["tierFrom"] = "From this many seats every seat costs the volume price. Empty: no volume price.",

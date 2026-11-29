@@ -334,6 +334,10 @@ h1 button.infob { width: 18px; height: 18px; font-size: 12px; vertical-align: 5p
 form.admin { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 8px 0; }
 form.admin label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 2px; }
 form.admin label { max-width: 100%; min-width: 0; }
+/* Fields in even columns, each box under its label and as wide as its column, so the boxes line up across and down. */
+form.admin .field-grid { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; align-items: end; }   /* end: a label on two lines still leaves its box level with the one beside it */
+form.admin .field-grid input { width: 100%; box-sizing: border-box; }
+@media (max-width: 640px) { form.admin .field-grid { grid-template-columns: minmax(0, 1fr); } }
 form.admin label.check { flex-direction: row; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); padding-bottom: 5px; }   /* A tick box with its words beside it */
 td .grant.all { margin-right: 0; }
 form.admin select { max-width: 100%; min-width: 0; }
