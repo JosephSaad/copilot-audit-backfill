@@ -931,6 +931,7 @@ USING (VALUES
     ('ReservationGatePercent', N'95',    N'2.6.8: no more Copilot licenses are bought until this share of the purchase-gate baseline is assigned (Leadership > Copilot reservations).'),
     ('ReservationGateBaseline', NULL,    N'2.6.8: the unassigned Copilot add-on licenses the purchase gate counts from (1,136 in the policy example); empty: no gate.'),
     ('DirectoryDomain',        NULL,      N'3.1.3: the users'' AD domain (users.contoso.com). Every read of users or groups from AD uses it: the nightly load and the dashboard''s lookup of who is signed in. Empty: TargetDomain in copilot-audit.settings.psd1 (Admin > Directory quality).'),
+    ('OtherDirectoryDomains',  NULL,      N'3.7.4: more users'' AD domains the nightly load reads, comma-separated (prod.contoso.com), their people keyed by mail (the Microsoft 365 sign-in). Empty: OtherDomains in copilot-audit.settings.psd1 (Admin > Directory quality).'),
     ('CopilotLicenseGroup',    NULL,      N'3.1.3: the AD group (DOMAIN\group) of Microsoft 365 Copilot license holders the weekly report counts as Users Enabled. Empty: the settings file''s.'),
     ('CopilotChatGroup',       NULL,      N'3.1.3: the AD group (DOMAIN\group) of Copilot Chat users the weekly report counts as Users Enabled. Empty: the settings file''s.'),
     ('WeeklyReportGroupCount', N'Enabled', N'3.1.3: who the weekly Copilot report''s Users Enabled and Active Users count: Enabled, accounts enabled today only; All, everyone, disabled accounts and leavers included (Admin > Alerts and digests).'),

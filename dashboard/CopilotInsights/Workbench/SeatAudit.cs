@@ -158,7 +158,7 @@ public static class SeatAuditWhy
 
     public static string Fix(string kind) => kind switch
     {
-        NotInDirectory => "The nightly directory load (tools\\Export-UsersWithHierarchy-ToSql.ps1) left them out: it reads one domain (-TargetDomain) and only the employee types in -EmployeeTypes (EMP and NONW unless the settings file says otherwise); its log counts those skipped. The table below gives each one's AD domain and employee type.",
+        NotInDirectory => "The nightly directory load (tools\\Export-UsersWithHierarchy-ToSql.ps1) left them out: it reads the users' domain and the other users' domains (Admin › Directory quality), and only the employee types in EmployeeTypes; its log counts those skipped. The table below gives each one's AD domain and employee type: add a missing domain to Other users' domains.",
         NoManager => "Set the manager attribute on their AD account; the next nightly directory load picks it up.",
         ManagerMissing => "The manager is not in the nightly directory (another domain, a disabled or service account): fix the manager attribute, or bring that account into the directory load.",
         NotUnderTop => "Someone in the chain has no manager and is not the top of the organization (Admin › Access › Settings): set that person's manager in AD.",
@@ -248,7 +248,12 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
     public static List<SeatAuditRules.Person> ChainFromManager(string upn, string? name, IReadOnlyList<SeatAuditRules.Person> managerChain)
         => managerChain.Count == 0 ? [] : [new SeatAuditRules.Person(upn, name, managerChain[0].Level is int l ? l + 1 : null), .. managerChain];
 
-    public static bool Blank(IReadOnlyList<SeatAuditRules.Person> chain) => chain.Count == 0 || (chain.Count == 1 && chain[0].Level is null);
+    /// <summary>
+    /// Not placed: nobody in the chain has a level, so the directory alone cannot audit the holder (not in it, no manager,
+    /// or a chain that stops at someone outside it, such as a manager in another domain). On-premises AD and Entra ID are
+    /// asked about these.
+    /// </summary>
+    public static bool Blank(IReadOnlyList<SeatAuditRules.Person> chain) => !chain.Any(p => p.Level is int);
 
     /// <summary>
     /// A holder's chain from Entra ID's managers (nearest first): up to the first manager the directory places at a level,
@@ -349,7 +354,7 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
                         chains[p.UserPrincipalName] = oc;
                         byOwn++;
                     }
-                    else if (p.ManagerUpn is { } mu && chains.TryGetValue(mu, out var mc) && ChainFromManager(p.UserPrincipalName, p.DisplayName, mc) is { Count: > 0 } fromAd)
+                    else if (p.ManagerUpn is { } mu && chains.TryGetValue(mu, out var mc) && !Blank(mc) && ChainFromManager(p.UserPrincipalName, p.DisplayName, mc) is { Count: > 0 } fromAd)
                     {
                         chains[p.UserPrincipalName] = fromAd;
                         filled++;

@@ -222,6 +222,8 @@ function Get-PipelineStep {
         if (Has 'TargetDomain') {
             $a = $sql + @{ Database = $Setting.Database; TargetDomain = $Setting.TargetDomain }
             if ($Setting.Contains('EmployeeTypes')) { $a.EmployeeTypes = @($Setting.EmployeeTypes) }
+            if (Has 'OtherDomains') { $a.OtherDomains = @($Setting.OtherDomains) }   # more users' domains, keyed by mail
+            if ($Setting.Contains('OtherDomainEmployeeTypes')) { $a.OtherDomainEmployeeTypes = @($Setting.OtherDomainEmployeeTypes) }
             if (Has 'DepartmentAttribute') { $a.DepartmentAttribute = @($Setting.DepartmentAttribute) }   # Where the department is
             if (Has 'CountryNames') { $a.CountryNames = $Setting.CountryNames }   # the administrator's own names for countries
             # 3.1.3: the weekly report's two groups, counted each night for its "Users Enabled"

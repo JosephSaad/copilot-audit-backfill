@@ -45,7 +45,7 @@
 .PARAMETER DepartmentAttribute
     The AD attributes the department is read from, in order, the first with a
     value (2.5.0), for a directory that keeps it in a custom attribute:
-    -DepartmentAttribute pncUCustom08, department. Saved in the settings, so the
+    -DepartmentAttribute extensionAttribute8, department. Saved in the settings, so the
     nightly directory load reads the same. Default: department.
 
 .PARAMETER ReportingTimeZone

@@ -49,6 +49,22 @@
     The trusted domain's DNS name, or a domain controller in it. Must not be
     the domain the script runs in.
 
+.PARAMETER OtherDomains
+    More domains whose people are loaded too, after TargetDomain: for an
+    organization whose users are split between domains, where an account in
+    the other domain signs in on premises with an ID of its own
+    (AB12345@prod.example.com) and to Microsoft 365 with its mail address.
+    Their people are keyed by mail, the Microsoft 365 sign-in the audit data
+    carries; one with no mail is not loaded (it may still be a manager in a
+    chain). Someone in TargetDomain with the same key wins. A manager in any of
+    the domains joins the chain. Unlike TargetDomain, one of these may be the
+    domain the script runs in. OtherDomains in copilot-audit.settings.psd1, or
+    "Other users' domains" on Admin > Directory quality, which wins.
+
+.PARAMETER OtherDomainEmployeeTypes
+    The employeeType codes loaded from OtherDomains. Default: every type
+    (accounts there often have none); only accounts with mail are loaded.
+
 .PARAMETER SqlServer / -Database / -ConnectionString / -SqlCredential / -TrustServerCertificate
     Where the audit database lives. Same shape as Invoke-CopilotAuditBackfill.ps1.
 
@@ -66,7 +82,7 @@
 .PARAMETER DepartmentAttribute
     The AD attributes the department is read from, in order: the first one
     with a value is used (2.5.0). Default: department. For a directory that
-    keeps it in a custom attribute: -DepartmentAttribute pncUCustom08, department.
+    keeps it in a custom attribute: -DepartmentAttribute extensionAttribute8, department.
     Set DepartmentAttribute the same in copilot-audit.settings.psd1 so the
     nightly run agrees. A department is kept to 200 characters.
 
@@ -104,11 +120,13 @@
 .EXAMPLE
     # The department is in a custom attribute, and AD's own department is the fallback.
     .\tools\Export-UsersWithHierarchy-ToSql.ps1 -TargetDomain trusted.example.com `
-        -SqlServer SQLPROD01 -Database CopilotAudit -DepartmentAttribute pncUCustom08, department
+        -SqlServer SQLPROD01 -Database CopilotAudit -DepartmentAttribute extensionAttribute8, department
 #>
 [CmdletBinding()]
 param(
     [string]   $TargetDomain,
+    [string[]] $OtherDomains = @(),
+    [string[]] $OtherDomainEmployeeTypes = @(),
 
     [string]   $SqlServer,
     [string]   $Database,
@@ -163,10 +181,10 @@ function Get-DirectoryEntry {
         Returns plain objects, so everything after this can be tested without
         a directory.
     #>
-    param([Parameter(Mandatory)][string] $Domain, [string[]] $DepartmentAttribute = @('department'), [hashtable] $CountryNames = @{})
+    param([Parameter(Mandatory)][string] $Domain, [string[]] $DepartmentAttribute = @('department'), [hashtable] $CountryNames = @{}, [switch] $Other)
 
     $current = $env:USERDNSDOMAIN
-    if ($current -and ($Domain -ieq $current)) {
+    if (-not $Other -and $current -and ($Domain -ieq $current)) {
         throw "TargetDomain ($Domain) is the domain this script runs in. Point it at the trusted domain."
     }
     $base = ([ADSI]"LDAP://$Domain/RootDSE").defaultNamingContext
@@ -188,7 +206,11 @@ function Get-DirectoryEntry {
     $all = [System.Collections.Generic.List[object]]::new(100000)
     $results = $searcher.FindAll()
     try {
-        foreach ($r in $results) { $all.Add((ConvertTo-DirectoryEntry -Properties $r.Properties -DepartmentAttribute $DepartmentAttribute -CountryNames $CountryNames)) }
+        foreach ($r in $results) {
+            $e = ConvertTo-DirectoryEntry -Properties $r.Properties -DepartmentAttribute $DepartmentAttribute -CountryNames $CountryNames
+            if ($Other) { $e = ConvertTo-OtherDomainEntry $e }
+            $all.Add($e)
+        }
     }
     finally { $results.Dispose() }
     return , $all
@@ -339,6 +361,19 @@ function ConvertTo-DirectoryEntry {
     }
 }
 
+function ConvertTo-OtherDomainEntry {
+    <#
+        An entry from one of -OtherDomains: keyed by its mail, the Microsoft 365 sign-in, with its own on-premises UPN
+        kept in adUpn; no mail, no key (it can still be a manager in a chain, as anyone without a UPN can). Marked other,
+        so -OtherDomainEmployeeTypes filters it, not -EmployeeTypes. Pure, for the tests.
+    #>
+    param([Parameter(Mandatory)] $Entry)
+    $Entry | Add-Member -NotePropertyName adUpn -NotePropertyValue $Entry.upn -Force
+    $Entry | Add-Member -NotePropertyName other -NotePropertyValue $true -Force
+    $Entry.upn = if ([string]::IsNullOrWhiteSpace($Entry.mail)) { $null } else { ([string] $Entry.mail).Trim() }
+    $Entry
+}
+
 function ConvertFrom-AccountExpiry {
     <# AD's accountExpires (a FILETIME, as text) as a UTC date, or $null for never (0 or the largest Int64). Pure, for the tests. #>
     param([AllowNull()][AllowEmptyString()][string] $Value)
@@ -433,7 +468,8 @@ function ConvertTo-UserDirectoryTable {
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]] $Entries,
         [ValidateRange(1, 15)][int] $MaxLevels = 15,
         [hashtable] $EmployeeTypeMap = @{},
-        [string[]] $EmployeeTypes = @()
+        [string[]] $EmployeeTypes = @(),
+        [string[]] $OtherDomainEmployeeTypes = @()
     )
 
     $byDn = [System.Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -469,20 +505,25 @@ function ConvertTo-UserDirectoryTable {
     for ($i = 1; $i -le $script:ChainColumns; $i++) { [void] $dt.Columns.Add("Mgr$i", [string]) }
 
     $wantTypes = [System.Collections.Generic.HashSet[string]]::new([string[]] @($EmployeeTypes), [StringComparer]::OrdinalIgnoreCase)
+    $otherTypes = [System.Collections.Generic.HashSet[string]]::new([string[]] @($OtherDomainEmployeeTypes), [StringComparer]::OrdinalIgnoreCase)
     $loaded    = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $chain     = [System.Collections.Generic.List[string]]::new()
     $seen      = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-    $skipped   = [ordered]@{ OtherType = 0; NoUpn = 0; UpnTooLong = 0; DuplicateUpn = 0 }
+    $skipped   = [ordered]@{ OtherType = 0; NoUpn = 0; UpnTooLong = 0; DuplicateUpn = 0; OtherDomainNoMail = 0; OtherDomainLoaded = 0 }
     $clipped   = 0      # departments cut to the column's width
 
     function NZ($v) { if ([string]::IsNullOrEmpty([string] $v)) { [DBNull]::Value } else { [string] $v } }
 
     foreach ($u in $Entries) {
         $enabled = (($u.uac -band 2) -eq 0)      # ACCOUNTDISABLE
-        if ($wantTypes.Count -gt 0 -and -not ($u.etype -and $wantTypes.Contains($u.etype))) { $skipped.OtherType++; continue }
-        if ([string]::IsNullOrWhiteSpace($u.upn)) { $skipped.NoUpn++; continue }
+        $isOther = [bool] ($u.PSObject.Properties['other'] -and $u.other)
+        $types = $wantTypes                       # assigned, not through if: an if's output would unroll the set
+        if ($isOther) { $types = $otherTypes }
+        if ($types.Count -gt 0 -and -not ($u.etype -and $types.Contains($u.etype))) { $skipped.OtherType++; continue }
+        if ([string]::IsNullOrWhiteSpace($u.upn)) { if ($isOther) { $skipped.OtherDomainNoMail++ } else { $skipped.NoUpn++ }; continue }
         if ($u.upn.Length -gt 256) { $skipped.UpnTooLong++; continue }
         if (-not $loaded.Add($u.upn)) { $skipped.DuplicateUpn++; continue }
+        if ($isOther) { $skipped.OtherDomainLoaded++ }
 
         $m = & $upnManager $u
 
@@ -792,7 +833,7 @@ function Get-DashboardDirectorySetting {
         $cmd.CommandText = @'
 IF OBJECT_ID(N'dash.Setting', N'U') IS NOT NULL
     EXEC (N'SELECT Name, LTRIM(RTRIM(Value)) AS Value FROM dash.Setting
-            WHERE Name IN (N''DirectoryDomain'', N''CopilotLicenseGroup'', N''CopilotChatGroup'')
+            WHERE Name IN (N''DirectoryDomain'', N''OtherDirectoryDomains'', N''CopilotLicenseGroup'', N''CopilotChatGroup'')
               AND NULLIF(LTRIM(RTRIM(Value)), N'''') IS NOT NULL;');
 '@
         $r = $cmd.ExecuteReader()
@@ -813,6 +854,10 @@ function Invoke-Main {
         if ($TargetDomain -and $TargetDomain -ne $fromDashboard['DirectoryDomain']) { Write-Log "Domain: $($fromDashboard['DirectoryDomain']), as set on the dashboard (the settings file says $TargetDomain)." }
         $script:TargetDomain = $fromDashboard['DirectoryDomain']
     }
+    if ($fromDashboard['OtherDirectoryDomains']) {
+        $script:OtherDomains = @(([string] $fromDashboard['OtherDirectoryDomains']) -split '[,;\s]+' | Where-Object { $_ })
+    }
+    $script:OtherDomains = @($OtherDomains | Where-Object { $_ -and $_ -ine $TargetDomain } | Select-Object -Unique)
     if ($fromDashboard['CopilotLicenseGroup']) { $script:CopilotLicenseGroup = $fromDashboard['CopilotLicenseGroup'] }
     if ($fromDashboard['CopilotChatGroup']) { $script:CopilotChatGroup = $fromDashboard['CopilotChatGroup'] }
     if (-not $TargetDomain) { throw 'Specify -TargetDomain, or set the users'' domain on the dashboard (Admin > User directory): the trusted domain to read users from.' }
@@ -821,6 +866,14 @@ function Invoke-Main {
     $script:CountryRenamed = @{}
     $entries = Get-DirectoryEntry -Domain $TargetDomain -DepartmentAttribute $DepartmentAttribute -CountryNames $CountryNames
     Write-Log ("{0:N0} user object(s) read." -f $entries.Count)
+    # The other domains (3.7.4): read after TargetDomain, so its people win a key both have. One that cannot be read
+    # stops the load, and the table keeps the last directory: dropping its people would pass the delete guard unseen.
+    foreach ($od in $OtherDomains) {
+        Write-Log "Reading users from $od (keyed by mail, the Microsoft 365 sign-in)..."
+        $more = Get-DirectoryEntry -Domain $od -DepartmentAttribute $DepartmentAttribute -CountryNames $CountryNames -Other
+        Write-Log ("{0:N0} user object(s) read from {1}, {2:N0} with mail." -f $more.Count, $od, @($more | Where-Object { $_.upn }).Count)
+        $entries.AddRange($more)
+    }
     # Said each night, so a spelling nobody expected to be changed is seen, and one that was missed is not in the list.
     if ($script:CountryRenamed.Count -gt 0) {
         $renamed = @($script:CountryRenamed.GetEnumerator() | Sort-Object Value -Descending | ForEach-Object { "$($_.Key) ($($_.Value.ToString('N0')))" })
@@ -828,11 +881,14 @@ function Invoke-Main {
     }
 
     $rows = ConvertTo-UserDirectoryTable -Entries $entries -MaxLevels $MaxLevels -EmployeeTypeMap $EmployeeTypeMap `
-                                         -EmployeeTypes $EmployeeTypes
+                                         -EmployeeTypes $EmployeeTypes -OtherDomainEmployeeTypes $OtherDomainEmployeeTypes
     $s = $rows.Skipped
     $disabled = @($rows.Table.Rows | Where-Object { -not $_.AccountEnabled }).Count
     Write-Log ("{0:N0} row(s) to load, {1:N0} of them disabled accounts; skipped {2:N0} of another employee type, {3:N0} with no UPN, {4:N0} duplicate UPN, {5:N0} UPN over 256 characters." -f `
                $rows.Table.Rows.Count, $disabled, $s.OtherType, $s.NoUpn, $s.DuplicateUpn, $s.UpnTooLong)
+    if ($OtherDomains.Count -gt 0) {
+        Write-Log ("From {0}: {1:N0} row(s) loaded; {2:N0} without mail left out (a key both domains have counts as a duplicate UPN, the first domain's kept)." -f ($OtherDomains -join ', '), $s.OtherDomainLoaded, $s.OtherDomainNoMail)
+    }
     # What the attributes gave: AD returns nothing for an attribute the account running this may not read, so a
     # department that is empty for everyone means the attribute is misnamed or unreadable, not that nobody has one.
     $withDepartment = @($rows.Table.Rows | Where-Object { $_.Department -isnot [DBNull] }).Count

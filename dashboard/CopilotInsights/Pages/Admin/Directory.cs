@@ -46,15 +46,25 @@ public sealed class DirectoryModel(PageServices s) : AdminPage(s)
     /// <summary>A group as DOMAIN\name, as the nightly load and the grants name groups.</summary>
     static bool IsGroupName(string g) => g.Length <= 256 && g.IndexOf('\\') is > 0 and var i && i < g.Length - 1 && g.IndexOf('\\', i + 1) < 0;
 
-    public Task<IActionResult> OnPostAdAsync(string? DirectoryDomain, string? CopilotLicenseGroup, string? CopilotChatGroup) => AdminChangeAsync(async () =>
+    /// <summary>Other users' domains as typed (commas, semicolons or spaces between them), one comma-separated list; pure, for the tests.</summary>
+    public static string? OtherDomainsValue(string? typed)
+    {
+        var list = (typed ?? "").Split([',', ';', ' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var d in list) if (!IsDomainName(d)) throw new ArgumentException($"{d} is not a DNS domain name such as prod.contoso.com.");
+        return list.Count == 0 ? null : string.Join(", ", list);
+    }
+
+    public Task<IActionResult> OnPostAdAsync(string? DirectoryDomain, string? OtherDirectoryDomains, string? CopilotLicenseGroup, string? CopilotChatGroup) => AdminChangeAsync(async () =>
     {
         var domain = DirectoryDomain?.Trim();
         if (!string.IsNullOrEmpty(domain) && !IsDomainName(domain)) throw new ArgumentException("the domain is a DNS name such as users.contoso.com.");
+        var others = OtherDomainsValue(OtherDirectoryDomains);
         foreach (var (g, what) in new[] { (CopilotLicenseGroup?.Trim(), "the license group"), (CopilotChatGroup?.Trim(), "the Copilot Chat group") })
             if (!string.IsNullOrEmpty(g) && !IsGroupName(g)) throw new ArgumentException($"{what} is DOMAIN\\group.");
         return SettingWriter.Saved(await SettingWriter.SaveAsync(Db, S.Settings, Viewer.Upn ?? Viewer.WindowsName, new Dictionary<string, string?>
         {
-            ["DirectoryDomain"] = domain, ["CopilotLicenseGroup"] = CopilotLicenseGroup?.Trim(), ["CopilotChatGroup"] = CopilotChatGroup?.Trim(),
+            ["DirectoryDomain"] = domain, ["OtherDirectoryDomains"] = others, ["CopilotLicenseGroup"] = CopilotLicenseGroup?.Trim(), ["CopilotChatGroup"] = CopilotChatGroup?.Trim(),
         }, showValues: true));
     });
 
@@ -110,12 +120,16 @@ WHEN NOT MATCHED THEN INSERT (Name, Value, Description, UpdatedBy)
         string V(string k) => set.GetValueOrDefault(k) ?? "";
         Panels.Add(new("Where users and groups are read from", new HtmlString(Form("ad",
             Input("DirectoryDomain", "Users' AD domain (for example users.contoso.com)", V("DirectoryDomain"), 30) +
+            Input("OtherDirectoryDomains", "Other users' domains, comma-separated (people keyed by mail)", V("OtherDirectoryDomains"), 34) +
             Input("CopilotLicenseGroup", "Microsoft 365 Copilot license group (DOMAIN\\group)", V("CopilotLicenseGroup"), 34) +
             Input("CopilotChatGroup", "Copilot Chat group (DOMAIN\\group)", V("CopilotChatGroup"), 34) + Button("Save"))),
             "Every read of users or groups from Active Directory goes to this domain: the nightly load of users, the groups that grant roles or mark " +
             "non-human accounts, the two groups the weekly Copilot report counts as Users Enabled, and the dashboard's lookup of who is signed in. " +
             "Set it when the dashboard or the job server is in another domain than the users. Empty: TargetDomain, CopilotLicenseGroup and " +
-            "CopilotChatGroup in copilot-audit.settings.psd1 on the job server. A value here wins over the file. It applies from the next nightly load, or from a load asked for below.", "half"));
+            "CopilotChatGroup in copilot-audit.settings.psd1 on the job server. A value here wins over the file. It applies from the next nightly load, or from a load asked for below. " +
+            "Other users' domains: more domains whose people the nightly load reads too, for users split between domains, where an account there " +
+            "signs in on premises with an ID of its own and to Microsoft 365 with its mail address: they are keyed by mail, and only those with " +
+            "mail are loaded; a manager in any of the domains joins the chain. Empty: OtherDomains in the settings file.", "half"));
 
         /* 3.5.1: a directory load now, run by the job server's on-request task, so a change in AD or above shows the same day. */
         var load = (await Db.QueryAsync<(string Name, string? Value)>(
