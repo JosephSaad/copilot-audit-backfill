@@ -38,6 +38,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<IEntitlementApi>(sp => sp.GetRequiredService<GraphClient>());
         services.AddTransient<IAccessReviewApi>(sp => sp.GetRequiredService<GraphClient>());
         services.AddTransient<ISeatLicenseApi>(sp => sp.GetRequiredService<GraphClient>());
+        services.AddTransient<IEntraPeopleApi>(sp => sp.GetRequiredService<GraphClient>());
         // Seat groups from on-premises AD when Graph's group permission is not granted (Seats.GroupMembersFrom).
         if (OperatingSystem.IsWindows())
         {

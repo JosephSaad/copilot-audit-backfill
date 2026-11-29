@@ -207,3 +207,60 @@ public class Release371Tests
         Assert.Contains("'Seats.AdHireDateAttribute'", Repo("governance", "src", "Governance.Database", "Scripts", "070-seats.sql"));
     }
 }
+
+/// <summary>Missing data drilled down: where the directory chain breaks, what on-premises AD and Entra ID said.</summary>
+public class SeatAuditWhyTests
+{
+    static readonly Governance.Application.Integrations.EntraManagerData[] Managers =
+        [new("jared@contoso.com", "Jared"), new("melissa@contoso.com", "Melissa"), new("alex@contoso.com", "Alex"), new("bill@contoso.com", "Bill")];
+
+    [Fact]
+    public void Entra_places_a_holder_under_the_first_manager_the_directory_knows()
+    {
+        var directory = new Dictionary<string, List<P>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["alex@contoso.com"] = [new("alex@contoso.com", "Alex", 3), new("mark@contoso.com", "Mark", 2), new("bill@contoso.com", "Bill", 1)],
+        };
+        var chain = SeatAudit.ChainFromEntra("amanda@contoso.com", "Amanda", Managers, directory);
+        Assert.Equal(["amanda@contoso.com", "jared@contoso.com", "melissa@contoso.com", "alex@contoso.com", "mark@contoso.com", "bill@contoso.com"], chain.Select(p => p.Upn));
+        Assert.Equal([6, 5, 4, 3, 2, 1], chain.Select(p => p.Level ?? 0));
+        Assert.Empty(SeatAudit.ChainFromEntra("amanda@contoso.com", "Amanda", Managers, new Dictionary<string, List<P>>()));
+    }
+
+    [Fact]
+    public void Each_break_is_named()
+    {
+        Assert.Equal(SeatAuditWhy.NotInDirectory, SeatAuditWhy.Explain("a@contoso.com", [], null, null, null, [], null, 3).Kind);
+        Assert.Equal(SeatAuditWhy.NoManager, SeatAuditWhy.Explain("a@contoso.com", [new("a@contoso.com", "A", null)], null, null, null, [], null, 3).Kind);
+        var stops = SeatAuditWhy.Explain("a@contoso.com", [new("a@contoso.com", "A", null), new("m@contoso.com", "M", null)], "gone@contoso.com", null, null, [], null, 3);
+        Assert.Equal(SeatAuditWhy.ManagerMissing, stops.Kind);
+        Assert.Contains("gone@contoso.com", stops.Text);
+        Assert.Equal(SeatAuditWhy.NotUnderTop, SeatAuditWhy.Explain("a@contoso.com", [new("a@contoso.com", "A", null), new("m@contoso.com", "M", null)], null, null, null, [], null, 3).Kind);
+        Assert.Equal(SeatAuditWhy.NoSignIn, SeatAuditWhy.Explain(null, [], null, null, null, [], null, 3).Kind);
+
+        Assert.Equal(SeatAuditWhy.AdNotFound, SeatAuditWhy.Explain("a@contoso.com", [], null, "READ", null, [], null, 3).AdKind);
+        Assert.Equal(SeatAuditWhy.AdNoManager, SeatAuditWhy.Explain("a@contoso.com", [], null, "READ", "", [], null, 3).AdKind);
+        Assert.Equal(SeatAuditWhy.AdManagerMissing, SeatAuditWhy.Explain("a@contoso.com", [], null, "READ", "m@contoso.com", [], null, 3).AdKind);
+        Assert.Equal(SeatAuditWhy.AdUnavailable, SeatAuditWhy.Explain("a@contoso.com", [], null, "UNAVAILABLE", null, [], null, 3).AdKind);
+
+        Assert.Equal(SeatAuditWhy.EntraRefused, SeatAuditWhy.ExplainEntra("REFUSED", null).Kind);
+        Assert.Equal(SeatAuditWhy.EntraNotFound, SeatAuditWhy.ExplainEntra("READ", null).Kind);
+        Assert.Equal(SeatAuditWhy.EntraNoManager, SeatAuditWhy.ExplainEntra("READ", new("a@contoso.com", "A", null, [])).Kind);
+        var notIn = SeatAuditWhy.ExplainEntra("READ", new("a@contoso.com", "A", null, Managers));
+        Assert.Equal(SeatAuditWhy.EntraNotInDirectory, notIn.Kind);
+        Assert.Contains("Bill > Alex > Melissa > Jared", notIn.Text);
+        Assert.All(SeatAuditWhy.Kinds.Concat(SeatAuditWhy.AdKinds).Concat(SeatAuditWhy.EntraKinds), k => Assert.NotEqual("", SeatAuditWhy.Fix(k)));
+    }
+
+    [Fact]
+    public void A_reason_filters_the_missing_data_list()
+    {
+        var rows = new[]
+        {
+            new SeatAuditRow { Name = "A", Status = SeatAuditRules.MissingData, WhyKind = SeatAuditWhy.NotInDirectory, AdKind = SeatAuditWhy.AdNotFound, EntraKind = SeatAuditWhy.EntraNotInDirectory },
+            new SeatAuditRow { Name = "B", Status = SeatAuditRules.MissingData, WhyKind = SeatAuditWhy.NoManager },
+        };
+        Assert.Equal(["A"], Governance.Web.Pages.Reports.SeatAuditDetailModel.Filter(rows, SeatAuditRules.MissingData, null, null, SeatAuditWhy.EntraNotInDirectory).Select(r => r.Name));
+        Assert.Equal(["B"], Governance.Web.Pages.Reports.SeatAuditDetailModel.Filter(rows, SeatAuditRules.MissingData, null, null, SeatAuditWhy.NoManager).Select(r => r.Name));
+    }
+}

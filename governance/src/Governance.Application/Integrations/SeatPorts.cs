@@ -44,3 +44,21 @@ public sealed record LicenseStateData(Guid SkuId, Guid? AssignedByGroup, string?
 public sealed record CopilotUsageData(IReadOnlyList<CopilotUsageRow> Users, DateTime? ReportRefreshDate, bool NamesConcealed);
 
 public sealed record CopilotUsageRow(string UserPrincipalName, DateTime? LastActivityDate);
+
+/// <summary>
+/// People by sign-in from Entra ID with their whole manager chain (Microsoft Graph, app-only, User.Read.All): what the
+/// hierarchy audit uses when neither Copilot Insights' directory nor on-premises AD can place a seat holder.
+/// </summary>
+public interface IEntraPeopleApi
+{
+    /// <summary>The people found (not found: left out). A refusal (HTTP 403) throws <see cref="EntraRefusedException"/>.</summary>
+    Task<IReadOnlyList<EntraPersonData>> PeopleWithManagersAsync(IReadOnlyList<string> userPrincipalNames, CancellationToken ct);
+}
+
+/// <summary>Entra ID refused to read users or their managers: the app needs User.Read.All.</summary>
+public sealed class EntraRefusedException(string message) : Exception(message);
+
+/// <summary>One person in Entra ID: their managers nearest first, up to the top (empty: no manager).</summary>
+public sealed record EntraPersonData(string UserPrincipalName, string? DisplayName, DateTime? HireDate, IReadOnlyList<EntraManagerData> Managers);
+
+public sealed record EntraManagerData(string? UserPrincipalName, string? DisplayName);
