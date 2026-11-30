@@ -769,9 +769,9 @@ BEGIN
                    WITHIN GROUP (ORDER BY SortKey)                       AS ResourceNames,
                STRING_AGG(CASE WHEN SiteUrl IS NOT NULL THEN CAST(SiteUrl AS NVARCHAR(MAX)) END, N'; ')
                    WITHIN GROUP (ORDER BY SortKey)                       AS ResourceUrls,
-               STRING_AGG(CASE WHEN SiteUrl IS NOT NULL
-                                AND (PolicyOutcomes IS NOT NULL
-                                     OR ([Status] IS NOT NULL AND [Status] <> N'Success'))
+               /* Blocked: a Purview policy outcome other than None. A resource that only failed to load (a Status
+                  other than Success, no outcome) is not a security signal and is not counted. */
+               STRING_AGG(CASE WHEN SiteUrl IS NOT NULL AND PolicyOutcomes IS NOT NULL
                                THEN CAST(SiteUrl AS NVARCHAR(MAX)) END, N'; ')
                    WITHIN GROUP (ORDER BY SortKey)                       AS BlockedUrls,
                MAX(CASE WHEN XPIADetected = 1 THEN 1 ELSE 0 END)                 AS AnyXpia,
@@ -979,7 +979,7 @@ BEGIN
                NULLIF(r.SiteUrl, N''), LEFT(NULLIF(st.Site, N''), 400),
                TRY_CONVERT(UNIQUEIDENTIFIER, r.ListItemUniqueId), TRY_CONVERT(UNIQUEIDENTIFIER, r.SensitivityLabelId),
                r.XPIADetected, LEFT(r.[Status], 64), NULLIF(r.PolicyDetails, N''), r.PolicyOutcomes,
-               CASE WHEN r.PolicyOutcomes IS NOT NULL OR (r.[Status] IS NOT NULL AND r.[Status] <> N'Success') THEN 1 ELSE 0 END
+               CASE WHEN r.PolicyOutcomes IS NOT NULL THEN 1 ELSE 0 END
         FROM #res AS r
         /* The site: https://host/sites/name (or /personal/, /teams/), otherwise https://host. */
         CROSS APPLY (SELECT CHARINDEX(N'/', r.SiteUrl + N'/', 9) AS p) AS p1

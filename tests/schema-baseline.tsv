@@ -2501,6 +2501,7 @@ O	copilot	bi.UseCases	V
 O	copilot	bi.Users	V
 O	copilot	bi.ValueNames	V
 O	copilot	bi.fnAgentIdentity	IF
+O	copilot	bi.usp_ApplyBlockedRule	P
 O	copilot	bi.usp_MergeAgents	P
 O	copilot	bi.usp_NameAgents	P
 O	copilot	bi.usp_RefreshBi	P

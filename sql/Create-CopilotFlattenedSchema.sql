@@ -67,8 +67,8 @@ IF OBJECT_ID(N'audit.RawLogFlattened', N'U') IS NULL
            injection attack detected in an accessed resource.                   */
         PromptInjectionDetected         NVARCHAR(5)     NULL,
 
-        /* SiteUrl of any accessed resource carrying PolicyDetails or a failed
-           Status - Copilot's access to it was blocked or restricted.           */
+        /* SiteUrl of any accessed resource whose PolicyDetails carry an outcome
+           other than None - a Purview policy blocked or restricted Copilot.    */
         BlockedResourceUrls             NVARCHAR(MAX)   NULL,
 
         /* $.CopilotEventData.AccessedResources[*].SensitivityLabelId           */

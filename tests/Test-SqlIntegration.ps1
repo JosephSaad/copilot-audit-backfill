@@ -494,8 +494,8 @@ SELECT (SELECT DistinctValues FROM audit.ValueCatalogColumn WHERE ColumnId = 2) 
     $expXpia      = Get-EveryNth 7
     $expBlocked   = Get-EveryNth 11
     $expWeb       = Get-EveryNth 3
-    # Blocked by a failed Status (every 11th) or, since 2.2.0, by a Purview policy outcome (every 19th).
-    $expBlockedAny = $expBlocked + (Get-EveryNth 19) - (Get-EveryNth 209)
+    # Blocked only by a Purview policy outcome (every 19th). A failed Status alone (every 11th) is not a block.
+    $expBlockedAny = Get-EveryNth 19
 
     $flat = Invoke-SqlText -As Table -Sql @"
 SELECT COUNT_BIG(*)                                                              AS Rows_,
@@ -584,8 +584,32 @@ FROM audit.RawLogFlattened;
     Assert-That ([long] $x.Msgs -eq $expectedTotal) 'MessageCount counts prompts and responses (2 per record)'
     Assert-That ([long] $x.Elements -eq ($expectedTotal + $exp19)) ("one element row per accessed resource ({0:N0})" -f $x.Elements)
     Assert-That ([long] $x.PolicyBlocked -eq $exp19) ("a Purview outcome other than None, in PolicyDetails as JSON text, is read ({0:N0} of {1:N0})" -f $x.PolicyBlocked, $exp19)
-    Assert-That ([long] $x.BlockedElements -eq ($expBlocked + $exp19)) ("blocked: a failed Status or a policy outcome ({0:N0} elements)" -f $x.BlockedElements)
-    Assert-That ([long] $x.BlockedRecords -eq ($expBlocked + $exp19 - $exp209)) ("BlockedResourceUrls now includes policy-blocked resources ({0:N0} records)" -f $x.BlockedRecords)
+    Assert-That ([long] $x.BlockedElements -eq $exp19) ("blocked: a policy outcome only, not a failed Status ({0:N0} elements, {1:N0} with a failed Status left out)" -f $x.BlockedElements, $expBlocked)
+    Assert-That ([long] $x.BlockedRecords -eq $exp19) ("BlockedResourceUrls holds the policy-blocked resources only ({0:N0} records)" -f $x.BlockedRecords)
+
+    # Records flattened under the earlier rule (a failed Status counted as blocked) are restated once by the next
+    # bi refresh, and the next dashboard refresh rolls up every day: here, the rule's mark taken away and one
+    # failed-Status resource marked blocked as before. The bi procedures are installed here ahead of their section:
+    # with no bi tables yet, the restatement touches the audit tables only.
+    Invoke-SqlText -Sql "IF SCHEMA_ID(N'bi') IS NULL EXEC (N'CREATE SCHEMA bi');"
+    Invoke-SqlScript -Sql (Get-Content -LiteralPath (Join-Path $root 'sql' 'Create-CopilotBiProcedure.sql') -Raw)
+    $restate = (Invoke-SqlText -As Table -Sql @"
+DELETE FROM audit.PipelineSetting WHERE Name = N'BlockedResourceRule';
+DECLARE @r NVARCHAR(450), @o SMALLINT;
+SELECT TOP (1) @r = a.RecordId, @o = a.Ordinal FROM audit.RawLogAccessedResource AS a
+WHERE a.[Status] IS NOT NULL AND a.[Status] <> N'Success' AND a.PolicyOutcomes IS NULL
+  AND NOT EXISTS (SELECT 1 FROM audit.RawLogAccessedResource AS p WHERE p.RecordId = a.RecordId AND p.PolicyOutcomes IS NOT NULL)
+ORDER BY a.RecordId;
+UPDATE audit.RawLogAccessedResource SET IsBlocked = 1 WHERE RecordId = @r AND Ordinal = @o;
+UPDATE audit.RawLogFlattened SET BlockedResourceUrls = N'https://contoso.sharepoint.com/sites/old/x.docx' WHERE RecordId = @r;
+EXEC bi.usp_ApplyBlockedRule;
+SELECT (SELECT CAST(IsBlocked AS INT) FROM audit.RawLogAccessedResource WHERE RecordId = @r AND Ordinal = @o) AS StillBlocked,
+       (SELECT COUNT(*) FROM audit.RawLogFlattened WHERE RecordId = @r AND BlockedResourceUrls IS NOT NULL) AS UrlsLeft,
+       (SELECT SUM(CAST(IsBlocked AS INT)) FROM audit.RawLogAccessedResource) AS BlockedNow,
+       (SELECT Value FROM audit.PipelineSetting WHERE Name = N'BlockedResourceRule') AS RuleMark;
+"@).Rows[0]
+    Assert-That ([int] $restate.StillBlocked -eq 0 -and [int] $restate.UrlsLeft -eq 0 -and [long] $restate.BlockedNow -eq $exp19 -and $restate.RuleMark -eq 'PolicyOutcome') `
+        ("a resource counted as blocked under the earlier rule (a failed Status) is restated once, with its record's blocked URLs; policy blocks stay ({0:N0})" -f $restate.BlockedNow)
     Assert-That ([long] $x.FinanceSite -eq $expectedTotal -and [long] $x.MailSite -eq $exp19) 'sites cut to https://host/sites/name, and to the host elsewhere'
     Assert-That ([long] $x.LabeledElements -eq $expectedTotal -and [long] $x.Contexts -eq $expectedTotal) 'element labels parsed as GUIDs, and one Contexts row per context'
 
@@ -2756,13 +2780,13 @@ UPDATE audit.RawLogFlattened SET CopilotEventData_LicenseType = N'Starter', Copi
        CopilotEventData_SensitivityLabelId = '11111111-0000-0000-0000-000000000003' WHERE RecordId = N's-05';
 -- The same resources as the flattening writes them, one row per element.
 DELETE FROM audit.RawLogAccessedResource;
-INSERT INTO audit.RawLogAccessedResource (RecordId, Ordinal, [Action], [Type], Name, SiteUrl, Site, SensitivityLabelId, XPIADetected, [Status], IsBlocked) VALUES
+INSERT INTO audit.RawLogAccessedResource (RecordId, Ordinal, [Action], [Type], Name, SiteUrl, Site, SensitivityLabelId, XPIADetected, [Status], PolicyOutcomes, IsBlocked) VALUES
     (N's-05', 0, N'Read', N'File', N'a.docx', N'https://contoso.sharepoint.com/sites/fin/Shared Documents/a.docx',
-     N'https://contoso.sharepoint.com/sites/fin', '11111111-0000-0000-0000-000000000001', 0, NULL, 0),
+     N'https://contoso.sharepoint.com/sites/fin', '11111111-0000-0000-0000-000000000001', 0, NULL, NULL, 0),
     (N's-05', 1, N'Read', N'File', N'b.docx', N'https://contoso-my.sharepoint.com/personal/x_contoso_com/Documents/b.docx',
-     N'https://contoso-my.sharepoint.com/personal/x_contoso_com', '11111111-0000-0000-0000-000000000002', 0, NULL, 0),
+     N'https://contoso-my.sharepoint.com/personal/x_contoso_com', '11111111-0000-0000-0000-000000000002', 0, NULL, NULL, 0),
     (N's-06', 0, N'Read', N'File', N'pay.xlsx', N'https://contoso.sharepoint.com/sites/hr/Payroll/pay.xlsx',
-     N'https://contoso.sharepoint.com/sites/hr', NULL, 0, 'Failure', 1);
+     N'https://contoso.sharepoint.com/sites/hr', NULL, 0, 'Failure', N'Blocked', 1);
 "@
 Invoke-SqlText -Sql "EXEC bi.usp_RefreshBi @LicenseEventDatabase = N'$licDb';"
 Invoke-SqlText -Sql 'EXEC dash.usp_RefreshDashboard;' -ShowMessages

@@ -40,9 +40,14 @@
                                says.
       Number of actions taken  interactions: one per Copilot audit record,
                                whoever made it.
-      Security Alerts          interactions with a jailbreak attempt, a prompt
-                               injection or a blocked resource: the dashboard's
-                               Security signals, whoever made them.
+      Security Alerts          one per flag: jailbreak attempts, plus prompt
+                               injections (XPIA) in content Copilot read, plus
+                               resources a Purview policy blocked (an outcome
+                               other than None), each an interaction with the
+                               flag: an interaction with two flags counts two.
+                               The dashboard's Security signals, its three
+                               counts added, whoever made them. A resource that
+                               only failed to load is not counted.
     Someone licensed part-way through a week can be active in both columns;
     each interaction is in one only.
 
@@ -165,8 +170,8 @@ BEGIN
            CASE WHEN f.LicenseStatusKey = 1 THEN 1 ELSE 0 END,
            MAX(CASE WHEN u.AccountEnabled = 1 THEN 1 ELSE 0 END),
            COUNT_BIG(*),
-           SUM(CAST(CASE WHEN f.JailbreakDetected = 1 OR f.PromptInjectionDetected = 1
-                           OR f.HasBlockedResource = 1 THEN 1 ELSE 0 END AS BIGINT))
+           SUM(CAST(f.JailbreakDetected AS BIGINT) + CAST(f.PromptInjectionDetected AS BIGINT)
+               + CAST(f.HasBlockedResource AS BIGINT))
     FROM bi.FactInteraction AS f
     JOIN bi.DimDate AS d ON d.DateKey = f.DateKey
     JOIN bi.DimUser AS u ON u.UserKey = f.UserKey

@@ -456,10 +456,10 @@ OUTER APPLY (SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM #lic AS li WHERE li.Upn
 
 /* The element rows for what those prompts read, and the blocked payroll file, as New-InsightsDemoData.sql writes them. */
 INSERT INTO audit.RawLogAccessedResource WITH (TABLOCK)
-    (RecordId, Ordinal, [Action], [Type], Name, SiteUrl, Site, SensitivityLabelId, XPIADetected, [Status], IsBlocked)
+    (RecordId, Ordinal, [Action], [Type], Name, SiteUrl, Site, SensitivityLabelId, XPIADetected, [Status], PolicyOutcomes, IsBlocked)
 SELECT f.RecordId, x.Ordinal, N'Read', x.[Type], x.Name, x.Url,
        LEFT(x.Url, CHARINDEX(N'/', x.Url + N'/', CHARINDEX(N'/', x.Url + N'/', CHARINDEX(N'/', x.Url, 9) + 1) + 1) - 1),
-       x.Label, 0, x.[Status], x.Blocked
+       x.Label, 0, x.[Status], CASE WHEN x.Blocked = 1 THEN N'Blocked' END, x.Blocked
 FROM audit.RawLogFlattened AS f
 CROSS APPLY (
     SELECT 0 AS Ordinal, N'File' AS [Type], f.[Accessed Resources] AS Name, f.[Accessed Resource Locations] AS Url,

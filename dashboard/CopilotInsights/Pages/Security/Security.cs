@@ -49,7 +49,7 @@ GROUP BY a.App;", Ctx.Args());
         var people = await peopleTask;
         Kpis.Add(new("Jailbreak attempts", Num(jb), all > 0 ? $"{jb * 1000.0 / all:0.00} per 1,000 interactions" : null, jb > 0 ? "crit" : null, Href: Open("/security/flags", extra: "kind=jailbreak&status=any")));
         Kpis.Add(new("Prompt injections", Num(inj), all > 0 ? $"{inj * 1000.0 / all:0.00} per 1,000 interactions" : null, inj > 0 ? "crit" : null, Href: Open("/security/flags", extra: "kind=injection&status=any")));
-        Kpis.Add(new("Blocked resources", Num(blk), "interactions where a policy or permissions stopped Copilot reading content"));
+        Kpis.Add(new("Blocked resources", Num(blk), "interactions where a Purview policy stopped Copilot reading content"));
         Kpis.Add(new("People involved", Num(people), "with a jailbreak attempt or prompt injection in the period, accounts since disabled included"));
 
         Panels.Add(new("Security signals over time",
@@ -59,7 +59,7 @@ GROUP BY a.App;", Ctx.Args());
                 new Series("Blocked resource", tr.Select(w => (double?)w.Blocked).ToList(), 7),
             ], Fmt.Count, "Security signals", stacked: false),
             "Jailbreak: a prompt written to make Copilot ignore its rules. Prompt injection: instructions hidden in something Copilot read (a file, an email, a web page) that try to steer it. " +
-            $"Blocked resource: content a policy or permissions stopped Copilot from reading. Microsoft marks each one in the Copilot audit record. {TrendNote}"));
+            $"Blocked resource: content a Purview policy stopped Copilot from reading (an outcome other than None in the audit record). Content that only failed to load is not counted. {TrendNote}"));
 
         var hours = await hoursTask;
         var days = new[] { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };

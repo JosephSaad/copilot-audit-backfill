@@ -269,6 +269,75 @@ BEGIN
 END;
 GO
 
+/*
+    bi.usp_ApplyBlockedRule: a resource counts as blocked only when its Purview PolicyDetails carry an outcome other
+    than None. Records flattened under the rule before, which also counted a resource whose Status was not Success
+    (it failed to load: no policy stopped it), are restated once: the element row, the record's blocked URLs, the
+    facts. The setting BlockedResourceRule in audit.PipelineSetting records that it is done, and makes the next
+    dashboard refresh roll up every day once. Each step reads what is still left, so a run stopped part way is
+    finished by the next. Called by bi.usp_RefreshBi; costs one read of the setting once it has run.
+*/
+CREATE OR ALTER PROCEDURE bi.usp_ApplyBlockedRule
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    DECLARE @rule NVARCHAR(400) = N'PolicyOutcome', @msg NVARCHAR(400), @n BIGINT;
+
+    IF OBJECT_ID(N'audit.PipelineSetting', N'U') IS NULL OR OBJECT_ID(N'audit.RawLogAccessedResource', N'U') IS NULL
+       OR EXISTS (SELECT 1 FROM audit.PipelineSetting WHERE Name = N'BlockedResourceRule' AND Value = @rule)
+        RETURN;
+
+    RAISERROR('Blocked resources: counting only a Purview policy outcome, not a resource that failed to load (once).', 0, 1) WITH NOWAIT;
+
+    /* The element rows still counted as blocked without an outcome, and their records. */
+    DROP TABLE IF EXISTS #stale;
+    CREATE TABLE #stale (RecordId NVARCHAR(450) COLLATE DATABASE_DEFAULT NOT NULL, Ordinal SMALLINT NOT NULL,
+                         PRIMARY KEY (RecordId, Ordinal));
+    INSERT INTO #stale (RecordId, Ordinal)
+    SELECT RecordId, Ordinal FROM audit.RawLogAccessedResource WHERE IsBlocked = 1 AND PolicyOutcomes IS NULL;
+    SET @n = @@ROWCOUNT;
+
+    DROP TABLE IF EXISTS #rec;
+    SELECT DISTINCT RecordId INTO #rec FROM #stale;
+    CREATE UNIQUE CLUSTERED INDEX IX_rec ON #rec (RecordId);
+
+    /* The record's blocked URLs, from its resources with an outcome, before the element rows change. */
+    UPDATE fl SET BlockedResourceUrls = b.Urls
+    FROM audit.RawLogFlattened AS fl
+    JOIN #rec AS r ON r.RecordId = fl.RecordId
+    OUTER APPLY (SELECT STRING_AGG(CAST(a.SiteUrl AS NVARCHAR(MAX)), N'; ') WITHIN GROUP (ORDER BY a.Ordinal) AS Urls
+                 FROM audit.RawLogAccessedResource AS a
+                 WHERE a.RecordId = fl.RecordId AND a.PolicyOutcomes IS NOT NULL AND a.SiteUrl IS NOT NULL) AS b;
+
+    UPDATE a SET IsBlocked = 0
+    FROM audit.RawLogAccessedResource AS a
+    JOIN #stale AS s ON s.RecordId = a.RecordId AND s.Ordinal = a.Ordinal;
+
+    /* The facts, from what the audit tables now say: also what an earlier run stopped before. */
+    IF OBJECT_ID(N'bi.FactAccessedResource', N'U') IS NOT NULL
+        UPDATE f SET IsBlocked = 0
+        FROM bi.FactAccessedResource AS f
+        JOIN audit.RawLogAccessedResource AS a ON a.RecordId = f.RecordId AND a.Ordinal = f.Ordinal
+        WHERE f.IsBlocked = 1 AND a.IsBlocked = 0;
+
+    IF OBJECT_ID(N'bi.FactInteraction', N'U') IS NOT NULL
+        UPDATE f SET HasBlockedResource = 0
+        FROM bi.FactInteraction AS f
+        JOIN audit.RawLogFlattened AS fl ON fl.RecordId = f.RecordId
+        WHERE f.HasBlockedResource = 1 AND NULLIF(fl.BlockedResourceUrls, N'') IS NULL;
+
+    MERGE audit.PipelineSetting AS t
+    USING (SELECT N'BlockedResourceRule' AS Name, @rule AS Value) AS s ON t.Name = s.Name
+    WHEN MATCHED THEN UPDATE SET Value = s.Value, UpdatedUtc = SYSUTCDATETIME(), UpdatedBy = SUSER_SNAME()
+    WHEN NOT MATCHED THEN INSERT (Name, Value) VALUES (s.Name, s.Value);
+
+    SET @msg = CONCAT(N'  ', FORMAT(@n, 'N0'), N' resource(s) that only failed to load are no longer counted as blocked, in ',
+                      FORMAT((SELECT COUNT_BIG(*) FROM #rec), 'N0'), N' interaction(s).');
+    RAISERROR(@msg, 0, 1) WITH NOWAIT;
+END;
+GO
+
 IF OBJECT_ID(N'bi.usp_RefreshBi', N'P') IS NULL
     EXEC (N'CREATE PROCEDURE bi.usp_RefreshBi AS BEGIN SET NOCOUNT ON; END;');
 GO
@@ -326,6 +395,9 @@ BEGIN
         THROW 50019, N'Another refresh of the bi schema is running, and this one could not wait for it to finish.', 1;
 
     BEGIN TRY
+    /* Records flattened under the earlier blocked-resource rule, restated once (under this refresh's lock). */
+    EXEC bi.usp_ApplyBlockedRule;
+
     /* The first refresh builds everything, whatever window was asked for:
        an empty fact refreshed from yesterday would have nothing before it. */
     IF NOT EXISTS (SELECT 1 FROM bi.RefreshRun)

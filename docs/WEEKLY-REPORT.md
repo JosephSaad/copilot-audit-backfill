@@ -12,7 +12,7 @@ An email every Tuesday morning with one table and two charts, and an Excel workb
 | **Number of Users Enabled** | The members of the license group (`CopilotLicenseGroup`): enabled accounts only, or every member, as set on the dashboard | The members of the Chat group (`CopilotChatGroup`), the same way |
 | **Active Users** | People who used Copilot with a license in the week: with an account enabled today only, or everyone, as set on the dashboard | The same, without a license |
 | **Number of actions taken** | Interactions made with a license: one for each Copilot audit record, a prompt and its answer, whoever made it. Not sessions, not people | The same, without a license |
-| **Security Alerts** | Interactions made with a license that had a jailbreak attempt, a prompt injection in content Copilot read, or a blocked resource (the dashboard's *Security signals*), whoever made them | The same, without a license |
+| **Security Alerts** | One per flag, in interactions made with a license: jailbreak attempts, plus prompt injections in content Copilot read, plus resources a Purview policy blocked (an outcome other than None in the record's PolicyDetails). An interaction with two flags counts two. The dashboard's *Security signals* counts added, whoever made them. A resource that only failed to load is not counted | The same, without a license |
 
 **Disabled accounts and people who have left are counted differently in each row** (3.1.3), and the report says so in a box under the table, in the email, its text version and the workbook. By default:
 
