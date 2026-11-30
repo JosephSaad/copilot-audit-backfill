@@ -117,6 +117,51 @@ public sealed class SeatAuditRow
 }
 
 /// <summary>
+/// Which tracking group a person in two or more should stay in, from the hierarchy audit's results for each of their
+/// groups: the group whose expected leader (Hierarchy mapping) is at that level in their manager chain. When several
+/// match, the deepest level wins (an L3 leader's group over the L2 above it). A recommendation only: nothing changes a group.
+/// </summary>
+public static class SeatDuplicateAdvice
+{
+    public const string Keep = "KEEP", Move = "MOVE", Choose = "CHOOSE", NewHire = "NEW_HIRE", Missing = "MISSING_DATA", NoMatch = "NO_MATCH", NotAudited = "NOT_AUDITED";
+
+    /// <summary>The advice: its kind, the group to keep (or move to), and in words.</summary>
+    public sealed record Advice(string Kind, string? Group, string Text);
+
+    static string Named(string group, string? lob) => string.IsNullOrWhiteSpace(lob) ? group : $"{group} ({lob})";
+
+    /// <summary><paramref name="rows"/> is the audit's rows for one person, one per tracking group. Pure, for the tests.</summary>
+    public static Advice For(IReadOnlyList<SeatAuditRow> rows)
+    {
+        if (rows.Count == 0) return new(NotAudited, null, "Not in the hierarchy audit (no active Copilot seat): no recommendation.");
+        var pass = rows.Where(r => r.Status == SeatAuditRules.Pass).ToList();
+        if (pass.Count > 0)
+        {
+            var deepest = pass.Max(r => r.ExpectedLevel ?? 0);
+            var best = pass.Where(r => (r.ExpectedLevel ?? 0) == deepest).GroupBy(r => r.GroupPublicId).Select(g => g.First()).ToList();
+            if (best.Count > 1)
+                return new(Choose, null, $"Several groups match their manager chain at level {deepest}: {string.Join(", ", best.Select(r => Named(r.GroupName, r.LobName)))}. Choose one by hand.");
+            var keep = best[0];
+            var others = rows.Where(r => r.GroupPublicId != keep.GroupPublicId).Select(r => r.GroupName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var leader = keep.ActualAtLevelName ?? keep.ExpectedLeaderName ?? keep.ExpectedLeaderUpn;
+            return new(Keep, keep.GroupName, $"Keep {Named(keep.GroupName, keep.LobName)}"
+                + (keep.ExpectedLevel is int l && leader is not null ? $": {leader} is their level {l} leader" : "")
+                + (others.Count > 0 ? $". Remove from {string.Join(", ", others)}." : "."));
+        }
+        var potential = rows.Where(r => r.Status == SeatAuditRules.IncorrectGroup && !string.IsNullOrWhiteSpace(r.PotentialGroup))
+            .Select(r => (Group: r.PotentialGroup!, Leader: r.PotentialLeaderName)).FirstOrDefault();
+        if (potential.Group is { } to)
+            return new(Move, to, $"None of their groups matches their manager chain. Move to {to}"
+                + (potential.Leader is { } pl ? $" ({pl} is in their chain)" : "") + $" and remove from {string.Join(", ", rows.Select(r => r.GroupName).Distinct(StringComparer.OrdinalIgnoreCase))}.");
+        if (rows.All(r => r.Status == SeatAuditRules.NewHire))
+            return new(NewHire, null, "New hire: their manager chain is not checked yet. Look again once the new-hire days have passed.");
+        if (rows.Any(r => r.Status == SeatAuditRules.MissingData))
+            return new(Missing, null, "Their manager chain is missing or incomplete (Exception report, Missing data). Fix it, then look again.");
+        return new(NoMatch, null, "No group's expected leader is in their manager chain at its level. Check Hierarchy mapping, or choose by hand.");
+    }
+}
+
+/// <summary>
 /// Why a holder is missing data: where the manager chain breaks in Copilot Insights' directory and what on-premises AD
 /// said about them. Pure, for the tests.
 /// </summary>

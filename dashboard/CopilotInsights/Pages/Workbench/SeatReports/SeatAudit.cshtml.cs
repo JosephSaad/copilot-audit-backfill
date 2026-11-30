@@ -222,7 +222,7 @@ public class SeatAuditDetailModel(SeatAudit audit) : GovPage
 }
 
 /// <summary>People who may be licensed or counted through more than one AD group.</summary>
-public class SeatMultipleGroupsModel(SeatQueries seats, CopilotInsights.Infrastructure.Db insights) : GovPage
+public class SeatMultipleGroupsModel(SeatQueries seats, CopilotInsights.Infrastructure.Db insights, SeatAudit audit) : GovPage
 {
     [BindProperty(SupportsGet = true, Name = "month")] public string? MonthText { get; set; }
     public IReadOnlyList<DateTime> FrozenMonths { get; private set; } = Array.Empty<DateTime>();
@@ -246,6 +246,18 @@ public class SeatMultipleGroupsModel(SeatQueries seats, CopilotInsights.Infrastr
         ["licensed"] = r => r.LicenseSourceCount, ["sources"] = r => r.LicenseSources,
     };
 
+    /// <summary>The recommendation for each person in two or more tracking groups (live list only), by member.</summary>
+    public IReadOnlyDictionary<Guid, SeatDuplicateAdvice.Advice> Advice { get; private set; } = new Dictionary<Guid, SeatDuplicateAdvice.Advice>();
+    public SeatDuplicateAdvice.Advice? AdviceOf(SeatMultiGroupRow r) => r.TrackingGroupCount > 1 && Advice.TryGetValue(r.MemberObjectId, out var a) ? a : null;
+
+    /// <summary>The advice for each person listed in two or more tracking groups, from the hierarchy audit's rows. Pure, for the tests.</summary>
+    public static Dictionary<Guid, SeatDuplicateAdvice.Advice> AdviceFor(IEnumerable<SeatMultiGroupRow> people, IReadOnlyList<SeatAuditRow> auditRows)
+    {
+        var byMember = auditRows.ToLookup(r => r.MemberObjectId);
+        return people.Where(p => p.TrackingGroupCount > 1).GroupBy(p => p.MemberObjectId)
+            .ToDictionary(g => g.Key, g => SeatDuplicateAdvice.For(byMember[g.Key].ToList()));
+    }
+
     private SeatHolderRow AsHolder(SeatMultiGroupRow r) => new() { MemberObjectId = r.MemberObjectId, DisplayName = r.DisplayName, UserPrincipalName = r.UserPrincipalName };
     public string NameOf(SeatMultiGroupRow r) => Registry.SeatNames.NameOf(AsHolder(r), Names);
     public string UpnOf(SeatMultiGroupRow r) => Registry.SeatNames.UpnOf(AsHolder(r), Names);
@@ -260,7 +272,16 @@ public class SeatMultipleGroupsModel(SeatQueries seats, CopilotInsights.Infrastr
             Frozen = m;
             all = System.Text.Json.JsonSerializer.Deserialize<List<SeatMultiGroupRow>>(json) ?? [];
         }
-        else all = await seats.MultipleGroupsAsync();
+        else
+        {
+            all = await seats.MultipleGroupsAsync();
+            if (all.Any(r => r.TrackingGroupCount > 1))
+            {
+                // The hierarchy audit's own results (cached a few minutes), so the advice agrees with the Exception report.
+                try { Advice = AdviceFor(all, (await audit.GetAsync()).Rows); }
+                catch (Exception ex) { Incident.Note(Log, ex, "recommending a tracking group on Duplicate review"); }
+            }
+        }
         AllCount = all.Count;
         TrackingCount = all.Count(r => r.TrackingGroupCount > 1);
         LicenseCount = all.Count(r => r.LicenseSourceCount > 1);
@@ -270,7 +291,8 @@ public class SeatMultipleGroupsModel(SeatQueries seats, CopilotInsights.Infrastr
             "license" => all.Where(r => r.LicenseSourceCount > 1),
             _ => all,
         }).OrderBy(r => r.UserPrincipalName ?? "\uffff", StringComparer.OrdinalIgnoreCase);
-        return ListSort.By(list, Sort, Desc, Keys).ToList();
+        var keys = new Dictionary<string, Func<SeatMultiGroupRow, IComparable?>>(Keys) { ["advice"] = r => AdviceOf(r)?.Text };
+        return ListSort.By(list, Sort, Desc, keys).ToList();
     }
 
     public async Task<IActionResult> OnGetAsync()
@@ -291,7 +313,7 @@ public class SeatMultipleGroupsModel(SeatQueries seats, CopilotInsights.Infrastr
         Names = await Registry.SeatNames.ForAsync(insights, Log, all.Select(AsHolder));
         return Csv(all.Select(r => new
         {
-            Name = NameOf(r), SignIn = UpnOf(r), HoldsSeat = r.HasSeat ? "yes" : "no", r.TrackingGroupCount, r.TrackingGroups, LicensedThrough = r.LicenseSourceCount, r.LicenseSources,
+            Name = NameOf(r), SignIn = UpnOf(r), HoldsSeat = r.HasSeat ? "yes" : "no", r.TrackingGroupCount, r.TrackingGroups, Recommendation = AdviceOf(r)?.Text, LicensedThrough = r.LicenseSourceCount, r.LicenseSources,
         }), "multiple-groups");
     }
 }
