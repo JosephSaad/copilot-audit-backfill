@@ -231,6 +231,13 @@ $od = @{}; foreach ($k in $s.Keys) { $od[$k] = $s[$k] }; $od.OtherDomains = @('p
 $odStep = (Get-PipelineStep -Setting $od -Today $today -Root 'R:')[0]   # the directory step comes first, as $n[0] is
 Assert-That ((@($odStep.Arguments.OtherDomains) -join ',') -eq 'prod.contoso.net' -and $odStep.Arguments.ContainsKey('OtherDomainEmployeeTypes') -and @($odStep.Arguments.OtherDomainEmployeeTypes).Count -eq 0 -and -not $n[0].Arguments.ContainsKey('OtherDomains')) `
     'OtherDomains and OtherDomainEmployeeTypes in the settings reach the directory step, and nothing when they are not set'
+# -ReloadFromUtc reaches the Copilot interactions step only, and only when given.
+$rl = Get-PipelineStep -Setting $s -Today $today -Root 'R:' -ReloadFromUtc ([datetime]::new(2026, 9, 1, 0, 0, 0, [DateTimeKind]::Utc))
+$rlInter = @($rl | Where-Object Name -eq 'Copilot interactions')[0]
+$rlLic = @($rl | Where-Object Name -eq 'License events')[0]
+Assert-That ($rlInter.Arguments.ReloadFromUtc -eq [datetime]::new(2026, 9, 1, 0, 0, 0, [DateTimeKind]::Utc) -and -not $rlLic.Arguments.ContainsKey('ReloadFromUtc') -and
+             -not @($n | Where-Object Name -eq 'Copilot interactions')[0].Arguments.ContainsKey('ReloadFromUtc')) `
+    '-ReloadFromUtc reaches the Copilot interactions step only, and nothing when it is not given'
 $dn = Get-PipelineStep -Setting ($s + @{ DepartmentAttribute = @('extensionAttribute8', 'department') }) -Today $today -Root 'R:'
 Assert-That ((@($dn[0].Arguments.DepartmentAttribute) -join ',') -eq 'extensionAttribute8,department') 'DepartmentAttribute in the settings reaches the directory step, in order'
 $dn1 = Get-PipelineStep -Setting ($s + @{ DepartmentAttribute = 'extensionAttribute8' }) -Today $today -Root 'R:'

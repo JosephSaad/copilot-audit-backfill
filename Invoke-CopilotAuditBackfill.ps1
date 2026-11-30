@@ -82,6 +82,16 @@
     the overlap is searched again; records already loaded are counted and
     skipped, never duplicated.
 
+.PARAMETER ReloadFromUtc
+    With -Incremental: this load starts at this date (UTC) instead of the
+    lookback, and runs to now (or -EndDate), to catch records an earlier load
+    missed. Records already loaded are counted and skipped, never duplicated;
+    the ones added are merged, and the derived tables are refreshed from this
+    date. Purview keeps Copilot records 180 days unless a retention policy
+    keeps them longer. A long range takes hours (a busy week can hold a million
+    records or more): run it by hand, outside the nightly window. A load
+    an earlier run left unfinished is finished first; run this again after it.
+
 .PARAMETER SkipPostProcessing
     With -Incremental: only load and merge. By default the run then brings the
     derived tables up to date as well, for each one installed: the flattened
@@ -158,6 +168,7 @@ param(
 
     [switch]   $Incremental,
     [ValidateRange(0, 168)]       [int]    $LookbackHours          = 48,
+    [Nullable[datetime]] $ReloadFromUtc,
     [switch]   $SkipPostProcessing,
     [string]   $SessionLicenseDatabase,
 
@@ -511,6 +522,22 @@ function Resolve-LoadRange {
     return [pscustomobject]@{ Start = $base.AddHours(-$LookbackHours); End = $end }
 }
 
+function Resolve-ReloadRange {
+    <#
+        A load asked for with -ReloadFromUtc: from that date (to the minute) to EndUtc if given, else to the start of
+        the current hour, as Resolve-LoadRange ends. Throws when the date is not before that end.
+    #>
+    param(
+        [Parameter(Mandatory)][datetime] $FromUtc,
+        [Parameter(Mandatory)][datetime] $NowUtc,
+        [Nullable[datetime]] $EndUtc
+    )
+    $end = (Resolve-LoadRange -BaseEndUtc ([datetime]::MinValue) -NowUtc $NowUtc -LookbackHours 0 -EndUtc $EndUtc).End
+    $from = [datetime]::new($FromUtc.Year, $FromUtc.Month, $FromUtc.Day, $FromUtc.Hour, $FromUtc.Minute, 0, [DateTimeKind]::Utc)
+    if ($from -ge $end) { throw ('-ReloadFromUtc {0:yyyy-MM-dd HH:mm}Z is not before the end of the load, {1:yyyy-MM-dd HH:mm}Z.' -f $from, $end) }
+    return [pscustomobject]@{ Start = $from; End = $end }
+}
+
 function Get-IncrementalLoad {
     <#
         The load to work on: the unfinished one if a previous run stopped, else
@@ -538,6 +565,7 @@ function Get-IncrementalLoad {
         }
         Write-Log ('Resuming load {0}: {1:yyyy-MM-dd HH:mm}Z -> {2:yyyy-MM-dd HH:mm}Z{3}.' -f $load.LoadId, $load.Start, $load.End,
                    $(if ($downloaded) { ', already downloaded - merging' } else { '' }))
+        if ($null -ne $ReloadFromUtc) { Write-Log 'This run finishes that load first; -ReloadFromUtc is not used. Run it again once this run ends.' -Level WARN }
         return $load
     }
 
@@ -561,7 +589,17 @@ function Get-IncrementalLoad {
     $lastMerged = Invoke-Sql -As Scalar -Sql 'SELECT MAX(RangeEndUtc) FROM audit.CopilotLoad WHERE MergedUtc IS NOT NULL'
     $base = if ($null -eq $lastMerged -or $lastMerged -is [DBNull]) { $backfill.Rows[0].RangeEndUtc } else { $lastMerged }
     $endArg = if ($EndDate) { ConvertTo-UtcDate $EndDate } else { $null }
-    $range = Resolve-LoadRange -BaseEndUtc $base -NowUtc ([datetime]::UtcNow) -LookbackHours $LookbackHours -EndUtc $endArg
+    $range = if ($null -ne $ReloadFromUtc) {
+        Resolve-ReloadRange -FromUtc (ConvertTo-UtcDate ([datetime] $ReloadFromUtc)) -NowUtc ([datetime]::UtcNow) -EndUtc $endArg
+    } else {
+        Resolve-LoadRange -BaseEndUtc $base -NowUtc ([datetime]::UtcNow) -LookbackHours $LookbackHours -EndUtc $endArg
+    }
+    if ($range -and $null -ne $ReloadFromUtc) {
+        Write-Log ('Reloading from {0:yyyy-MM-dd HH:mm}Z (-ReloadFromUtc): records already loaded are counted and skipped, the missing ones added.' -f $range.Start)
+        if ($range.Start -lt [datetime]::UtcNow.AddDays(-180)) {
+            Write-Log 'That is more than 180 days ago: Purview keeps Copilot records 180 days unless a retention policy keeps them longer, so the oldest days may return nothing.' -Level WARN
+        }
+    }
     if (-not $range) {
         Write-Log ('Nothing to load: the data already reaches {0:yyyy-MM-dd HH:mm}Z.' -f $base)
         return $null
@@ -986,6 +1024,7 @@ function Invoke-Main {
 }
 
 function Invoke-Run {
+    if ($null -ne $ReloadFromUtc -and -not $Incremental) { throw '-ReloadFromUtc goes with -Incremental: it reloads into a database already loaded.' }
     if ($Incremental) { Invoke-IncrementalLoad; return }
     if ($FinalizeOnly) { Invoke-CopilotAuditFinalize; return }
 

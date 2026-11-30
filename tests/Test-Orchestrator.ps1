@@ -94,6 +94,15 @@ Assert-That ($rEnd.End -eq [datetime]::new(2026, 9, 24, 6, 30, 0, [DateTimeKind]
 $none = Resolve-LoadRange -BaseEndUtc $base -NowUtc ([datetime]::new(2026, 9, 23, 0, 40, 0, [DateTimeKind]::Utc)) -LookbackHours 48
 Assert-That ($null -eq $none) 'nothing to load when the current hour has not moved past the data'
 
+# -ReloadFromUtc: a load from a date months back, whatever the data reaches, to the start of the current hour.
+$rr = Resolve-ReloadRange -FromUtc ([datetime]::new(2026, 7, 1, 0, 0, 30, [DateTimeKind]::Utc)) -NowUtc $now
+Assert-That ($rr.Start -eq [datetime]::new(2026, 7, 1, 0, 0, 0, [DateTimeKind]::Utc) -and $rr.End -eq [datetime]::new(2026, 9, 24, 13, 0, 0, [DateTimeKind]::Utc)) `
+    "-ReloadFromUtc loads from its date to the start of the current hour ($($rr.Start.ToString('u')) to $($rr.End.ToString('u')))"
+$rrEnd = Resolve-ReloadRange -FromUtc ([datetime]::new(2026, 9, 1, 0, 0, 0, [DateTimeKind]::Utc)) -NowUtc $now -EndUtc ([datetime]::new(2026, 9, 8, 0, 0, 0, [DateTimeKind]::Utc))
+Assert-That ($rrEnd.End -eq [datetime]::new(2026, 9, 8, 0, 0, 0, [DateTimeKind]::Utc)) 'and to -EndDate when given'
+$late = $null; try { [void] (Resolve-ReloadRange -FromUtc $now -NowUtc $now) } catch { $late = $_.Exception.Message }
+Assert-That ($late -like '*not before the end of the load*') "a reload date not before the end is refused ($late)"
+
 # Upgrading: a license database backfilled with the four license operations, loaded by 2.3.0 with Copilot Studio's too.
 $licOps = 'Add user,Change user license,Delete user,Update user'
 $wider = Get-OperationsChange -Recorded $licOps -Requested @('Change user license', 'Update user', 'Add user', 'Delete user', 'BotCreate', 'BotUpdateOperation-BotPublish')

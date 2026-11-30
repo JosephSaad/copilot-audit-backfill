@@ -4,19 +4,34 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.7.5] - 2026-11-29
+## [3.7.5] - 2026-11-30
 
-The other users' domains, tidied: an account there is linked to the same person's account in the users' domain, so
-chains run through it and missing attributes come from it, and an account with no twin is loaded only when that
-person uses Copilot or holds a Copilot license, so thin accounts no longer fill the directory with people who have no
-manager, title or department.
+Security alerts that mean a security event, and the other users' domains tidied. A resource now counts as blocked
+only when a Purview policy blocked it, not when it merely failed to load, and the weekly report's Security Alerts
+count one per flag (jailbreak, prompt injection, policy block), the way a count of Purview's own rows does. In the
+directory, an account in another domain is linked to the same person's account in the users' domain, and an account
+with no twin is loaded only for a Copilot user.
 
-**Install over 3.7.4** (the change bundle runs from v3.7.4): the bundle updates the job server's
-`tools\Export-UsersWithHierarchy-ToSql.ps1` where it is split; then *Load the directory now* on Admin › Directory
-quality. Nothing changes in either database or in the dashboard (no build needed). Fix-DirectoryTwins-3.7.4.txt, on
-the 3.7.4 release, is the first half of this change; this file replaces it.
+**Install over 3.7.4** (the change bundle runs from v3.7.4):
+1. Where the bundle is split, run `.\Install-CopilotAudit.ps1 -SqlServer <server> -Dashboard` once (with `-Database`
+   and `-TrustServerCertificate` as your server needs). It replaces four procedures in the Copilot database and adds one;
+   no table changes, and it rebuilds nothing.
+2. Build and deploy the dashboard (docs\BUILD-FROM-SOURCE.md).
+3. The next nightly run restates the records counted under the old rule once (in its bi step, a few minutes), and its
+   dashboard refresh then rolls up every day once (as long as a full refresh, about 15 minutes at 160 million).
+   Refresh the Power BI model in full once after that night: earlier days' blocked counts change.
+4. *Load the directory now* on Admin › Directory quality. Fix-DirectoryTwins-3.7.4.txt, on the 3.7.4 release, is the
+   first half of the directory change; the bundle's file replaces it.
 
 ### Changed
+- **Blocked resources: a Purview policy outcome only.** A resource Copilot read counts as blocked when its record's
+  PolicyDetails carry an outcome other than None. Before, a resource whose Status was not Success counted too: it
+  failed to load (moved, deleted, no longer shared), and no policy stopped it. Security signals, Flagged interactions, Compliance, the daily alert, the weekly
+  report and the bi views follow. The audit tables, bi and the dashboard rollups are restated once for the records
+  loaded before (bi.usp_ApplyBlockedRule, called by the bi refresh; the setting BlockedResourceRule records it).
+- **Weekly report: Security Alerts count one per flag**: jailbreak attempts plus prompt injections plus policy blocks,
+  each an interaction with that flag, so an interaction with two flags counts two. Before, each interaction counted
+  once whatever its flags. The definitions in the email, its text version and the workbook say so.
 - **Twins**: each account of an other users' domain is linked to the same person's account in the users' domain
   (same sAMAccountName, else CN). A chain that reaches an account there with no mail goes on through its twin; a
   person there takes the manager, title, department and the rest their own account lacks from their twin.
@@ -24,8 +39,22 @@ the 3.7.4 release, is the first half of this change; this file replaces it.
   Copilot license (audit.CopilotLicense). The others still carry chains (as any account without a key does) but are
   not loaded. With neither table filled yet, every account with mail is loaded, and the log says so.
 - The load's log counts the twins linked and the accounts left out.
+- **Directory quality**: the four directory fields sit in even columns, each with its information icon.
+
+### Added
+- **Search Purview again from a date: `-ReloadFromUtc`.** `.\Invoke-CopilotPipeline.ps1 -ReloadFromUtc 2026-09-01`
+  runs the nightly run once with its Copilot interactions load starting at that date instead of 48 hours back (the
+  lookback stops at 168 hours), to add records a failed search or an outage left out weeks ago. Records already loaded
+  are counted and skipped, never doubled; the reports are rebuilt from that date. By hand, outside the nightly window:
+  months take hours. Also on `Invoke-CopilotAuditBackfill.ps1 -Incremental`.
+- **Reconciliation scripts** (on the 3.7.4 release as troubleshooting assets): read-only queries and a PowerShell
+  counter that compare the weekly report's figures with another count of the same week: security alerts under each
+  rule, actions per app, the people in both columns, and each stage from Purview to the reports.
 
 ### Known limits
+- Another count of Purview's rows can still differ: the weekly report counts each audit record once, cuts weeks in the
+  reporting time zone, and places a person by the license they held when they used Copilot.
+- Not tested on the client's data: the restatement is covered by the SQL integration tests and the demo databases.
 - Not tested against the real two domains: the rules are covered by script tests without AD, and the Copilot-user
   read by a run against a demo database.
 - A Copilot user with no twin keeps what their own account has: often no title or department.
