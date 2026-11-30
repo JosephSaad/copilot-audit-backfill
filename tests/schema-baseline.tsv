@@ -1,4 +1,4 @@
-# release 3.7.4
+# release 3.7.5
 # The shape of the schema this release installs: with the dashboard, the first load's tables and a reporting account.
 # The next release must stay compatible with it; tests/SchemaCompatibility.ps1 has the rules and the columns.
 # Written by tools/dev/schema/Update-SchemaBaseline.ps1. Do not edit it by hand.
@@ -2501,6 +2501,7 @@ O	copilot	bi.UseCases	V
 O	copilot	bi.Users	V
 O	copilot	bi.ValueNames	V
 O	copilot	bi.fnAgentIdentity	IF
+O	copilot	bi.usp_ApplyBlockedRule	P
 O	copilot	bi.usp_MergeAgents	P
 O	copilot	bi.usp_NameAgents	P
 O	copilot	bi.usp_RefreshBi	P

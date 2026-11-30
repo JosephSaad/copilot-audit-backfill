@@ -45,6 +45,12 @@
     activity history for the last HistoryDays days, finalized, and its rollup.
     Copilot interactions are not loaded or built again.
 
+    -ReloadFromUtc <date> (by hand, outside the nightly window; hours for a
+    long range): the nightly run, whose Copilot interactions step searches
+    Purview again from that date instead of the last two days, to add records
+    an earlier load missed. Records already loaded are skipped, never doubled;
+    the reports are rebuilt from that date.
+
 .PARAMETER History
     Load the history instead of the nightly run.
 
@@ -57,6 +63,11 @@
     Otherwise does nothing and writes no log. The job server's task
     'Copilot audit - directory on request' runs it every 15 minutes. It
     waits, leaving the request, while another run holds the database.
+
+.PARAMETER ReloadFromUtc
+    Search the Copilot interactions again from this date (UTC) to now, in this
+    run only (Invoke-CopilotAuditBackfill.ps1 -Incremental -ReloadFromUtc).
+    Not with -History or -ActivityHistory.
 
 .PARAMETER Days
     How many days of history (-History). Default: HistoryDays in the settings, 180.
@@ -91,6 +102,7 @@ param(
     [switch] $History,
     [switch] $ActivityHistory,
     [switch] $DirectoryOnRequest,
+    [Nullable[datetime]] $ReloadFromUtc,
     [ValidateRange(1, 3650)][int] $Days,
     [string] $Tenant,
     [string] $SettingsPath
@@ -170,7 +182,7 @@ function Get-PipelineStep {
         the plan out, so the plan can be tested without running anything.
     #>
     param([System.Collections.IDictionary] $Setting, [switch] $History, [int] $Days, [datetime] $Today = [datetime]::UtcNow.Date,
-          [string] $Root = $PSScriptRoot, [switch] $ActivityHistory)
+          [string] $Root = $PSScriptRoot, [switch] $ActivityHistory, [Nullable[datetime]] $ReloadFromUtc)
     function Has($k) { $Setting.Contains($k) -and $Setting[$k] }
     $app = @{ TenantId = $Setting.TenantId; ClientId = $Setting.ClientId; CertificateThumbprint = $Setting.CertificateThumbprint }
     $sql = @{ SqlServer = $Setting.SqlServer }
@@ -271,6 +283,7 @@ function Get-PipelineStep {
         elseif (Has 'AgentWorkbookUrl') { Add 'Agent workbook from Excel' 'tools/Import-AgentWorkbook.ps1' (Drop ($sql + @{ Database = $Setting.Database; Url = $Setting.AgentWorkbookUrl }) 'AgentWorkbookMaxDropPercent') }
         if ($lic) { Add 'License events' 'Invoke-CopilotAuditBackfill.ps1' ($sql + $app + @{ Database = $lic; Incremental = $true; Operations = $script:LicenseOperations }) }
         $inter = $sql + $app + @{ Database = $Setting.Database; Incremental = $true }
+        if ($null -ne $ReloadFromUtc) { $inter.ReloadFromUtc = [datetime] $ReloadFromUtc }
         if ($readLic.Count) { $inter.SessionLicenseDatabase = $readLic -join ',' }
         Add 'Copilot interactions' 'Invoke-CopilotAuditBackfill.ps1' $inter
         if ($act) {
@@ -680,7 +693,7 @@ function Invoke-TenantRun {
     # 3.1.3: the users' AD domain may be set on the dashboard (Admin > User directory) instead of in the settings file;
     # the AD step runs when either names one, and the step itself takes the dashboard's when both do.
     $plan = Resolve-PipelineDomain $T
-    foreach ($step in (Get-PipelineStep -Setting $plan -History:$History -ActivityHistory:$ActivityHistory -Days $Days)) {
+    foreach ($step in (Get-PipelineStep -Setting $plan -History:$History -ActivityHistory:$ActivityHistory -Days $Days -ReloadFromUtc $ReloadFromUtc)) {
         $n++
         if ($Label) { $step.Name = "$Label $($step.Name)" }
         if ($runId) { [void] (Write-PipelineRecord $T -Log $Log -Parameters @{ '@r' = $runId; '@n' = $n; '@s' = $step.Name } -Sql 'INSERT INTO audit.PipelineRunStep (RunId, StepNo, Name) VALUES (@r, @n, @s);') }
@@ -756,6 +769,9 @@ function Invoke-DirectoryMain {
 }
 
 function Invoke-Main {
+    if ($null -ne $ReloadFromUtc -and ($History -or $ActivityHistory -or $DirectoryOnRequest)) {
+        throw '-ReloadFromUtc goes with the nightly run only, not with -History, -ActivityHistory or -DirectoryOnRequest.'
+    }
     $s = Get-PipelineSetting $SettingsPath
     $logDir = if ($s.Contains('LogPath') -and $s.LogPath) { $s.LogPath } else { Join-Path $PSScriptRoot 'logs' }
     New-Item -ItemType Directory -Path $logDir -Force | Out-Null

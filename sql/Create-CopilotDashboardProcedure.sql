@@ -568,6 +568,17 @@ BEGIN
         SET @fromKey = NULL;
     END;
 
+    /* The facts were restated for the blocked-resource rule (bi.usp_ApplyBlockedRule) and the rollup has not
+       caught up: every day once, so the days before the window lose the resources that only failed to load. */
+    DECLARE @blockedRule NVARCHAR(400) = CASE WHEN OBJECT_ID(N'audit.PipelineSetting', N'U') IS NOT NULL
+        THEN (SELECT Value FROM audit.PipelineSetting WHERE Name = N'BlockedResourceRule') END;
+    IF @fromKey IS NOT NULL AND @blockedRule IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = 'DashBlockedRule' AND Value = @blockedRule)
+    BEGIN
+        RAISERROR('Blocked resources are counted by a new rule: rolling up every day once.', 0, 1) WITH NOWAIT;
+        SET @fromKey = NULL;
+    END;
+
     /* A bi refresh since the last rollup that changed an app's category moves the start back to the
        first day that app was used: Premium use and ChatInteractions depend on the category. */
     IF @fromKey IS NOT NULL
@@ -1087,6 +1098,14 @@ BEGIN
     /* The month's money saved, in the saving ledger (Create-CopilotOperationsSchema.sql, installed after this file). */
     IF OBJECT_ID(N'dash.usp_RefreshSavingLedger', N'P') IS NOT NULL
         EXEC dash.usp_RefreshSavingLedger;
+
+    /* Every day rolled up under the blocked-resource rule the facts follow: no full rollup is owed for it. */
+    IF @fromKey IS NULL AND @blockedRule IS NOT NULL
+        MERGE dash.Setting AS t
+        USING (SELECT 'DashBlockedRule' AS Name, @blockedRule AS Value) AS s ON t.Name = s.Name
+        WHEN MATCHED AND t.Value <> s.Value THEN UPDATE SET Value = s.Value, UpdatedBy = N'dash.usp_RefreshDashboard', UpdatedUtc = SYSUTCDATETIME()
+        WHEN NOT MATCHED THEN INSERT (Name, Value, Description, UpdatedBy)
+            VALUES (s.Name, s.Value, N'The blocked-resource rule every day was last rolled up under. Written by each full refresh: a new rule rolls up every day once.', N'dash.usp_RefreshDashboard');
 
     INSERT INTO dash.RefreshRun (StartedUtc, EndedUtc, SinceUtc, FromDateKey, People, ClosureRows, UserDayRows, BiRunId)
     VALUES (@started, SYSUTCDATETIME(), @SinceUtc, @fromKey, @people, @closure, @dayRows, @biRun);

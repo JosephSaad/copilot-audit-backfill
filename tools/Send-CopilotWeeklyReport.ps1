@@ -482,8 +482,8 @@ function Get-ValueDefinition {
             M365 = 'Interactions made with a license: one per prompt and its answer (one Copilot audit record). Not sessions, not people.'
             Chat = 'Interactions made without a license, counted the same way.'
             Disabled = 'Counted: all use' },
-        [pscustomobject] @{ Metric = 'Security Alerts'; Kind = 'interactions'
-            M365 = 'Interactions made with a license that had a jailbreak attempt, a prompt injection or a blocked resource.'
+        [pscustomobject] @{ Metric = 'Security Alerts'; Kind = 'flags'
+            M365 = 'One per flag, in interactions made with a license: jailbreak attempts, plus prompt injections, plus resources a Purview policy blocked.'
             Chat = 'The same, for interactions made without a license.'
             Disabled = 'Counted: all use' }
     )
@@ -1102,7 +1102,7 @@ function New-ReportWorkbook {
             @('Users Enabled', "$members of each column's AD group (named on the dashboard, Admin > Directory quality, or in copilot-audit.settings.psd1), nested groups included, as the nightly AD load counted them on the last day it ran in the week ($groupsDay). Blank for a week before the groups were counted."),
             @('Active Users', "$activeText, with a license (M365 Copilot) or without one (Copilot Chat). Someone licensed part-way through a week can be in both."),
             @('Actions taken', 'Interactions: one for each Copilot audit record, a prompt and its answer. Not sessions.'),
-            @('Security Alerts', 'Interactions with a jailbreak attempt, a prompt injection in content Copilot read, or a blocked resource.'),
+            @('Security Alerts', 'One per flag: jailbreak attempts, plus prompt injections in content Copilot read, plus resources a Purview policy blocked (an outcome other than None). An interaction with two flags counts two; a resource that only failed to load is not counted.'),
             @('Data through', "$through. Data is complete when it reaches the Monday after the week: $([bool] $Meta.DataComplete)."),
             @('Source', 'bi.usp_WeeklyCopilotReport in the Copilot database.')
         )

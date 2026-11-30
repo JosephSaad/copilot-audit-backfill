@@ -107,7 +107,7 @@ GROUP BY t.ResourceType, vn.Name;", Ctx.Args());
         /* Each figure opens a page with the same number. Access to labeled content lists these people; the blocked
            count is Security's Blocked resources (the list of people counted people, not blocked interactions). */
         Kpis.Add(new("People", Num(people), "who read labeled content through Copilot, or were blocked from content, in the period; accounts since disabled included", Href: Open("/compliance/access")));
-        Kpis.Add(new("Blocked resources", Num(blocked), "interactions where a policy or permissions stopped Copilot reading content", Href: Open("/security")));
+        Kpis.Add(new("Blocked resources", Num(blocked), "interactions where a Purview policy stopped Copilot reading content", Href: Open("/security")));
 
         var labels = await labelsTask;
         var order = labels.GroupBy(l => l.Label).OrderBy(g => g.Max(l => l.Rank)).ThenByDescending(g => g.Sum(l => l.N)).Select(g => g.Key).ToList();
@@ -132,7 +132,7 @@ GROUP BY t.ResourceType, vn.Name;", Ctx.Args());
         Panels.Add(new("Where labeled content lives", SiteBars("Site", 3),
             "The sites holding the labeled content Copilot read, by interactions; hover for how many people." + (named ? "" : PrivacyMode ? " Personal OneDrive sites are grouped: privacy mode is on." : " Personal OneDrive sites are grouped; the Compliance role shows them."), "half"));
         Panels.Add(new("Sites Copilot was blocked from", SiteBars("Blocked", 7),
-            "Sites where a policy or permissions stopped Copilot reading content. Usually a sign the controls are working; a spike is worth a look.", "half"));
+            "Sites where a Purview policy stopped Copilot reading content. Usually a sign the controls are working; a spike is worth a look.", "half"));
 
         var types = await typesTask;
         Panels.Add(new("What Copilot read, by type",
@@ -309,6 +309,6 @@ ORDER BY {pg.OrderBy};", WithRanks(Ctx.Args(new { q = pg.Like, label })));
             string.Concat(labels.OrderBy(x => x.Name).Select(x =>
                 $" · <a href=\"{System.Net.WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: "label=" + Uri.EscapeDataString(x.Id)))}\"{(x.Id == label ? " class=\"on\"" : "")}>{System.Net.WebUtility.HtmlEncode(x.Name)}</a>"));
         Panels.Add(new("People", new HtmlString($"<p class=\"sub\">Label: {choices}</p>" + pg.Controls(Request, SortLabels).Value + t.Render().Value),
-            "Labeled interactions: interactions that read content with a label (or the label chosen). Sites reached: the sites of that labeled content. Times blocked: interactions where a policy or permissions stopped Copilot reading content.", "full", CsvUrl()));
+            "Labeled interactions: interactions that read content with a label (or the label chosen). Sites reached: the sites of that labeled content. Times blocked: interactions where a Purview policy stopped Copilot reading content.", "full", CsvUrl()));
     }
 }
