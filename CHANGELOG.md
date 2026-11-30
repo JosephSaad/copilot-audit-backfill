@@ -4,6 +4,27 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.7.6] - 2026-11-30
+
+Duplicate review says which tracking group to keep. For each person counted by two or more lines of business, the
+page now recommends the group their L2 or L3 leader belongs to, from the same check the Hierarchy audit makes.
+
+**Install over 3.7.5** (the change bundle runs from v3.7.5): build and deploy the dashboard (docs\BUILD-FROM-SOURCE.md).
+Nothing in the database changes; no installer run is needed.
+
+### Added
+- **Duplicate review recommends the group to keep.** For someone in two or more tracking groups, a *Recommended
+  group* column (and CSV column) names the group whose expected leader on Hierarchy mapping is at that level in their
+  manager chain, as the Hierarchy audit checks it (its PASS); the deeper level wins when an L2 and an L3 group both
+  match. With none matching it names the group the audit suggests (*Move to*), or says *Decide by hand* (two groups
+  match at the same level, or none) or *Not yet* (a new hire, or a manager chain missing). A recommendation only:
+  nothing changes a group or a license. Certified months show the list as frozen, without recommendations.
+
+### Known limits
+- Not tried on the client's seats and directory: the rule is tested on its own (each case), and the page on a demo.
+- The first visit runs the hierarchy audit when it is not already cached (as long as opening the Hierarchy audit);
+  the result is kept five minutes, shared with that page.
+
 ## [3.7.5] - 2026-11-30
 
 Security alerts that mean a security event, and the other users' domains tidied. A resource now counts as blocked

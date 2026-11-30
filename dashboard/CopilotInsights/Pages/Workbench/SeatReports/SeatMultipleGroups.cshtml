@@ -37,17 +37,29 @@
                 <partial name="_Th" model='("person", "Person", "Name and sign-in.")' />
                 <partial name="_Th" model='("tracking", "Tracking groups", "How many tracking groups list the person.")' />
                 <partial name="_Th" model='("groups", "Which tracking groups", "Each with its line of business.")' />
+                <partial name="_Th" model='("advice", "Recommended group", "For people in two or more tracking groups: the group whose expected leader on Hierarchy mapping (the L2 or L3 leader) is at that level in their manager chain, as the Hierarchy audit checks it. When two match, the deeper level wins. A recommendation only: no group changes. Live list only, not certified months.")' />
                 <partial name="_Th" model='("licensed", "Licensed through", "How many groups (or a direct assignment) give the Copilot license.")' />
                 <partial name="_Th" model='("sources", "License sources", "The license groups, or Assigned directly.")' />
             </tr></thead>
             <tbody>
-            @if (Model.Rows.Count == 0) { <tr><td colspan="5" class="muted">Nobody: every seat holder is in one tracking group and licensed one way.</td></tr> }
+            @if (Model.Rows.Count == 0) { <tr><td colspan="6" class="muted">Nobody: every seat holder is in one tracking group and licensed one way.</td></tr> }
             @foreach (var r in Model.Rows)
             {
                 <tr>
                     <td data-label="Person">@Model.NameOf(r)@if (!r.HasSeat) { <span class="pill">no active seat</span> }<div class="small muted">@Model.UpnOf(r)</div></td>
                     <td data-label="Tracking groups" class="num @(r.TrackingGroupCount > 1 ? "text-bad" : "")">@r.TrackingGroupCount</td>
                     <td data-label="Which tracking groups" class="small">@r.TrackingGroups</td>
+                    @{ var adv = Model.AdviceOf(r); }
+                    <td data-label="Recommended group" class="small">
+                        @if (adv is null) { <span class="muted">@(r.TrackingGroupCount > 1 && Model.Frozen is not null ? "Live list only" : "–")</span> }
+                        else
+                        {
+                            @if (adv.Group is { } g) { <div><span class="pill @(adv.Kind == SeatDuplicateAdvice.Keep ? "pill-ok" : "pill-warn")">@(adv.Kind == SeatDuplicateAdvice.Keep ? "Keep" : "Move to")</span> <strong>@g</strong></div> }
+                            else if (adv.Kind is SeatDuplicateAdvice.Choose or SeatDuplicateAdvice.NoMatch) { <div><span class="pill pill-warn">Decide by hand</span></div> }
+                            else { <div><span class="pill pill-info">Not yet</span></div> }
+                            <div class="muted">@adv.Text</div>
+                        }
+                    </td>
                     <td data-label="Licensed through" class="num @(r.LicenseSourceCount > 1 ? "text-bad" : "")">@r.LicenseSourceCount</td>
                     <td data-label="License sources" class="small">@r.LicenseSources</td>
                 </tr>
