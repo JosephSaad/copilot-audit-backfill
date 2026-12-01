@@ -4,6 +4,38 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.8.1] - 2026-12-01
+
+The seat read stays quick with the Copilot Studio groups, and every Copilot Studio figure says in full what it
+counts. Once the two Copilot Studio groups were read, the seat read's last step took minutes and the page that
+started it was cut off before it finished; it now takes under a second.
+
+**Install over 3.8.0** (the change bundle runs from v3.8.0; it holds the two fixes put up on 3.8.0, so installing it
+over them changes nothing): build and deploy the dashboard (docs\BUILD-FROM-SOURCE.md), to every web server. Nothing
+changes in a database or on the job server.
+
+### Fixed
+- **The seat read was slow, then cut off, once larger groups were read.** Its last step, which records the day's seats
+  per line of business, counted each line of business's active seat holders by joining every group membership row
+  to the seat groups on either key at once: SQL Server scanned the whole membership table for each line of business,
+  so the step grew with every membership row. With the Copilot Studio groups read too it took about five minutes, and
+  a read started on the page failed with "Operation cancelled by user" (SeatMonths.RecordDayAsync). The active
+  holders are now found once and each line of business's members looked up by its group's key: 0.4 seconds instead of
+  303 on a test the size of the client's (14 lines of business of 7,000, 20,000 seat holders, 100,000 Copilot Studio
+  memberships), with the same counts.
+
+### Changed
+- **Detailed help on the Copilot Studio card and its people list.** The information icons say what Studio makers,
+  active makers, active consumers and partly provisioned count and how to read them (a group given to almost everyone
+  makes partly provisioned close to the whole line of business), with icons on the employee type table's columns and
+  on each note under the figures: building without being a maker (most likely the default environment or the agent
+  builder inside Microsoft 365 Copilot), makers not building, in both groups with no environment, and with an
+  environment but not both groups.
+
+### Known limits
+- The seat read's timing was measured on a test database of the client's size, not on the client's server (where a
+  read took about two minutes after the fix was applied by hand).
+
 ## [3.8.0] - 2026-12-01
 
 Copilot Studio counted the way the business asked: makers, active makers, active consumers and the partly
