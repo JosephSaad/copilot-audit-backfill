@@ -707,6 +707,28 @@ FROM audit.RawLogFlattened;
     Assert-That ([long] $lic.Rows[0].Rows_ -eq $expectedTotal) ("a second flatten MERGEd rather than duplicated ({0:N0} rows)" -f $lic.Rows[0].Rows_)
     Assert-That ([long] $lic.Rows[0].Licensed -gt 0) ("IsCopilotLic filled from audit.CopilotLicense ({0:N0} rows)" -f $lic.Rows[0].Licensed)
 
+    # A record stored twice, the second copy three days later (Purview sent it again, and the load then did not find
+    # the first copy): the flatten's MERGE stopped on it for good. It flattens the latest copy, once.
+    $twice = Invoke-SqlText -As Scalar -Sql @"
+SELECT a.* INTO #again FROM audit.CopilotAudit AS a
+WHERE a.RecordId = (SELECT TOP (1) f.RecordId FROM audit.RawLogFlattened AS f ORDER BY f.RecordId);
+UPDATE #again SET CreatedDateTime = DATEADD(DAY, 3, CreatedDateTime);
+INSERT INTO audit.CopilotAudit SELECT * FROM #again;
+SELECT RecordId FROM #again;
+"@
+    $twiceErr = try { [void] (Invoke-SqlText -Sql 'EXEC audit.usp_FlattenCopilotAudit @BatchSize = 50000' -TimeoutSeconds 1800); '' } catch { $_.Exception.GetBaseException().Message }
+    $tw = (Invoke-SqlText -As Table -Parameters @{ '@r' = $twice } -Sql @"
+SELECT (SELECT COUNT_BIG(*) FROM audit.RawLogFlattened) AS Rows_,
+       (SELECT COUNT(*) FROM audit.RawLogFlattened WHERE RecordId = @r) AS Copies;
+"@).Rows[0]
+    Assert-That ($twiceErr -eq '' -and [long] $tw.Rows_ -eq $expectedTotal -and [int] $tw.Copies -eq 1) `
+        "a record stored twice no longer stops the flatten: it is flattened once ($twiceErr$($tw.Rows_) rows of $expectedTotal, $($tw.Copies) flattened row(s) for it)"
+    Invoke-SqlText -Parameters @{ '@r' = $twice } -Sql @"
+WITH d AS (SELECT ROW_NUMBER() OVER (ORDER BY CreatedDateTime) AS rn FROM audit.CopilotAudit WHERE RecordId = @r)
+DELETE FROM d WHERE rn > 1;
+"@
+    Invoke-SqlText -Sql 'EXEC audit.usp_FlattenCopilotAudit @BatchSize = 50000' -TimeoutSeconds 1800
+
     # -----------------------------------------------------------------------
     Write-Host "`n7. JSON retention (audit.usp_PurgeCopilotAuditJson)" -ForegroundColor Cyan
 
@@ -827,6 +849,9 @@ SELECT (SELECT COUNT_BIG(*) FROM audit.CopilotAudit)       AS A,
         }
         else { $script:GraphPaths.Add(($Uri -replace '\?.*$', '')) }
         $full = if ($Uri -match '^https?://') { $Uri } else { "$script:MockBase$Uri" }
+        # A second name for user1 that Graph answers with user1's own account (an object ID or a second sign-in in
+        # the list): its licenses were written twice, and audit.UserLicenseSku's key failed the whole step.
+        if ($Body) { $Body = "$Body".Replace('/users/alias.user1%40contoso.com', '/users/user1%40contoso.com') }
         $extra = if ($Body) { @{ Body = $Body; ContentType = 'application/json' } } else { @{} }
         $r = Invoke-WebRequest -Uri $full -Method $Method -SkipHttpErrorCheck -ErrorAction Stop @extra
         if ([int] $r.StatusCode -ge 400) {
@@ -848,7 +873,11 @@ SELECT (SELECT COUNT_BIG(*) FROM audit.CopilotAudit)       AS A,
         . (Join-Path $root 'tools' 'Update-CopilotAuditEnrichment.ps1')
         $ConnectionString = $connStr
         $TenantId = 'contoso.onmicrosoft.com'
-        Invoke-Main
+        Invoke-SqlText -Sql "INSERT INTO audit.CopilotLicense (UserPrincipalName, IsCopilotLic) VALUES (N'alias.user1@contoso.com', 1);"
+        $aliasErr = try { Invoke-Main; '' } catch { $_.Exception.Message }
+        $aliasAsked = @($script:GraphPaths | Where-Object { $_ -like '*alias.user1*' }).Count
+        Invoke-SqlText -Sql "DELETE FROM audit.CopilotLicense WHERE UserPrincipalName = N'alias.user1@contoso.com';"
+        Assert-That ($aliasErr -eq '' -and $aliasAsked -ge 1) "two entries Graph answers with the same account write its licenses once, not a duplicate key ($aliasErr)"
 
         $lic = Invoke-SqlText -As Table -Sql @"
 SELECT COUNT(*)                                                          AS Rows_,
@@ -2096,6 +2125,30 @@ SELECT (SELECT COUNT_BIG(*) FROM audit.CopilotAudit) AS Rows_, (SELECT COUNT(DIS
     Assert-That ([long] $race.Rows_ -eq $allIds.Count -and [long] $race.Distinct_ -eq $allIds.Count -and [long] $race.Interactions -eq $allIds.Count -and "$($race.Merge_)" -eq '0/50') `
         "and then finds the other's records there: nothing appended twice ($($race.Rows_) rows, $($race.Distinct_) distinct; $($race.Merge_) new/already loaded)"
     Invoke-SqlText -Sql 'DROP TABLE dbo.HeldAudit; DROP TABLE dbo.HeldInteraction;'
+
+    # --- A record Purview sends again, days later -----------------------------
+    # The same RecordId with a creation time four days after the first copy (seen in a tenant: 2 to 4 days apart).
+    # The merge looked for records already there within a day of the load's range, so the copy was stored again, and
+    # every flatten over both copies failed on the duplicate. It looks 7 days either side now.
+    $resent = Invoke-SqlText -As Scalar -Sql "SELECT TOP (1) RecordId FROM audit.CopilotAudit WHERE RecordId LIKE '20260802-%' ORDER BY RecordId;"
+    Invoke-SqlText -Parameters @{ '@r' = $resent } -Sql @"
+DECLARE @window BIGINT;
+INSERT INTO audit.CopilotLoad (RangeStartUtc, RangeEndUtc, Operations, DownloadedUtc) VALUES ('2026-08-06', '2026-08-07', N'CopilotInteraction', SYSUTCDATETIME());
+INSERT INTO audit.CopilotLoadWindow (StartUtc, EndUtc, Status, Attempts) VALUES ('2026-08-06', '2026-08-07', 'Loaded', 1);
+SET @window = SCOPE_IDENTITY();
+INSERT INTO audit.CopilotLoadStage (WindowId, Attempt, RecordId, CreatedDateTime, RecordType, Operation, OrganizationId, UserType, UserId,
+                                    UserPrincipalName, Service, ObjectId, ClientIp, AdministrativeUnits, AuditDataGz)
+SELECT @window, 1, RecordId, '2026-08-06T10:00:00', RecordType, Operation, OrganizationId, UserType, UserId,
+       UserPrincipalName, Service, ObjectId, ClientIp, AdministrativeUnits, AuditDataGz
+FROM audit.CopilotAudit WHERE RecordId = @r;
+"@
+    [void] (Invoke-SqlText -As Table -Sql 'EXEC audit.usp_MergeCopilotLoad;')
+    $rs = (Invoke-SqlText -As Table -Parameters @{ '@r' = $resent } -Sql @"
+SELECT (SELECT COUNT(*) FROM audit.CopilotAudit WHERE RecordId = @r) AS Copies, (SELECT COUNT(*) FROM audit.CopilotInteraction WHERE RecordId = @r) AS Shredded,
+       (SELECT TOP (1) CONCAT(RowsAdded, '/', RowsAlreadyLoaded) FROM audit.CopilotLoad ORDER BY LoadId DESC) AS Merge_;
+"@).Rows[0]
+    Assert-That ([int] $rs.Copies -eq 1 -and [int] $rs.Shredded -eq 1 -and "$($rs.Merge_)" -eq '0/1') `
+        "a record sent again four days later is found and not stored twice ($($rs.Copies) copy; $($rs.Merge_) new/already loaded)"
 
     # --- The searches a load took are kept with it ---------------------------
     # The merge empties the load's windows, so nothing said what a night that finished had asked of Microsoft Purview:

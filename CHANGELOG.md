@@ -4,6 +4,65 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.7.7] - 2026-12-01
+
+Copilot Studio by line of business, a reload of a few hours, and a refresh that a record sent twice can no longer
+stop. Each line of business's seats page now says how many seat holders have Copilot Studio (the seat includes it),
+how many built in it over the last 4, 13 or 26 weeks, how many build regularly and how many ever created an agent,
+with the people behind each figure. A reload can now end at a date, to search one bad stretch again. And a record
+Purview sends again days later is no longer stored twice, which had stopped the refresh after a long reload.
+
+**Install over 3.7.5** (the change bundle runs from v3.7.5, and holds 3.7.6 too):
+1. On the job server, where the bundle is split, run `.\Install-CopilotAudit.ps1 -SqlServer <server> -Dashboard` once,
+   with the same `-Database`, `-LicenseDatabase`, `-ActivityDatabase` and `-TrustServerCertificate` as for 3.7.5. It
+   replaces procedures only (the load merge, the flatten, the license, agent and activity shredders); no table
+   changes, and it rebuilds nothing. The CSV import's procedure is replaced by the next import.
+2. Build and deploy the dashboard (docs\BUILD-FROM-SOURCE.md).
+3. If a refresh stopped at *Flattening records* on a duplicate, run `tools\Fix-DuplicateRecords.sql` in SSMS (first as
+   it is, then with `@Remove = 1`) and the nightly run once by hand.
+
+### Added
+- **Copilot Studio on each line of business's seats page.** Four figures: *Have access* (the seat holders: the
+  Microsoft 365 Copilot seat includes the right to build agents for Microsoft 365 Copilot in Copilot Studio; the
+  tenant's own Copilot Studio settings are not read), *Built in the period* (a building action: creating, changing,
+  publishing, sharing or deleting an agent or its parts, from Copilot Studio's own audit records), *Build regularly*
+  (in at least half the weeks of the period) and *Built an agent* (created one, at any time in the records held). The
+  period is 4, 13 or 26 weeks counted back from today. Each figure opens the people behind it
+  (`/workbench/Registry/Seats/{id}/Studio`), with search, sorting and a CSV; the same people who open the line of
+  business see it. Chatting with an agent and administrators' actions on agents are not counted as building.
+- **Check-LoadProgress.sql** (`tools\`): what a running load or reload is doing, read only, in SSMS: whether a merge is
+  running, the latest loads and refreshes, and with VIEW SERVER PERFORMANCE STATE the statement running now and tempdb.
+- **A reload can end at a date.** `Invoke-CopilotPipeline.ps1 -ReloadFromUtc <date> -ReloadToUtc <date>` searches
+  Purview again for that stretch only (the Copilot interactions step's `-EndDate`), for hours a search Microsoft
+  marked failed loaded short. The reports are still rebuilt from `-ReloadFromUtc` on, and the next nightly run carries
+  on from where the data already reaches. `-ReloadToUtc` alone, or not after `-ReloadFromUtc`, is refused.
+
+### Fixed
+- **A record Purview sends twice no longer stops the refresh.** Purview can send a record again with a later creation
+  time, days after the first copy (seen 2 to 4 days apart). A load looked for records already stored within a day of
+  its range, so it stored such a copy again, and the next refresh over both copies stopped at *Flattening records*
+  ("The MERGE statement attempted to UPDATE or DELETE the same row more than once"). A nightly run never covered both
+  copies, so it showed only when a reload from a date did.
+  - A load and a CSV import now look 7 days either side of their range (a few more row groups read each night).
+  - The flatten, the license and agent event shredders and the activity shredder keep one row per record, the latest
+    copy, so a copy further apart is counted once and stops nothing.
+  - `tools\Fix-DuplicateRecords.sql` lists the records already stored twice and removes the extra copies.
+- **The license lookup no longer fails on one account answered twice.** *Copilot licenses from Graph* stopped with
+  "Violation of PRIMARY KEY constraint 'PK_UserLicenseSku'" when two entries of its list (a sign-in and the account's
+  object ID, or two sign-ins of one account) came back from Graph as the same account: its licenses were added twice.
+  Each account is now recorded once. The run stopped before its Copilot interactions step, so nothing else was
+  loaded that night; rerun it after installing.
+
+### Known limits
+- Not tried on the client's data: the Copilot Studio figures were checked on test data (a line of business of 13
+  seat holders against the Copilot Studio records of a test database, every figure recomputed in SQL), the reload's
+  end date by the pipeline's plan tests, and the duplicate fix by the SQL integration tests and a seeded database.
+- Copilot Studio figures need Copilot Studio's records in Copilot Insights (they come with the license events load).
+  Without them the card says so. Agents built with the agent builder inside Microsoft 365 Copilot are counted only
+  where Microsoft writes the same Copilot Studio records for them.
+- A copy Purview sends more than 7 days after the first is still stored twice; it is then counted once and stops
+  nothing, and `tools\Fix-DuplicateRecords.sql` removes it.
+
 ## [3.7.6] - 2026-11-30
 
 Duplicate review says which tracking group to keep. For each person counted by two or more lines of business, the

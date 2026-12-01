@@ -42,6 +42,34 @@
     <p class="small muted mt">Tracking group <span class="mono">@(p.TrackingGroup ?? "not mapped")</span> · OIM role <span class="mono">@(d.OimRoleName ?? "not recorded")</span> <help>People get a seat by requesting the OIM role, which ServiceNow provisions into the tracking group and the shared license group. The Workbench reads these groups; it never changes them.</help></p>
 }
 
+<div class="card mt" id="studio">
+    <div class="card-head">
+        <h2>Copilot Studio <help>Access: every seat holder, since the Microsoft 365 Copilot seat includes the right to build agents for Microsoft 365 Copilot in Copilot Studio. Whether a person can actually open it also depends on the tenant's Copilot Studio settings, which are not read here. Use: building in Copilot Studio (creating, changing, publishing, sharing or deleting an agent or its parts), from its own audit records. Chatting with an agent is not counted.</help></h2>
+        <nav class="btn-row" aria-label="Copilot Studio period">
+            @foreach (var w in SeatStudio.PeriodWeeks)
+            {
+                <a class="btn btn-small @(Model.StudioWeeks == w ? "" : "btn-ghost")" href="?studio=@w#studio">@w weeks</a>
+            }
+        </nav>
+    </div>
+    @if (Model.Studio is { } st)
+    {
+        var studioHref = $"/workbench/Registry/Seats/{d.PublicId}/Studio?studio={st.Weeks}";
+        var builtShare = st.Access == 0 ? "0%" : (100.0 * st.Built / st.Access).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%";
+        <div class="grid grid-4">
+            <a class="stat stat-link" href="@(studioHref)&amp;show=all"><div class="stat-label">Have access <help>Seat holders with a sign-in: the Copilot seat carries Copilot Studio rights.</help></div><div class="stat-value">@Ui.Num(st.Access)</div><div class="stat-note">seat holders</div></a>
+            <a class="stat stat-link" href="@studioHref"><div class="stat-label">Built in the period <help>Seat holders with at least one building action in Copilot Studio in the @SeatStudio.PeriodLabel(st.Weeks).</help></div><div class="stat-value">@Ui.Num(st.Built)</div><div class="stat-note">@builtShare of those with access</div></a>
+            <a class="stat stat-link" href="@(studioHref)&amp;show=regular"><div class="stat-label">Build regularly <help>Built in at least @st.RegularWeeks of the @st.Weeks weeks (half the weeks of the period), weeks counted back from today.</help></div><div class="stat-value">@Ui.Num(st.Regular)</div><div class="stat-note">@st.RegularWeeks or more of @st.Weeks weeks</div></a>
+            <a class="stat stat-link" href="@(studioHref)&amp;show=ever"><div class="stat-label">Built an agent <help>Seat holders who created at least one agent in Copilot Studio, at any time in the records Copilot Insights holds.</help></div><div class="stat-value">@Ui.Num(st.Ever)</div><div class="stat-note">@(st.DataFrom is DateTime df ? "since " + Ui.Date(df) : "ever")</div></a>
+        </div>
+        @if (st.DataTo is DateTime dt) { <p class="small muted mt">Copilot Studio records up to @Ui.Date(dt). <a href="@studioHref">See who builds</a>.</p> }
+    }
+    else
+    {
+        <p class="muted">@Model.StudioNote</p>
+    }
+</div>
+
 <div class="card mt" id="admins">
     <h2>People for this line of business <help>The business owner answers for the line of business and its seats. Seat admins follow its reservation against actual seats. Both can be changed at any time; every change is recorded in the audit trail.</help></h2>
     <h3>Business owner <help>One person. Changing it gives the role to the new person from today and ends the previous owner's. The Platform Owner or FinOps changes it; nobody names themselves.</help></h3>

@@ -155,6 +155,10 @@ BEGIN
         WHERE a.RecordId > @cursor AND a.RecordId <= @maxId
           AND (@SinceUtc IS NULL OR a.CreatedDateTime >= @SinceUtc);
 
+        /* One row per record, the latest copy: a record stored twice was counted twice. */
+        ;WITH d AS (SELECT ROW_NUMBER() OVER (PARTITION BY RecordId ORDER BY CreatedDateTime DESC) AS rn FROM #rec)
+        DELETE FROM d WHERE rn > 1;
+
         BEGIN TRANSACTION;
         DELETE c FROM audit.AIAppCall AS c JOIN #rec AS r ON r.RecordId = c.RecordId;
         INSERT INTO audit.AIAppCall

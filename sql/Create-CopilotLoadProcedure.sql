@@ -173,10 +173,15 @@ BEGIN
 
     /* ---- 3. Skip what is already there ------------------------------------ */
     /*
-        A search returns records by creation time, so a record in this load can
-        only already be in audit.CopilotAudit with a CreatedDateTime inside the
-        load's range. Bounding the probe by it (with a day's margin) lets the
-        columnstore skip every row group outside it.
+        A search returns records by creation time, so a record in this load is
+        looked for in audit.CopilotAudit near the load's range only: bounding
+        the probe lets the columnstore skip every row group outside it. Purview
+        can send a record again with a later creation time, days after the
+        first copy (seen 2 to 4 days apart), so the probe reaches 7 days either
+        side of the range: a day's margin stored those again, and every
+        flatten over both copies then failed on the duplicate. Wider reads more
+        row groups every night; a copy further apart is still stored, and the
+        flatten and the other shredders keep one row per record.
     */
     CREATE CLUSTERED INDEX CIX_cand ON #cand (RecordId);
 
@@ -184,8 +189,8 @@ BEGIN
     FROM #cand AS c
     WHERE EXISTS (SELECT 1 FROM audit.CopilotAudit AS a
                   WHERE a.RecordId = c.RecordId
-                    AND a.CreatedDateTime >= DATEADD(DAY, -1, @start)
-                    AND a.CreatedDateTime <  DATEADD(DAY,  1, @end));
+                    AND a.CreatedDateTime >= DATEADD(DAY, -7, @start)
+                    AND a.CreatedDateTime <  DATEADD(DAY,  7, @end));
 
     DECLARE @added BIGINT = (SELECT COUNT_BIG(*) FROM #cand);
 

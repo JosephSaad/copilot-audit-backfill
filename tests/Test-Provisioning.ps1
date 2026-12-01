@@ -238,6 +238,15 @@ $rlLic = @($rl | Where-Object Name -eq 'License events')[0]
 Assert-That ($rlInter.Arguments.ReloadFromUtc -eq [datetime]::new(2026, 9, 1, 0, 0, 0, [DateTimeKind]::Utc) -and -not $rlLic.Arguments.ContainsKey('ReloadFromUtc') -and
              -not @($n | Where-Object Name -eq 'Copilot interactions')[0].Arguments.ContainsKey('ReloadFromUtc')) `
     '-ReloadFromUtc reaches the Copilot interactions step only, and nothing when it is not given'
+# -ReloadToUtc ends that reload: the interactions step's -EndDate, and nothing without -ReloadFromUtc.
+$rt = Get-PipelineStep -Setting $s -Today $today -Root 'R:' -ReloadFromUtc ([datetime]::new(2026, 11, 1, 20, 0, 0, [DateTimeKind]::Utc)) -ReloadToUtc ([datetime]::new(2026, 11, 3, 15, 0, 0, [DateTimeKind]::Utc))
+$rtInter = @($rt | Where-Object Name -eq 'Copilot interactions')[0]
+$rtOnly = Get-PipelineStep -Setting $s -Today $today -Root 'R:' -ReloadToUtc ([datetime]::new(2026, 11, 3, 15, 0, 0, [DateTimeKind]::Utc))
+Assert-That ($rtInter.Arguments.EndDate -eq [datetime]::new(2026, 11, 3, 15, 0, 0, [DateTimeKind]::Utc) -and
+             -not @($rt | Where-Object Name -eq 'License events')[0].Arguments.ContainsKey('EndDate') -and
+             -not @($rtOnly | Where-Object Name -eq 'Copilot interactions')[0].Arguments.ContainsKey('EndDate') -and
+             -not $rlInter.Arguments.ContainsKey('EndDate')) `
+    '-ReloadToUtc becomes the Copilot interactions step''s -EndDate, only together with -ReloadFromUtc'
 $dn = Get-PipelineStep -Setting ($s + @{ DepartmentAttribute = @('extensionAttribute8', 'department') }) -Today $today -Root 'R:'
 Assert-That ((@($dn[0].Arguments.DepartmentAttribute) -join ',') -eq 'extensionAttribute8,department') 'DepartmentAttribute in the settings reaches the directory step, in order'
 $dn1 = Get-PipelineStep -Setting ($s + @{ DepartmentAttribute = 'extensionAttribute8' }) -Today $today -Root 'R:'
