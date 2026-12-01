@@ -1,0 +1,92 @@
+@page "/workbench/Registry/Seats/{id:guid}/Studio"
+@model Governance.Web.Pages.Registry.SeatStudioModel
+@{
+    var d = Model.D;
+    ViewData["Title"] = $"{d.LobName} Copilot Studio";
+    var req = ViewContext.HttpContext.Request;
+    var w = Model.Weeks;
+    string Tab(string? show) => $"?studio={w}{(show is null ? "" : "&show=" + show)}";
+}
+<div class="page-head">
+    <div>
+        <div class="crumbs"><a href="/workbench/Registry/Seats">Copilot seats</a> / <a href="/workbench/Registry/Seats/@d.PublicId#studio">@d.LobName</a></div>
+        <h1>Copilot Studio in @d.LobName</h1>
+        <p class="lead">Who of the seat holders builds in Copilot Studio, and how often. <help>Every seat holder has access: the Microsoft 365 Copilot seat includes the right to build agents for Microsoft 365 Copilot in Copilot Studio. Building is creating, changing, publishing, sharing or deleting an agent or its parts, from Copilot Studio's own audit records. Chatting with an agent and administrators' actions on agents are not counted.</help></p>
+    </div>
+    <div class="page-actions">
+        <nav class="btn-row" aria-label="Period">
+            @foreach (var pw in SeatStudio.PeriodWeeks)
+            {
+                <a class="btn btn-small @(w == pw ? "" : "btn-ghost")" href="?studio=@pw@(Model.Show is null ? "" : "&show=" + Model.Show)">@pw weeks</a>
+            }
+        </nav>
+    </div>
+</div>
+
+@if (Model.Summary is not { } s)
+{
+    <div class="card"><p class="muted">@Model.Note</p></div>
+}
+else
+{
+    <div class="grid grid-4">
+        <a class="stat stat-link" href="@Tab("all")"><div class="stat-label">Have access <help>Seat holders with a sign-in.</help></div><div class="stat-value">@Ui.Num(s.Access)</div><div class="stat-note">seat holders</div></a>
+        <a class="stat stat-link" href="@Tab(null)"><div class="stat-label">Built in the period <help>At least one building action in the @SeatStudio.PeriodLabel(w).</help></div><div class="stat-value">@Ui.Num(s.Built)</div><div class="stat-note">@SeatStudio.PeriodLabel(w)</div></a>
+        <a class="stat stat-link" href="@Tab("regular")"><div class="stat-label">Build regularly <help>Built in at least @s.RegularWeeks of the @w weeks, counted back from today.</help></div><div class="stat-value">@Ui.Num(s.Regular)</div><div class="stat-note">@s.RegularWeeks or more of @w weeks</div></a>
+        <a class="stat stat-link" href="@Tab("ever")"><div class="stat-label">Built an agent <help>Created at least one agent, at any time in the records held.</help></div><div class="stat-value">@Ui.Num(s.Ever)</div><div class="stat-note">@(s.DataFrom is DateTime df ? "since " + Ui.Date(df) : "ever")</div></a>
+    </div>
+
+    <div class="card mt">
+        <div class="card-head">
+            <h2>People <help>The seat holders in the list chosen. Records up to @Ui.Date(s.DataTo).</help></h2>
+            <nav class="btn-row" aria-label="Filter people">
+                <a class="btn btn-small @(Model.Show is null or "" ? "" : "btn-ghost")" href="@Tab(null)">Built in the period</a>
+                <a class="btn btn-small @(Model.Show == "regular" ? "" : "btn-ghost")" href="@Tab("regular")">Regularly</a>
+                <a class="btn btn-small @(Model.Show == "ever" ? "" : "btn-ghost")" href="@Tab("ever")">Built an agent</a>
+                <a class="btn btn-small @(Model.Show == "none" ? "" : "btn-ghost")" href="@Tab("none")">Not building</a>
+                <a class="btn btn-small @(Model.Show == "all" ? "" : "btn-ghost")" href="@Tab("all")">Everyone</a>
+            </nav>
+        </div>
+        <form method="get" class="btn-row" role="search">
+            <input type="hidden" name="studio" value="@w" />
+            @if (Model.Show is { Length: > 0 } sh) { <input type="hidden" name="show" value="@sh" /> }
+            <label for="q" class="sr-only">Find a person</label>
+            <input id="q" name="q" value="@Model.Search" placeholder="Name or sign-in" />
+            <button class="btn btn-small" type="submit">Find</button>
+        </form>
+        <div class="table-wrap">
+            <table class="stack">
+                <thead><tr>
+                    <partial name="_Th" model='("person", "Person", "Name and sign-in name.")' />
+                    <partial name="_Th" model='("actions", "Building actions", "Creating, changing, publishing, sharing or deleting an agent or its parts, in the period.")' />
+                    <partial name="_Th" model='("weeks", "Weeks building", "In how many weeks of the period the person built, counted back from today.")' />
+                    <partial name="_Th" model='("regular", "Regular", "Built in at least half the weeks of the period.")' />
+                    <partial name="_Th" model='("created", "Agents created", "Agents the person created, at any time in the records held.")' />
+                    <partial name="_Th" model='("published", "Agents published", "Agents the person published, at any time in the records held.")' />
+                    <partial name="_Th" model='("last", "Last building", "The latest building action in Copilot Studio.")' />
+                </tr></thead>
+                <tbody>
+                @if (Model.PageRows.Count == 0) { <tr><td colspan="7" class="muted">Nobody in this list.</td></tr> }
+                @foreach (var r in Model.PageRows)
+                {
+                    <tr>
+                        <td data-label="Person">@Model.NameOf(r)<div class="small muted">@Model.UpnOf(r)</div></td>
+                        <td data-label="Building actions" class="num">@Ui.Num(r.Actions)</td>
+                        <td data-label="Weeks building" class="num">@r.WeeksActive of @w</td>
+                        <td data-label="Regular">@if (r.Regular) { <span class="pill pill-ok">Regular</span> } else if (r.Actions > 0) { <span class="pill pill-info">Sometimes</span> } else { <span class="muted">No</span> }</td>
+                        <td data-label="Agents created" class="num">@Ui.Num(r.Created)</td>
+                        <td data-label="Agents published" class="num">@Ui.Num(r.Published)</td>
+                        <td data-label="Last building">@(r.Last is null ? "Never" : Ui.Date(r.Last))</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="pager" aria-label="Pages">
+            <span>@Model.Total.ToString("N0") @(Model.Total == 1 ? "person" : "people") · page @Model.PageShown of @Model.Pages</span>
+            @if (Model.PageShown > 1) { <a class="btn btn-small btn-ghost" href="@Ui.PageHref(req, Model.PageShown - 1)">Previous</a> }
+            @if (Model.PageShown < Model.Pages) { <a class="btn btn-small btn-ghost" href="@Ui.PageHref(req, Model.PageShown + 1)">Next</a> }
+            <a class="btn btn-small btn-ghost" href="@Ui.CsvHref(req)">Export CSV <help>Everyone in this list, all pages, with their building in the period.</help></a>
+        </div>
+    </div>
+}

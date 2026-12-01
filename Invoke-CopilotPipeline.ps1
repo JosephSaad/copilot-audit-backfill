@@ -49,7 +49,8 @@
     long range): the nightly run, whose Copilot interactions step searches
     Purview again from that date instead of the last two days, to add records
     an earlier load missed. Records already loaded are skipped, never doubled;
-    the reports are rebuilt from that date.
+    the reports are rebuilt from that date. Add -ReloadToUtc <date> to search
+    only up to that date instead of to now: one bad stretch of hours.
 
 .PARAMETER History
     Load the history instead of the nightly run.
@@ -68,6 +69,12 @@
     Search the Copilot interactions again from this date (UTC) to now, in this
     run only (Invoke-CopilotAuditBackfill.ps1 -Incremental -ReloadFromUtc).
     Not with -History or -ActivityHistory.
+
+.PARAMETER ReloadToUtc
+    With -ReloadFromUtc: search only up to this date (UTC, to the minute), not
+    to now (Invoke-CopilotAuditBackfill.ps1 -EndDate). The reports are still
+    rebuilt from -ReloadFromUtc on, and the next nightly run carries on from
+    where the data already reaches, not from this date.
 
 .PARAMETER Days
     How many days of history (-History). Default: HistoryDays in the settings, 180.
@@ -103,6 +110,7 @@ param(
     [switch] $ActivityHistory,
     [switch] $DirectoryOnRequest,
     [Nullable[datetime]] $ReloadFromUtc,
+    [Nullable[datetime]] $ReloadToUtc,
     [ValidateRange(1, 3650)][int] $Days,
     [string] $Tenant,
     [string] $SettingsPath
@@ -182,7 +190,8 @@ function Get-PipelineStep {
         the plan out, so the plan can be tested without running anything.
     #>
     param([System.Collections.IDictionary] $Setting, [switch] $History, [int] $Days, [datetime] $Today = [datetime]::UtcNow.Date,
-          [string] $Root = $PSScriptRoot, [switch] $ActivityHistory, [Nullable[datetime]] $ReloadFromUtc)
+          [string] $Root = $PSScriptRoot, [switch] $ActivityHistory, [Nullable[datetime]] $ReloadFromUtc,
+          [Nullable[datetime]] $ReloadToUtc)
     function Has($k) { $Setting.Contains($k) -and $Setting[$k] }
     $app = @{ TenantId = $Setting.TenantId; ClientId = $Setting.ClientId; CertificateThumbprint = $Setting.CertificateThumbprint }
     $sql = @{ SqlServer = $Setting.SqlServer }
@@ -284,6 +293,7 @@ function Get-PipelineStep {
         if ($lic) { Add 'License events' 'Invoke-CopilotAuditBackfill.ps1' ($sql + $app + @{ Database = $lic; Incremental = $true; Operations = $script:LicenseOperations }) }
         $inter = $sql + $app + @{ Database = $Setting.Database; Incremental = $true }
         if ($null -ne $ReloadFromUtc) { $inter.ReloadFromUtc = [datetime] $ReloadFromUtc }
+        if ($null -ne $ReloadFromUtc -and $null -ne $ReloadToUtc) { $inter.EndDate = [datetime] $ReloadToUtc }
         if ($readLic.Count) { $inter.SessionLicenseDatabase = $readLic -join ',' }
         Add 'Copilot interactions' 'Invoke-CopilotAuditBackfill.ps1' $inter
         if ($act) {
@@ -693,7 +703,7 @@ function Invoke-TenantRun {
     # 3.1.3: the users' AD domain may be set on the dashboard (Admin > User directory) instead of in the settings file;
     # the AD step runs when either names one, and the step itself takes the dashboard's when both do.
     $plan = Resolve-PipelineDomain $T
-    foreach ($step in (Get-PipelineStep -Setting $plan -History:$History -ActivityHistory:$ActivityHistory -Days $Days -ReloadFromUtc $ReloadFromUtc)) {
+    foreach ($step in (Get-PipelineStep -Setting $plan -History:$History -ActivityHistory:$ActivityHistory -Days $Days -ReloadFromUtc $ReloadFromUtc -ReloadToUtc $ReloadToUtc)) {
         $n++
         if ($Label) { $step.Name = "$Label $($step.Name)" }
         if ($runId) { [void] (Write-PipelineRecord $T -Log $Log -Parameters @{ '@r' = $runId; '@n' = $n; '@s' = $step.Name } -Sql 'INSERT INTO audit.PipelineRunStep (RunId, StepNo, Name) VALUES (@r, @n, @s);') }
@@ -771,6 +781,10 @@ function Invoke-DirectoryMain {
 function Invoke-Main {
     if ($null -ne $ReloadFromUtc -and ($History -or $ActivityHistory -or $DirectoryOnRequest)) {
         throw '-ReloadFromUtc goes with the nightly run only, not with -History, -ActivityHistory or -DirectoryOnRequest.'
+    }
+    if ($null -ne $ReloadToUtc) {
+        if ($null -eq $ReloadFromUtc) { throw '-ReloadToUtc goes with -ReloadFromUtc: it ends a reload early.' }
+        if ([datetime] $ReloadToUtc -le [datetime] $ReloadFromUtc) { throw '-ReloadToUtc must be after -ReloadFromUtc.' }
     }
     $s = Get-PipelineSetting $SettingsPath
     $logDir = if ($s.Contains('LogPath') -and $s.LogPath) { $s.LogPath } else { Join-Path $PSScriptRoot 'logs' }

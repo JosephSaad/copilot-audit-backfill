@@ -502,6 +502,12 @@ BEGIN
         WHERE r.RecordId > @cursor AND r.RecordId <= @maxId
           AND (@SinceUtc IS NULL OR r.CreationDate >= @SinceUtc);
 
+        /* One row per record. A record stored twice (Purview sent it again with a later creation time, and an
+           earlier load did not find the first copy) stopped the MERGE below for every batch that held both:
+           the latest copy is flattened. */
+        ;WITH d AS (SELECT ROW_NUMBER() OVER (PARTITION BY RecordId ORDER BY CreationDate DESC) AS rn FROM #raw)
+        DELETE FROM d WHERE rn > 1;
+
         /* JSON cleared by the purge: keep what was shredded while it existed. */
         DELETE w FROM #raw AS w
         WHERE w.AuditData IS NULL

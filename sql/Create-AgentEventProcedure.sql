@@ -95,6 +95,10 @@ BEGIN
            OR a.Operation IN (N'BlockedAgent', N'UnblockedAgent', N'DeployedAgent', N'RemovedAgent', N'DeletedAgent', N'UpdatedAgent', N'UpdatedTenantSettings'))
       AND (@SinceUtc IS NULL OR a.CreatedDateTime >= @SinceUtc);
 
+    /* One row per record, the latest copy: a record stored twice stopped the MERGE below. */
+    ;WITH d AS (SELECT ROW_NUMBER() OVER (PARTITION BY RecordId ORDER BY CreatedUtc DESC) AS rn FROM #ae)
+    DELETE FROM d WHERE rn > 1;
+
     MERGE audit.AgentEvent WITH (HOLDLOCK) AS t
     USING (
         SELECT e.*,

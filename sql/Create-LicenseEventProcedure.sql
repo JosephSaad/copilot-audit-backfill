@@ -477,6 +477,10 @@ BEGIN
           AND a.Operation NOT LIKE N'Bot%'
           AND a.Operation NOT IN (N'BlockedAgent', N'UnblockedAgent', N'DeployedAgent', N'RemovedAgent', N'DeletedAgent', N'UpdatedAgent', N'UpdatedTenantSettings');
 
+        /* One row per record, the latest copy: a record stored twice stopped the MERGEs below. */
+        ;WITH d AS (SELECT ROW_NUMBER() OVER (PARTITION BY RecordId ORDER BY CreatedDateTime DESC) AS rn FROM #evt)
+        DELETE FROM d WHERE rn > 1;
+
         CREATE CLUSTERED INDEX CIX_evt ON #evt (RecordId);
 
         /*

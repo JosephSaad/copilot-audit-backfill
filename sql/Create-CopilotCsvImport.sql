@@ -318,7 +318,8 @@ BEGIN
     CREATE CLUSTERED INDEX CIX_cand ON #cand (RecordId);
 
     DECLARE @lo DATETIME2(7), @hi DATETIME2(7);
-    SELECT @lo = DATEADD(DAY, -1, MIN(CreatedDateTime)), @hi = DATEADD(DAY, 1, MAX(CreatedDateTime)) FROM #cand;
+    /* 7 days either side: Purview can send a record again with a later creation time, days after the first copy. */
+    SELECT @lo = DATEADD(DAY, -7, MIN(CreatedDateTime)), @hi = DATEADD(DAY, 7, MAX(CreatedDateTime)) FROM #cand;
 
     DELETE c
     FROM #cand AS c
