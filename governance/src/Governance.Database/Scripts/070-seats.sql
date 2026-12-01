@@ -27,6 +27,8 @@ CREATE TABLE core.SeatSku
 --   EXCLUSION     members must not hold a seat (purpose to be confirmed per group)
 --   CHAT_ONLY     Copilot Chat population without the paid license
 --   MANAGER, OTHER  recorded for reference; no rule applies
+--   STUDIO_LICENSE  the Copilot Studio license group; STUDIO_ACCESS the group that lets people reach Copilot Studio
+--                   (a web gateway policy): a person in both is a Copilot Studio maker
 IF OBJECT_ID('core.SeatGroup') IS NULL
 CREATE TABLE core.SeatGroup
 (
@@ -34,7 +36,7 @@ CREATE TABLE core.SeatGroup
     PublicId         uniqueidentifier NOT NULL CONSTRAINT DF_SeatGroup_PublicId DEFAULT NEWSEQUENTIALID() CONSTRAINT UX_SeatGroup_PublicId UNIQUE,
     EntraGroupId     uniqueidentifier NULL,      -- null until the group is found in Entra by name
     DisplayName      nvarchar(256)  NOT NULL,
-    Purpose          varchar(20)    NOT NULL CONSTRAINT CK_SeatGroup_Purpose CHECK (Purpose IN ('LICENSE','LOB_TRACKING','EXCLUSION','CHAT_ONLY','MANAGER','OTHER')),
+    Purpose          varchar(20)    NOT NULL CONSTRAINT CK_SeatGroup_Purpose CHECK (Purpose IN ('LICENSE','LOB_TRACKING','EXCLUSION','CHAT_ONLY','MANAGER','OTHER','STUDIO_LICENSE','STUDIO_ACCESS')),
     FundingOwnerId   int            NULL CONSTRAINT FK_SeatGroup_FundingOwner REFERENCES core.FundingOwner(FundingOwnerId),
     OimRoleName      nvarchar(300)  NULL,        -- the OIM role that provisions membership
     Source           varchar(20)    NOT NULL CONSTRAINT DF_SeatGroup_Source DEFAULT 'ON_PREM_AD' CONSTRAINT CK_SeatGroup_Source CHECK (Source IN ('ON_PREM_AD','CLOUD')),
@@ -56,6 +58,14 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_SeatGroup_Name')
 -- The group's objectGUID in on-premises AD, recorded when the seat read takes its members from AD
 -- (Seats.GroupMembersFrom): the key its members are kept under in intg.GroupMember when they come from AD.
 IF COL_LENGTH('core.SeatGroup', 'AdObjectGuid') IS NULL ALTER TABLE core.SeatGroup ADD AdObjectGuid uniqueidentifier NULL;
+-- The Copilot Studio groups, allowed on a database made before them: the purposes only widen.
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_SeatGroup_Purpose' AND parent_object_id = OBJECT_ID('core.SeatGroup')
+           AND definition NOT LIKE '%STUDIO_ACCESS%')
+BEGIN
+    ALTER TABLE core.SeatGroup DROP CONSTRAINT CK_SeatGroup_Purpose;
+    ALTER TABLE core.SeatGroup ADD CONSTRAINT CK_SeatGroup_Purpose
+        CHECK (Purpose IN ('LICENSE','LOB_TRACKING','EXCLUSION','CHAT_ONLY','MANAGER','OTHER','STUDIO_LICENSE','STUDIO_ACCESS'));
+END;
 -- The hierarchy audit's mapping: the leader a tracking group's members report up to, and at which level under the top
 -- of the organization (1 = the top, 2 = reports to the top, ...), as Copilot Insights' directory counts levels.
 IF COL_LENGTH('core.SeatGroup', 'ExpectedLeaderUpn') IS NULL ALTER TABLE core.SeatGroup ADD ExpectedLeaderUpn nvarchar(256) NULL;

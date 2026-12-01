@@ -34,6 +34,8 @@ public class SeatGroupsModel(SeatQueries seats, SeatCommands commands, RegistryQ
         ["EXCLUSION"] = ("Exclusion", "Its members should not hold a seat. A holder in it raises a finding once the purpose is confirmed."),
         ["CHAT_ONLY"] = ("Copilot Chat only", "People with Copilot Chat but not the paid license."),
         ["MANAGER"] = ("Managers or delegates", "Recorded for reference; no rule uses it."),
+        ["STUDIO_LICENSE"] = ("Copilot Studio license", "The group that gives the Copilot Studio license. With the Copilot Studio access group, a person in both is a Copilot Studio maker on each line of business's seats page."),
+        ["STUDIO_ACCESS"] = ("Copilot Studio access", "The group that lets people reach Copilot Studio (for example a web gateway policy). With the Copilot Studio license group, a person in both is a Copilot Studio maker."),
         ["OTHER"] = ("Other", "Recorded for reference; no rule uses it."),
     };
 

@@ -4,6 +4,42 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.8.0] - 2026-12-01
+
+Copilot Studio counted the way the business asked: makers, active makers, active consumers and the partly
+provisioned, kept apart, for everyone in a line of business, not one "access" figure. A maker is in both the Copilot
+Studio license group and the Copilot Studio access group, set on Seat groups. Each figure splits by employee type, so
+"employees using Copilot Studio" is one click.
+
+**Install over 3.7.7** (the change bundle runs from v3.7.5, as 3.7.7's did, and holds 3.7.6 and 3.7.7):
+1. In SSMS on the Workbench database, run `governance\src\Governance.Database\Scripts\070-seats.sql` (as for
+   3.7.0): it allows the two new seat group purposes. Nothing else changes in a database. If 3.7.7 is not installed
+   yet, do its steps too (`Install-CopilotAudit.ps1 -Dashboard`).
+2. Build and deploy the dashboard (docs\BUILD-FROM-SOURCE.md).
+3. Workbench settings › Seat groups: add the Copilot Studio license group (purpose *Copilot Studio license*) and the
+   Copilot Studio access group (purpose *Copilot Studio access*). The next seat read reads their members.
+
+### Changed
+- **Copilot Studio on a line of business's seats page, in four parts.** *Studio makers* (in both Copilot Studio
+  groups), *Active makers* (built in Copilot Studio in the period), *Active consumers* (used an agent built in
+  Copilot Studio in the period) and *Partly provisioned* (one group of the two), with *building without maker rights*
+  and *makers not building* under them. Everyone in the line of business's tracking group is counted, seat or not;
+  3.7.7 counted seat holders and called every one of them "has access". The period is 4, 13 or 26 whole
+  Saturday-to-Friday weeks to the last finished Friday, the way the dashboard's weekly figures are.
+- **Each figure by employee type**, as the directory writes it (`bi.DimUser.EmployeeType`), and an employee type filter
+  on the people list and its CSV.
+
+### Added
+- **Seat group purposes Copilot Studio license and Copilot Studio access** (Seat groups). Their members are read with
+  the other seat groups.
+
+### Known limits
+- Being added to an approved Copilot Studio environment (a developer environment) is a separate step the groups do
+  not show; a maker here is provisioned in AD.
+- The right to use an agent is given by sharing it, not by a group: consumers are counted by use only.
+- Checked on test data (a line of business of 300 people, two Copilot Studio groups; every figure recomputed in SQL)
+  and timed at 160 million interactions (20,000 people: 0.9 s cold); not on the client's data.
+
 ## [3.7.7] - 2026-12-01
 
 Copilot Studio by line of business, a reload of a few hours, and a refresh that a record sent twice can no longer
