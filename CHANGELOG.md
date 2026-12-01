@@ -7,38 +7,56 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [3.8.0] - 2026-12-01
 
 Copilot Studio counted the way the business asked: makers, active makers, active consumers and the partly
-provisioned, kept apart, for everyone in a line of business, not one "access" figure. A maker is in both the Copilot
-Studio license group and the Copilot Studio access group, set on Seat groups. Each figure splits by employee type, so
-"employees using Copilot Studio" is one click.
+provisioned, kept apart, for everyone in a line of business, not one "access" figure. A maker is a person with a
+Copilot Studio personal (developer) environment, from the list the platform team keeps, read each night from SharePoint
+or uploaded; until that list is loaded, a person in both the Copilot Studio license and access groups. Each figure
+splits by employee type, so "employees using Copilot Studio" is one click.
 
 **Install over 3.7.7** (the change bundle runs from v3.7.5, as 3.7.7's did, and holds 3.7.6 and 3.7.7):
-1. In SSMS on the Workbench database, run `governance\src\Governance.Database\Scripts\070-seats.sql` (as for
-   3.7.0): it allows the two new seat group purposes. Nothing else changes in a database. If 3.7.7 is not installed
-   yet, do its steps too (`Install-CopilotAudit.ps1 -Dashboard`).
-2. Build and deploy the dashboard (docs\BUILD-FROM-SOURCE.md).
-3. Workbench settings › Seat groups: add the Copilot Studio license group (purpose *Copilot Studio license*) and the
-   Copilot Studio access group (purpose *Copilot Studio access*). The next seat read reads their members.
+1. On the job server, where the bundle is split, run `.\Install-CopilotAudit.ps1 -SqlServer <server> -Dashboard`
+   once (with `-Database`, `-LicenseDatabase`, `-ActivityDatabase` and `-TrustServerCertificate` as before). It adds
+   two tables for the personal environments list (`dash.StudioEnvironment`, `dash.StudioEnvironmentLoad`) and, from
+   3.7.7, replaces procedures. No table is changed, nothing rebuilt.
+2. In SSMS on the Workbench database, run `governance\src\Governance.Database\Scripts\070-seats.sql` (as for
+   3.7.0): it allows the two Copilot Studio seat group purposes.
+3. Build and deploy the dashboard (docs\BUILD-FROM-SOURCE.md).
+4. Workbench settings › Seat groups: add the Copilot Studio license group (purpose *Copilot Studio license*) and the
+   Copilot Studio access group (purpose *Copilot Studio access*); the next seat read reads their members. Then load
+   the personal environments list: upload its CSV export under *Copilot Studio personal environments*, or have the
+   nightly run read it (below).
+5. To read the list each night: a SharePoint administrator grants the agent workbook's app read on the list's site
+   (`Grant-PnPAzureADAppSitePermission -AppId <app> -DisplayName <name> -Site <site url> -Permissions Read`, unless
+   it has Sites.Read.All), and `copilot-audit.settings.psd1` gets `StudioEnvironmentSiteUrl = '<site url>'` and
+   `StudioEnvironmentList = '<list name>'`. The step is optional: a failure is recorded and the night goes on.
 
 ### Changed
-- **Copilot Studio on a line of business's seats page, in four parts.** *Studio makers* (in both Copilot Studio
-  groups), *Active makers* (built in Copilot Studio in the period), *Active consumers* (used an agent built in
-  Copilot Studio in the period) and *Partly provisioned* (one group of the two), with *building without maker rights*
-  and *makers not building* under them. Everyone in the line of business's tracking group is counted, seat or not;
-  3.7.7 counted seat holders and called every one of them "has access". The period is 4, 13 or 26 whole
-  Saturday-to-Friday weeks to the last finished Friday, the way the dashboard's weekly figures are.
+- **Copilot Studio on a line of business's seats page, in four parts.** *Studio makers* (a personal environment, or
+  both Copilot Studio groups until the list is loaded), *Active makers* (built in Copilot Studio in the period),
+  *Active consumers* (used an agent built in Copilot Studio in the period: an agent shared with a wider population
+  counts its users here, not as makers) and *Partly provisioned* (one group of the two), with *building without
+  being a maker*, *makers not building*, *in both groups, no environment* and *with an environment, not both groups*
+  under them. Everyone in the line of business's tracking group is counted, seat or not; 3.7.7 counted seat holders
+  and called every one of them "has access". The period is 4, 13 or 26 whole Saturday-to-Friday weeks to the last
+  finished Friday, the way the dashboard's weekly figures are.
 - **Each figure by employee type**, as the directory writes it (`bi.DimUser.EmployeeType`), and an employee type filter
   on the people list and its CSV.
 
 ### Added
+- **The Copilot Studio personal environments list** (`dash.StudioEnvironment`): read each night from SharePoint by
+  `tools\Import-StudioEnvironments.ps1` (an optional step, as the agent workbook's app unless it has its own, the
+  delete guard `StudioEnvironmentMaxDropPercent`), or uploaded as the list's CSV export on Seat groups. Columns are
+  found by their display names (Title, Request Status, Environment ID, Attestation, Created). Each load replaces the
+  list whole and is recorded; an upload is in the Workbench's audit trail.
 - **Seat group purposes Copilot Studio license and Copilot Studio access** (Seat groups). Their members are read with
   the other seat groups.
 
 ### Known limits
-- Being added to an approved Copilot Studio environment (a developer environment) is a separate step the groups do
-  not show; a maker here is provisioned in AD.
-- The right to use an agent is given by sharing it, not by a group: consumers are counted by use only.
-- Checked on test data (a line of business of 300 people, two Copilot Studio groups; every figure recomputed in SQL)
-  and timed at 160 million interactions (20,000 people: 0.9 s cold); not on the client's data.
+- The right to use an agent is given by sharing it, not by a group: consumers are counted by use only. An agent not
+  built in Copilot Studio (published from the agent store, for example) does not count as Copilot Studio use.
+- The nightly read of the list was tested with the list's rows and a test database, not against SharePoint; the upload
+  was tested through the page with a list export.
+- Checked on test data (a line of business of 300 people, two Copilot Studio groups, a list of 19; every figure
+  recomputed in SQL) and timed at 160 million interactions (20,000 people: 0.9 s cold); not on the client's data.
 
 ## [3.7.7] - 2026-12-01
 

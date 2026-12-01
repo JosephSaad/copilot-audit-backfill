@@ -119,6 +119,26 @@
     </form>
 }
 
+<div class="card mt" id="environments">
+    <h2>Copilot Studio personal environments <help>Who has a Copilot Studio developer environment, from the list the platform team keeps (a sign-in per row, the request's status, the environment's ID). A person with an environment is a Copilot Studio maker on each line of business's seats page. The nightly run reads the list where the settings name it (StudioEnvironmentSiteUrl and StudioEnvironmentList); otherwise upload its CSV export here. Each load replaces the list whole.</help></h2>
+    @if (Model.Environments is { } ev)
+    {
+        <p class="small">Last loaded @Model.Local(ev.LoadedUtc) (@(ev.Source == "SharePoint" ? "the nightly read of the list" : "an upload" + (ev.LoadedBy is null ? "" : " by " + ev.LoadedBy))): @Ui.Num(ev.RowsRead) people, @Ui.Num(ev.WithEnvironment) with an environment@(ev.RowsSkipped > 0 ? $", {ev.RowsSkipped:N0} {(ev.RowsSkipped == 1 ? "row" : "rows")} without a sign-in left out" : "").</p>
+    }
+    else
+    {
+        <p class="small muted">Not loaded yet: makers are counted from the two Copilot Studio groups until it is.</p>
+    }
+    @if (Model.CanEdit)
+    {
+        <form method="post" asp-page-handler="Environments" enctype="multipart/form-data" class="btn-row">
+            <label for="envfile">The list's CSV export <help>In SharePoint, open the list, Export, Export to CSV. Its Title column holds the sign-in; Environment ID, Request Status, Attestation and Created are read where present.</help></label>
+            <input id="envfile" name="file" type="file" accept=".csv,text/csv" required />
+            <button class="btn btn-small" type="submit">Upload</button>
+        </form>
+    }
+</div>
+
 <h2 class="mt">Copilot SKUs <help>Which Microsoft 365 SKUs count. The add-on is the paid seat reserved per LOB. Suites that already include Copilot (for example E7) let the Workbench spot people who pay twice.</help></h2>
 <div class="table-wrap">
     <table class="stack">

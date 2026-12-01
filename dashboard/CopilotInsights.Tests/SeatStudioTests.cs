@@ -105,6 +105,50 @@ public class SeatStudioTests
     }
 
     [Fact]
+    public void With_the_environments_list_a_maker_is_a_person_with_an_environment()
+    {
+        var members = new[] { Member(Ana, "ana@contoso.com"), Member(Ben, "ben@contoso.com"), Member(Cy, "cy@contoso.com"), Member(Dee, "dee@contoso.com") };
+        var uses = new[]
+        {
+            new SeatStudio.Use { ObjectId = Ana, HasEnvironment = true, Actions = 5, BuildWeeks = 2 }, // environment and both groups, builds
+            new SeatStudio.Use { ObjectId = Ben, HasEnvironment = true },                             // environment, no groups
+            new SeatStudio.Use { ObjectId = Cy, Actions = 2, BuildWeeks = 1 },                         // both groups, no environment, builds
+            new SeatStudio.Use { ObjectId = Dee },
+        };
+        var groups = Groups([Ana, Cy], [Ana, Cy]);
+        var cover = new SeatStudio.Coverage { EnvironmentsLoadedUtc = new DateTime(2026, 12, 1) };
+        var rows = SeatStudio.Rows(members, uses, groups, 4, cover.Environments);
+        var s = SeatStudio.Summarize(rows, 4, new DateTime(2026, 12, 1), groups, cover);
+        Assert.True(s.ByEnvironment);
+        Assert.Equal(2, s.Makers);             // Ana, Ben: an environment
+        Assert.Equal(2, s.InAd);               // Ana, Cy: both groups
+        Assert.Equal(1, s.AdNoEnvironment);    // Cy
+        Assert.Equal(1, s.EnvironmentNoAd);    // Ben
+        Assert.Equal(1, s.WithoutRights);      // Cy builds without an environment
+        Assert.Equal(1, s.MakersIdle);         // Ben
+        Assert.Equal(["Cy"], Names(SeatStudio.Filter(rows, "adnoenv", s.MakersKnown)));
+        Assert.Equal(["Ben"], Names(SeatStudio.Filter(rows, "envnoad", s.MakersKnown)));
+    }
+
+    [Fact]
+    public void The_list_export_is_read_by_its_headings_one_row_a_person()
+    {
+        const string csv = "﻿ID,Title,Request Status,Modified,Created,Created By,Environment ID,Attestation\n" +
+                           "1038,Ana@Contoso.com,Environment Created,2026-12-01,2026-12-01,\"Doe, Ana\",env-1,Yes\n" +
+                           "1037,ana@contoso.com,Requested,2026-11-01,2026-11-01,\"Doe, Ana\",,No\n" +
+                           "1036,ben@contoso.com,Requested,2026-11-02,2026-11-02,\"Roe, Ben\",,\n" +
+                           "1035,,Requested,2026-11-02,2026-11-02,Nobody,env-9,\n";
+        var p = Governance.Web.Infrastructure.StudioEnvironments.Parse(csv);
+        Assert.Null(p.Problem);
+        Assert.Equal(2, p.Rows.Count);
+        Assert.Equal(1, p.Skipped);
+        var ana = p.Rows.Single(r => r.Upn == "ana@contoso.com");
+        Assert.Equal(("env-1", "Environment Created", (bool?)true), (ana.EnvironmentId, ana.Status, ana.Attested));
+        Assert.Null(p.Rows.Single(r => r.Upn == "ben@contoso.com").EnvironmentId);
+        Assert.NotNull(Governance.Web.Infrastructure.StudioEnvironments.Parse("Name,Other\nx,y\n").Problem);
+    }
+
+    [Fact]
     public void An_unknown_list_shows_the_active_makers()
     {
         Assert.Equal("building", SeatStudio.ListKey(null));

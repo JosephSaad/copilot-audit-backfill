@@ -51,6 +51,8 @@ public static class SeatStudio
         public DateTime? LastUseWeek { get; set; }
         /// <summary>The directory's employee type (bi.DimUser), as the tenant writes it; null when not set.</summary>
         public string? EmployeeType { get; set; }
+        /// <summary>On the personal environments list with an environment (dash.StudioEnvironment).</summary>
+        public bool HasEnvironment { get; set; }
     }
 
     /// <summary>How far Copilot Insights' records reach: building records, and the weekly use of agents.</summary>
@@ -61,15 +63,32 @@ public static class SeatStudio
         public DateTime? BuildingFrom { get; set; }
         public DateTime? BuildingTo { get; set; }
         public DateTime? UsingTo { get; set; }
+        /// <summary>When the personal environments list was last loaded, and how (SharePoint or Upload); null when never.</summary>
+        public DateTime? EnvironmentsLoadedUtc { get; set; }
+        public string? EnvironmentsSource { get; set; }
+        /// <summary>People with an environment on the whole list, every line of business.</summary>
+        public int EnvironmentsListed { get; set; }
+        public bool Environments => EnvironmentsLoadedUtc is not null;
     }
 
-    /// <summary>A member of the line of business with their Copilot Studio groups, building and use.</summary>
-    public sealed record Row(SeatHolderRow Holder, Use? Use, bool InLicense, bool InAccess, int Weeks)
+    /// <summary>
+    /// A member of the line of business with their Copilot Studio groups, personal environment, building and use. With
+    /// the personal environments list loaded (<paramref name="ByEnvironment"/>), a maker is a person with an environment,
+    /// the approved place to build; without it, a person in both Copilot Studio groups.
+    /// </summary>
+    public sealed record Row(SeatHolderRow Holder, Use? Use, bool InLicense, bool InAccess, int Weeks, bool ByEnvironment = false)
     {
         public string? Upn => Holder.UserPrincipalName ?? Use?.Upn;
         public string EmployeeType => string.IsNullOrWhiteSpace(Use?.EmployeeType) ? SeatStudio.NoType : Use!.EmployeeType!.Trim();
-        public bool Maker => InLicense && InAccess;
+        public bool HasEnvironment => Use?.HasEnvironment ?? false;
+        /// <summary>In both Copilot Studio groups: provisioned in AD.</summary>
+        public bool InAd => InLicense && InAccess;
+        public bool Maker => ByEnvironment ? HasEnvironment : InAd;
         public bool Partly => InLicense != InAccess;
+        /// <summary>Both groups, no environment: provisioned in AD, nowhere approved to build yet.</summary>
+        public bool AdNoEnvironment => ByEnvironment && InAd && !HasEnvironment;
+        /// <summary>An environment, not both groups: likely cannot reach Copilot Studio.</summary>
+        public bool EnvironmentNoAd => ByEnvironment && HasEnvironment && !InAd;
         public int Actions => Use?.Actions ?? 0;
         public int BuildWeeks => Use?.BuildWeeks ?? 0;
         public bool ActiveMaker => Actions > 0;
@@ -84,7 +103,7 @@ public static class SeatStudio
         public DateTime? LastBuild => Use?.LastBuildUtc;
         public DateTime? LastUse => Use?.LastUseWeek;
         /// <summary>Provisioned in the groups as one thing, used as another: the person to look at.</summary>
-        public bool BuildsWithoutMakerRights(bool groupsSet) => groupsSet && ActiveMaker && !Maker;
+        public bool BuildsWithoutMakerRights(bool makersKnown) => makersKnown && ActiveMaker && !Maker;
         public bool MakerNotBuilding => Maker && !ActiveMaker;
     }
 
@@ -94,6 +113,13 @@ public static class SeatStudio
         int ActiveConsumers, int RegularConsumers, Coverage Coverage)
     {
         public int RegularWeeks => SeatStudio.RegularWeeks(Weeks);
+        /// <summary>Makers are counted from the personal environments list.</summary>
+        public bool ByEnvironment => Coverage.Environments;
+        /// <summary>Whether makers can be counted at all: the list loaded, or both Copilot Studio groups set.</summary>
+        public bool MakersKnown => ByEnvironment || GroupsSet;
+        public int InAd { get; init; }
+        public int AdNoEnvironment { get; init; }
+        public int EnvironmentNoAd { get; init; }
         /// <summary>Each figure by employee type (Employee, Contractor, as the directory writes them), most first.</summary>
         public IReadOnlyList<TypeSplit> ByType { get; init; } = [];
     }
@@ -105,20 +131,21 @@ public static class SeatStudio
     public const string NoType = "(not set)";
 
     /// <summary>Everyone in the tracking group with their groups, building and use; pure, for the tests.</summary>
-    public static List<Row> Rows(IEnumerable<SeatHolderRow> members, IEnumerable<Use> uses, StudioGroupState groups, int weeks)
+    public static List<Row> Rows(IEnumerable<SeatHolderRow> members, IEnumerable<Use> uses, StudioGroupState groups, int weeks, bool byEnvironment = false)
     {
         var byId = uses.GroupBy(u => u.ObjectId).ToDictionary(g => g.Key, g => g.First());
         return members.GroupBy(h => h.MemberObjectId).Select(g => g.First())
-            .Select(h => new Row(h, byId.GetValueOrDefault(h.MemberObjectId), groups.InLicense.Contains(h.MemberObjectId), groups.InAccess.Contains(h.MemberObjectId), weeks))
+            .Select(h => new Row(h, byId.GetValueOrDefault(h.MemberObjectId), groups.InLicense.Contains(h.MemberObjectId), groups.InAccess.Contains(h.MemberObjectId), weeks, byEnvironment))
             .ToList();
     }
 
     public static Summary Summarize(IReadOnlyList<Row> rows, int weeks, DateTime today, StudioGroupState groups, Coverage coverage) => new(
         weeks, LastWeekEnding(today), groups.BothSet, groups.LicenseGroupSet, groups.AccessGroupSet,
         rows.Count, rows.Count(r => r.Upn is null), rows.Count(r => r.Maker), rows.Count(r => r.Partly),
-        rows.Count(r => r.ActiveMaker), rows.Count(r => r.RegularMaker), rows.Count(r => r.BuildsWithoutMakerRights(groups.BothSet)),
+        rows.Count(r => r.ActiveMaker), rows.Count(r => r.RegularMaker), rows.Count(r => r.BuildsWithoutMakerRights(coverage.Environments || groups.BothSet)),
         rows.Count(r => r.MakerNotBuilding), rows.Count(r => r.ActiveConsumer), rows.Count(r => r.RegularConsumer), coverage)
     {
+        InAd = rows.Count(r => r.InAd), AdNoEnvironment = rows.Count(r => r.AdNoEnvironment), EnvironmentNoAd = rows.Count(r => r.EnvironmentNoAd),
         ByType = rows.GroupBy(r => r.EmployeeType, StringComparer.OrdinalIgnoreCase)
             .Select(g => new TypeSplit(g.First().EmployeeType, g.Count(), g.Count(r => r.Maker), g.Count(r => r.ActiveMaker), g.Count(r => r.ActiveConsumer)))
             .OrderByDescending(t => t.Members).ThenBy(t => t.Type, StringComparer.OrdinalIgnoreCase).ToList(),
@@ -133,17 +160,19 @@ public static class SeatStudio
     {
         ["building"] = "Active makers", ["regular"] = "Build regularly", ["makers"] = "Makers", ["partly"] = "Partly provisioned",
         ["without"] = "Building without maker rights", ["idle"] = "Makers not building", ["using"] = "Active consumers",
-        ["usingregular"] = "Use regularly", ["all"] = "Everyone",
+        ["usingregular"] = "Use regularly", ["adnoenv"] = "In both groups, no environment", ["envnoad"] = "Environment, not both groups", ["all"] = "Everyone",
     };
 
     public static string ListKey(string? show) => show is not null && Lists.ContainsKey(show) ? show : "building";
 
-    public static IEnumerable<Row> Filter(IEnumerable<Row> rows, string? show, bool groupsSet) => ListKey(show) switch
+    public static IEnumerable<Row> Filter(IEnumerable<Row> rows, string? show, bool makersKnown) => ListKey(show) switch
     {
+        "adnoenv" => rows.Where(r => r.AdNoEnvironment),
+        "envnoad" => rows.Where(r => r.EnvironmentNoAd),
         "regular" => rows.Where(r => r.RegularMaker),
         "makers" => rows.Where(r => r.Maker),
         "partly" => rows.Where(r => r.Partly),
-        "without" => rows.Where(r => r.BuildsWithoutMakerRights(groupsSet)),
+        "without" => rows.Where(r => r.BuildsWithoutMakerRights(makersKnown)),
         "idle" => rows.Where(r => r.MakerNotBuilding),
         "using" => rows.Where(r => r.ActiveConsumer),
         "usingregular" => rows.Where(r => r.RegularConsumer),
@@ -165,6 +194,14 @@ public static class SeatStudio
         IF COL_LENGTH(N'dash.Person', N'ObjectId') IS NOT NULL
             EXEC (N'UPDATE m SET Upn = p.Upn FROM #m AS m JOIN dash.Person AS p ON p.ObjectId = m.ObjectId WHERE m.Upn IS NULL;');
         CREATE INDEX IX_m_Upn ON #m (Upn);
+
+        CREATE TABLE #e (Upn nvarchar(512) COLLATE DATABASE_DEFAULT NOT NULL PRIMARY KEY);
+        DECLARE @eAt datetime2(0), @eSrc nvarchar(20), @eWith int;
+        IF OBJECT_ID(N'dash.StudioEnvironmentLoad', N'U') IS NOT NULL AND OBJECT_ID(N'dash.StudioEnvironment', N'U') IS NOT NULL
+            EXEC sp_executesql N'
+                SELECT TOP (1) @eAt = LoadedUtc, @eSrc = Source, @eWith = WithEnvironment FROM dash.StudioEnvironmentLoad ORDER BY LoadId DESC;
+                INSERT INTO #e (Upn) SELECT DISTINCT m.Upn FROM #m AS m JOIN dash.StudioEnvironment AS e ON e.UserPrincipalName = m.Upn WHERE e.EnvironmentId IS NOT NULL;',
+                N'@eAt datetime2(0) OUTPUT, @eSrc nvarchar(20) OUTPUT, @eWith int OUTPUT', @eAt = @eAt OUTPUT, @eSrc = @eSrc OUTPUT, @eWith = @eWith OUTPUT;
 
         CREATE TABLE #b (Upn nvarchar(512) COLLATE DATABASE_DEFAULT NOT NULL, Actions int, BuildWeeks int, Created int, Published int, LastBuildUtc datetime2(0));
         CREATE TABLE #c (Upn nvarchar(512) COLLATE DATABASE_DEFAULT NOT NULL, Uses bigint, UseWeeks int, AgentsUsed int, LastUseWeek date);
@@ -209,11 +246,13 @@ public static class SeatStudio
 
         SELECT m.ObjectId, m.Upn, ISNULL(b.Actions, 0) AS Actions, ISNULL(b.BuildWeeks, 0) AS BuildWeeks, ISNULL(b.Created, 0) AS Created,
                ISNULL(b.Published, 0) AS Published, b.LastBuildUtc, ISNULL(c.Uses, 0) AS Uses, ISNULL(c.UseWeeks, 0) AS UseWeeks,
-               ISNULL(c.AgentsUsed, 0) AS AgentsUsed, CAST(c.LastUseWeek AS datetime2(0)) AS LastUseWeek, NULLIF(du.EmployeeType, N'') AS EmployeeType
-        FROM #m AS m LEFT JOIN #b AS b ON b.Upn = m.Upn LEFT JOIN #c AS c ON c.Upn = m.Upn
+               ISNULL(c.AgentsUsed, 0) AS AgentsUsed, CAST(c.LastUseWeek AS datetime2(0)) AS LastUseWeek, NULLIF(du.EmployeeType, N'') AS EmployeeType,
+               CAST(CASE WHEN e.Upn IS NULL THEN 0 ELSE 1 END AS bit) AS HasEnvironment
+        FROM #m AS m LEFT JOIN #b AS b ON b.Upn = m.Upn LEFT JOIN #c AS c ON c.Upn = m.Upn LEFT JOIN #e AS e ON e.Upn = m.Upn
         LEFT JOIN bi.DimUser AS du ON du.UserPrincipalName = m.Upn
         WHERE b.Upn IS NOT NULL OR c.Upn IS NOT NULL OR m.Upn IS NOT NULL;
-        SELECT @b AS Building, @c AS Using, @bFrom AS BuildingFrom, @bTo AS BuildingTo, CAST(@cTo AS datetime2(0)) AS UsingTo;
+        SELECT @b AS Building, @c AS Using, @bFrom AS BuildingFrom, @bTo AS BuildingTo, CAST(@cTo AS datetime2(0)) AS UsingTo,
+               @eAt AS EnvironmentsLoadedUtc, @eSrc AS EnvironmentsSource, ISNULL(@eWith, 0) AS EnvironmentsListed;
         """;
 
     /// <summary>Each member's sign-in, building and use, and how far the records reach.</summary>

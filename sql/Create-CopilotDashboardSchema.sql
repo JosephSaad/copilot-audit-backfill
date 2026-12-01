@@ -1261,3 +1261,32 @@ IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'SubscriptionEarliest')
 IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'SubscriptionWaitUntil')
     INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
     VALUES (N'SubscriptionWaitUntil', N'12:00', N'When the night''s refresh has not ended by a subscription''s time, it waits for it until this time (HH:mm), then goes with a note giving the newest data''s date.', N'install');
+
+/*
+    Copilot Studio personal (developer) environments: who has one, from the list the platform team keeps (a SharePoint
+    list: a sign-in per row, the request's status, the environment's ID). Read each night by
+    tools\Import-StudioEnvironments.ps1 where the settings name the list, or uploaded as the list's CSV export on the
+    Workbench's Seat groups page. Each load replaces the list whole; dash.StudioEnvironmentLoad keeps every load. A
+    person with an environment is a Copilot Studio maker on a line of business's seats page.
+*/
+IF OBJECT_ID(N'dash.StudioEnvironment', N'U') IS NULL
+    CREATE TABLE dash.StudioEnvironment
+    (
+        UserPrincipalName NVARCHAR(256)  NOT NULL CONSTRAINT PK_DashStudioEnvironment PRIMARY KEY,
+        EnvironmentId     NVARCHAR(100)  NULL,   -- empty while the request is not done
+        RequestStatus     NVARCHAR(100)  NULL,
+        Attested          BIT            NULL,
+        RequestedUtc      DATETIME2(0)   NULL
+    );
+IF OBJECT_ID(N'dash.StudioEnvironmentLoad', N'U') IS NULL
+    CREATE TABLE dash.StudioEnvironmentLoad
+    (
+        LoadId          INT IDENTITY(1, 1) NOT NULL CONSTRAINT PK_DashStudioEnvironmentLoad PRIMARY KEY,
+        LoadedUtc       DATETIME2(0)   NOT NULL CONSTRAINT DF_DashStudioEnvironmentLoad_Loaded DEFAULT (SYSUTCDATETIME()),
+        Source          NVARCHAR(20)   NOT NULL,   -- SharePoint (the nightly read) or Upload (the CSV export)
+        LoadedBy        NVARCHAR(256)  NULL,
+        FileName        NVARCHAR(260)  NULL,
+        RowsRead        INT            NOT NULL,
+        WithEnvironment INT            NOT NULL,
+        RowsSkipped     INT            NOT NULL
+    );

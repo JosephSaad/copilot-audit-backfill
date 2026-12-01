@@ -1773,6 +1773,19 @@ C	copilot	dash.SpendLimitSnapshot	U	3	PeriodEnd	date	0
 C	copilot	dash.SpendLimitSnapshot	U	4	Amount	decimal(19,4)	1	
 C	copilot	dash.SpendLimitSnapshot	U	5	Spent	decimal(19,4)	1	
 C	copilot	dash.SpendLimitSnapshot	U	6	TakenUtc	datetime2(0)	0	D
+C	copilot	dash.StudioEnvironment	U	1	UserPrincipalName	nvarchar(256)	0	
+C	copilot	dash.StudioEnvironment	U	2	EnvironmentId	nvarchar(100)	1	
+C	copilot	dash.StudioEnvironment	U	3	RequestStatus	nvarchar(100)	1	
+C	copilot	dash.StudioEnvironment	U	4	Attested	bit	1	
+C	copilot	dash.StudioEnvironment	U	5	RequestedUtc	datetime2(0)	1	
+C	copilot	dash.StudioEnvironmentLoad	U	1	LoadId	int	0	I
+C	copilot	dash.StudioEnvironmentLoad	U	2	LoadedUtc	datetime2(0)	0	D
+C	copilot	dash.StudioEnvironmentLoad	U	3	Source	nvarchar(20)	0	
+C	copilot	dash.StudioEnvironmentLoad	U	4	LoadedBy	nvarchar(256)	1	
+C	copilot	dash.StudioEnvironmentLoad	U	5	FileName	nvarchar(260)	1	
+C	copilot	dash.StudioEnvironmentLoad	U	6	RowsRead	int	0	
+C	copilot	dash.StudioEnvironmentLoad	U	7	WithEnvironment	int	0	
+C	copilot	dash.StudioEnvironmentLoad	U	8	RowsSkipped	int	0	
 C	copilot	dash.Subscription	U	1	SubscriptionId	int	0	I
 C	copilot	dash.Subscription	U	10	Days	int	0	D
 C	copilot	dash.Subscription	U	11	Enabled	bit	0	D
@@ -2571,6 +2584,8 @@ O	copilot	dash.SiteReader	U
 O	copilot	dash.SkuName	U
 O	copilot	dash.SpendLimit	U
 O	copilot	dash.SpendLimitSnapshot	U
+O	copilot	dash.StudioEnvironment	U
+O	copilot	dash.StudioEnvironmentLoad	U
 O	copilot	dash.Subscription	U
 O	copilot	dash.SuccessStory	U
 O	copilot	dash.SuccessStorySend	U

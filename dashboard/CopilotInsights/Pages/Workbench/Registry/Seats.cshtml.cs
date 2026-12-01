@@ -259,7 +259,7 @@ public class SeatStudioModel(SeatQueries seats, CopilotInsights.Infrastructure.D
     /// <summary>The headings the list sorts by (?sort=).</summary>
     public static readonly IReadOnlyDictionary<string, Func<SeatStudio.Row, IComparable?>> Keys = new Dictionary<string, Func<SeatStudio.Row, IComparable?>>
     {
-        ["person"] = r => r.Upn, ["type"] = r => r.EmployeeType, ["maker"] = r => (r.InLicense ? 2 : 0) + (r.InAccess ? 1 : 0), ["actions"] = r => r.Actions, ["bweeks"] = r => r.BuildWeeks,
+        ["person"] = r => r.Upn, ["type"] = r => r.EmployeeType, ["maker"] = r => (r.HasEnvironment ? 4 : 0) + (r.InLicense ? 2 : 0) + (r.InAccess ? 1 : 0), ["actions"] = r => r.Actions, ["bweeks"] = r => r.BuildWeeks,
         ["created"] = r => r.Created, ["uses"] = r => r.Uses, ["uweeks"] = r => r.UseWeeks, ["agents"] = r => r.AgentsUsed, ["last"] = r => Max(r.LastBuild, r.LastUse),
     };
 
@@ -279,7 +279,7 @@ public class SeatStudioModel(SeatQueries seats, CopilotInsights.Infrastructure.D
             var today = DateTime.UtcNow.Date;
             var groups = await seats.StudioGroupsAsync(d.FundingOwnerId);
             var (coverage, uses) = await SeatStudio.ReadAsync(insights, d.Holders, weeks, today);
-            var rows = SeatStudio.Rows(d.Holders, uses, groups, weeks);
+            var rows = SeatStudio.Rows(d.Holders, uses, groups, weeks, coverage.Environments);
             return (rows, SeatStudio.Summarize(rows, weeks, today, groups, coverage), null);
         }
         catch (Exception ex)
@@ -296,7 +296,7 @@ public class SeatStudioModel(SeatQueries seats, CopilotInsights.Infrastructure.D
         var (rows, summary, note) = await RowsAsync(seats, insights, Log, d, Weeks);
         Summary = summary; Note = note;
         if (summary is null) return [];
-        var list = SeatStudio.Filter(SeatStudio.OfType(rows, Type), Show, summary.GroupsSet);
+        var list = SeatStudio.Filter(SeatStudio.OfType(rows, Type), Show, summary.MakersKnown);
         var q = Search?.Trim();
         if (!string.IsNullOrEmpty(q))
             list = list.Where(r => (r.Upn ?? "").Contains(q, StringComparison.OrdinalIgnoreCase) || (r.Holder.DisplayName ?? "").Contains(q, StringComparison.OrdinalIgnoreCase));
@@ -325,7 +325,7 @@ public class SeatStudioModel(SeatQueries seats, CopilotInsights.Infrastructure.D
         return Csv(list.Select(r => new
         {
             DisplayName = NameOf(r), UserPrincipalName = UpnOf(r), r.EmployeeType, PeriodWeeks = Weeks,
-            StudioLicenseGroup = r.InLicense ? "yes" : "no", StudioAccessGroup = r.InAccess ? "yes" : "no", Maker = r.Maker ? "yes" : "no",
+            StudioLicenseGroup = r.InLicense ? "yes" : "no", StudioAccessGroup = r.InAccess ? "yes" : "no", PersonalEnvironment = r.HasEnvironment ? "yes" : "no", Maker = r.Maker ? "yes" : "no",
             BuildingActions = r.Actions, WeeksBuilding = r.BuildWeeks, AgentsCreated = r.Created, AgentsPublished = r.Published,
             LastBuilding = r.LastBuild?.ToString("yyyy-MM-dd"),
             StudioAgentInteractions = r.Uses, WeeksUsing = r.UseWeeks, StudioAgentsUsed = r.AgentsUsed, LastUseWeekEnding = r.LastUse?.ToString("yyyy-MM-dd"),

@@ -38,7 +38,9 @@ else
             <nav class="btn-row" aria-label="Lists">
                 @foreach (var kv in SeatStudio.Lists)
                 {
-                    if (!s.GroupsSet && kv.Key is "makers" or "partly" or "without" or "idle") { continue; }
+                    if (!s.MakersKnown && kv.Key is "makers" or "without" or "idle") { continue; }
+                    if (!s.GroupsSet && kv.Key is "partly") { continue; }
+                    if (!(s.ByEnvironment && s.GroupsSet) && kv.Key is "adnoenv" or "envnoad") { continue; }
                     <a class="btn btn-small @(Model.ListKey == kv.Key ? "" : "btn-ghost")" href="@Tab(kv.Key)">@kv.Value</a>
                 }
             </nav>
@@ -60,7 +62,7 @@ else
                 <thead><tr>
                     <partial name="_Th" model='("person", "Person", "Name and sign-in name.")' />
                     <partial name="_Th" model='("type", "Employee type", "As the directory writes it: for example employees and contractors.")' />
-                    <partial name="_Th" model='("maker", "Maker groups", "The Copilot Studio license and access groups the person is in. Both: a maker.")' />
+                    <partial name="_Th" model='("maker", "Provisioning", "A personal environment, and the Copilot Studio license and access groups the person is in.")' />
                     <partial name="_Th" model='("actions", "Building actions", "Creating, changing, publishing, sharing or deleting an agent or its parts, in the period.")' />
                     <partial name="_Th" model='("bweeks", "Weeks building", "In how many weeks of the period the person built.")' />
                     <partial name="_Th" model='("created", "Agents created", "Agents the person created, at any time in the records held.")' />
@@ -76,7 +78,7 @@ else
                     <tr>
                         <td data-label="Person">@Model.NameOf(r)<div class="small muted">@Model.UpnOf(r)</div></td>
                         <td data-label="Employee type">@r.EmployeeType</td>
-                        <td data-label="Maker groups">@if (r.Maker) { <span class="pill pill-ok">Maker</span> } else if (r.InLicense) { <span class="pill pill-warn">License only</span> } else if (r.InAccess) { <span class="pill pill-warn">Access only</span> } else { <span class="muted">Neither</span> }</td>
+                        <td data-label="Provisioning">@if (r.HasEnvironment) { <span class="pill pill-ok">Environment</span> } @if (r.InAd) { <span class="pill pill-ok">Both groups</span> } else if (r.InLicense) { <span class="pill pill-warn">License only</span> } else if (r.InAccess) { <span class="pill pill-warn">Access only</span> } else if (!r.HasEnvironment) { <span class="muted">None</span> }</td>
                         <td data-label="Building actions" class="num">@Ui.Num(r.Actions)</td>
                         <td data-label="Weeks building" class="num">@r.BuildWeeks of @w</td>
                         <td data-label="Agents created" class="num">@Ui.Num(r.Created)</td>

@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Governance.Web.Pages.Admin;
 
 /// <summary>Which Entra groups carry or describe Copilot seats, which SKUs count as Copilot, and the seat settings.</summary>
-public class SeatGroupsModel(SeatQueries seats, SeatCommands commands, RegistryQueries registry, ReservationImport import) : GovPage
+public class SeatGroupsModel(SeatQueries seats, SeatCommands commands, RegistryQueries registry, ReservationImport import, CopilotInsights.Infrastructure.Db insights) : GovPage
 {
     /* "Start from Insights' reservations": the register's rows today, the funding owners, and who may confirm. */
     public IReadOnlyList<InsightsReservation> ImportRows { get; private set; } = Array.Empty<InsightsReservation>();
@@ -39,8 +39,39 @@ public class SeatGroupsModel(SeatQueries seats, SeatCommands commands, RegistryQ
         ["OTHER"] = ("Other", "Recorded for reference; no rule uses it."),
     };
 
+    /// <summary>The Copilot Studio personal environments list's latest load, or null when never loaded.</summary>
+    public StudioEnvironments.LoadRow? Environments { get; private set; }
+
+    /// <summary>
+    /// The personal environments list's CSV export, replacing the list whole (until the next nightly read, where the
+    /// settings name the list). Recorded in the audit trail.
+    /// </summary>
+    public async Task<IActionResult> OnPostEnvironmentsAsync(IFormFile? file)
+    {
+        if (!CanEdit) { FlashError = "The Platform Owner or a Workbench administrator uploads the personal environments list."; return RedirectToPage(null, null, "environments"); }
+        if (file is null || file.Length == 0 || file.Length > 10 * 1024 * 1024) { FlashError = "Choose the list's CSV export, up to 10 MB."; return RedirectToPage(null, null, "environments"); }
+        string csv;
+        using (var reader = new StreamReader(file.OpenReadStream(), System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true)) csv = await reader.ReadToEndAsync();
+        var parsed = StudioEnvironments.Parse(csv);
+        if (parsed.Rows.Count == 0) { FlashError = parsed.Problem ?? "No sign-in names were found in the file."; return RedirectToPage(null, null, "environments"); }
+        try
+        {
+            await StudioEnvironments.SaveAsync(insights, parsed, "Upload", Me.Upn ?? Me.DisplayName, Path.GetFileName(file.FileName));
+            await AuditViewAsync("seat.studio-environments.upload", "StudioEnvironment", $"{parsed.Rows.Count} people, {parsed.Rows.Count(r => r.EnvironmentId is not null)} with an environment");
+            Flash = $"Personal environments loaded: {parsed.Rows.Count:N0} people, {parsed.Rows.Count(r => r.EnvironmentId is not null):N0} with an environment"
+                    + (parsed.Skipped > 0 ? $"; {parsed.Skipped:N0} {(parsed.Skipped == 1 ? "row" : "rows")} without a sign-in name left out." : ".");
+        }
+        catch (Exception ex)
+        {
+            FlashError = "The list could not be saved. " + CopilotInsights.Infrastructure.Incident.Note(Log, ex, "saving the personal environments list");
+        }
+        return RedirectToPage(null, null, "environments");
+    }
+
     public async Task OnGetAsync()
     {
+        try { Environments = await StudioEnvironments.LatestAsync(insights); }
+        catch (Exception ex) { CopilotInsights.Infrastructure.Incident.Note(Log, ex, "reading the personal environments list's last load"); }
         Groups = await seats.GroupsAsync();
         Skus = await seats.SkusAsync();
         Settings = await seats.SeatSettingRowsAsync();
