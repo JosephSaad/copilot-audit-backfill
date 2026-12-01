@@ -4,9 +4,10 @@
     var href = Model.Href;
     string Pct(int n, int of) => of == 0 ? "0%" : (100.0 * n / of).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%";
     var period = SeatStudio.PeriodLabel(s.Weeks, DateTime.UtcNow);
+    var regular = $"{s.RegularWeeks} or more of the {s.Weeks} weeks";
     var makerHelp = s.ByEnvironment
-        ? "Has a Copilot Studio personal (developer) environment, from the personal environments list (Seat groups): the approved place to build. Being in both Copilot Studio groups is shown under the figures."
-        : "Provisioned to build: in both the Copilot Studio license group and the Copilot Studio access group (Seat groups). Load the personal environments list on Seat groups to count makers by their developer environment instead.";
+        ? "Provisioned to build: people in this line of business with a Copilot Studio personal (developer) environment, from the personal environments list the platform team keeps (read each night, or uploaded on Seat groups). That environment is the approved place to build and manage Copilot Studio solutions. Being in the two Copilot Studio groups (license and access) is shown separately under the figures. The percentage is of everyone in the line of business's tracking group."
+        : "Provisioned to build: people in this line of business in both the Copilot Studio license group and the Copilot Studio access group (Seat groups). Once the personal environments list is loaded on Seat groups, makers are counted by their developer environment instead, the approved place to build. The percentage is of everyone in the line of business's tracking group.";
 }
 <div class="grid grid-4">
     @if (s.MakersKnown)
@@ -17,15 +18,15 @@
     {
         <div class="stat"><div class="stat-label">Studio makers <help>@makerHelp</help></div><div class="stat-value muted">Not set up</div><div class="stat-note">@if (Model.CanSetGroups) { <a href="/workbench/Admin/SeatGroups#environments">Load the environments list</a> } else { <span>the environments list is not loaded</span> }</div></div>
     }
-    <a class="stat stat-link" href="@(href)&amp;show=building"><div class="stat-label">Active makers <help>Built in Copilot Studio in @period: created, changed, published, shared or deleted an agent or its parts, from Copilot Studio's own audit records.</help></div><div class="stat-value">@Ui.Num(s.ActiveMakers)</div><div class="stat-note">@Ui.Num(s.RegularMakers) in @s.RegularWeeks or more of @s.Weeks weeks</div></a>
-    <a class="stat stat-link" href="@(href)&amp;show=using"><div class="stat-label">Active consumers <help>Used an agent built in Copilot Studio in @period, maker or not: an agent shared with a wider population counts its users here, not as makers. The right to use an agent is given by sharing it, not by a group, so it is not counted as an entitlement.</help></div><div class="stat-value">@Ui.Num(s.ActiveConsumers)</div><div class="stat-note">@Ui.Num(s.RegularConsumers) in @s.RegularWeeks or more of @s.Weeks weeks</div></a>
+    <a class="stat stat-link" href="@(href)&amp;show=building"><div class="stat-label">Active makers <help>People in this line of business who built something in Copilot Studio in @period: created, changed, published, shared or deleted an agent or one of its parts (topics, skills, knowledge), from Copilot Studio's own audit records. Counted whether or not they are a provisioned maker, so it shows actual building, wherever it happens. Below the figure: how many built in @regular, the regular builders. An administrator's action on an agent (blocking, deploying, settings) is not building.</help></div><div class="stat-value">@Ui.Num(s.ActiveMakers)</div><div class="stat-note">@Ui.Num(s.RegularMakers) in @s.RegularWeeks or more of @s.Weeks weeks</div></a>
+    <a class="stat stat-link" href="@(href)&amp;show=using"><div class="stat-label">Active consumers <help>People in this line of business who used an agent built in Copilot Studio in @period, maker or not: an agent shared with a wider population (a team, a line of business) counts its users here, not as makers. From each person's weekly use of each agent, where the agent comes from Copilot Studio. Below the figure: how many used one in @regular. The right to use an agent is given by sharing it, not by a group, so who may use one is not counted: only who did.</help></div><div class="stat-value">@Ui.Num(s.ActiveConsumers)</div><div class="stat-note">@Ui.Num(s.RegularConsumers) in @s.RegularWeeks or more of @s.Weeks weeks</div></a>
     @if (s.GroupsSet)
     {
-        <a class="stat stat-link" href="@(href)&amp;show=partly"><div class="stat-label">Partly provisioned <help>In one of the two Copilot Studio groups only: the license without the access, which cannot reach Copilot Studio, or the access without the license.</help></div><div class="stat-value @(s.Partly > 0 ? "text-bad" : "")">@Ui.Num(s.Partly)</div><div class="stat-note">one group of the two</div></a>
+        <a class="stat stat-link" href="@(href)&amp;show=partly"><div class="stat-label">Partly provisioned <help>People in this line of business in only one of the two Copilot Studio groups: the license without the access (the web gateway lets them nowhere near Copilot Studio), or the access without the license. Each is a provisioning request half done. If one of the two groups is given to almost everyone, this figure comes close to the whole line of business and says more about that group than about provisioning: the list shows which group each person lacks.</help></div><div class="stat-value @(s.Partly > 0 ? "text-bad" : "")">@Ui.Num(s.Partly)</div><div class="stat-note">one group of the two</div></a>
     }
     else
     {
-        <div class="stat"><div class="stat-label">Partly provisioned <help>In one of the two Copilot Studio groups only. Needs both groups set on Seat groups (purposes Copilot Studio license and Copilot Studio access).</help></div><div class="stat-value muted">Not set up</div><div class="stat-note">@if (Model.CanSetGroups) { <a href="/workbench/Admin/SeatGroups#group-form">Set the two groups</a> } else { <span>needs both groups</span> }</div></div>
+        <div class="stat"><div class="stat-label">Partly provisioned <help>People in only one of the two Copilot Studio groups: the license without the access, or the access without the license. Needs both groups set on Seat groups, with the purposes Copilot Studio license and Copilot Studio access.</help></div><div class="stat-value muted">Not set up</div><div class="stat-note">@if (Model.CanSetGroups) { <a href="/workbench/Admin/SeatGroups#group-form">Set the two groups</a> } else { <span>needs both groups</span> }</div></div>
     }
 </div>
 @if (s.ByType.Count > 1)
@@ -33,11 +34,11 @@
     <div class="table-wrap mt">
         <table class="stack">
             <thead><tr>
-                <th scope="col">Employee type <help>As the directory writes it for each person (bi.DimUser.EmployeeType): for example employees and contractors. Click a type to list its people.</help></th>
-                <th scope="col" class="num">People in the LOB</th>
-                @if (s.MakersKnown) { <th scope="col" class="num">Studio makers</th> }
-                <th scope="col" class="num">Active makers</th>
-                <th scope="col" class="num">Active consumers</th>
+                <th scope="col">Employee type <help>Each figure split by the person's employee type, as the directory writes it (for example employees and contractors), so a question such as "how many employees use Copilot Studio" is one row. Click a type, or a figure in its row, to list its people.</help></th>
+                <th scope="col" class="num">People in the LOB <help>Everyone of this type in the line of business's tracking group, seat or not.</help></th>
+                @if (s.MakersKnown) { <th scope="col" class="num">Studio makers <help>Of this type, provisioned to build (@(s.ByEnvironment ? "a personal environment" : "both Copilot Studio groups")).</help></th> }
+                <th scope="col" class="num">Active makers <help>Of this type, built in Copilot Studio in @period.</help></th>
+                <th scope="col" class="num">Active consumers <help>Of this type, used an agent built in Copilot Studio in @period.</help></th>
             </tr></thead>
             <tbody>
             @foreach (var t in s.ByType)
@@ -58,11 +59,13 @@
 <p class="small muted mt">
     @if (s.MakersKnown)
     {
-        <a href="@(href)&amp;show=without">@Ui.Num(s.WithoutRights) building without being a maker</a><span> · </span><a href="@(href)&amp;show=idle">@Ui.Num(s.MakersIdle) makers not building</a><span> · </span>
+        <a href="@(href)&amp;show=without">@Ui.Num(s.WithoutRights) building without being a maker</a> <help>Active makers who are not provisioned makers (@(s.ByEnvironment ? "no personal environment" : "not in both Copilot Studio groups")): they build somewhere else, most likely the default environment or the agent builder inside Microsoft 365 Copilot, which writes the same Copilot Studio records. A large number here means most building happens outside the approved environments.</help><span> · </span>
+        <a href="@(href)&amp;show=idle">@Ui.Num(s.MakersIdle) makers not building</a> <help>Provisioned makers who built nothing in Copilot Studio in @period: candidates to ask whether they still need the environment or the license.</help><span> · </span>
     }
     @if (s.ByEnvironment && s.GroupsSet)
     {
-        <a href="@(href)&amp;show=adnoenv">@Ui.Num(s.AdNoEnvironment) in both groups, no environment</a><span> · </span><a href="@(href)&amp;show=envnoad">@Ui.Num(s.EnvironmentNoAd) with an environment, not both groups</a><span> · </span>
+        <a href="@(href)&amp;show=adnoenv">@Ui.Num(s.AdNoEnvironment) in both groups, no environment</a> <help>In both Copilot Studio groups (license and access) but with no personal environment on the list: provisioned in AD, with nowhere approved to build yet.</help><span> · </span>
+        <a href="@(href)&amp;show=envnoad">@Ui.Num(s.EnvironmentNoAd) with an environment, not both groups</a> <help>With a personal environment but not in both Copilot Studio groups: they may not be able to reach Copilot Studio, or their license comes another way.</help><span> · </span>
     }
     <span>Everyone in the LOB's tracking group, seat or not, in @period.</span>
     @if (s.NoSignIn > 0) { <span>@Ui.Num(s.NoSignIn) without a sign-in in the directory cannot be matched.</span> }

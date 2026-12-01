@@ -31,7 +31,7 @@
     <div class="stat"><div class="stat-label">Reserved <help>Seats reserved for this LOB and in effect today.</help></div><div class="stat-value">@Ui.Num(p.ReservedSeats)</div><div class="stat-note">@(current is null ? "no reservation yet" : "since " + Ui.Date(current.EffectiveFrom))</div></div>
     <div class="stat"><div class="stat-label">Assigned <help>People in the tracking group who hold an active seat.</help></div><div class="stat-value">@Ui.Num(p.AssignedSeats)</div><div class="stat-note">@Ui.Num(p.TrackingMembers) people in the tracking group</div></div>
     <div class="stat"><div class="stat-label">Over the reservation <help>Seats assigned above the reservation. Charged on top of it every month (FIN-06). Ask for an increase if they are needed.</help></div><div class="stat-value @(p.OverSeats > 0 ? "text-bad" : "")">@Ui.Num(p.OverSeats)</div><div class="stat-note">@(p.OverSeats > 0 ? "charged on top" : "within the reservation")</div></div>
-    <div class="stat"><div class="stat-label">Unused reserved <help>Reserved seats nobody holds. They are still charged until a true-down at the EA anniversary (FIN-05).</help></div><div class="stat-value">@Ui.Num(p.UnusedReserved)</div><div class="stat-note">@Ui.Num(p.Inactive) holders inactive @Model.InactiveDays days or more</div></div>
+    <div class="stat"><div class="stat-label">Unused reserved <help>Reserved seats nobody in this line of business holds. They are still charged until a true-down at the EA anniversary (FIN-05). Below it: holders with no Copilot use for the inactive days set on Seat groups, candidates for reclaim.</help></div><div class="stat-value">@Ui.Num(p.UnusedReserved)</div><div class="stat-note">@Ui.Num(p.Inactive) holders inactive @Model.InactiveDays days or more</div></div>
 </div>
 @if (upcoming.Count > 0)
 {
@@ -44,7 +44,7 @@
 
 <div class="card mt" id="studio">
     <div class="card-head">
-        <h2>Copilot Studio <help>Four things kept apart. Makers: provisioned to build (both Copilot Studio groups). Active makers: built in Copilot Studio in the period. Active consumers: used an agent built in Copilot Studio in the period. Partly provisioned: one group of the two. Everyone in the LOB's tracking group is counted, seat or not.</help></h2>
+        <h2>Copilot Studio <help>Access and use of Copilot Studio in this line of business, as four things kept apart rather than one "access" figure. Studio makers: provisioned to build (a personal environment, or both Copilot Studio groups until the environments list is loaded). Active makers: actually built something in Copilot Studio in the period. Active consumers: used an agent built in Copilot Studio in the period, maker or not. Partly provisioned: in one of the two Copilot Studio groups only. Everyone in the line of business's tracking group is counted, seat or not; the period is whole Saturday-to-Friday weeks. Each figure opens the people behind it, with a CSV.</help></h2>
         <nav class="btn-row" aria-label="Copilot Studio period">
             @foreach (var w in SeatStudio.PeriodWeeks)
             {
