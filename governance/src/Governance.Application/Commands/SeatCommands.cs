@@ -385,7 +385,8 @@ public sealed class SeatCommands(CommandRunner run, IClock clock, OutboxWriter o
             throw new DomainException("The Platform Owner or a Workbench administrator maps seat groups.");
     }
 
-    private static readonly HashSet<string> Purposes = new() { SeatGroupPurposes.License, SeatGroupPurposes.LobTracking, SeatGroupPurposes.Exclusion, SeatGroupPurposes.ChatOnly, SeatGroupPurposes.Manager, SeatGroupPurposes.Other };
+    private static readonly HashSet<string> Purposes = new() { SeatGroupPurposes.License, SeatGroupPurposes.LobTracking, SeatGroupPurposes.Exclusion, SeatGroupPurposes.ChatOnly, SeatGroupPurposes.Manager, SeatGroupPurposes.Other,
+                                                                 SeatGroupPurposes.StudioLicense, SeatGroupPurposes.StudioAccess };
 
     /// <summary>Adds a group, or changes one: the current row is ended and a new row starts today (history kept).</summary>
     public Task<string?> SaveGroupAsync(Guid idem, Guid? publicId, SeatGroupInput i)

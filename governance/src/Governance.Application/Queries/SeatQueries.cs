@@ -391,6 +391,36 @@ public sealed class SeatQueries(Db db, ICurrentPrincipal principal, IClock clock
         ORDER BY CASE WHEN h.MemberObjectId IS NULL THEN 1 ELSE 0 END, p.DisplayName
         """;
 
+    /// <summary>
+    /// The Copilot Studio groups (Seat groups, purposes STUDIO_LICENSE and STUDIO_ACCESS): whether each is set, and which
+    /// members of a line of business's tracking group are in each. A person in both is a Copilot Studio maker. The caller
+    /// has checked the line of business may be seen (<see cref="LobAsync"/>).
+    /// </summary>
+    public async Task<StudioGroupState> StudioGroupsAsync(int fundingOwnerId)
+    {
+        await using var c = await db.OpenUserAsync();
+        var set = (await c.QueryAsync<string>(
+            """
+            SELECT DISTINCT Purpose FROM core.SeatGroup
+            WHERE Purpose IN ('STUDIO_LICENSE', 'STUDIO_ACCESS') AND EffectiveFrom <= @today AND (EffectiveTo IS NULL OR EffectiveTo >= @today)
+            """, new { today = Today })).ToHashSet(StringComparer.Ordinal);
+        var state = new StudioGroupState { LicenseGroupSet = set.Contains(SeatGroupPurposes.StudioLicense), AccessGroupSet = set.Contains(SeatGroupPurposes.StudioAccess) };
+        if (set.Count == 0) return state;
+        var rows = await c.QueryAsync<(Guid MemberObjectId, string Purpose)>(
+            """
+            SELECT DISTINCT tm.MemberObjectId, sg.Purpose
+            FROM intg.GroupMember tm
+            JOIN core.SeatGroup tg ON tm.GroupId IN (tg.EntraGroupId, tg.AdObjectGuid) AND tg.FundingOwnerId = @id AND tg.Purpose = 'LOB_TRACKING'
+                                  AND tg.EffectiveFrom <= @today AND (tg.EffectiveTo IS NULL OR tg.EffectiveTo >= @today)
+            JOIN intg.GroupMember sm ON sm.MemberObjectId = tm.MemberObjectId
+            JOIN core.SeatGroup sg ON sm.GroupId IN (sg.EntraGroupId, sg.AdObjectGuid) AND sg.Purpose IN ('STUDIO_LICENSE', 'STUDIO_ACCESS')
+                                  AND sg.EffectiveFrom <= @today AND (sg.EffectiveTo IS NULL OR sg.EffectiveTo >= @today)
+            """, new { id = fundingOwnerId, today = Today });
+        foreach (var r in rows)
+            (r.Purpose == SeatGroupPurposes.StudioLicense ? state.InLicense : state.InAccess).Add(r.MemberObjectId);
+        return state;
+    }
+
     public async Task<IReadOnlyList<SeatAdminRow>> AdminsAsync(int fundingOwnerId)
     {
         await using var c = await db.OpenSystemAsync();
@@ -621,4 +651,14 @@ public sealed class SeatMultiGroupRow
     public int LicenseSourceCount { get; init; }
     public string? LicenseSources { get; init; }
     public bool HasSeat { get; init; }
+}
+
+/// <summary>The Copilot Studio groups for one line of business: whether each is set, and its tracking group's members in each.</summary>
+public sealed class StudioGroupState
+{
+    public bool LicenseGroupSet { get; init; }
+    public bool AccessGroupSet { get; init; }
+    public bool BothSet => LicenseGroupSet && AccessGroupSet;
+    public HashSet<Guid> InLicense { get; } = new();
+    public HashSet<Guid> InAccess { get; } = new();
 }

@@ -290,6 +290,16 @@ function Get-PipelineStep {
             Add 'Agent workbook from Excel' 'tools/Import-AgentWorkbook.ps1' (Drop $w 'AgentWorkbookMaxDropPercent')
         }
         elseif (Has 'AgentWorkbookUrl') { Add 'Agent workbook from Excel' 'tools/Import-AgentWorkbook.ps1' (Drop ($sql + @{ Database = $Setting.Database; Url = $Setting.AgentWorkbookUrl }) 'AgentWorkbookMaxDropPercent') }
+        # The Copilot Studio personal environments list (a SharePoint list), where the settings name it: as the agent
+        # workbook's app unless it has its own. Optional: a failure is recorded and the run goes on.
+        if ((Has 'StudioEnvironmentSiteUrl') -and (Has 'StudioEnvironmentList')) {
+            function FirstSet { foreach ($k in $args) { if (Has $k) { return $Setting[$k] } } }
+            $se = $sql + @{ Database = $Setting.Database; SiteUrl = $Setting.StudioEnvironmentSiteUrl; List = $Setting.StudioEnvironmentList
+                            TenantId = FirstSet 'StudioEnvironmentTenantId' 'AgentWorkbookTenantId' 'TenantId'
+                            ClientId = FirstSet 'StudioEnvironmentClientId' 'AgentWorkbookClientId'
+                            CertificateThumbprint = FirstSet 'StudioEnvironmentCertificateThumbprint' 'AgentWorkbookCertificateThumbprint' }
+            Add 'Copilot Studio personal environments' 'tools/Import-StudioEnvironments.ps1' (Drop $se 'StudioEnvironmentMaxDropPercent') -Optional
+        }
         if ($lic) { Add 'License events' 'Invoke-CopilotAuditBackfill.ps1' ($sql + $app + @{ Database = $lic; Incremental = $true; Operations = $script:LicenseOperations }) }
         $inter = $sql + $app + @{ Database = $Setting.Database; Incremental = $true }
         if ($null -ne $ReloadFromUtc) { $inter.ReloadFromUtc = [datetime] $ReloadFromUtc }

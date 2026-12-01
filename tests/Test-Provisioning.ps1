@@ -247,6 +247,27 @@ Assert-That ($rtInter.Arguments.EndDate -eq [datetime]::new(2026, 11, 3, 15, 0, 
              -not @($rtOnly | Where-Object Name -eq 'Copilot interactions')[0].Arguments.ContainsKey('EndDate') -and
              -not $rlInter.Arguments.ContainsKey('EndDate')) `
     '-ReloadToUtc becomes the Copilot interactions step''s -EndDate, only together with -ReloadFromUtc'
+# The Copilot Studio personal environments list: an optional step where both settings name it, as the workbook's app.
+$se = Get-PipelineStep -Setting ($s + @{ StudioEnvironmentSiteUrl = 'https://contoso.sharepoint.com/sites/Onboarding'; StudioEnvironmentList = 'DevEnvironments'
+                                         AgentWorkbookClientId = 'w'; AgentWorkbookCertificateThumbprint = 'AB' }) -Today $today -Root 'R:'
+$seStep = @($se | Where-Object Name -eq 'Copilot Studio personal environments')[0]
+$seNone = @((Get-PipelineStep -Setting ($s + @{ StudioEnvironmentSiteUrl = 'https://x' }) -Today $today -Root 'R:') | Where-Object Name -eq 'Copilot Studio personal environments')
+Assert-That ($seStep -and $seStep.Optional -and $seStep.Arguments.List -eq 'DevEnvironments' -and $seStep.Arguments.ClientId -eq 'w' -and
+             $seStep.Arguments.CertificateThumbprint -eq 'AB' -and $seNone.Count -eq 0) `
+    'the personal environments list is an optional step where the site and the list are set, as the workbook''s app; none without the list'
+
+# Its rows: one per person, an environment ID first, sign-ins lowercased, rows with no sign-in skipped.
+. (Join-Path $root 'tools' 'Import-StudioEnvironments.ps1')
+$conv = ConvertTo-StudioEnvironmentRow -Item @(
+    @{ 'Title' = 'Ana@Contoso.com'; 'Environment ID' = ''; 'Request Status' = 'Requested'; 'Created' = [datetime]'2026-11-20' },
+    @{ 'Title' = 'ana@contoso.com'; 'Environment ID' = 'env-1'; 'Request Status' = 'Environment Created'; 'Attestation' = $true; 'Created' = [datetime]'2026-11-01' },
+    @{ 'Title' = 'ben@contoso.com'; 'Environment ID' = ''; 'Attestation' = 'No' },
+    @{ 'Title' = ''; 'Environment ID' = 'env-9' },
+    @{ 'Title' = 'not a sign-in'; 'Environment ID' = 'env-8' })
+$ana = @($conv.Rows | Where-Object Upn -eq 'ana@contoso.com')
+Assert-That ($conv.Rows.Count -eq 2 -and $conv.Skipped -eq 2 -and $ana.Count -eq 1 -and $ana[0].EnvironmentId -eq 'env-1' -and $ana[0].Attested -eq $true -and
+             @($conv.Rows | Where-Object Upn -eq 'ben@contoso.com')[0].Attested -eq $false) `
+    "personal environments: one row per person, the one with an environment wins, rows with no sign-in skipped ($($conv.Rows.Count) rows, $($conv.Skipped) skipped)"
 $dn = Get-PipelineStep -Setting ($s + @{ DepartmentAttribute = @('extensionAttribute8', 'department') }) -Today $today -Root 'R:'
 Assert-That ((@($dn[0].Arguments.DepartmentAttribute) -join ',') -eq 'extensionAttribute8,department') 'DepartmentAttribute in the settings reaches the directory step, in order'
 $dn1 = Get-PipelineStep -Setting ($s + @{ DepartmentAttribute = 'extensionAttribute8' }) -Today $today -Root 'R:'

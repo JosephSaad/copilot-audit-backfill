@@ -382,6 +382,10 @@ public static class SeatGroupPurposes
     public const string ChatOnly = "CHAT_ONLY";
     public const string Manager = "MANAGER";
     public const string Other = "OTHER";
+    /// <summary>The Copilot Studio license group: with <see cref="StudioAccess"/>, a person in both is a Copilot Studio maker.</summary>
+    public const string StudioLicense = "STUDIO_LICENSE";
+    /// <summary>The group that lets people reach Copilot Studio (a web gateway policy).</summary>
+    public const string StudioAccess = "STUDIO_ACCESS";
 }
 
 public static class SeatChangeKinds

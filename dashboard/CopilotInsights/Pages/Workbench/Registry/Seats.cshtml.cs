@@ -132,7 +132,7 @@ public class SeatLobModel(SeatQueries seats, SeatCommands commands, CopilotInsig
         HolderPageNo = Math.Clamp(PageNo, 1, HolderPages);
         HolderPage = list.Skip((HolderPageNo - 1) * HolderPageSize).Take(HolderPageSize).ToList();
         DirectoryNames = await NamesAsync(HolderPage);
-        (Studio, StudioNote) = await SeatStudioModel.SummaryAsync(insights, Log, d.Holders, StudioWeeks);
+        (Studio, StudioNote) = await SeatStudioModel.SummaryAsync(seats, insights, Log, d, StudioWeeks);
         return Page();
     }
 
@@ -229,8 +229,8 @@ public static class SeatNames
 }
 
 /// <summary>
-/// Copilot Studio for one line of business: every seat holder (each has access through the seat) with their building in
-/// Copilot Studio over the period, filtered to those who built, build regularly, ever created an agent, or did not build.
+/// Copilot Studio for one line of business: everyone in its tracking group with their Copilot Studio groups (maker =
+/// in both), their building and their use of Copilot Studio agents over the period, in the list a figure names.
 /// Opened from the line of business's page, by the same people.
 /// </summary>
 public class SeatStudioModel(SeatQueries seats, CopilotInsights.Infrastructure.Db insights) : GovPage
@@ -239,7 +239,10 @@ public class SeatStudioModel(SeatQueries seats, CopilotInsights.Infrastructure.D
     [BindProperty(SupportsGet = true)] public Guid Id { get; set; }
     [BindProperty(SupportsGet = true, Name = "show")] public string? Show { get; set; }
     [BindProperty(SupportsGet = true, Name = "studio")] public int? WeeksAsked { get; set; }
+    /// <summary>One employee type only (?type=), as the directory writes it.</summary>
+    [BindProperty(SupportsGet = true, Name = "type")] public string? Type { get; set; }
     public int Weeks => SeatStudio.Weeks(WeeksAsked);
+    public string ListKey => SeatStudio.ListKey(Show);
     public SeatLobDetail D { get; private set; } = new();
     public SeatStudio.Summary? Summary { get; private set; }
     public string? Note { get; private set; }
@@ -249,35 +252,39 @@ public class SeatStudioModel(SeatQueries seats, CopilotInsights.Infrastructure.D
     public int Pages => Math.Max(1, (Total + PageSize - 1) / PageSize);
     public IReadOnlyDictionary<string, (string Name, string Upn)> DirectoryNames { get; private set; } = new Dictionary<string, (string Name, string Upn)>();
     public string NameOf(SeatStudio.Row r) => SeatNames.NameOf(r.Holder, DirectoryNames);
-    public string UpnOf(SeatStudio.Row r) => SeatNames.UpnOf(r.Holder, DirectoryNames);
+    public string UpnOf(SeatStudio.Row r) => r.Upn ?? SeatNames.UpnOf(r.Holder, DirectoryNames);
+    /// <summary>The Platform Owner or whoever edits the registry sets the Copilot Studio groups on Seat groups.</summary>
+    public bool CanSetGroups => Principal.Can(Permissions.AdminConfigure) || Principal.Can(Permissions.RegistryEdit);
 
     /// <summary>The headings the list sorts by (?sort=).</summary>
     public static readonly IReadOnlyDictionary<string, Func<SeatStudio.Row, IComparable?>> Keys = new Dictionary<string, Func<SeatStudio.Row, IComparable?>>
     {
-        ["person"] = r => r.Holder.UserPrincipalName, ["actions"] = r => r.Actions, ["weeks"] = r => r.WeeksActive, ["regular"] = r => r.Regular,
-        ["created"] = r => r.Created, ["published"] = r => r.Published, ["last"] = r => r.Last,
+        ["person"] = r => r.Upn, ["type"] = r => r.EmployeeType, ["maker"] = r => (r.HasEnvironment ? 4 : 0) + (r.InLicense ? 2 : 0) + (r.InAccess ? 1 : 0), ["actions"] = r => r.Actions, ["bweeks"] = r => r.BuildWeeks,
+        ["created"] = r => r.Created, ["uses"] = r => r.Uses, ["uweeks"] = r => r.UseWeeks, ["agents"] = r => r.AgentsUsed, ["last"] = r => Max(r.LastBuild, r.LastUse),
     };
 
-    /// <summary>The summary for a line of business's page: the figures, or null and why.</summary>
-    public static async Task<(SeatStudio.Summary? Summary, string? Note)> SummaryAsync(CopilotInsights.Infrastructure.Db insights, ILogger log, IEnumerable<SeatHolderRow> holders, int weeks)
+    static DateTime? Max(DateTime? a, DateTime? b) => a is null ? b : b is null ? a : a > b ? a : b;
+
+    /// <summary>The figures for a line of business's page, or null and why.</summary>
+    public static async Task<(SeatStudio.Summary? Summary, string? Note)> SummaryAsync(SeatQueries seats, CopilotInsights.Infrastructure.Db insights, ILogger log, SeatLobDetail d, int weeks)
     {
-        var (rows, coverage, note) = await RowsAsync(insights, log, holders, weeks);
-        return note is null ? (SeatStudio.Summarize(rows, weeks, coverage), null) : (null, note);
+        var (rows, summary, note) = await RowsAsync(seats, insights, log, d, weeks);
+        return (summary, note);
     }
 
-    static async Task<(List<SeatStudio.Row> Rows, SeatStudio.Coverage Coverage, string? Note)> RowsAsync(CopilotInsights.Infrastructure.Db insights, ILogger log, IEnumerable<SeatHolderRow> holders, int weeks)
+    static async Task<(List<SeatStudio.Row> Rows, SeatStudio.Summary? Summary, string? Note)> RowsAsync(SeatQueries seats, CopilotInsights.Infrastructure.Db insights, ILogger log, SeatLobDetail d, int weeks)
     {
-        var access = SeatStudio.Access(holders);
         try
         {
-            var (coverage, uses) = await SeatStudio.ReadAsync(insights, access.Select(h => h.UserPrincipalName!), weeks, DateTime.UtcNow);
-            if (!coverage.Loaded)
-                return ([], coverage, "Copilot Insights holds no Copilot Studio records yet. They come with the license events load, which reads Copilot Studio's audit records.");
-            return (SeatStudio.Rows(access, uses, weeks), coverage, null);
+            var today = DateTime.UtcNow.Date;
+            var groups = await seats.StudioGroupsAsync(d.FundingOwnerId);
+            var (coverage, uses) = await SeatStudio.ReadAsync(insights, d.Holders, weeks, today);
+            var rows = SeatStudio.Rows(d.Holders, uses, groups, weeks, coverage.Environments);
+            return (rows, SeatStudio.Summarize(rows, weeks, today, groups, coverage), null);
         }
         catch (Exception ex)
         {
-            return ([], new SeatStudio.Coverage(), "The Copilot Studio figures could not be read. " + CopilotInsights.Infrastructure.Incident.Note(log, ex, "reading Copilot Studio building"));
+            return ([], null, "The Copilot Studio figures could not be read. " + CopilotInsights.Infrastructure.Incident.Note(log, ex, "reading Copilot Studio makers and use"));
         }
     }
 
@@ -286,17 +293,15 @@ public class SeatStudioModel(SeatQueries seats, CopilotInsights.Infrastructure.D
         var d = await seats.LobAsync(Id);
         if (d is null) return null;
         D = d;
-        var (rows, coverage, note) = await RowsAsync(insights, Log, d.Holders, Weeks);
-        Note = note;
-        if (note is not null) return [];
-        Summary = SeatStudio.Summarize(rows, Weeks, coverage);
-        var list = SeatStudio.Filter(rows, Show);
+        var (rows, summary, note) = await RowsAsync(seats, insights, Log, d, Weeks);
+        Summary = summary; Note = note;
+        if (summary is null) return [];
+        var list = SeatStudio.Filter(SeatStudio.OfType(rows, Type), Show, summary.MakersKnown);
         var q = Search?.Trim();
         if (!string.IsNullOrEmpty(q))
-            list = list.Where(r => (r.Holder.UserPrincipalName ?? "").Contains(q, StringComparison.OrdinalIgnoreCase)
-                                   || (r.Holder.DisplayName ?? "").Contains(q, StringComparison.OrdinalIgnoreCase));
+            list = list.Where(r => (r.Upn ?? "").Contains(q, StringComparison.OrdinalIgnoreCase) || (r.Holder.DisplayName ?? "").Contains(q, StringComparison.OrdinalIgnoreCase));
         return (Sort is null
-            ? list.OrderByDescending(r => r.Actions).ThenBy(r => r.Holder.UserPrincipalName, StringComparer.OrdinalIgnoreCase)
+            ? list.OrderByDescending(r => r.Actions).ThenByDescending(r => r.Uses).ThenBy(r => r.Upn ?? "￿", StringComparer.OrdinalIgnoreCase)
             : ListSort.By(list, Sort, Desc, Keys)).ToList();
     }
 
@@ -317,11 +322,13 @@ public class SeatStudioModel(SeatQueries seats, CopilotInsights.Infrastructure.D
         var list = await LoadAsync();
         if (list is null) return NotFound();
         DirectoryNames = await SeatNames.ForAsync(insights, Log, list.Select(r => r.Holder));
-        var which = Show is "regular" or "ever" or "none" or "all" ? Show : "built";
         return Csv(list.Select(r => new
         {
-            DisplayName = NameOf(r), UserPrincipalName = UpnOf(r), PeriodWeeks = Weeks, BuildingActions = r.Actions, WeeksActive = r.WeeksActive,
-            Regular = r.Regular ? "yes" : "no", AgentsCreated = r.Created, AgentsPublished = r.Published, LastBuilding = r.Last?.ToString("yyyy-MM-dd"),
-        }), $"copilot-studio-{D.Code}-{which}-{Weeks}w");
+            DisplayName = NameOf(r), UserPrincipalName = UpnOf(r), r.EmployeeType, PeriodWeeks = Weeks,
+            StudioLicenseGroup = r.InLicense ? "yes" : "no", StudioAccessGroup = r.InAccess ? "yes" : "no", PersonalEnvironment = r.HasEnvironment ? "yes" : "no", Maker = r.Maker ? "yes" : "no",
+            BuildingActions = r.Actions, WeeksBuilding = r.BuildWeeks, AgentsCreated = r.Created, AgentsPublished = r.Published,
+            LastBuilding = r.LastBuild?.ToString("yyyy-MM-dd"),
+            StudioAgentInteractions = r.Uses, WeeksUsing = r.UseWeeks, StudioAgentsUsed = r.AgentsUsed, LastUseWeekEnding = r.LastUse?.ToString("yyyy-MM-dd"),
+        }), $"copilot-studio-{D.Code}-{ListKey}-{Weeks}w");
     }
 }

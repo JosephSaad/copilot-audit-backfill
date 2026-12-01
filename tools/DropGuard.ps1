@@ -39,6 +39,7 @@ $script:DropGuardSetting = [ordered]@{
     'Cost import'         = 'CostImportMaxDropPercent'   # Tools\Import-CostCsv.ps1 -Replace
     'Gateway limits'      = 'GatewayLimitMaxDropPercent'   # tools\Import-GatewayTokenUsage.ps1, the gateway's token limits
     'Spend limits'        = 'SpendLimitMaxDropPercent'     # tools\Import-SpendLimits.ps1, each source's limits
+    'Studio environments' = 'StudioEnvironmentMaxDropPercent'   # tools\Import-StudioEnvironments.ps1, the personal environments list
 }
 
 function Get-DropRefusal {
