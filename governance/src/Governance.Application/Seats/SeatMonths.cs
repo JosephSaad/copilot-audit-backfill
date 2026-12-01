@@ -101,15 +101,25 @@ public static class SeatMonths
         if (day < await TrackingStartAsync(uow)) return 0;
         return await uow.ExecuteAsync(
             """
-            WITH lob AS (
+            /* The seat holders active in the window, found once. Counted per line of business by its tracking group's key
+               (Entra ID or AD), each a seek on intg.GroupMember: joined on either key at once, the count scanned every
+               membership row for each line of business, minutes once larger groups (Copilot Studio's) were read too. */
+            WITH active AS (
+                SELECT h.MemberObjectId
+                FROM rpt.fn_SeatHolders() h
+                CROSS APPLY (SELECT TOP (1) sh.UserPrincipalName FROM intg.SeatHolder sh WHERE sh.MemberObjectId = h.MemberObjectId AND sh.UserPrincipalName IS NOT NULL) x
+                JOIN intg.CopilotActivity a ON a.UserPrincipalName = x.UserPrincipalName
+                WHERE a.LastActivityDate >= DATEADD(DAY, -@inactiveDays, @day)
+            ),
+            lob AS (
                 SELECT CASE WHEN p.FundingOwnerId IS NULL THEN 'NOLOB' ELSE CONCAT('FO:', p.FundingOwnerId) END AS RowKey, p.FundingOwnerId,
                        p.TrackingMembers AS Members, p.AssignedSeats AS Seats, p.ReservedSeats AS Reserved,
-                       (SELECT COUNT(*) FROM intg.GroupMember gm
-                        JOIN core.SeatGroup g ON gm.GroupId IN (g.EntraGroupId, g.AdObjectGuid) AND g.SeatGroupId = p.SeatGroupId
-                        JOIN rpt.fn_SeatHolders() h ON h.MemberObjectId = gm.MemberObjectId
-                        OUTER APPLY (SELECT TOP (1) sh.UserPrincipalName FROM intg.SeatHolder sh WHERE sh.MemberObjectId = gm.MemberObjectId AND sh.UserPrincipalName IS NOT NULL) x
-                        JOIN intg.CopilotActivity a ON a.UserPrincipalName = x.UserPrincipalName
-                        WHERE a.LastActivityDate >= DATEADD(DAY, -@inactiveDays, @day)) AS Active,
+                       (SELECT COUNT(DISTINCT gm.MemberObjectId)
+                        FROM core.SeatGroup g
+                        CROSS APPLY (VALUES (g.EntraGroupId), (g.AdObjectGuid)) AS k (GroupKey)
+                        JOIN intg.GroupMember gm ON gm.GroupId = k.GroupKey
+                        JOIN active ac ON ac.MemberObjectId = gm.MemberObjectId
+                        WHERE g.SeatGroupId = p.SeatGroupId AND k.GroupKey IS NOT NULL) AS Active,
                        CAST(NULL AS int) AS Purchased
                 FROM rpt.fn_SeatPosition(@day) p
                 UNION ALL
