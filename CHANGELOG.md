@@ -47,6 +47,11 @@ Purview sends again days later is no longer stored twice, which had stopped the 
   - The flatten, the license and agent event shredders and the activity shredder keep one row per record, the latest
     copy, so a copy further apart is counted once and stops nothing.
   - `tools\Fix-DuplicateRecords.sql` lists the records already stored twice and removes the extra copies.
+- **The license lookup no longer fails on one account answered twice.** *Copilot licenses from Graph* stopped with
+  "Violation of PRIMARY KEY constraint 'PK_UserLicenseSku'" when two entries of its list (a sign-in and the account's
+  object ID, or two sign-ins of one account) came back from Graph as the same account: its licenses were added twice.
+  Each account is now recorded once. The run stopped before its Copilot interactions step, so nothing else was
+  loaded that night; rerun it after installing.
 
 ### Known limits
 - Not tried on the client's data: the Copilot Studio figures were checked on test data (a line of business of 13

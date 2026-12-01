@@ -849,6 +849,9 @@ SELECT (SELECT COUNT_BIG(*) FROM audit.CopilotAudit)       AS A,
         }
         else { $script:GraphPaths.Add(($Uri -replace '\?.*$', '')) }
         $full = if ($Uri -match '^https?://') { $Uri } else { "$script:MockBase$Uri" }
+        # A second name for user1 that Graph answers with user1's own account (an object ID or a second sign-in in
+        # the list): its licenses were written twice, and audit.UserLicenseSku's key failed the whole step.
+        if ($Body) { $Body = "$Body".Replace('/users/alias.user1%40contoso.com', '/users/user1%40contoso.com') }
         $extra = if ($Body) { @{ Body = $Body; ContentType = 'application/json' } } else { @{} }
         $r = Invoke-WebRequest -Uri $full -Method $Method -SkipHttpErrorCheck -ErrorAction Stop @extra
         if ([int] $r.StatusCode -ge 400) {
@@ -870,7 +873,11 @@ SELECT (SELECT COUNT_BIG(*) FROM audit.CopilotAudit)       AS A,
         . (Join-Path $root 'tools' 'Update-CopilotAuditEnrichment.ps1')
         $ConnectionString = $connStr
         $TenantId = 'contoso.onmicrosoft.com'
-        Invoke-Main
+        Invoke-SqlText -Sql "INSERT INTO audit.CopilotLicense (UserPrincipalName, IsCopilotLic) VALUES (N'alias.user1@contoso.com', 1);"
+        $aliasErr = try { Invoke-Main; '' } catch { $_.Exception.Message }
+        $aliasAsked = @($script:GraphPaths | Where-Object { $_ -like '*alias.user1*' }).Count
+        Invoke-SqlText -Sql "DELETE FROM audit.CopilotLicense WHERE UserPrincipalName = N'alias.user1@contoso.com';"
+        Assert-That ($aliasErr -eq '' -and $aliasAsked -ge 1) "two entries Graph answers with the same account write its licenses once, not a duplicate key ($aliasErr)"
 
         $lic = Invoke-SqlText -As Table -Sql @"
 SELECT COUNT(*)                                                          AS Rows_,

@@ -560,6 +560,10 @@ WHERE UserPrincipalName IS NOT NULL;
     $licRows = New-Object System.Collections.Generic.List[object]
     $skuRows = [System.Data.DataTable]::new()
     [void] $skuRows.Columns.Add('UserPrincipalName', [string]); [void] $skuRows.Columns.Add('SkuId', [guid])
+    # Each person's SKUs once: two entries of the list can be the same account in Graph (its sign-in written two
+    # ways), and its SKUs were then added twice, which audit.UserLicenseSku's key refused and the whole step failed.
+    $skuSeen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $licSeen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $notFound = 0
 
     # Twenty users to a Graph $batch request: one request a user took hours
@@ -617,6 +621,9 @@ WHERE UserPrincipalName IS NOT NULL;
                 continue
             }
 
+            # The same account reached through a second entry of the list: recorded once.
+            if (-not $licSeen.Add("$(Get-Prop $user 'userPrincipalName')")) { continue }
+
             # License, and every SKU they hold, for the overlap report
             $matchedSku = $null; $matchedIsSuite = $false
             $held = @{}
@@ -625,7 +632,8 @@ WHERE UserPrincipalName IS NOT NULL;
                 $g = [guid]::Empty
                 if ($id -and [guid]::TryParse($id, [ref] $g) -and -not $held.ContainsKey($g)) {
                     $held[$g] = $true
-                    [void] $skuRows.Rows.Add("$(Get-Prop $user 'userPrincipalName')", $g)
+                    $skuUpn = "$(Get-Prop $user 'userPrincipalName')"
+                    if ($skuSeen.Add("$skuUpn|$g")) { [void] $skuRows.Rows.Add($skuUpn, $g) }
                 }
                 # The add-on before a suite: someone with both is recorded by the add-on, which can be taken back.
                 if ($id -and $copilotSkus.ContainsKey($id) -and (-not $matchedSku -or ($matchedIsSuite -and -not $suiteSkus.ContainsKey($id)))) {
