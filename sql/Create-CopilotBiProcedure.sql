@@ -290,9 +290,10 @@ BEGIN
 
     RAISERROR('Blocked resources: counting only a Purview policy outcome, not a resource that failed to load (once).', 0, 1) WITH NOWAIT;
 
-    /* The element rows still counted as blocked without an outcome, and their records. */
+    /* The element rows still counted as blocked without an outcome, and their records.
+       RecordId is 440 wide like the table it comes from, so the key stays under 900 bytes (no warning). */
     DROP TABLE IF EXISTS #stale;
-    CREATE TABLE #stale (RecordId NVARCHAR(450) COLLATE DATABASE_DEFAULT NOT NULL, Ordinal SMALLINT NOT NULL,
+    CREATE TABLE #stale (RecordId NVARCHAR(440) COLLATE DATABASE_DEFAULT NOT NULL, Ordinal SMALLINT NOT NULL,
                          PRIMARY KEY (RecordId, Ordinal));
     INSERT INTO #stale (RecordId, Ordinal)
     SELECT RecordId, Ordinal FROM audit.RawLogAccessedResource WHERE IsBlocked = 1 AND PolicyOutcomes IS NULL;

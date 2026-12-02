@@ -627,21 +627,39 @@ function Invoke-DerivedTableRefresh {
     function Test-Proc([string] $Name) {
         return [bool] (Invoke-Sql -As Scalar -Sql "SELECT CASE WHEN OBJECT_ID(N'$Name', N'P') IS NULL THEN 0 ELSE 1 END")
     }
+    # Each step runs to the end even when another session (the dashboard's readers, a job) deadlocks with it: the
+    # step asks to be the one kept (DEADLOCK_PRIORITY HIGH), and if it is still chosen as the victim, its work was
+    # rolled back whole, so it runs again, up to three times in all, a minute or two apart.
+    function Invoke-Step([string] $Sql, [hashtable] $Parameters) {
+        for ($try = 1; ; $try++) {
+            try {
+                Invoke-Sql -Sql "SET DEADLOCK_PRIORITY HIGH; $Sql" -Parameters $Parameters -TimeoutSeconds 0
+                return
+            }
+            catch {
+                $e = $_.Exception; $deadlock = $false
+                while ($e) { if ($e -is [System.Data.SqlClient.SqlException] -and $e.Number -eq 1205) { $deadlock = $true }; $e = $e.InnerException }
+                if (-not $deadlock -or $try -ge 3) { throw }
+                Write-Log ('Deadlocked with another session (try {0} of 3); its work was rolled back, running it again in {1} s.' -f $try, 60 * $try) -Level WARN
+                Start-Sleep -Seconds (60 * $try)
+            }
+        }
+    }
     if (Test-Proc 'audit.usp_FlattenCopilotAudit') {
         Write-Log ('Flattening records from {0:yyyy-MM-dd HH:mm}Z...' -f $SinceUtc)
-        Invoke-Sql -Sql 'EXEC audit.usp_FlattenCopilotAudit @SinceUtc = @s;' -Parameters @{ '@s' = $SinceUtc } -TimeoutSeconds 0
+        Invoke-Step 'EXEC audit.usp_FlattenCopilotAudit @SinceUtc = @s;' @{ '@s' = $SinceUtc }
     }
     if (Test-Proc 'audit.usp_ShredLicenseEvents') {
         Write-Log ('Shredding license events from {0:yyyy-MM-dd HH:mm}Z...' -f $SinceUtc)
-        Invoke-Sql -Sql 'EXEC audit.usp_ShredLicenseEvents @SinceUtc = @s;' -Parameters @{ '@s' = $SinceUtc } -TimeoutSeconds 0
+        Invoke-Step 'EXEC audit.usp_ShredLicenseEvents @SinceUtc = @s;' @{ '@s' = $SinceUtc }
     }
     if (Test-Proc 'audit.usp_ShredAgentEvents') {
         Write-Log ('Shredding agent build and publish events from {0:yyyy-MM-dd HH:mm}Z...' -f $SinceUtc)
-        Invoke-Sql -Sql 'EXEC audit.usp_ShredAgentEvents @SinceUtc = @s;' -Parameters @{ '@s' = $SinceUtc } -TimeoutSeconds 0
+        Invoke-Step 'EXEC audit.usp_ShredAgentEvents @SinceUtc = @s;' @{ '@s' = $SinceUtc }
     }
     if (Test-Proc 'audit.usp_ShredActivity') {
         Write-Log ('Shredding AI app, Power BI and Power Apps activity from {0:yyyy-MM-dd HH:mm}Z...' -f $SinceUtc)
-        Invoke-Sql -Sql 'EXEC audit.usp_ShredActivity @SinceUtc = @s;' -Parameters @{ '@s' = $SinceUtc } -TimeoutSeconds 0
+        Invoke-Step 'EXEC audit.usp_ShredActivity @SinceUtc = @s;' @{ '@s' = $SinceUtc }
     }
     if (Test-Proc 'audit.usp_BuildCopilotSessions') {
         $licDb = $(if ($SessionLicenseDatabase) { $SessionLicenseDatabase } else { $null })
@@ -651,24 +669,23 @@ function Invoke-DerivedTableRefresh {
         $canIncrement = [bool] (Invoke-Sql -As Scalar -Sql "SELECT CASE WHEN EXISTS (SELECT 1 FROM sys.parameters WHERE object_id = OBJECT_ID(N'audit.usp_BuildCopilotSessions') AND name = N'@SinceUtc') THEN 1 ELSE 0 END")
         if ($canIncrement) {
             Write-Log ('Rebuilding sessions and the weekly rollup from {0:yyyy-MM-dd}...' -f $SinceUtc)
-            Invoke-Sql -Sql 'EXEC audit.usp_BuildCopilotSessions @LicenseEventDatabase = @l, @SinceUtc = @s;' `
-                -Parameters @{ '@l' = $licDb; '@s' = $SinceUtc } -TimeoutSeconds 0
+            Invoke-Step 'EXEC audit.usp_BuildCopilotSessions @LicenseEventDatabase = @l, @SinceUtc = @s;' @{ '@l' = $licDb; '@s' = $SinceUtc }
         }
         else {
             Write-Log 'Rebuilding every session and the weekly rollup (the installed procedure predates incremental builds)...'
-            Invoke-Sql -Sql 'EXEC audit.usp_BuildCopilotSessions @LicenseEventDatabase = @l;' -Parameters @{ '@l' = $licDb } -TimeoutSeconds 0
+            Invoke-Step 'EXEC audit.usp_BuildCopilotSessions @LicenseEventDatabase = @l;' @{ '@l' = $licDb }
         }
     }
     # Last: it reads the flattened rows, the sessions and the license events.
     if (Test-Proc 'bi.usp_RefreshBi') {
         Write-Log ('Refreshing the bi star schema from {0:yyyy-MM-dd HH:mm}Z...' -f $SinceUtc)
-        Invoke-Sql -Sql 'EXEC bi.usp_RefreshBi @SinceUtc = @s, @LicenseEventDatabase = @l;' `
-            -Parameters @{ '@s' = $SinceUtc; '@l' = $(if ($SessionLicenseDatabase) { $SessionLicenseDatabase } else { $null }) } -TimeoutSeconds 0
+        Invoke-Step 'EXEC bi.usp_RefreshBi @SinceUtc = @s, @LicenseEventDatabase = @l;' `
+            @{ '@s' = $SinceUtc; '@l' = $(if ($SessionLicenseDatabase) { $SessionLicenseDatabase } else { $null }) }
     }
     # After bi: the Copilot Insights dashboard's org chart and daily rollups.
     if (Test-Proc 'dash.usp_RefreshDashboard') {
         Write-Log ('Refreshing the dashboard rollups from {0:yyyy-MM-dd}...' -f $SinceUtc)
-        Invoke-Sql -Sql 'EXEC dash.usp_RefreshDashboard @SinceUtc = @s;' -Parameters @{ '@s' = $SinceUtc } -TimeoutSeconds 0
+        Invoke-Step 'EXEC dash.usp_RefreshDashboard @SinceUtc = @s;' @{ '@s' = $SinceUtc }
     }
 }
 

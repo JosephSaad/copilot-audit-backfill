@@ -4,6 +4,42 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.8.2] - 2026-12-02
+
+The nightly no longer fails when its refresh steps deadlock with another session. Twice in a row, the dashboard
+rollups step was chosen as a deadlock victim, and the night ended with exit code 1. That left the derived tables owed
+until the step was run again by hand.
+
+**Install over 3.8.1** (the change bundle runs from v3.8.1). Invoke-CopilotAuditBackfill.ps1.txt, put up on 3.8.1, is
+the same script, so a server that took it already has the main change.
+1. The bundle updates `Invoke-CopilotAuditBackfill.ps1` on the job server where it is split.
+2. Optional: run `.\Install-CopilotAudit.ps1 -SqlServer <server> -Dashboard` once, with `-Database` and
+   `-TrustServerCertificate` as your server needs. It replaces one procedure to drop a warning. There are no table
+   changes, and it rebuilds nothing.
+
+Nothing changes in the dashboard, the Workbench or the worker.
+
+### Fixed
+- **The nightly failed with "was deadlocked on lock | communication buffer resources with another process".** Each
+  refresh step now runs at a high deadlock priority, so another session gives way first. The steps are flatten, the
+  license, agent and activity shreds, sessions, bi and the dashboard rollups. When a step is still chosen as the
+  victim, it is run again: up to three tries, 60 and then 120 seconds apart. The log says so in a WARN line: "Deadlocked
+  with another session (try 1 of 3)". SQL Server rolls back the victim's work, so running it again is safe. Any other
+  error still stops the run at once, as before.
+  - On a server still on 3.8.1, recover in SSMS.
+    1. Run `EXEC dash.usp_RefreshDashboard @SinceUtc = '<the date in the log's "Refreshing the dashboard rollups
+       from" line>';`.
+    2. Then mark the loads refreshed (`UPDATE audit.CopilotLoad SET DerivedRefreshedUtc = SYSUTCDATETIME() WHERE
+       MergedUtc IS NOT NULL AND DerivedRefreshedUtc IS NULL;`, and the same for `audit.CopilotCsvImport` where
+       `RowsAdded > 0`).
+- **A "maximum key length is 900 bytes" warning in the bi step.** The one-time restatement of blocked resources keyed
+  its work table on a record ID 450 characters wide plus the element number (902 bytes). It is now 440 wide, like the
+  table it reads, so the key fits. Record IDs are GUIDs, so nothing failed. Only the warning goes.
+
+### Known limits
+- The retry was tested by forcing a real deadlock on a local SQL Server. It was not tested against the client's other session, which the deadlock graph would name, since reading the graph
+  needs VIEW SERVER STATE. If that session deadlocks on every try, the night still fails after the third.
+
 ## [3.8.1] - 2026-12-01
 
 The seat read stays quick with the Copilot Studio groups, and every Copilot Studio figure says in full what it
