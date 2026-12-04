@@ -1,7 +1,7 @@
 -- Copilot seat licenses (the paid per-user Microsoft 365 Copilot license, "premium") reserved per LOB.
 --   * Reservations are counted in seats, never in credits or money (unit SEAT).
---   * The license is granted through one shared group (for example GSGu_MCO_CopilotM365); each LOB has a
---     tracking group (GSGu_MCO_<LOB>Tracking) that says which LOB a seat belongs to. Both are on-premises
+--   * The license is granted through one shared group (for example SG-Copilot-License); each LOB has a
+--     tracking group (SG-Copilot-<LOB>Tracking) that says which LOB a seat belongs to. Both are on-premises
 --     AD groups synced to Entra, provisioned by OIM roles through ServiceNow: the Workbench only reads them.
 --   * Reservation policy: increases at any time; decreases (true-downs) only at the EA anniversary;
 --     the LOB pays its full reservation until then, and seats above it are billed on top.

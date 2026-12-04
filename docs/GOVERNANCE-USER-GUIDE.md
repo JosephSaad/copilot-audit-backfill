@@ -75,7 +75,7 @@ it.
   it), or end one.
 - **Never here:** see other LOBs; give any other role; name yourself; remove yourself when you are the last
   seat admin (name another one first, or ask the business owner). People get or lose a seat through the OIM
-  role "<LOB> . M365 Copilot License . Role", not here.
+  role "<LOB> Copilot license role", not here.
 
 The dashboard shows the same seats: Leadership › Copilot reservations, by line of business, with each figure opening the page here that shows it, and Licensing › Reservation holders, the people in each tracking group (for the Licensing role).
 

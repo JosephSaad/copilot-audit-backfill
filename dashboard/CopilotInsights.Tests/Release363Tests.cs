@@ -20,11 +20,11 @@ public class Release363Tests
     }
 
     static readonly DateTime Today = new(2026, 11, 28);
-    static readonly M Finance = new(Guid.NewGuid(), "MCO.Finance Copilot License Tracking", "Finance", "robert@contoso.com", 2);
-    static readonly M Cib = new(Guid.NewGuid(), "MCO.CIB Copilot License Tracking", "CIB", "michael@contoso.com", 2);
-    static readonly M Regional = new(Guid.NewGuid(), "MCO.Regional President Copilot License Tracking", "Regional", "louis@contoso.com", 3);
-    static readonly M Unmapped = new(Guid.NewGuid(), "MCO.New Copilot License Tracking", "New", null, null);
-    static readonly IReadOnlyList<M> All = [Finance, Cib, Regional, Unmapped];
+    static readonly M Finance = new(Guid.NewGuid(), "SG.Finance Copilot License Tracking", "Finance", "robert@contoso.com", 2);
+    static readonly M Corporate = new(Guid.NewGuid(), "SG.CORPORATE Copilot License Tracking", "CORPORATE", "michael@contoso.com", 2);
+    static readonly M Regional = new(Guid.NewGuid(), "SG.Regional Office Copilot License Tracking", "Regional", "louis@contoso.com", 3);
+    static readonly M Unmapped = new(Guid.NewGuid(), "SG.New Copilot License Tracking", "New", null, null);
+    static readonly IReadOnlyList<M> All = [Finance, Corporate, Regional, Unmapped];
 
     static List<P> Chain(params (string Upn, int? Level)[] up) => up.Select(u => new P(u.Upn, u.Upn.Split('@')[0], u.Level)).ToList();
     static readonly P Ceo = new("ceo@contoso.com", "ceo", 1);
@@ -40,10 +40,10 @@ public class Release363Tests
         // Another mapped leader at that group's level: possibly the wrong tracking group, with the group to look at.
         var wrong = SeatAuditRules.Evaluate(Finance, [.. Chain(("bob@contoso.com", 4), ("x@contoso.com", 3), ("michael@contoso.com", 2)), Ceo], null, Today, 90, All);
         Assert.Equal(SeatAuditRules.IncorrectGroup, wrong.Status);
-        Assert.Equal(Cib, wrong.Potential);
+        Assert.Equal(Corporate, wrong.Potential);
         Assert.Equal("michael@contoso.com", wrong.AtLevel!.Upn);
 
-        // The deepest matching mapping wins: a regional president at level 3 under Michael.
+        // The deepest matching mapping wins: a regional office at level 3 under Michael.
         var regional = SeatAuditRules.Evaluate(Finance, [.. Chain(("cat@contoso.com", 4), ("louis@contoso.com", 3), ("michael@contoso.com", 2)), Ceo], null, Today, 90, All);
         Assert.Equal(Regional, regional.Potential);
 

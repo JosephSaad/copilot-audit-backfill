@@ -41,15 +41,15 @@ public sealed class SeatSyncTests(DatabaseFixture db) : IClassFixture<DatabaseFi
 
         public Task<SeatGroupData?> FindGroupAsync(string name, CancellationToken ct) => GroupsRefused ? throw new IntegrationPermissionException("Microsoft Graph", 403) : Task.FromResult(name switch
         {
-            "GSGu_MCO_CopilotM365" => new SeatGroupData(Lic, name, true, new[] { AddOn }),
-            "GSGu_MCO_ATracking" => new SeatGroupData(TrackA, name, true, Array.Empty<Guid>()),
-            "GSGu_MCO_BTracking" => new SeatGroupData(TrackB, name, true, Array.Empty<Guid>()),
-            "GSGu_MCO_ExclusionLic" => new SeatGroupData(Excl, name, true, Array.Empty<Guid>()),
+            "SG-Copilot-License" => new SeatGroupData(Lic, name, true, new[] { AddOn }),
+            "SG-Copilot-ATracking" => new SeatGroupData(TrackA, name, true, Array.Empty<Guid>()),
+            "SG-Copilot-BTracking" => new SeatGroupData(TrackB, name, true, Array.Empty<Guid>()),
+            "SG-Copilot-ExclusionLic" => new SeatGroupData(Excl, name, true, Array.Empty<Guid>()),
             _ => (SeatGroupData?)null,
         });
 
         public Task<SeatGroupData?> GetGroupAsync(Guid id, CancellationToken ct)
-            => FindGroupAsync(id == Lic ? "GSGu_MCO_CopilotM365" : id == TrackA ? "GSGu_MCO_ATracking" : id == TrackB ? "GSGu_MCO_BTracking" : id == Excl ? "GSGu_MCO_ExclusionLic" : "", ct);
+            => FindGroupAsync(id == Lic ? "SG-Copilot-License" : id == TrackA ? "SG-Copilot-ATracking" : id == TrackB ? "SG-Copilot-BTracking" : id == Excl ? "SG-Copilot-ExclusionLic" : "", ct);
 
         public Task<GroupMembersData> GroupMembersAsync(Guid id, CancellationToken ct) => Task.FromResult(
             id == Lic ? new GroupMembersData(new[] { P[0], P[1], P[2], P[3], P[5], P[6], P[8], P[9] }, 1)
@@ -99,10 +99,10 @@ public sealed class SeatSyncTests(DatabaseFixture db) : IClassFixture<DatabaseFi
             DomainAsked = domain;
             return Task.FromResult(AdGroups.BareName(name) switch
             {
-                "GSGu_MCO_CopilotM365" => new AdGroupData(AdLic, "CN=GSGu_MCO_CopilotM365,OU=Groups,DC=users,DC=contoso,DC=com", "GSGu_MCO_CopilotM365"),
-                "GSGu_MCO_ATracking" => new AdGroupData(AdA, "CN=GSGu_MCO_ATracking,OU=Groups,DC=users,DC=contoso,DC=com", "GSGu_MCO_ATracking"),
-                "GSGu_MCO_BTracking" => new AdGroupData(AdB, "CN=GSGu_MCO_BTracking,OU=Groups,DC=users,DC=contoso,DC=com", "GSGu_MCO_BTracking"),
-                "GSGu_MCO_ExclusionLic" => new AdGroupData(AdExcl, "CN=GSGu_MCO_ExclusionLic,OU=Groups,DC=users,DC=contoso,DC=com", "GSGu_MCO_ExclusionLic"),
+                "SG-Copilot-License" => new AdGroupData(AdLic, "CN=SG-Copilot-License,OU=Groups,DC=users,DC=contoso,DC=com", "SG-Copilot-License"),
+                "SG-Copilot-ATracking" => new AdGroupData(AdA, "CN=SG-Copilot-ATracking,OU=Groups,DC=users,DC=contoso,DC=com", "SG-Copilot-ATracking"),
+                "SG-Copilot-BTracking" => new AdGroupData(AdB, "CN=SG-Copilot-BTracking,OU=Groups,DC=users,DC=contoso,DC=com", "SG-Copilot-BTracking"),
+                "SG-Copilot-ExclusionLic" => new AdGroupData(AdExcl, "CN=SG-Copilot-ExclusionLic,OU=Groups,DC=users,DC=contoso,DC=com", "SG-Copilot-ExclusionLic"),
                 _ => (AdGroupData?)null,
             });
         }
@@ -148,9 +148,9 @@ public sealed class SeatSyncTests(DatabaseFixture db) : IClassFixture<DatabaseFi
         Assert.Equal("SUCCEEDED", run.Status);
         Assert.Contains("read from on-premises AD", run.Message);
         Assert.Contains("in users.contoso.com", run.Message);              // the users' domain from Copilot Insights
-        Assert.Contains("1 member(s) of GSGu_MCO_ATracking in AD matched no Entra account", run.Message);
+        Assert.Contains("1 member(s) of SG-Copilot-ATracking in AD matched no Entra account", run.Message);
         Assert.Equal("users.contoso.com", ad.DomainAsked);
-        Assert.Equal(FakeAd.AdA, await w.ExecuteScalarAsync<Guid>("SELECT AdObjectGuid FROM core.SeatGroup WHERE DisplayName = N'GSGu_MCO_ATracking' AND EffectiveTo IS NULL"));
+        Assert.Equal(FakeAd.AdA, await w.ExecuteScalarAsync<Guid>("SELECT AdObjectGuid FROM core.SeatGroup WHERE DisplayName = N'SG-Copilot-ATracking' AND EffectiveTo IS NULL"));
 
         // The same position as from Entra: members are kept under the AD group's key and joined through it.
         var pos = (await w.QueryAsync<(int? FundingOwnerId, int ReservedSeats, int TrackingMembers, int AssignedSeats, int OverSeats)>(
@@ -162,8 +162,8 @@ public sealed class SeatSyncTests(DatabaseFixture db) : IClassFixture<DatabaseFi
         var readings = (await w.QueryAsync<(string DisplayName, bool Found, string MembersFrom, int? Unmatched)>(
             "SELECT g.DisplayName, r.Found, r.MembersFrom, r.UnmatchedMembers FROM intg.SeatGroupReading r JOIN core.SeatGroup g ON g.SeatGroupId = r.SeatGroupId WHERE r.SyncRunId = (SELECT MAX(SyncRunId) FROM intg.SeatGroupReading)")).ToList();
         Assert.All(readings, r => Assert.Equal("AD", r.MembersFrom));
-        Assert.Equal(1, readings.Single(r => r.DisplayName == "GSGu_MCO_ATracking").Unmatched);
-        Assert.False(readings.Single(r => r.DisplayName == "GSGu_MCO_Gone").Found);
+        Assert.Equal(1, readings.Single(r => r.DisplayName == "SG-Copilot-ATracking").Unmatched);
+        Assert.False(readings.Single(r => r.DisplayName == "SG-Copilot-Gone").Found);
         Assert.Equal(0, await w.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM ops.Finding WHERE FindingType = @t AND Status = 'OPEN'", new { t = FindingTypes.SeatTwoLobs }));   // on Duplicate review, not a finding
 
         // Back on Entra (the permission granted): the AD rows go, so nobody is counted twice.
@@ -262,11 +262,11 @@ public sealed class SeatSyncTests(DatabaseFixture db) : IClassFixture<DatabaseFi
         await c.ExecuteAsync(
             """
             INSERT core.SeatGroup (DisplayName, Purpose, FundingOwnerId, PurposeConfirmed, EffectiveFrom) VALUES
-              (N'GSGu_MCO_CopilotM365', 'LICENSE', NULL, 1, '2026-01-01'),
-              (N'GSGu_MCO_ATracking', 'LOB_TRACKING', @a, 1, '2026-01-01'),
-              (N'GSGu_MCO_BTracking', 'LOB_TRACKING', @b, 1, '2026-01-01'),
-              (N'GSGu_MCO_ExclusionLic', 'EXCLUSION', NULL, 1, '2026-01-01'),
-              (N'GSGu_MCO_Gone', 'OTHER', NULL, 0, '2026-01-01');
+              (N'SG-Copilot-License', 'LICENSE', NULL, 1, '2026-01-01'),
+              (N'SG-Copilot-ATracking', 'LOB_TRACKING', @a, 1, '2026-01-01'),
+              (N'SG-Copilot-BTracking', 'LOB_TRACKING', @b, 1, '2026-01-01'),
+              (N'SG-Copilot-ExclusionLic', 'EXCLUSION', NULL, 1, '2026-01-01'),
+              (N'SG-Copilot-Gone', 'OTHER', NULL, 0, '2026-01-01');
             INSERT core.SeatReservation (FundingOwnerId, Seats, ChangeKind, EffectiveFrom) VALUES (@a, 2, 'INITIAL', '2026-01-01'), (@b, 5, 'INITIAL', '2026-01-01');
             INSERT core.SeatSku (SkuId, SkuPartNumber, Name, Kind) VALUES (@Suite, 'SUITE_WITH_COPILOT', N'Suite with Copilot', 'INCLUDES_COPILOT');
             """, new { a, b, Suite });
@@ -311,7 +311,7 @@ public sealed class SeatSyncTests(DatabaseFixture db) : IClassFixture<DatabaseFi
         Assert.Equal(1, Count(FindingTypes.SeatExcludedHolder));              // 10
         Assert.Equal(1, Count(FindingTypes.SeatPaidTwice));                   // 9
         Assert.Equal(1, Count(FindingTypes.SeatNestedGroup));                 // license group
-        Assert.Equal(1, Count(FindingTypes.SeatGroupMissing));                // GSGu_MCO_Gone
+        Assert.Equal(1, Count(FindingTypes.SeatGroupMissing));                // SG-Copilot-Gone
         Assert.Equal(1, Count(FindingTypes.SeatCostCenterMismatch));          // 3
         Assert.True(await w.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM ntf.Outbox WHERE EventType = 'N10'") >= 4);
 

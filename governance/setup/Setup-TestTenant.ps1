@@ -14,7 +14,7 @@
       - the Power Platform reader role for the Worker (preview API);
       - the Teams app (activity feed) uploaded to the org catalog and installed for you.
       - Copilot seats: LicenseAssignment.Read.All and Reports.Read.All for the Worker, and cloud
-        stand-in groups for the AD seat groups (GSGu_MCO_CopilotM365 and one tracking group per LOB).
+        stand-in groups for the AD seat groups (SG-Copilot-License and one tracking group per LOB).
     Admin consent is not granted by the script: it opens the consent page so you approve it yourself.
     Writes the IDs it made to config\tenant.test.json (git-ignored). Nothing secret is written.
 
@@ -594,15 +594,15 @@ if ($Steps -contains 'Seats') {
     else { Write-Done 'LicenseAssignment.Read.All and Reports.Read.All already granted' }
     Write-Note 'For reclaim proposals, turn off "Display concealed user, group, and site names in all reports" (Microsoft 365 admin center > Settings > Org settings > Reports).'
 
-    # 2. Cloud security groups standing in for the on-premises AD groups (GSGu_MCO_*). No license is assigned to
+    # 2. Cloud security groups standing in for the on-premises AD groups (SG-Copilot-*). No license is assigned to
     #    them: the Workbench only reads, and a real Copilot license group is managed by OIM and group-based licensing.
     $seatGroups = @()
-    $lic = Get-OrCreateGroup "CGW $Suffix - GSGu_MCO_CopilotM365" "Test stand-in for the shared Copilot license group (GSGu_MCO_CopilotM365). No license is assigned to it."
+    $lic = Get-OrCreateGroup "CGW $Suffix - SG-Copilot-License" "Test stand-in for the shared Copilot license group (SG-Copilot-License). No license is assigned to it."
     Add-GroupMember $lic['id'] $cfg['adminObjectId']
     $seatGroups += @{ purpose = 'LICENSE'; lob = $null; name = $lic['displayName']; groupId = $lic['id'] }
     foreach ($code in @($lobTiers | ForEach-Object { $_.Code } | Select-Object -Unique)) {
         $short = ($code -replace '[^A-Za-z0-9]', '')
-        $g = Get-OrCreateGroup "CGW $Suffix - GSGu_MCO_$($short)Tracking" "Test stand-in for the $code LOB tracking group (GSGu_MCO_<LOB>Tracking): members belong to $code for Copilot seats."
+        $g = Get-OrCreateGroup "CGW $Suffix - SG-Copilot-$($short)Tracking" "Test stand-in for the $code LOB tracking group (SG-Copilot-<LOB>Tracking): members belong to $code for Copilot seats."
         if ($code -eq 'RETAIL') { Add-GroupMember $g['id'] $cfg['adminObjectId'] }
         $seatGroups += @{ purpose = 'LOB_TRACKING'; lob = $code; name = $g['displayName']; groupId = $g['id'] }
     }
