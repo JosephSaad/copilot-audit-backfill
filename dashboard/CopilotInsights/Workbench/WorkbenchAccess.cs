@@ -11,10 +11,22 @@ namespace Governance.Web.Infrastructure;
 /// </summary>
 public static class WorkbenchAccess
 {
-    /// <summary>What each Workbench page role opens, in plain words.</summary>
-    public static IReadOnlyList<string> PagesOpened(IReadOnlySet<string> pageRoles)
+    /// <summary>What each Workbench page role opens, in plain words, as the menu names it for what the Workbench is used for.</summary>
+    public static IReadOnlyList<string> PagesOpened(IReadOnlySet<string> pageRoles, bool seatsOnly = false)
     {
         var list = new List<string>();
+        if (seatsOnly)
+        {
+            /* One header in the menu, Copilot Seat Management: what of it each page role opens. */
+            var everyLine = pageRoles.Contains(AppRoles.Central) || pageRoles.Contains(AppRoles.Admin);
+            if (everyLine) list.Add("Copilot seats and Lines of business, for every line of business");
+            else if (pageRoles.Contains(AppRoles.Registry)) list.Add("Copilot seats for the lines of business their seat roles cover, and the list of lines of business");
+            if (pageRoles.Contains(AppRoles.Central) || pageRoles.Contains(AppRoles.Admin)) list.Add("the seat findings");
+            if (pageRoles.Contains(AppRoles.Operator) || pageRoles.Contains(AppRoles.Admin)) list.Add("sync and freshness, and reading the seats on demand");
+            if (pageRoles.Contains(AppRoles.Auditor) || pageRoles.Contains(AppRoles.Central) || pageRoles.Contains(AppRoles.Admin)) list.Add("the seat reports");
+            if (pageRoles.Contains(AppRoles.Admin)) list.Add("the seat management setup pages");
+            return list;
+        }
         if (pageRoles.Contains(AppRoles.User) || pageRoles.Contains(AppRoles.Central) || pageRoles.Contains(AppRoles.Admin)) list.Add("Ownership and approvals: their own requests, approvals and workloads");
         if (pageRoles.Contains(AppRoles.Registry) || pageRoles.Contains(AppRoles.Central) || pageRoles.Contains(AppRoles.Admin)) list.Add("Ownership registry: the parts of it they may see");
         if (pageRoles.Contains(AppRoles.Central)) list.Add("the approval queues, the whole registry, consumption events and findings");
@@ -49,11 +61,13 @@ public static class WorkbenchAccess
         }
     }
 
-    public static async Task<string> DescribeAsync(IServiceProvider services, string upn, IReadOnlySet<string> insightsRoles, CancellationToken ct, IReadOnlySet<string>? sections = null)
+    public static async Task<string> DescribeAsync(IServiceProvider services, string upn, IReadOnlySet<string> insightsRoles, CancellationToken ct, IReadOnlySet<string>? sections = null, bool seatsOnly = false)
     {
         static string E(string? s) => WebUtility.HtmlEncode(s ?? "");
-        var pages = PagesOpened(PrincipalLoader.PageRoles(insightsRoles, sections));
-        var html = $"<p>Governance Workbench pages: {(pages.Count == 0 ? "none" : E(string.Join("; ", pages)))}.</p>";
+        var pages = PagesOpened(PrincipalLoader.PageRoles(insightsRoles, sections), seatsOnly);
+        var product = CopilotInsights.Infrastructure.Sections.WorkbenchName(seatsOnly);
+        var roleWord = seatsOnly ? "Seat roles" : "Workbench roles";
+        var html = $"<p>{E(product)} pages: {(pages.Count == 0 ? "none" : E(string.Join("; ", pages)))}.</p>";
         try
         {
             await using var c = await services.GetRequiredService<Db>().OpenAsync(0, true, ct);
@@ -71,13 +85,13 @@ public static class WorkbenchAccess
                 SELECT fo.Name FROM sec.Person p JOIN sec.Delegation d ON d.DelegatePersonId = p.PersonId JOIN core.FundingOwner fo ON fo.FundingOwnerId = d.FundingOwnerId
                 WHERE p.UserPrincipalName = @upn AND d.Status = 'ACTIVE' AND d.EffectiveFrom <= @today AND (d.EffectiveTo IS NULL OR d.EffectiveTo >= @today)
                 """, new { upn, today })).Distinct().ToList();
-            html += $"<p>Workbench roles (given in Admin › Access › Seat management roles, or by a line of business's owner): {(roles.Count == 0 ? "none" : E(string.Join(", ", roles.Select(r => r.Scope is null ? r.Name : $"{r.Name} for {r.Scope}"))))}." +
+            html += $"<p>{roleWord} (given in Admin › Access › {(seatsOnly ? "Seat management roles" : "Workbench roles")}, or by a line of business's owner): {(roles.Count == 0 ? "none" : E(string.Join(", ", roles.Select(r => r.Scope is null ? r.Name : $"{r.Name} for {r.Scope}"))))}." +
                     (delegations.Count == 0 ? "" : $" Delegated approver for {E(string.Join(", ", delegations))}.") + "</p>";
         }
         catch (Exception ex)
         {
             services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(WorkbenchAccess)).LogWarning(ex, "The Workbench roles of {Upn} could not be read.", upn);
-            html += "<p>Workbench roles: not read; the Workbench database did not answer.</p>";
+            html += $"<p>{roleWord}: not read; the Workbench database did not answer.</p>";
         }
         return html;
     }

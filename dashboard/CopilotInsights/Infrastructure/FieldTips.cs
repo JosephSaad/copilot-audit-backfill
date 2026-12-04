@@ -60,7 +60,9 @@ public static partial class FieldTips
         ["orgWide"] = "Their own team: the ticked sections show the person and everyone under them in the directory. Whole organization: they show everyone. People at levels 1 and 2 always see the whole organization.",
         ["section"] = "Each box is a header in the menu. Ticked, the header and its reports appear; not ticked, the header is gone and its reports are refused, whatever the person's level.",
         ["named"] = "Adds the lists that name people (who has not started, unused licenses, flagged interactions) in the ticked sections that have them. Off: the figures only. Privacy mode still hides every name.",
-        ["role"] = "Organization: every section the person has shows the whole organization, and Power BI's Organization role follows it. Admin: the Admin pages. Governance, GovernanceOperator, GovernanceAuditor: work in the Governance Workbench.",
+        ["role"] = "Organization: every section the person has shows the whole organization, and Power BI's Organization role follows it. Admin: the Admin pages. Preview: every beta report. Stories: the success stories. Ad hoc reporting: the Ad hoc reporting section, for the whole organization.",
+        ["seatAccess"] = "Everything that opens Copilot Seat Management (the Governance Workbench, where the whole Workbench is in use), in one place. The section puts it in a person's menu for their own line of business. " +
+                         "A central role opens it for every line of business and needs no section. These decide which pages open; what a person may do on them is their seat role, kept in Admin › Access.",
         ["/admin/access|profile"] = "A profile is a named set of sections and roles, kept on the Profiles tab: whoever holds it has what it gives, and a change to it reaches everyone who holds it.",
         ["/admin/access|edit"] = "A person's name or sign-in (UPN), or an AD group as DOMAIN\\Group. Open shows everything they hold, to change in one step; someone new holds nothing yet.",
         ["/admin/access|holding"] = "Lists only the people and groups who hold this profile or role.",

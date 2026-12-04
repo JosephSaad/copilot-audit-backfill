@@ -434,7 +434,7 @@ public sealed partial class AccessModel(PageServices s) : AdminPage(s)
     async Task<bool> Has28Async() => await Db.ScalarAsync<int>("SELECT CASE WHEN COL_LENGTH(N'dash.RoleGrant', N'OrgWide') IS NULL THEN 0 ELSE 1 END;") == 1;
 
     /* What this database has, read once a request: an older one still opens the page, with less on it. */
-    bool _has28, _hasPages, _has31, _profilesOn, _workbenchOn;
+    bool _has28, _hasPages, _has31, _profilesOn, _workbenchOn, _seatsOnly;
 
     async Task SchemaAsync()
     {
@@ -444,6 +444,8 @@ public sealed partial class AccessModel(PageServices s) : AdminPage(s)
         _profilesOn = await InstalledAsync();
         /* The Workbench's roles and sections only where the Workbench is set up. */
         _workbenchOn = HttpContext.RequestServices.GetRequiredService<global::Governance.Web.Infrastructure.WorkbenchState>().On;
+        /* What the Workbench is used for decides what its sections and roles are called here, as it does in the menu. */
+        _seatsOnly = await global::Governance.Web.Infrastructure.WorkbenchMode.SeatsOnlyAsync(HttpContext);
     }
 
     static bool Is(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
@@ -520,9 +522,9 @@ public sealed partial class AccessModel(PageServices s) : AdminPage(s)
     /* ---- People and groups: everything each holds, and one editor for each ---- */
 
     /// <summary>What a grant gives, as the list and the editor say it.</summary>
-    static string Holds(GrantRow g) =>
-        E(Roles.Title(g.Role)) +
-        (Is(g.Role, Roles.Sections) ? $" <small>({E(Sections.Names(g.Sections))}{(g.OrgWide ? "; whole organization" : "; their own team")}{(g.NamedPeople ? "; named people" : "")})</small>"
+    string Holds(GrantRow g) =>
+        E(Roles.Title(g.Role, _seatsOnly)) +
+        (Is(g.Role, Roles.Sections) ? $" <small>({E(Sections.Names(g.Sections, _seatsOnly))}{(Sections.OnlyWorkbench(g.Sections) ? "" : g.OrgWide ? "; whole organization" : "; their own team")}{(g.NamedPeople ? "; named people" : "")})</small>"
          : AccessRules.IsOlder(g.Role) ? $" <small>(older role{(g.OrgWide ? "; whole organization" : "")})</small>"
          : g.OrgWide && AccessRules.IsPersona(g.Role) ? " <small>(whole organization)</small>" : "") +
         (Is(g.Role, Roles.Admin) && AdminPages.Limits(g.Pages) ? $" <small>({E(AdminPages.Names(g.Pages))})</small>" : "") +
@@ -654,7 +656,7 @@ WHERE g.Principal IN @list;", new { list });
         }
         var choices = new List<(string Value, string Label)> { ("", "Anything") };
         choices.AddRange(profiles.Select(p => ($"profile:{p.Id}", $"Profile: {p.Name}")));
-        choices.AddRange(Roles.All.Where(r => _workbenchOn || !Roles.IsWorkbench(r)).Select(r => (r, Roles.Title(r) + (AccessRules.IsOlder(r) ? " (older role)" : ""))));
+        choices.AddRange(Roles.All.Where(r => _workbenchOn || !Roles.IsWorkbench(r)).Select(r => (r, Roles.Title(r, _seatsOnly) + (AccessRules.IsOlder(r) ? " (older role)" : ""))));
         var filter = $"<form class=\"admin\" method=\"get\" action=\"{E(Request.Path)}\">{Hidden("tab", "people")}<label>Holding<select name=\"role\" data-autosubmit>" +
             string.Concat(choices.Select(c => $"<option value=\"{E(c.Value)}\"{(c.Value == (holding ?? "") ? " selected" : "")}>{E(c.Label)}</option>")) +
             $"</select>{FieldTip("holding", "Holding")}</label>{Button("Show")}</form>";
@@ -733,27 +735,36 @@ ORDER BY c.Kind, c.Holder;", new { older = AccessRules.OlderRoles });
                 ? $"<p class=\"sub\">No profiles yet. A profile gives the same bundle to many people{(MayProfiles ? $": <a href=\"{E(TabHref("profiles"))}#p-profiles\">make one on the Profiles tab</a>" : "")}.</p>"
                 : "<div class=\"secgrid\">" + string.Concat(profiles.Select(ProfileBox)) + "</div>");
 
-        /* 2. Custom sections, for this person or group alone: folded until some are ticked. */
+        /* 2. Custom sections, for this person or group alone: folded until some are ticked. The Workbench's are in its
+           own step, below. */
         var sectionRow = rows.FirstOrDefault(r => Is(r.Role, Roles.Sections));
+        var ticked = new HashSet<string>(Sections.Parse(sectionRow?.Sections), StringComparer.OrdinalIgnoreCase);
+        if (preset is not null) ticked.Add(preset.Key);
         if (_has31)
         {
-            var ticked = new HashSet<string>(Sections.Parse(sectionRow?.Sections), StringComparer.OrdinalIgnoreCase);
-            if (preset is not null) ticked.Add(preset.Key);
+            var own = ticked.Where(k => Sections.Find(k)?.Workbench != true).ToList();
             form += Step("Custom sections", "section",
-                $"<details class=\"custom\"{(ticked.Count > 0 || profiles.Count == 0 ? " open" : "")}><summary>{(ticked.Count > 0 ? E($"{ticked.Count} ticked: {Sections.Names(Sections.Format(ticked))}") : "None ticked: open to tick sections for them alone")}</summary>" +
-                SectionPicker.Boxes(ticked, workbenchOn) +
+                $"<details class=\"custom\"{(own.Count > 0 || profiles.Count == 0 ? " open" : "")}><summary>{(own.Count > 0 ? E($"{own.Count} ticked: {Sections.Names(Sections.Format(own))}") : "None ticked: open to tick sections for them alone")}</summary>" +
+                SectionPicker.Boxes(ticked) +
                 $"<p class=\"grouphead\">How much of the organization{FieldTip("orgWide", "How much of the organization")}</p>" + SectionPicker.Scope(sectionRow?.OrgWide == true) +
                 $"<p class=\"grouphead\">Lists that name people{FieldTip("named", "Lists that name people")}</p>" + SectionPicker.Named(sectionRow?.NamedPeople == true) + "</details>");
         }
 
-        /* 3. The other roles. An older role is listed only where it is held: unticking removes it, and it is no longer
-           granted. Admin is given, limited and removed by a full administrator only. */
-        var offered = Roles.All.Where(r => r == Roles.Organization || r == Roles.AdhocReporting || r == Roles.Preview || r == Roles.Stories || (workbenchOn && Roles.IsWorkbench(r))).ToList();
         string RoleBox(string r, string extra = "")
         {
             var have = rows.FirstOrDefault(x => Is(x.Role, r));
-            return $"<label><input type=\"checkbox\" name=\"role\" value=\"{E(r)}\"{(have is not null ? " checked" : "")}/> {E(Roles.Title(r))}{extra}{Icon(Roles.Describe[r], Roles.Title(r))}</label>";
+            return $"<label><input type=\"checkbox\" name=\"role\" value=\"{E(r)}\"{(have is not null ? " checked" : "")}/> {E(Roles.Title(r, _seatsOnly))}{extra}{Icon(Roles.Describe[r], Roles.Title(r, _seatsOnly))}</label>";
         }
+
+        /* 3. The Workbench, where it is set up: everything that opens it in one step, under the name its menu has. Its
+           section is for a person's own line of business; its three central roles are for every line of business. */
+        if (workbenchOn)
+            form += Step(SectionPicker.WorkbenchLegend(_seatsOnly), "seatAccess",
+                SectionPicker.WorkbenchStep(ticked, _seatsOnly, _has31, string.Concat(Roles.Workbench.Select(r => RoleBox(r)))));
+
+        /* 4. The other roles. An older role is listed only where it is held: unticking removes it, and it is no longer
+           granted. Admin is given, limited and removed by a full administrator only. */
+        var offered = Roles.All.Where(r => r == Roles.Organization || r == Roles.AdhocReporting || r == Roles.Preview || r == Roles.Stories).ToList();
         var other = "<fieldset class=\"roles\"><legend>Roles</legend>" + string.Concat(offered.Select(r => RoleBox(r))) + "</fieldset>";
         var previewRow = rows.FirstOrDefault(r => Is(r.Role, Roles.Preview));
         if (previewRow is not null && !string.IsNullOrEmpty(previewRow.Pages))
@@ -776,6 +787,7 @@ ORDER BY c.Kind, c.Holder;", new { older = AccessRules.OlderRoles });
             Form("save", form, "edit=" + Uri.EscapeDataString(who.Principal)).Replace("<form class=\"admin\"", "<form class=\"admin grantform\"") + back),
             "Everything this person or group holds, saved in one step: what is ticked when you save is what they hold, and the message says what changed. " +
             "A profile is the same bundle for many people, changed in one place for all of them; custom sections are for this person or group alone. " +
+            (workbenchOn ? $"{SectionPicker.WorkbenchLegend(_seatsOnly)} has one step: its section and its central roles, and nothing about it is ticked anywhere else. " : "") +
             (_has31 ? SectionPicker.Help + " " : "Sections are granted once this database has the 3.1.0 schema: run Install-CopilotAudit.ps1 -Dashboard. ") +
             (Viewer.IsAdmin && _hasPages ? "With Admin, tick the Admin pages to limit it to those: the person sees and changes only them. With none ticked, Admin is every page. " : "") +
             (Viewer.IsAdmin && !_hasPages ? "To limit Admin to some pages, run Create-CopilotDashboardSchema.sql again: this database is from before 2.6.4. " : "") +
@@ -829,7 +841,7 @@ SELECT Principal, MAX(PrincipalName) FROM (SELECT Principal, PrincipalName FROM 
                 : EntraPrincipal.TryParse(g.Principal, out var gid) && inEntra.Contains(gid) ? g.Principal : null;
             var held = all.Select(g => (Grant: g, Via: Through(g))).Where(x => x.Via is not null).ToList();
             string RoleText(ViewerService.GrantRow g) =>
-                (g.Role == Roles.Admin && AdminPages.Limits(g.Pages) ? $"Admin ({AdminPages.Names(g.Pages)})" : Roles.Title(g.Role)) + (g.OrgWide && AccessRules.IsPersona(g.Role) ? " across the organization" : "");
+                (g.Role == Roles.Admin && AdminPages.Limits(g.Pages) ? $"Admin ({AdminPages.Names(g.Pages)})" : Roles.Title(g.Role, _seatsOnly)) + (g.OrgWide && AccessRules.IsPersona(g.Role) ? " across the organization" : "");
 
             var roles = held.Select(x => x.Grant.Role).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var wideRoles = held.Where(x => x.Grant.OrgWide && AccessRules.IsPersona(x.Grant.Role)).Select(x => x.Grant.Role).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList();
@@ -849,19 +861,23 @@ SELECT Principal, MAX(PrincipalName) FROM (SELECT Principal, PrincipalName FROM 
             var pageRoles = global::Governance.Web.Infrastructure.PrincipalLoader.PageRoles(gives.Roles, gives.Sections);
             string Source((ViewerService.GrantRow Grant, string? Via) x) =>
                 (x.Grant.ProfileId is int pid ? $"the profile {profileNames.GetValueOrDefault(pid, $"{pid}")}"
-                 : x.Grant.Role == Roles.Sections ? "a section grant" : $"the {x.Grant.Role} role") + (x.Via is "" or null ? "" : $" through {Named(x.Via)}");
+                 : x.Grant.Role == Roles.Sections ? "a section grant" : $"the {Roles.Title(x.Grant.Role, _seatsOnly)} role") + (x.Via is "" or null ? "" : $" through {Named(x.Via)}");
             var st = new Table { Headers = ["Section", "Sees it", "How much", "Named people", "Because of"], Sortable = false, Zone = Zone };
-            foreach (var s in Sections.All.Where(s => workbenchOnHere || !s.Workbench))
+            /* The Workbench's sections as its menu names them; with Copilot seats only, Ownership and approvals opens
+               nothing in that menu and is listed only where a grant ticks it. */
+            var everyLine = pageRoles.Contains(global::Governance.Domain.AppRoles.Central) || pageRoles.Contains(global::Governance.Domain.AppRoles.Admin);
+            foreach (var s in Sections.All.Where(s => !s.Workbench || (workbenchOnHere && (!_seatsOnly || s.Key != Sections.WorkbenchOwnership || gives.Sections.Contains(s.Key)))))
             {
                 var by = held.Where(x => (x.Grant.Role == Roles.Sections && Sections.Parse(x.Grant.Sections).Contains(s.Key)) || Sections.OfRole(x.Grant.Role).Contains(s.Key)).Select(Source).ToList();
                 var sees = gives.Sections.Contains(s.Key);
                 if (s.Workbench && !sees && (s.Key == Sections.WorkbenchOwnership ? pageRoles.Contains(global::Governance.Domain.AppRoles.User) : pageRoles.Contains(global::Governance.Domain.AppRoles.Registry)))
                 {
                     sees = true;
-                    by.Add("a Governance role or Admin, which open it");
+                    by.Add($"the {Roles.Title(Roles.Governance, _seatsOnly)} or {Roles.Title(Roles.GovernanceOperator, _seatsOnly)} role, or Admin, which open it");
                 }
-                st.Rows.Add([s.Name, sees ? "Yes" : "No",
-                    !sees ? null : s.Workbench ? "As their Workbench roles allow" : org || gives.OrgWideSections.Contains(s.Key) ? "Whole organization" : "Their own part",
+                st.Rows.Add([Sections.Shown(s, _seatsOnly).Name, sees ? "Yes" : "No",
+                    !sees ? null : s.Workbench ? (!_seatsOnly ? "As their Workbench roles allow" : s.Key == Sections.WorkbenchOwnership ? "Nothing in the menu with Copilot seats only"
+                                                  : everyLine ? "Every line of business" : "The lines of business their seat roles cover") : org || gives.OrgWideSections.Contains(s.Key) ? "Whole organization" : "Their own part",
                     !sees || s.NamedRole is null ? null : gives.Roles.Contains(s.NamedRole) && !PrivacyMode ? "Yes" : "No",
                     by.Count == 0 ? "No grant opens it" : string.Join("; ", by.Distinct())]);
             }
@@ -899,9 +915,9 @@ SELECT Principal, MAX(PrincipalName) FROM (SELECT Principal, PrincipalName FROM 
             var adminGrants = held.Where(x => x.Grant.Role == Roles.Admin).Select(x => x.Grant.Pages).ToList();
             if (hasPages && adminGrants.Count > 0)
                 body.Append($"<p>Their Admin role covers: {E(adminGrants.Any(pg => !AdminPages.Limits(pg)) ? AdminPages.Names(null) : AdminPages.Names(string.Join(",", adminGrants.SelectMany(AdminPages.Parse))))}.</p>");
-            /* The Governance Workbench, when it is set up: the pages these roles open there, and its own roles. */
+            /* The Workbench, when it is set up: the pages these roles open there, and its own roles. */
             if (HttpContext.RequestServices.GetRequiredService<global::Governance.Web.Infrastructure.WorkbenchState>().On)
-                body.Append(await global::Governance.Web.Infrastructure.WorkbenchAccess.DescribeAsync(HttpContext.RequestServices, upn, roles, HttpContext.RequestAborted, gives.Sections));
+                body.Append(await global::Governance.Web.Infrastructure.WorkbenchAccess.DescribeAsync(HttpContext.RequestServices, upn, roles, HttpContext.RequestAborted, gives.Sections, _seatsOnly));
         }
         Panels.Add(new("Check someone's access", new HtmlString(body.ToString())));
     }
@@ -935,14 +951,16 @@ SELECT CONCAT((SELECT COUNT(*) FROM dash.RoleGrant), '|', (SELECT CHECKSUM_AGG(C
         }
         catch (Microsoft.Data.SqlClient.SqlException) { stamp = Guid.NewGuid().ToString("N"); }   // an older database: worked out at each visit
         var cache = HttpContext.RequestServices.GetRequiredService<IMemoryCache>();
-        var key = string.Join("|", "who-loses", HttpContext.RequestServices.GetRequiredService<TenantAccessor>().Current.Name, max, workbenchOn, stamp);
+        var seatsOnly = _seatsOnly;
+        var key = string.Join("|", "who-loses", HttpContext.RequestServices.GetRequiredService<TenantAccessor>().Current.Name, max, workbenchOn, seatsOnly, stamp);
         if (cache.TryGetValue(key, out Lost? known) && known is not null) return known;
 
         var map = await GrantMap.LoadAsync(Db);
         var people = await Db.QueryAsync<(string Upn, string? DisplayName, byte? Level)>("SELECT Upn, DisplayName, Level FROM dash.Person WHERE AccountEnabled = 1;");
-        string[] openBefore = workbenchOn
-            ? [Sections.Leadership, Sections.Regions, Sections.People, Sections.AppOwners, Sections.Governance, Sections.WorkbenchOwnership, Sections.WorkbenchRegistry]
-            : [Sections.Leadership, Sections.Regions, Sections.People, Sections.AppOwners, Sections.Governance];
+        /* With Copilot seats only, Ownership and approvals opens nothing in the menu, so nobody is listed as losing it. */
+        string[] openBefore = !workbenchOn ? [Sections.Leadership, Sections.Regions, Sections.People, Sections.AppOwners, Sections.Governance]
+            : seatsOnly ? [Sections.Leadership, Sections.Regions, Sections.People, Sections.AppOwners, Sections.Governance, Sections.WorkbenchRegistry]
+            : [Sections.Leadership, Sections.Regions, Sections.People, Sections.AppOwners, Sections.Governance, Sections.WorkbenchOwnership, Sections.WorkbenchRegistry];
         var lose = openBefore.ToDictionary(k => k, _ => new List<(string Upn, string? Name, byte? Level)>());
         foreach (var p in people)
         {
@@ -959,15 +977,20 @@ SELECT CONCAT((SELECT COUNT(*) FROM dash.RoleGrant), '|', (SELECT CHECKSUM_AGG(C
                 if (sawBefore && !seesNow) lose[k].Add((p.Upn, p.DisplayName, p.Level));
             }
         }
-        /* Workbench work without the section it is done in: approvers and seat admins whose task emails would link to refused pages. */
+        /* Workbench work without the section it is done in: approvers and seat admins whose task emails would link to
+           refused pages. With Copilot seats only the work is on Copilot seats, which the registry section opens. */
+        var needed = WorkSection(seatsOnly) == Sections.WorkbenchRegistry ? global::Governance.Domain.AppRoles.Registry : global::Governance.Domain.AppRoles.User;
         List<string>? stranded = null;
         if (workbenchOn && await global::Governance.Web.Infrastructure.WorkbenchAccess.PeopleWithWorkAsync(HttpContext.RequestServices, HttpContext.RequestAborted) is { } w)
-            stranded = w.Where(u => !global::Governance.Web.Infrastructure.PrincipalLoader.PageRoles(map.For(u).Roles, map.For(u).Sections).Contains(global::Governance.Domain.AppRoles.User))
+            stranded = w.Where(u => !global::Governance.Web.Infrastructure.PrincipalLoader.PageRoles(map.For(u).Roles, map.For(u).Sections).Contains(needed))
                         .Order(StringComparer.OrdinalIgnoreCase).ToList();
         var lost = new Lost(openBefore, lose, stranded, workbenchOn, map.EntraGroups.Count);
         cache.Set(key, lost, TimeSpan.FromMinutes(30));
         return lost;
     }
+
+    /// <summary>The section a person's Workbench work is done in: Copilot seats with seats only, else their requests and approvals.</summary>
+    public static string WorkSection(bool seatsOnly) => seatsOnly ? Sections.WorkbenchRegistry : Sections.WorkbenchOwnership;
 
     /// <summary>
     /// Who loses access: the people who saw a section before 3.1.0 without a grant (Leadership, Regions, People, App owners
@@ -982,7 +1005,7 @@ SELECT CONCAT((SELECT COUNT(*) FROM dash.RoleGrant), '|', (SELECT CHECKSUM_AGG(C
         const string id = "p-who-loses-access";
         var t = new Table { Headers = ["Section", "People who lose it", "", ""], Numeric = new HashSet<int> { 1 }, Sortable = false };
         foreach (var k in lost.Open)
-            t.Rows.Add([Sections.NameOf(k), lost.By[k].Count,
+            t.Rows.Add([Sections.NameOf(k, _seatsOnly), lost.By[k].Count,
                 lost.By[k].Count == 0 ? null : new HtmlString($"<a href=\"{E(TabHref("rules") + "&losesection=" + k)}#{id}\">List them</a>"),
                 new HtmlString($"<a class=\"btn quiet\" href=\"{E(TabHref("people") + "&section=" + k)}#{WhoId}\">Grant it to a group</a>")]);
         var body = new StringBuilder("<div id=\"lose\">" + t.Render().Value);
@@ -992,18 +1015,23 @@ SELECT CONCAT((SELECT COUNT(*) FROM dash.RoleGrant), '|', (SELECT CHECKSUM_AGG(C
             var pt = new Table { Headers = ["Person", "Name", "Level"], Numeric = new HashSet<int> { 2 } };
             foreach (var x in list.OrderBy(x => x.Level ?? 99).ThenBy(x => x.Name).Take(Shown))
                 pt.Rows.Add([x.Upn, PrivacyMode ? null : x.Name, x.Level is { } lv ? (int)lv : null]);
-            body.Append($"<h3>{E(Sections.NameOf(ls))}: who loses it</h3>" + pt.Render().Value +
+            body.Append($"<h3>{E(Sections.NameOf(ls, _seatsOnly))}: who loses it</h3>" + pt.Render().Value +
                 (list.Count > Shown ? $"<p class=\"sub\">The first {Shown:#,0} of {list.Count:#,0}, top of the organization first.</p>" : ""));
         }
         if (lost.WorkbenchAsked)
-            body.Append(lost.Stranded is null ? "<p>Workbench work: not checked; the Workbench database did not answer.</p>"
-                : lost.Stranded.Count == 0 ? "<p>Everyone with work in the Workbench (a RACI role, seat admin or a delegation) has Ownership and approvals.</p>"
-                : $"<div class=\"denied\"><b>Workbench work without Ownership and approvals: {lost.Stranded.Count:#,0}.</b> They hold a RACI role, seat admin or a delegation, " +
-                  $"so their tasks arrive by email, but the pages those emails open would be refused: {E(string.Join(", ", lost.Stranded.Take(20)))}{(lost.Stranded.Count > 20 ? ", and more" : "")}. " +
-                  $"<a href=\"{E(TabHref("people") + "&section=" + Sections.WorkbenchOwnership)}#{WhoId}\">Grant Ownership and approvals</a> to the group they are in.</div>");
+        {
+            var work = WorkSection(_seatsOnly);
+            var name = Sections.NameOf(work, _seatsOnly);
+            var holders = _seatsOnly ? "a seat role (a line of business's business owner or seat admin, or a central seat role) or a delegation" : "a RACI role, seat admin or a delegation";
+            body.Append(lost.Stranded is null ? $"<p>{E(_seatsOnly ? "Seat roles" : "Workbench work")}: not checked; the Workbench database did not answer.</p>"
+                : lost.Stranded.Count == 0 ? $"<p>Everyone with {E(holders)} has {E(name)}.</p>"
+                : $"<div class=\"denied\"><b>{E(_seatsOnly ? "Seat roles" : "Workbench work")} without {E(name)}: {lost.Stranded.Count:#,0}.</b> They hold {E(holders)}, " +
+                  $"so {(_seatsOnly ? "their notices arrive by email" : "their tasks arrive by email")}, but the pages those emails open would be refused: {E(string.Join(", ", lost.Stranded.Take(20)))}{(lost.Stranded.Count > 20 ? ", and more" : "")}. " +
+                  $"<a href=\"{E(TabHref("people") + "&section=" + work)}#{WhoId}\">Grant {E(name)}</a> to the group they are in.</div>");
+        }
         body.Append("</div>");
         Panels.Add(new("Who loses access", new HtmlString(body.ToString()),
-            "Shown while it lists someone. Before 3.1.0, Leadership, Regions, People, App owners and Governance were open to everyone the dashboard let in, and the Workbench's Ownership and approvals and Ownership registry to everyone signed in; " +
+            "Shown while it lists someone. Before 3.1.0, Leadership, Regions, People, App owners and Governance were open to everyone the dashboard let in, and the Workbench's pages to everyone signed in; " +
             "now every section needs a grant. These people saw a section then and have no grant that opens it now. Counted from the grants, the directory and the AD group members the nightly directory load records" +
             (lost.EntraGroups > 0 ? "; grants to Entra groups are not counted here (their members are checked at sign-in), so someone in one may be listed and still keep the section" : "") +
             ". Before 3.1.0, the dashboard let in " + (max <= 0 ? "everyone in the directory" : $"levels 1 to {max} and anyone granted a role") + ". Grant a section to the groups that need it; the list follows the grants.") { Id = id });
@@ -1133,8 +1161,8 @@ VALUES (@principal, @type, @objectId, @groupName, @id, @why, @by);", new { princ
         if (!workbenchOn && before is not null) keys = keys.Concat(Sections.Parse(before.Sections).Where(k => Sections.Find(k)?.Workbench == true));
         var sections = Sections.Format(keys);
         if (sections is not null && !_has31) throw new ArgumentException("granting sections needs the 3.1.0 schema: run Install-CopilotAudit.ps1 -Dashboard.");
-        static string Say(string? keys, bool wide, bool withNames) =>
-            $"{Sections.Names(keys)} ({(wide ? "whole organization" : "their own team")}{(withNames ? ", with named people" : "")})";
+        string Say(string? keys, bool wide, bool withNames) => Sections.OnlyWorkbench(keys) ? Sections.Names(keys, _seatsOnly) :
+            $"{Sections.Names(keys, _seatsOnly)} ({(wide ? "whole organization" : "their own team")}{(withNames ? ", with named people" : "")})";
         var had = before is null ? null : Sections.Format(Sections.Parse(before.Sections));
         if (sections is null)
         {
@@ -1176,12 +1204,12 @@ WHERE GrantId = @id;", new { sections, orgWide, named, why, by, id = before.Gran
             {
                 if (r == Roles.Admin && pages is not null && IsMe(principal)) throw new ArgumentException("you cannot limit your own Admin role; another administrator can.");
                 await InsertGrantAsync(principal, type, r, why, by, objectId, groupName, pages: r == Roles.Admin ? pages : null);
-                did.Add($"granted {Roles.Title(r)}" + (r == Roles.Admin && pages is not null ? $", limited to: {AdminPages.Names(pages)}" : ""));
+                did.Add($"granted {Roles.Title(r, _seatsOnly)}" + (r == Roles.Admin && pages is not null ? $", limited to: {AdminPages.Names(pages)}" : ""));
             }
             else if (!want && have is not null)
             {
                 await Db.ExecuteAsync("DELETE FROM dash.RoleGrant WHERE GrantId = @id;", new { id = have.GrantId });
-                did.Add($"removed {Roles.Title(r)}");
+                did.Add($"removed {Roles.Title(r, _seatsOnly)}");
             }
             else if (want && r == Roles.Admin && _hasPages && AdminPages.Format(AdminPages.Parse(have!.Pages)) != pages)
             {

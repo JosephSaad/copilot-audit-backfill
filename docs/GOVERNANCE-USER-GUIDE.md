@@ -10,7 +10,9 @@ Seat management settings › *What the Workbench is used for*), the Workbench do
 license holders and how they use Copilot. Its menu has one section, *Copilot Seat Management*; the journeys
 below (requests, approvals, workloads, envelopes, recertification and the rest) are not offered, and their addresses
 open Copilot seats. The LOB seat admin and FinOps sections below still apply; a line of business is active once it is
-added, with its AD tracking group set on Seat groups.
+added, with its AD tracking group set on Seat groups. With seats only, what this guide calls Ownership registry ›
+Copilot seats is Copilot Seat Management › Copilot seats, and Funding owners is Lines of business; Admin › Access
+names the section and the roles the same way (3.9.0).
 
 Everyone starts on **Start** (`/workbench/Start`), which shows only the journeys your roles allow, and
 **My work** (`/workbench/MyWork`), which lists your open tasks by due time. Every decision happens in the

@@ -3,8 +3,9 @@ namespace CopilotInsights.Infrastructure;
 /// <summary>
 /// The menu's sections as an administrator grants them (Admin › Access): each header in the menu is one section, and a
 /// section no grant opens for a person is not in their menu, and its pages are refused. Whole organization and the lists
-/// that name people come with the grant. The Workbench's two everyday sections are granted the same way; its work roles
-/// (Governance, Governance operator, Governance auditor) stay roles.
+/// that name people come with the grant. The Workbench's two everyday sections are granted the same way; its central
+/// roles (shown as Seat management, Seat management operator and Seat management auditor) stay roles. What the
+/// Workbench's sections are called follows what it is used for (<see cref="Shown"/>): the stored keys never change.
 /// </summary>
 public static class Sections
 {
@@ -47,6 +48,36 @@ public static class Sections
 
     public static string NameOf(string key) => Find(key)?.Name ?? key;
 
+    /// <summary>The Workbench's header in the menu while it holds Copilot seats per line of business only, and its name as the whole Workbench.</summary>
+    public const string SeatManagement = "Copilot Seat Management", WholeWorkbench = "Governance Workbench";
+
+    /// <summary>What the Workbench is called on the pages: one name for what it is used for.</summary>
+    public static string WorkbenchName(bool seatsOnly) => seatsOnly ? SeatManagement : WholeWorkbench;
+
+    /// <summary>
+    /// A section as the menu shows it. With Copilot seats only, the Workbench's menu is one header, Copilot Seat
+    /// Management: the registry section is what puts it there (Copilot seats and Lines of business), so it carries that
+    /// name, and Ownership and approvals, which opens nothing in that menu, says so. With the whole Workbench the two keep
+    /// their own headers. Only the words differ: what a grant stores and what it opens are the same either way.
+    /// </summary>
+    public static Section Shown(Section s, bool seatsOnly) => !seatsOnly || !s.Workbench ? s
+        : s.Key == WorkbenchRegistry ? s with { Name = SeatManagement, Who = "Business owners and seat admins, for their own line of business" }
+        : s with { Name = s.Name + " (whole Workbench only)", Who = "Opens nothing while the Workbench holds Copilot seats only" };
+
+    public static string NameOf(string key, bool seatsOnly) => Find(key) is { } s ? Shown(s, seatsOnly).Name : key;
+
+    /// <summary>
+    /// A grant that ticks only the Workbench's sections. Their own team or the whole organization says nothing about
+    /// it: the Workbench shows by line of business, as a person's seat roles cover them.
+    /// </summary>
+    public static bool OnlyWorkbench(string? stored) => Parse(stored) is { Count: > 0 } keys && keys.All(k => Find(k)!.Workbench);
+
+    /// <summary>Where Copilot seats is in the menu.</summary>
+    public static string SeatsPlace(bool seatsOnly) => NameOf(WorkbenchRegistry, seatsOnly) + " › Copilot seats";
+
+    /// <summary>Where the lines of business are in the menu: Funding owners with the whole Workbench.</summary>
+    public static string LinesPlace(bool seatsOnly) => NameOf(WorkbenchRegistry, seatsOnly) + (seatsOnly ? " › Lines of business" : " › Funding owners");
+
     /// <summary>
     /// The sections a role granted before 3.1.0 opens, as it opened them: each persona role its own section (Licensing,
     /// Licensing and Forecasting), with its lists that name people. Every other role opens none.
@@ -80,6 +111,11 @@ public static class Sections
     public static string Names(string? stored) => Names(Parse(stored));
 
     public static string Names(IEnumerable<string> keys) => string.Join(", ", keys.Select(NameOf));
+
+    /// <summary>The names as the menu shows them for what the Workbench is used for.</summary>
+    public static string Names(string? stored, bool seatsOnly) => Names(Parse(stored), seatsOnly);
+
+    public static string Names(IEnumerable<string> keys, bool seatsOnly) => string.Join(", ", keys.Select(k => NameOf(k, seatsOnly)));
 
     /// <summary>The roles a grant of these sections with named people gives, for the pages that name people in them.</summary>
     public static IEnumerable<string> NamedRoles(IEnumerable<string> keys) =>

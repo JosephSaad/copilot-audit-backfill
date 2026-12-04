@@ -425,10 +425,10 @@ public class Release390Tests
     [Fact]
     public void Ad_hoc_reporting_is_offered_once_as_its_role_and_a_tick_stored_before_is_kept()
     {
-        var none = CopilotInsights.Pages.Admin.SectionPicker.Boxes(new HashSet<string>(), workbenchOn: true);
+        var none = CopilotInsights.Pages.Admin.SectionPicker.Boxes(new HashSet<string>());
         Assert.DoesNotContain("value=\"adhoc\"", none);
-        foreach (var s in Sections.All.Where(s => s.Key != Sections.Adhoc)) Assert.Contains($"value=\"{s.Key}\"", none);
-        var held = CopilotInsights.Pages.Admin.SectionPicker.Boxes(new HashSet<string> { Sections.Adhoc, Sections.People }, workbenchOn: false);
+        foreach (var s in Sections.All.Where(s => s.Key != Sections.Adhoc && !s.Workbench)) Assert.Contains($"value=\"{s.Key}\"", none);
+        var held = CopilotInsights.Pages.Admin.SectionPicker.Boxes(new HashSet<string> { Sections.Adhoc, Sections.People });
         Assert.Contains("value=\"adhoc\" checked", held);
         Assert.Contains("It is given as the role Ad hoc reporting, under Other roles", CopilotInsights.Pages.Admin.SectionPicker.Tip(Sections.Find(Sections.Adhoc)!));
         /* Every report of the section needs the role: that is why the box alone gave nothing. */
@@ -441,5 +441,132 @@ public class Release390Tests
         var byRole = AccessRules.Resolve([new ViewerService.GrantRow("a@contoso.com", "User", Roles.AdhocReporting, null, false, null)]);
         Assert.Contains(Roles.AdhocReporting, bySection.Roles);
         Assert.Contains(Sections.Adhoc, byRole.Sections);
+    }
+
+    /// <summary>
+    /// The Workbench has one step in the access editor and in a profile, under the name its menu has, holding everything
+    /// that opens it: its section and its three central roles. Only the words follow what the Workbench is used for.
+    /// </summary>
+    [Fact]
+    public void The_Workbench_has_one_name_and_one_step_in_the_access_editor()
+    {
+        static HashSet<string> Ticked(params string[] k) => new(k, StringComparer.OrdinalIgnoreCase);
+        /* Copilot seats only: the menu's own name, one box for it, and Ownership and approvals only where ticked before. */
+        Assert.Equal("Copilot Seat Management", CopilotInsights.Pages.Admin.SectionPicker.WorkbenchLegend(true));
+        Assert.Equal("Copilot Seat Management", Sections.NameOf(Sections.WorkbenchRegistry, true));
+        Assert.Equal([Sections.WorkbenchRegistry], CopilotInsights.Pages.Admin.SectionPicker.WorkbenchOffered(Ticked(), true).Select(s => s.Key));
+        Assert.Equal([Sections.WorkbenchOwnership, Sections.WorkbenchRegistry],
+            CopilotInsights.Pages.Admin.SectionPicker.WorkbenchOffered(Ticked(Sections.WorkbenchOwnership), true).Select(s => s.Key));
+        Assert.Equal(["Copilot seats", "Lines of business"], CopilotInsights.Pages.Admin.SectionPicker.Reports(Sections.WorkbenchRegistry, true));
+        var fresh = CopilotInsights.Pages.Admin.SectionPicker.WorkbenchStep(Ticked(), true, true, "ROLES");
+        Assert.Contains("value=\"wb-registry\"", fresh);
+        Assert.DoesNotContain("wb-ownership", fresh);
+        Assert.Contains("For their own line of business", fresh);
+        Assert.Contains("For every line of business: the central team", fresh);
+        Assert.Contains("<fieldset class=\"roles\"><legend>Roles</legend>ROLES</fieldset>", fresh);
+        Assert.Contains("Seat management roles", fresh);
+        foreach (var old in new[] { "Governance Workbench", "Ownership registry", "Ownership and approvals" }) Assert.DoesNotContain(old, fresh);
+        /* A tick stored before is shown, so a save keeps it, and says it opens nothing in this menu. */
+        var kept = CopilotInsights.Pages.Admin.SectionPicker.WorkbenchStep(Ticked(Sections.WorkbenchOwnership), true, true, "");
+        Assert.Contains("value=\"wb-ownership\" checked", kept);
+        Assert.Contains("Ownership and approvals (whole Workbench only)", kept);
+        /* A database that cannot store sections yet: the roles only. */
+        Assert.DoesNotContain("name=\"section\"", CopilotInsights.Pages.Admin.SectionPicker.WorkbenchStep(Ticked(), true, false, "ROLES"));
+
+        /* The whole Workbench: its own name, both sections, and the roles named for it. */
+        Assert.Equal("Governance Workbench", CopilotInsights.Pages.Admin.SectionPicker.WorkbenchLegend(false));
+        Assert.Equal(2, CopilotInsights.Pages.Admin.SectionPicker.WorkbenchOffered(Ticked(), false).Count);
+        Assert.Equal("Ownership registry", Sections.NameOf(Sections.WorkbenchRegistry, false));
+        Assert.Equal("Ownership and approvals", Sections.NameOf(Sections.WorkbenchOwnership, false));
+        Assert.Equal(["Workbench", "Workbench operator", "Workbench auditor"], Roles.Workbench.Select(r => Roles.Title(r, false)));
+        Assert.Equal(["Seat management", "Seat management operator", "Seat management auditor"], Roles.Workbench.Select(r => Roles.Title(r, true)));
+        Assert.Equal("Licensing", Roles.Title(Roles.Licensing, false));
+
+        /* Nothing about the Workbench is ticked in two places: not among Insights' sections, not among the other roles. */
+        Assert.DoesNotContain("wb-", CopilotInsights.Pages.Admin.SectionPicker.Boxes(Ticked(Sections.WorkbenchRegistry, Sections.WorkbenchOwnership)));
+        var editor = Read("Pages", "Admin", "Admin.cs");
+        Assert.Contains("var offered = Roles.All.Where(r => r == Roles.Organization || r == Roles.AdhocReporting || r == Roles.Preview || r == Roles.Stories).ToList();", editor);
+        Assert.Contains("SectionPicker.WorkbenchStep(ticked, _seatsOnly, _has31, string.Concat(Roles.Workbench.Select(r => RoleBox(r))))", editor);
+        var profile = Read("Pages", "Admin", "Profiles.cs");
+        Assert.Contains("SectionPicker.WorkbenchStep(ticked, _seatsOnly, hasSections,", profile);
+        Assert.Contains("(Viewer.IsAdmin || r != Roles.Admin) && !Roles.IsWorkbench(r)", profile);
+        Assert.DoesNotContain("Governance Workbench", Read("Pages", "Admin", "SectionPicker.cs").Split("public static class")[1]);
+        /* The field names are the ones the save has always read: a section, a role. */
+        Assert.Contains("string[]? section, string[]? role", editor);
+        Assert.Contains("|| (workbenchOn && Roles.IsWorkbench(r))", editor);
+        /* The words on the other pages follow the same rule. */
+        Assert.Contains("Copilot seats also needs Copilot Seat Management opened for the person in Admin › Access", Read("Pages", "Workbench", "AccessDenied.cshtml"));
+        Assert.DoesNotContain("GovernanceOperator, GovernanceAuditor: work in the Governance Workbench", Read("Infrastructure", "FieldTips.cs"));
+        Assert.Contains("[\"seatAccess\"]", Read("Infrastructure", "FieldTips.cs"));
+    }
+
+    /// <summary>
+    /// The new words change nothing a grant stores or opens: the keys and role codes are the ones stored before, and the
+    /// Workbench pages a grant opens are worked out by the same rule, whatever the Workbench is used for.
+    /// </summary>
+    [Fact]
+    public void The_Workbench_names_change_no_key_no_role_and_nothing_a_grant_opens()
+    {
+        Assert.Equal("wb-ownership", Sections.WorkbenchOwnership);
+        Assert.Equal("wb-registry", Sections.WorkbenchRegistry);
+        Assert.Equal(["Governance", "GovernanceOperator", "GovernanceAuditor"], Roles.Workbench);
+        foreach (var seats in new[] { true, false })
+            foreach (var s in Sections.All)
+            {
+                var shown = Sections.Shown(s, seats);
+                Assert.Equal((s.Key, s.NamedRole, s.Workbench), (shown.Key, shown.NamedRole, shown.Workbench));
+                if (!s.Workbench) Assert.Equal(s, shown);
+            }
+        /* The stored names stay the default, for everything that reads them without asking. */
+        Assert.Equal("Ownership registry", Sections.NameOf(Sections.WorkbenchRegistry));
+        Assert.Equal("Leadership, Ownership and approvals", Sections.Names("wb-ownership,leadership"));
+        Assert.Equal("Leadership, Copilot Seat Management", Sections.Names("wb-registry,leadership", true));
+
+        static HashSet<string> Set(params string[] r) => new(r, StringComparer.OrdinalIgnoreCase);
+        static void Opens(string[] expected, HashSet<string> roles, HashSet<string> sections) =>
+            Assert.True(Governance.Web.Infrastructure.PrincipalLoader.PageRoles(roles, sections).SetEquals(expected),
+                $"{string.Join(",", roles)} + {string.Join(",", sections)}: {string.Join(",", Governance.Web.Infrastructure.PrincipalLoader.PageRoles(roles, sections))}");
+        const string User = Governance.Domain.AppRoles.User, Registry = Governance.Domain.AppRoles.Registry, Central = Governance.Domain.AppRoles.Central,
+            Operator = Governance.Domain.AppRoles.Operator, Auditor = Governance.Domain.AppRoles.Auditor, Admin = Governance.Domain.AppRoles.Admin;
+        Opens([], Set(), Set());
+        Opens([Registry], Set(), Set(Sections.WorkbenchRegistry));
+        Opens([User], Set(), Set(Sections.WorkbenchOwnership));
+        Opens([User, Registry], Set(), Set(Sections.WorkbenchOwnership, Sections.WorkbenchRegistry));
+        Opens([User, Registry, Central], Set(Roles.Governance), Set());
+        Opens([User, Registry, Central, Operator], Set(Roles.GovernanceOperator), Set());
+        Opens([Auditor], Set(Roles.GovernanceAuditor), Set());
+        Opens([Auditor, Registry], Set(Roles.GovernanceAuditor), Set(Sections.WorkbenchRegistry));
+        Opens([User, Registry, Admin], Set(Roles.Admin), Set());
+        /* A grant resolves to the same roles and sections: the section keys in, the section keys out. */
+        var seat = AccessRules.Resolve([new ViewerService.GrantRow("a@contoso.com", "User", Roles.Sections, null, false, null, "wb-registry,wb-ownership", false)]);
+        Assert.True(seat.Sections.SetEquals([Sections.WorkbenchRegistry, Sections.WorkbenchOwnership]));
+        Assert.DoesNotContain(seat.Roles, Roles.IsWorkbench);
+        var team = AccessRules.Resolve([new ViewerService.GrantRow("a@contoso.com", "User", Roles.Governance, null, false, null)]);
+        Assert.Contains(Roles.Governance, team.Roles);
+        Assert.DoesNotContain(Sections.WorkbenchRegistry, team.Sections);
+
+        /* Check access says it in the menu's words. */
+        var own = Governance.Web.Infrastructure.WorkbenchAccess.PagesOpened(Governance.Web.Infrastructure.PrincipalLoader.PageRoles(Set(), Set(Sections.WorkbenchRegistry)), seatsOnly: true);
+        Assert.Equal(["Copilot seats for the lines of business their seat roles cover, and the list of lines of business"], own);
+        var all = Governance.Web.Infrastructure.WorkbenchAccess.PagesOpened(Governance.Web.Infrastructure.PrincipalLoader.PageRoles(Set(Roles.GovernanceOperator)), seatsOnly: true);
+        Assert.Contains("Copilot seats and Lines of business, for every line of business", all);
+        Assert.Contains(all, p => p.Contains("sync and freshness"));
+        Assert.DoesNotContain(all, p => p.Contains("Ownership") || p.Contains("approval"));
+        Assert.Empty(Governance.Web.Infrastructure.WorkbenchAccess.PagesOpened(Governance.Web.Infrastructure.PrincipalLoader.PageRoles(Set(), Set(Sections.WorkbenchOwnership)), seatsOnly: true));
+
+        /* Who loses access: the section the work is done in, by what the Workbench is used for. */
+        Assert.Equal(Sections.WorkbenchRegistry, CopilotInsights.Pages.Admin.AccessModel.WorkSection(true));
+        Assert.Equal(Sections.WorkbenchOwnership, CopilotInsights.Pages.Admin.AccessModel.WorkSection(false));
+
+        /* Profiles: named as the roles are, and the owner's starter holds only what opens something. */
+        Assert.Equal("Seat management", AccessProfiles.Describe([new(Roles.Governance)]));
+        Assert.Equal("Workbench", AccessProfiles.Describe([new(Roles.Governance)], false));
+        Assert.Equal("Leadership, Copilot Seat Management for their own team", AccessProfiles.Describe([AccessProfiles.SectionsOf(false, false, Sections.Leadership, Sections.WorkbenchRegistry)]));
+        var seatNames = AccessProfiles.Proposals([], [], [], true, true);
+        Assert.Contains(seatNames, p => p.Name == "Seat management team");
+        Assert.Contains(seatNames, p => p.Name == "Seat management auditor");
+        Assert.DoesNotContain(seatNames, p => p.Name.Contains("Governance") || p.Name.Contains("Workbench"));
+        Assert.DoesNotContain(seatNames, p => p.Roles.Any(r => (r.Sections ?? "").Contains(Sections.WorkbenchOwnership)));
+        Assert.Contains(AccessProfiles.Proposals([], [], [], true, false), p => p.Roles.Any(r => (r.Sections ?? "").Contains(Sections.WorkbenchOwnership)));
     }
 }

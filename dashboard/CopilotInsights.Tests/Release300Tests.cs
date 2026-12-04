@@ -146,9 +146,9 @@ public class Release300Tests
     public void Access_profiles_offer_the_Workbench_starters_only_when_it_is_set_up()
     {
         static IReadOnlyList<string> Names(bool on) => AccessProfiles.Proposals([], [], [], on).Select(p => p.Name).ToList();
-        Assert.DoesNotContain("Governance team", Names(false));
-        Assert.Contains("Governance team", Names(true));
-        Assert.Contains("Governance auditor", Names(true));
+        Assert.DoesNotContain("Workbench team", Names(false));
+        Assert.Contains("Workbench team", Names(true));
+        Assert.Contains("Workbench auditor", Names(true));
         Assert.Contains("(workbenchOn || !Roles.IsWorkbench(r))", Read("dashboard", "CopilotInsights", "Pages", "Admin", "Admin.cs"));
         Assert.Contains("(workbenchOn || !Roles.IsWorkbench(r))", Read("dashboard", "CopilotInsights", "Pages", "Admin", "Profiles.cs"));
     }

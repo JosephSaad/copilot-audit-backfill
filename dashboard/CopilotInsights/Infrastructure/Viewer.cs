@@ -63,6 +63,13 @@ public static class Roles
         _ => role,
     };
 
+    /// <summary>
+    /// The same, for what the Workbench is used for: with the whole Workbench its three roles open more than seats, and
+    /// are named for it (Workbench, Workbench operator, Workbench auditor), as the Admin menu names its pages.
+    /// </summary>
+    public static string Title(string role, bool seatsOnly) =>
+        seatsOnly || !IsWorkbench(role) ? Title(role) : Title(role).Replace("Seat management", "Workbench", StringComparison.Ordinal);
+
     public static readonly Dictionary<string, string> Describe = new()
     {
         [Admin] = "Runs the admin module: access, settings, reference data, health and the audit log; or only the Admin pages ticked for them. Sees no usage data by itself.",
@@ -73,9 +80,9 @@ public static class Roles
         [Compliance] = "The Compliance section, and in it who accessed which sensitivity-labeled or blocked resources.",
         [Agents] = "The Agents section, and in it the named people using each agent.",
         [Enablement] = "The Enablement section, and in it the named champions and people who may need support.",
-        [Governance] = "Copilot Seat Management's central pages: every line of business, the seat reports, findings and the registry. Shows no usage data. (Stored as Governance.)",
+        [Governance] = "Copilot Seat Management for every line of business: Copilot seats, Lines of business, the seat reports and the seat findings. It needs no section ticked, and shows no usage data. (Stored as Governance.)",
         [GovernanceOperator] = "Everything Seat management opens, and the operator pages: sync and freshness, and reading the seats on demand. (Stored as GovernanceOperator.)",
-        [GovernanceAuditor] = "The seat reports and the audit trail, read only, with exports. (Stored as GovernanceAuditor.)",
+        [GovernanceAuditor] = "The seat reports and the audit trail, read only, with exports. Copilot seats itself needs the Copilot Seat Management section ticked as well. (Stored as GovernanceAuditor.)",
         [Sections] = "The menu sections ticked on the grant, for the holder's own part of the organization or the whole of it, with or without the lists that name people.",
         [Preview] = "Every beta report (Admin › Reports shown sets which are beta), in the sections the holder sees already, as those sections show them. Shows nothing else.",
         [Stories] = "Curates the success stories: sees every story entered, edits, approves or declines them, and ticks the ones the weekly report quotes. Shows no usage data.",

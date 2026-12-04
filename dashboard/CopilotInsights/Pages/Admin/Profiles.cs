@@ -86,7 +86,7 @@ FROM dash.AccessProfile AS p ORDER BY p.Name;");
         var t = new Table { Zone = Zone, Headers = ["Profile", "Gives", "Held by", "Request link", "Owner", "Changed (UTC)", ""], Numeric = new HashSet<int> { 2 }, EmptyText = "No profiles yet." };
         foreach (var p in profiles)
             t.Rows.Add([new HtmlString($"<b>{E(p.Name)}</b>" + (p.Description is null ? "" : $"<span class=\"cellnote\">{E(p.Description)}</span>")),
-                AccessProfiles.Describe(Of(p.ProfileId)), p.Holders,
+                AccessProfiles.Describe(Of(p.ProfileId), _seatsOnly), p.Holders,
                 p.RequestUrl is null ? null : new HtmlString($"<a href=\"{E(p.RequestUrl)}\" rel=\"noopener noreferrer\" target=\"_blank\">My Access</a>" + (p.MaxDays is { } d ? $" <small>({d} days)</small>" : "")),
                 p.OwnerUpn, p.UpdatedUtc,
                 new HtmlString($"<a class=\"btn quiet\" href=\"{E(TabHref("profiles") + "&profile=" + p.ProfileId)}#{ProfileEditorId}\" title=\"{E($"Change the profile {p.Name}")}\">Change</a>" +
@@ -105,21 +105,33 @@ FROM dash.AccessProfile AS p ORDER BY p.Name;");
         /* The Workbench's roles only where the Workbench is set up. */
         var workbenchOn = _workbenchOn;
         /* Sections are ticked in their own step. The roles offered are Organization, Ad hoc reporting (a section given as its
-           role, which always sees the whole organization), Admin and the Workbench's work roles,
-           and a persona role the profile gives already (granted before 3.1.0), so it can be kept or taken off. */
-        var offered = Roles.All.Where(r => r != Roles.Sections && (Viewer.IsAdmin || r != Roles.Admin) && (workbenchOn || !Roles.IsWorkbench(r))
+           role, which always sees the whole organization), Admin,
+           and a persona role the profile gives already (granted before 3.1.0), so it can be kept or taken off. The
+           Workbench's three central roles are in its own step, beside its section. */
+        var offered = Roles.All.Where(r => r != Roles.Sections && (Viewer.IsAdmin || r != Roles.Admin) && !Roles.IsWorkbench(r)
                                            && (!AccessRules.IsPersona(r) || r == Roles.Organization || r == Roles.AdhocReporting || current.Any(c => c.Role == r))).ToList();
         var hasSections = await ProfileSectionsAsync();
         var sectionRow = current.FirstOrDefault(c => c.Role == Roles.Sections);
         var form = new StringBuilder();
         if (editing is not null) form.Append(Hidden("id", editing.ProfileId));
         form.Append("<fieldset class=\"step\"><legend>1. Name</legend><div class=\"row\">" + Input("name", "Name", editing?.Name, 30) + Input("description", "What it is for", editing?.Description, 40) + "</div></fieldset>");
+        var ticked = new HashSet<string>(Sections.Parse(sectionRow?.Sections), StringComparer.OrdinalIgnoreCase);
+        var step = 1;
         if (hasSections)
-            form.Append($"<fieldset class=\"step\"><legend>2. Sections it opens{TipFor("section", "Sections it opens")}</legend>" +
-                SectionPicker.Boxes(new HashSet<string>(Sections.Parse(sectionRow?.Sections), StringComparer.OrdinalIgnoreCase), workbenchOn) + "</fieldset>" +
-                $"<fieldset class=\"step\"><legend>3. How much of the organization{TipFor("orgWide", "How much of the organization")}</legend>" + SectionPicker.Scope(sectionRow?.OrgWide == true) + "</fieldset>" +
-                $"<fieldset class=\"step\"><legend>4. Lists that name people{TipFor("named", "Lists that name people")}</legend>" + SectionPicker.Named(sectionRow?.NamedPeople == true) + "</fieldset>");
-        form.Append($"<fieldset class=\"step\"><legend>{(hasSections ? 5 : 2)}. Other roles (optional){TipFor("role", "Other roles")}</legend><fieldset class=\"roles\"><legend>Roles</legend>" + string.Concat(offered.Select(r =>
+            form.Append($"<fieldset class=\"step\"><legend>{++step}. Sections it opens{TipFor("section", "Sections it opens")}</legend>" +
+                SectionPicker.Boxes(ticked) + "</fieldset>" +
+                $"<fieldset class=\"step\"><legend>{++step}. How much of the organization{TipFor("orgWide", "How much of the organization")}</legend>" + SectionPicker.Scope(sectionRow?.OrgWide == true) + "</fieldset>" +
+                $"<fieldset class=\"step\"><legend>{++step}. Lists that name people{TipFor("named", "Lists that name people")}</legend>" + SectionPicker.Named(sectionRow?.NamedPeople == true) + "</fieldset>");
+        /* The Workbench, where it is set up: everything that opens it in one step, under the name its menu has. */
+        if (workbenchOn)
+        {
+            var legend = SectionPicker.WorkbenchLegend(_seatsOnly);
+            form.Append($"<fieldset class=\"step\"><legend>{++step}. {E(legend)} (optional){TipFor("seatAccess", legend)}</legend>" +
+                SectionPicker.WorkbenchStep(ticked, _seatsOnly, hasSections, string.Concat(Roles.Workbench.Select(r =>
+                    $"<label><input type=\"checkbox\" name=\"role\" value=\"{E(r)}\"{(current.Any(c => c.Role == r) ? " checked" : "")}/> {E(Roles.Title(r, _seatsOnly))}" +
+                    $"{((HtmlString)InfoTip.Icon(Roles.Describe[r], Roles.Title(r, _seatsOnly))).Value}</label>"))) + "</fieldset>");
+        }
+        form.Append($"<fieldset class=\"step\"><legend>{++step}. Other roles (optional){TipFor("role", "Other roles")}</legend><fieldset class=\"roles\"><legend>Roles</legend>" + string.Concat(offered.Select(r =>
         {
             var have = current.FirstOrDefault(c => c.Role == r);
             return $"<label><input type=\"checkbox\" name=\"role\" value=\"{E(r)}\"{(have is not null ? " checked" : "")}/> {E(Roles.Title(r))}</label>" +
@@ -138,6 +150,7 @@ FROM dash.AccessProfile AS p ORDER BY p.Name;");
         Panels.Add(new(editing is null ? "Add a profile" : $"Change {editing.Name}", new HtmlString(Form("profilesave", form.ToString()).Replace("<form class=\"admin\"", "<form class=\"admin grantform\"") +
             $"<p class=\"sub\"><a href=\"{E(TabHref("profiles"))}#{ProfilesId}\">Back to the profiles</a></p>"),
             (hasSections ? "Tick the sections it opens, as they are in the menu. " + SectionPicker.Help + " " : "") +
+            (workbenchOn ? $"{SectionPicker.WorkbenchLegend(_seatsOnly)} has one step: its section and its central roles, and nothing about it is ticked anywhere else. " : "") +
             "The other roles: Organization shows every section its holder has for the whole organization; Admin opens the Admin pages ticked (none ticked: every page). " +
             "The request link is where people ask for the profile, such as its Entra access package in My Access; anyone refused a page the profile opens is shown it." +
             (Viewer.IsAdmin ? "" : " A profile that gives Admin is made and changed by a full administrator.")) { Id = ProfileEditorId });
@@ -182,7 +195,7 @@ ORDER BY g.ProfileId, g.Principal;");
     async Task ProfilesOfferedAsync(IReadOnlyList<ProfileRow> profiles, Func<int, List<ProfileRole>> Of)
     {
         var grants = (await ViewerService.GrantsAsync(Db)).Where(g => g.ProfileId is null).Select(g => (g.Principal, new ProfileRole(g.Role, g.OrgWide, g.Pages, g.Sections, g.NamedPeople)));
-        var proposals = AccessProfiles.Proposals(grants, profiles.Select(p => (IEnumerable<ProfileRole>)Of(p.ProfileId)), profiles.Select(p => p.Name), _workbenchOn)
+        var proposals = AccessProfiles.Proposals(grants, profiles.Select(p => (IEnumerable<ProfileRole>)Of(p.ProfileId)), profiles.Select(p => p.Name), _workbenchOn, _seatsOnly)
             .Where(p => Viewer.IsAdmin || p.Roles.All(r => r.Role != Roles.Admin)).Take(12).ToList();
         var pt = new Table { Headers = ["Offered as", "Gives", "Held today by", ""], Numeric = new HashSet<int> { 2 }, Sortable = false, EmptyText = "Nothing to offer: every bundle held today is a profile already." };
         foreach (var p in proposals)
@@ -191,7 +204,7 @@ ORDER BY g.ProfileId, g.Principal;");
             var body = Hidden("key", key) + Hidden("name", p.Name) +
                 (p.Holders.Count > 0 ? $"<label class=\"check\"><input type=\"checkbox\" name=\"grantHolders\" value=\"true\"/> and grant it to the {p.Holders.Count} who hold this today</label>" : "") +
                 Button("Make it a profile", quiet: true);
-            pt.Rows.Add([new HtmlString(E(p.Name) + (p.Starter ? " <small>(a starter)</small>" : "")), AccessProfiles.Describe(p.Roles),
+            pt.Rows.Add([new HtmlString(E(p.Name) + (p.Starter ? " <small>(a starter)</small>" : "")), AccessProfiles.Describe(p.Roles, _seatsOnly),
                 p.Holders.Count == 0 ? null : new HtmlString($"{p.Holders.Count:#,0}<span class=\"cellnote\">{E(string.Join(", ", p.Holders.Take(5)))}{(p.Holders.Count > 5 ? ", and more" : "")}</span>"),
                 new HtmlString(Form("profilecreate", body))]);
         }
@@ -257,14 +270,14 @@ ORDER BY g.ProfileId, g.Principal;");
                 throw new ArgumentException("that profile is gone.");
             await WriteRolesAsync(pid, roles);
             var held = await Db.ScalarAsync<int>("SELECT COUNT(*) FROM dash.ProfileGrant WHERE ProfileId = @pid;", new { pid });
-            return $"Saved {name}: it gives {AccessProfiles.Describe(roles)}, to the {held} people and groups who hold it.";
+            return $"Saved {name}: it gives {AccessProfiles.Describe(roles, _seatsOnly)}, to the {held} people and groups who hold it.";
         }
         if (await Db.ScalarAsync<int>("SELECT COUNT(*) FROM dash.AccessProfile WHERE Name = @name;", new { name }) > 0)
             throw new ArgumentException($"a profile is named {name} already: change that one, or choose another name.");
         var newId = await Db.ScalarAsync<int>(@"INSERT INTO dash.AccessProfile (Name, Description, OwnerUpn, ApproverPrincipal, MaxDays, RequestUrl, UpdatedBy)
 OUTPUT inserted.ProfileId VALUES (@name, @description, @owner, @approver, @maxDays, @url, @by);", args);
         await WriteRolesAsync(newId, roles);
-        return $"Added the profile {name}: it gives {AccessProfiles.Describe(roles)}.";
+        return $"Added the profile {name}: it gives {AccessProfiles.Describe(roles, _seatsOnly)}.";
     });
 
     public Task<IActionResult> OnPostProfileCreateAsync(string? key, string? name, bool grantHolders = false) => AdminChangeAsync(async () =>
@@ -273,7 +286,7 @@ OUTPUT inserted.ProfileId VALUES (@name, @description, @owner, @approver, @maxDa
         var roles = AccessProfiles.FromKey(key);
         if (roles.Count == 0) throw new ArgumentException("that bundle gives nothing.");
         if (roles.Any(r => r.Role == Roles.Admin) && !Viewer.IsAdmin) throw new ArgumentException("only a full administrator can make a profile that gives Admin.");
-        name = string.IsNullOrWhiteSpace(name) ? AccessProfiles.SuggestName(roles) : name.Trim()[..Math.Min(100, name.Trim().Length)];
+        name = string.IsNullOrWhiteSpace(name) ? AccessProfiles.SuggestName(roles, _seatsOnly) : name.Trim()[..Math.Min(100, name.Trim().Length)];
         for (var n = 2; await Db.ScalarAsync<int>("SELECT COUNT(*) FROM dash.AccessProfile WHERE Name = @name;", new { name }) > 0; n++)
             name = $"{name.TrimEnd(' ', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9').TrimEnd()} {n}";
         var by = Viewer.Upn ?? Viewer.WindowsName;
@@ -298,7 +311,7 @@ IF NOT EXISTS (SELECT 1 FROM dash.ProfileGrant WHERE Principal = @who AND Profil
                     new { who, type = t.Type ?? "User", oid = EntraPrincipal.TryParse(who, out var g) ? g : (Guid?)null, pname = t.Name, id, by }) > 0 ? 1 : 0;
             }
         }
-        return $"Added the profile {name}: it gives {AccessProfiles.Describe(roles)}." +
+        return $"Added the profile {name}: it gives {AccessProfiles.Describe(roles, _seatsOnly)}." +
                (grantHolders ? $" Granted it to the {granted} who held this bundle; their role-by-role grants are kept until you remove them on People and groups." : "");
     });
 

@@ -133,7 +133,9 @@ public class Release300SeatTests
         Assert.True(guard.IndexOf("if (_seats.On) throw new ArgumentException(RegisterKept);", StringComparison.Ordinal) < guard.IndexOf("return await change();", StringComparison.Ordinal));
         /* With the Workbench on, the forms are not drawn: the note points to the Workbench's seat pages. */
         var view = Source.Read("Pages", "Leadership", "Reservations.Workbench.cs");
-        Assert.Contains("Ownership registry › Copilot seats", view);
+        Assert.Contains("Sections.SeatsPlace(", view);
+        Assert.Equal("Copilot Seat Management › Copilot seats", CopilotInsights.Infrastructure.Sections.SeatsPlace(true));
+        Assert.Equal("Ownership registry › Copilot seats", CopilotInsights.Infrastructure.Sections.SeatsPlace(false));
         Assert.Contains("Admin › Seat management setup › Seat groups", view);
         Assert.DoesNotContain("AdminAsync(", view);
     }

@@ -16,7 +16,7 @@ public sealed partial class ReservationsModel
 {
     public const string RegisterKept =
         "the Workbench's lines of business are the Copilot seat record, so the reservation register, its rate, the purchase gate and the Technology pool are kept as they are and no longer changed here. " +
-        "Record reservations in Ownership registry › Copilot seats and the groups behind them in Admin › Seat management setup › Seat groups.";
+        "Record reservations on the Copilot seats page and the groups behind them in Admin › Seat management setup › Seat groups.";
 
     const string LinesOfBusinessIntro = "Each line of business's reserved Microsoft 365 Copilot seats, from the Workbench, against the seats its tracking group holds, and the monthly chargeback FinOps certified: reserved, assigned, unused, over and charged.";
 
@@ -55,7 +55,7 @@ public sealed partial class ReservationsModel
         if (v.Lobs.Count == 0)
         {
             Notice = whole
-                ? "No line of business has Copilot seats yet. FinOps records each one's first reservation in Ownership registry › Copilot seats" +
+                ? $"No line of business has Copilot seats yet. FinOps records each one's first reservation in {Sections.SeatsPlace(await global::Governance.Web.Infrastructure.WorkbenchMode.SeatsOnlyAsync(HttpContext))}" +
                   (Viewer.IsAdmin ? "; Admin › Seat management setup › Seat groups can start them from this page's earlier reservation register." : ".")
                 : "Copilot seats are recorded by line of business in the Workbench, and your Workbench roles name none. The whole organization's figures are for the Licensing role.";
             if (Viewer.IsAdmin) AdminNote();
@@ -74,7 +74,7 @@ public sealed partial class ReservationsModel
             "The leader-based reservation register is kept as it was and no longer read here. Figures open the Workbench's own pages where your Workbench roles let you open them.", "full"));
         /* One rule set: the purchase gate, the true-down window and Finance's choices, as the Workbench applies them. */
         if (s is not null && v.Settings is { } rules) Panels.Add(new("Seat rules", new HtmlString(SeatRulesHtml(rules, s, Viewer.IsAdmin)),
-            "The Workbench's seat policy, the one rule set: the same sentences show on Ownership registry › Copilot seats. Its settings are in Admin › Seat management setup › Seat groups.", "half"));
+            $"The Workbench's seat policy, the one rule set: the same sentences show on {Sections.SeatsPlace(await global::Governance.Web.Infrastructure.WorkbenchMode.SeatsOnlyAsync(HttpContext))}. Its settings are in Admin › Seat management setup › Seat groups.", "half"));
 
         Kpis.Add(new("Reserved seats", Num(v.Reserved), $"{Count(v.Charged.Count(), "line of business", "lines of business")}, in effect today", Href: links.Seats));
         Kpis.Add(new("Seats assigned", Num(v.Assigned), "Copilot add-on seats held, by the tracking groups' members and outside them", Href: links.Seats));

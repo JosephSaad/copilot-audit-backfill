@@ -51,6 +51,16 @@ as one product. Nobody sees more or less than before.
   - **Ad hoc reporting is offered once**, as a role under *Other roles*, in the editor and in a profile. It was also
     a box among the sections, which alone opened an empty header: every report in it needs the role. A section
     tick stored before is kept and still shown.
+  - **Copilot Seat Management has one step and one name.** Where the Workbench is set up, the editor and a profile
+    have a step named as the menu names it (*Copilot Seat Management*; *Governance Workbench* with the whole
+    Workbench) that holds everything that opens it: the section, for a person's own line of business, and the three
+    central roles, for every line of business. Before, the same things had three names: the section boxes sat under
+    a *Governance Workbench* heading as *Ownership and approvals* and *Ownership registry*, the roles under *Other
+    roles* as *Seat management*, and the menu said *Copilot Seat Management*. With seats only, *Ownership and
+    approvals* opens nothing in the menu and is no longer offered; a tick stored before stays shown and ticked. The
+    list of people and groups, the messages after a save, *Check access*, *Who loses access*, the page a refused
+    person sees and the starter profiles use the same names. What is stored (`wb-registry`, `wb-ownership`,
+    `Governance`, `GovernanceOperator`, `GovernanceAuditor`) and what each grant opens are unchanged.
 - **The Admin menu has six entries:** Health, Access, Directory and names, Email and alerts, Settings, and Seat
   management setup. Each entry's pages are listed across the top of every one of them. Every page keeps its
   address and its rule, and an entry lists only the pages open to the viewer.
@@ -96,6 +106,11 @@ as one product. Nobody sees more or less than before.
 - **On Workbench pages the question before an irreversible action was asked twice**, and a box that saves on change
   (a month, a RACI cell) sent its form twice. Each now happens once.
 - A Workbench form kept its buttons disabled after the question was answered *Cancel*.
+- **With Copilot seats only, *Who loses access* named people with a seat role as lacking *Ownership and approvals***,
+  which opens nothing in that menu, and its button ticked that section for them. It now checks the section Copilot
+  seats needs, Copilot Seat Management, and offers that.
+- A profile's description named the Workbench's roles by their stored codes (*Governance*); it names them as the
+  editor does.
 
 ### Known limits
 - The place is kept in the browser tab for ten minutes. Opening the same page in a new tab starts at its top.
@@ -105,6 +120,8 @@ as one product. Nobody sees more or less than before.
   the whole organization; or their section grant is stored in a form this release does not know. Each is listed with
   its reason, and can be finished by hand in the editor.
 - Git history and the source zips of earlier releases still carry the earlier sample names.
+- A person's seat role (business owner, seat admin, Platform Owner, FinOps) is still given on the Workbench's own
+  pages, and the pages it needs in the access editor: two places, each now naming the other.
 - Not tested: IIS and Windows sign-in through Kerberos, a load balancer, Entra sign-in and Entra group grants
   against a live tenant, the client's own grants (the conversion was run twice on a copy of the demo data with test
   grants of every kind, and the effective access of every holder compared before and after), the whole Workbench

@@ -152,7 +152,7 @@ public class Release370NamesTests
         Assert.Equal("Seat management operator", CopilotInsights.Infrastructure.Roles.Title(CopilotInsights.Infrastructure.Roles.GovernanceOperator));
         Assert.Equal("Seat management auditor", CopilotInsights.Infrastructure.Roles.Title(CopilotInsights.Infrastructure.Roles.GovernanceAuditor));
         Assert.Equal("Governance", CopilotInsights.Infrastructure.Roles.Governance);   // the stored code is kept: every grant keeps working
-        Assert.Contains("E(Roles.Title(g.Role)) +", Repo("dashboard", "CopilotInsights", "Pages", "Admin", "Admin.cs"));
+        Assert.Contains("E(Roles.Title(g.Role, _seatsOnly)) +", Repo("dashboard", "CopilotInsights", "Pages", "Admin", "Admin.cs"));
     }
 
     [Fact]
