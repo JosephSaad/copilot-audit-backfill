@@ -84,7 +84,6 @@ LOB only its own rows. It needs SQL Server 2022 or later.
 | `setup` | Test tenant setup (app registrations, groups, access packages, mailbox, Teams app) |
 | `deploy` | The ledger digest script, server prerequisite checks, certificate key access and the worker's sample settings |
 | `tests` | Unit, integration (real SQL Server), contract and UI tests |
-| `docs/license-management` | The License Management walkthrough deck and its build scripts |
 
 The pages themselves are in `dashboard/CopilotInsights/Pages/Workbench`, with their helpers in
 `dashboard/CopilotInsights/Workbench`.

@@ -59,22 +59,22 @@ public class Release370Tests
         var today = new DateTime(2027, 1, 15);
         var fin = new M(Guid.NewGuid(), "Finance", "Finance", "robert@contoso.com", 2);
         var fin2 = new M(Guid.NewGuid(), "Finance analytics", "Finance", "robert@contoso.com", 2);
-        var cib = new M(Guid.NewGuid(), "CIB", "CIB", "michael@contoso.com", 2);
+        var corporate = new M(Guid.NewGuid(), "CORPORATE", "CORPORATE", "michael@contoso.com", 2);
         var blank = new List<P> { new("new@contoso.com", "new", null) };
         // A blank record alone is not a new hire (an account from 2014 with no manager is missing data); a recent AD account date is.
-        Assert.Equal(SeatAuditRules.MissingData, SeatAuditRules.Evaluate(fin, blank, null, today, 90, [fin, cib]).Status);
-        Assert.Equal(SeatAuditRules.NewHire, SeatAuditRules.Evaluate(fin, blank, today.AddDays(-20), today, 90, [fin, cib]).Status);
+        Assert.Equal(SeatAuditRules.MissingData, SeatAuditRules.Evaluate(fin, blank, null, today, 90, [fin, corporate]).Status);
+        Assert.Equal(SeatAuditRules.NewHire, SeatAuditRules.Evaluate(fin, blank, today.AddDays(-20), today, 90, [fin, corporate]).Status);
         // The manager from on-premises AD gives the chain: one level below the manager, then the manager's chain.
         var managerChain = new List<P> { new("boss@contoso.com", "boss", 3), new("robert@contoso.com", "robert", 2), new("ceo@contoso.com", "ceo", 1) };
         var fromAd = SeatAudit.ChainFromManager("jane@contoso.com", "Jane", managerChain);
         Assert.Equal((4, 4), (fromAd.Count, fromAd[0].Level ?? 0));
-        Assert.Equal(SeatAuditRules.Pass, SeatAuditRules.Evaluate(fin, fromAd, new DateTime(2014, 5, 1), today, 90, [fin, cib]).Status);
+        Assert.Equal(SeatAuditRules.Pass, SeatAuditRules.Evaluate(fin, fromAd, new DateTime(2014, 5, 1), today, 90, [fin, corporate]).Status);
         Assert.True(SeatAudit.Blank(blank));
         Assert.False(SeatAudit.Blank(fromAd));
-        Assert.Equal(SeatAuditRules.MissingData, SeatAuditRules.Evaluate(fin, blank, today.AddYears(-3), today, 90, [fin, cib]).Status);
+        Assert.Equal(SeatAuditRules.MissingData, SeatAuditRules.Evaluate(fin, blank, today.AddYears(-3), today, 90, [fin, corporate]).Status);
         // In Finance analytics but under Robert: Finance has the same leader, so it is not suggested.
         var chain = new List<P> { new("a@contoso.com", "a", 4), new("b@contoso.com", "b", 3), new("robert@contoso.com", "robert", 2), new("ceo@contoso.com", "ceo", 1) };
-        Assert.Equal(SeatAuditRules.Pass, SeatAuditRules.Evaluate(fin2, chain, null, today, 90, [fin, fin2, cib]).Status);
+        Assert.Equal(SeatAuditRules.Pass, SeatAuditRules.Evaluate(fin2, chain, null, today, 90, [fin, fin2, corporate]).Status);
     }
 
     [Fact]

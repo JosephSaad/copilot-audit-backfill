@@ -333,7 +333,7 @@ public sealed class SeatCommands(CommandRunner run, IClock clock, OutboxWriter o
                     SELECT fo.Name, (SELECT TOP (1) OimRoleName FROM core.SeatGroup g WHERE g.FundingOwnerId = fo.FundingOwnerId AND g.Purpose = 'LOB_TRACKING' AND g.EffectiveTo IS NULL)
                     FROM core.FundingOwner fo WHERE fo.FundingOwnerId = @fo
                     """, new { fo });
-                var oimRole = lob.Oim ?? $"{lob.Name} . M365 Copilot License . Role";
+                var oimRole = lob.Oim ?? $"{lob.Name} Copilot license role";
                 var payload = JsonSerializer.Serialize(new
                 {
                     shortDescription = $"Remove Copilot seat: {r.Name} ({lob.Name})",

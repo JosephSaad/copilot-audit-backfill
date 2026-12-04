@@ -23,13 +23,13 @@ public class SeatContractTests
     public async Task Group_found_by_exact_name_with_its_licenses_and_sync_source()
     {
         var h = new ReplayHandler().On(r => r.RequestUri!.AbsolutePath.EndsWith("/groups"), "graph-seat-group.json");
-        var g = await Clients.Graph(h).FindGroupAsync("Contoso_CopilotM365", default);
+        var g = await Clients.Graph(h).FindGroupAsync("SG-Copilot-License", default);
         Assert.NotNull(g);
         Assert.Equal(LicenseGroup, g!.Id);
         Assert.True(g.OnPremisesSyncEnabled);
         Assert.Equal(new[] { CopilotSku }, g.LicensedSkuIds);
         Assert.False(g.DuplicateName);
-        Assert.Contains("displayName eq 'Contoso_CopilotM365'", Uri.UnescapeDataString(h.Requests[0].Url));
+        Assert.Contains("displayName eq 'SG-Copilot-License'", Uri.UnescapeDataString(h.Requests[0].Url));
 
         var none = new ReplayHandler().OnStatus(_ => true, HttpStatusCode.OK, "{\"value\":[]}");
         Assert.Null(await Clients.Graph(none).FindGroupAsync("Missing", default));
