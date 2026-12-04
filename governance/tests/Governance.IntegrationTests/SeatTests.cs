@@ -77,8 +77,8 @@ public sealed class SeatTests(SeededFixture fx) : IClassFixture<SeededFixture>
         using var c = fx.Admin();
         Assert.Equal(14, c.ExecuteScalar<int>("SELECT COUNT(*) FROM core.SeatGroup WHERE Purpose = 'LOB_TRACKING' AND EffectiveTo IS NULL"));
         Assert.Equal("Marketing and Communication . M365 Copilot License . Role",
-            c.ExecuteScalar<string>("SELECT OimRoleName FROM core.SeatGroup WHERE DisplayName = 'GSGu_MCO_MarComTracking'"));
-        Assert.Equal(1, c.ExecuteScalar<int>("SELECT COUNT(*) FROM core.SeatGroup WHERE Purpose = 'LICENSE' AND DisplayName = 'GSGu_MCO_CopilotM365'"));
+            c.ExecuteScalar<string>("SELECT OimRoleName FROM core.SeatGroup WHERE DisplayName = 'Contoso_MarComTracking'"));
+        Assert.Equal(1, c.ExecuteScalar<int>("SELECT COUNT(*) FROM core.SeatGroup WHERE Purpose = 'LICENSE' AND DisplayName = 'Contoso_CopilotM365'"));
         var cib = c.QuerySingle<(int Reserved, int Assigned, int Over)>("SELECT ReservedSeats, AssignedSeats, OverSeats FROM rpt.fn_SeatPosition(CAST(SYSUTCDATETIME() AS date)) WHERE Code = 'CIB'");
         Assert.Equal(150, cib.Reserved);
         Assert.True(cib.Over > 0, "C&IB is seeded above its reservation.");
@@ -236,7 +236,7 @@ public sealed class SeatTests(SeededFixture fx) : IClassFixture<SeededFixture>
         var owner = fx.Seed.As("finopsLead");
         var cmd = new SeatCommands(new CommandRunner(fx.Host.DbFor(owner), new FinOps(owner.PersonId, Governance.Domain.Permissions.RegistryEdit), new AuditWriter(fx.Host.Clock)), fx.Host.Clock, new OutboxWriter());
         var e = await Assert.ThrowsAsync<DomainException>(() => cmd.SaveGroupAsync(Guid.NewGuid(), null,
-            new SeatGroupInput("GSGu_MCO_TestTracking", "LICENSE", fx.Seed.FundingOwners["HR"], null, "ON_PREM_AD", false, null, null)));
+            new SeatGroupInput("Contoso_TestTracking", "LICENSE", fx.Seed.FundingOwners["HR"], null, "ON_PREM_AD", false, null, null)));
         Assert.Contains("Only an LOB tracking group belongs to a line of business", e.Message);
     }
 

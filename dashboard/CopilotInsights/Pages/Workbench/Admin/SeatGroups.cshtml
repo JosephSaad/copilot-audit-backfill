@@ -59,7 +59,7 @@
         <idem />
         <h2>@(e is null ? "Add a group" : "Change " + e.DisplayName)</h2>
         <div class="form-grid">
-            <div class="field"><label for="gn" class="req">Group name <help>The group's name, for example GSGu_MCO_RetailTracking: its AD account name when the seat read takes members from AD (Seats.GroupMembersFrom), else its name in Entra. A DOMAIN\ in front is left out.</help></label><input id="gn" name="displayName" value="@e?.DisplayName" maxlength="256" required /></div>
+            <div class="field"><label for="gn" class="req">Group name <help>The group's name, for example Contoso_RetailTracking: its AD account name when the seat read takes members from AD (Seats.GroupMembersFrom), else its name in Entra. A DOMAIN\ in front is left out.</help></label><input id="gn" name="displayName" value="@e?.DisplayName" maxlength="256" required /></div>
             <div class="field"><label for="gp" class="req">Purpose <help>License: gives the seat. LOB tracking: says whose seat it is. Exclusion: people who must not hold a seat. The others are for reference.</help></label>
                 <select id="gp" name="purpose" required>@foreach (var kv in Governance.Web.Pages.Admin.SeatGroupsModel.Purposes) { <option value="@kv.Key" selected="@((e?.Purpose ?? "LOB_TRACKING") == kv.Key)">@kv.Value.Label</option> }</select></div>
             <div class="field"><label for="gl">LOB <help>Only for a tracking group: the LOB its members are charged to. One tracking group per LOB.</help></label>

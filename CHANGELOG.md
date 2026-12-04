@@ -29,6 +29,11 @@ Admin pages show one group of panels at a time. Nobody's access changes.
   **For an administrator limited to some Admin pages:** these settings are now changed with *Targets and
   assumptions* ticked; *Access* alone no longer reaches them.
 
+- **Seat group names in the samples.** The Workbench's demo seed, its tests, the test-tenant setup script, the Seat groups help text, the
+  guides and the License Management walkthrough deck (two screenshots and the slides) name the seat groups `Contoso_CopilotM365` and
+  `Contoso_<LOB>Tracking`. `governance/setup/Setup-TestTenant.ps1 -Steps Seats` creates its stand-in groups under those names; stand-ins
+  made by an earlier run keep the names they have. No product behavior changes.
+
 ### Fixed
 - **On Workbench pages the question before an irreversible action was asked twice**, and a box that saves on change
   (a month, a RACI cell) sent its form twice. Each now happens once.

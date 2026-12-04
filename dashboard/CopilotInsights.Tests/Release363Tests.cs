@@ -20,10 +20,10 @@ public class Release363Tests
     }
 
     static readonly DateTime Today = new(2026, 11, 28);
-    static readonly M Finance = new(Guid.NewGuid(), "MCO.Finance Copilot License Tracking", "Finance", "robert@contoso.com", 2);
-    static readonly M Cib = new(Guid.NewGuid(), "MCO.CIB Copilot License Tracking", "CIB", "michael@contoso.com", 2);
-    static readonly M Regional = new(Guid.NewGuid(), "MCO.Regional President Copilot License Tracking", "Regional", "louis@contoso.com", 3);
-    static readonly M Unmapped = new(Guid.NewGuid(), "MCO.New Copilot License Tracking", "New", null, null);
+    static readonly M Finance = new(Guid.NewGuid(), "Contoso.Finance Copilot License Tracking", "Finance", "robert@contoso.com", 2);
+    static readonly M Cib = new(Guid.NewGuid(), "Contoso.CIB Copilot License Tracking", "CIB", "michael@contoso.com", 2);
+    static readonly M Regional = new(Guid.NewGuid(), "Contoso.Regional President Copilot License Tracking", "Regional", "louis@contoso.com", 3);
+    static readonly M Unmapped = new(Guid.NewGuid(), "Contoso.New Copilot License Tracking", "New", null, null);
     static readonly IReadOnlyList<M> All = [Finance, Cib, Regional, Unmapped];
 
     static List<P> Chain(params (string Upn, int? Level)[] up) => up.Select(u => new P(u.Upn, u.Upn.Split('@')[0], u.Level)).ToList();

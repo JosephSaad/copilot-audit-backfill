@@ -18,7 +18,7 @@
     "persona": "Leo Fischer",
     "role": "Workbench administrator",
     "title": "Map the license group and the LOB tracking groups",
-    "narration": "The Workbench administrator opens Admin, Seat groups. Each group has a purpose. GSGu MCO Copilot M365 is the shared license group. Each GSGu MCO Tracking group is tied to one LOB and to its OIM role. The read-back shows whether each group was found in Entra, whether it is synced from AD, and how many members it has.",
+    "narration": "The Workbench administrator opens Admin, Seat groups. Each group has a purpose. Contoso Copilot M365 is the shared license group. Each Contoso Tracking group is tied to one LOB and to its OIM role. The read-back shows whether each group was found in Entra, whether it is synced from AD, and how many members it has.",
     "url": "/Admin/SeatGroups",
     "audio": "audio/02.wav",
     "durationMs": 24670
@@ -29,7 +29,7 @@
     "section": "2. Admin configuration",
     "persona": "Leo Fischer",
     "role": "Workbench administrator",
-    "title": "Confirm what the other MCO groups are for",
+    "title": "Confirm what the other Copilot groups are for",
     "narration": "Groups whose purpose is not confirmed yet, such as the exclusion and Chat-only groups, raise no findings. Once their owner confirms what a group does, the administrator ticks Purpose confirmed. From then on, anyone holding a seat while in a confirmed exclusion group is flagged.",
     "url": "/Admin/SeatGroups?edit=55743dda-c8d3-f111-a0e5-6045bd5e8510#group-form",
     "audio": "audio/03.wav",

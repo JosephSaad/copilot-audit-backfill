@@ -10,14 +10,14 @@ namespace Governance.Seed;
 
 /// <summary>
 /// Copilot seat demo: the client's 14 LOBs with their tracking groups and OIM roles, the shared license group,
-/// the other MCO groups, reservations, and a synthetic license read-back (people, members, license states, usage)
+/// the other Copilot groups, reservations, and a synthetic license read-back (people, members, license states, usage)
 /// so every seat page and finding has something to show. Synthetic people only (IsSynthetic = 1, @example.invalid,
 /// generated object IDs that exist in no tenant). Runs once per database (setting Seed.Seats).
 /// </summary>
 public static class SeatDemoSeeder
 {
     public const string Version = "1";
-    public const string LicenseGroup = "GSGu_MCO_CopilotM365";
+    public const string LicenseGroup = "Contoso_CopilotM365";
     public static readonly Guid CopilotSku = Guid.Parse("639dec6b-bb19-468b-871c-c5c441c4b0cb");   // Microsoft_365_Copilot
     public static readonly Guid DemoE7Sku = DeterministicGuid("demo-sku-e7");
 
@@ -26,31 +26,31 @@ public static class SeatDemoSeeder
 
     public static readonly IReadOnlyList<SeatLob> Lobs = new[]
     {
-        new SeatLob("AMG", "Asset Management Group (AMG)", "Asset Management Group . M365 Copilot License . Role", "GSGu_MCO_AMGTracking", 80, 74),
-        new SeatLob("CIB", "Corporate & Institutional Banking (C&IB)", "Corporate and Institutional Banking . M365 Copilot License . Role", "GSGu_MCO_CIBTracking", 150, 162),
-        new SeatLob("AUDIT", "Audit", "Audit . M365 Copilot License . Role", "GSGu_MCO_AuditTracking", 30, 27),
-        new SeatLob("CORPRESP", "Corporate Responsibility Group", "Corporate Responsibility . M365 Copilot License . Role", "GSGu_MCO_CorpRespTracking", 15, 12),
-        new SeatLob("REGPRES", "Regional Presidents", "Regional President . M365 Copilot License . Role", "GSGu_MCO_RegPresTracking", 20, 20),
-        new SeatLob("TECHSYS", "Technology", "Technology and Systems . M365 Copilot License . Role", "GSGu_MCO_TechSysTracking", 200, 205),
-        new SeatLob("IRM", "Independent Risk Management (IRM)", "Independent Risk Management . M365 Copilot License . Role", "GSGu_MCO_IRMTracking", 60, 51),
-        new SeatLob("RETAIL", "Retail", "Retail . M365 Copilot License . Role", "GSGu_MCO_RetailTracking", 180, 171),
-        new SeatLob("HR", "Human Resources (HR)", "Human Resources . M365 Copilot License . Role", "GSGu_MCO_HRTracking", 40, 33),
-        new SeatLob("FININV", "Finance Investments", "Finance Investments . M365 Copilot License . Role", "GSGu_MCO_FinInvTracking", 50, 46),
-        new SeatLob("FINANCE", "Finance", "Finance . M365 Copilot License . Role", "GSGu_MCO_FinanceTracking", 90, 88),
-        new SeatLob("LEGAL", "Legal", "Legal . M365 Copilot License . Role", "GSGu_MCO_LegalTracking", 35, 30),
-        new SeatLob("MARCOM", "Marketing & Communications", "Marketing and Communication . M365 Copilot License . Role", "GSGu_MCO_MarComTracking", 25, 19),
-        new SeatLob("BSAM", "BSAM (Balance Sheet Analytics and Modeling)", "Balance Sheet Analytics and Modeling . M365 Copilot License . Role", "GSGu_MCO_BSAMTracking", 15, 14),
+        new SeatLob("AMG", "Asset Management Group (AMG)", "Asset Management Group . M365 Copilot License . Role", "Contoso_AMGTracking", 80, 74),
+        new SeatLob("CIB", "Corporate & Institutional Banking (C&IB)", "Corporate and Institutional Banking . M365 Copilot License . Role", "Contoso_CIBTracking", 150, 162),
+        new SeatLob("AUDIT", "Audit", "Audit . M365 Copilot License . Role", "Contoso_AuditTracking", 30, 27),
+        new SeatLob("CORPRESP", "Corporate Responsibility Group", "Corporate Responsibility . M365 Copilot License . Role", "Contoso_CorpRespTracking", 15, 12),
+        new SeatLob("REGPRES", "Regional Presidents", "Regional President . M365 Copilot License . Role", "Contoso_RegPresTracking", 20, 20),
+        new SeatLob("TECHSYS", "Technology", "Technology and Systems . M365 Copilot License . Role", "Contoso_TechSysTracking", 200, 205),
+        new SeatLob("IRM", "Independent Risk Management (IRM)", "Independent Risk Management . M365 Copilot License . Role", "Contoso_IRMTracking", 60, 51),
+        new SeatLob("RETAIL", "Retail", "Retail . M365 Copilot License . Role", "Contoso_RetailTracking", 180, 171),
+        new SeatLob("HR", "Human Resources (HR)", "Human Resources . M365 Copilot License . Role", "Contoso_HRTracking", 40, 33),
+        new SeatLob("FININV", "Finance Investments", "Finance Investments . M365 Copilot License . Role", "Contoso_FinInvTracking", 50, 46),
+        new SeatLob("FINANCE", "Finance", "Finance . M365 Copilot License . Role", "Contoso_FinanceTracking", 90, 88),
+        new SeatLob("LEGAL", "Legal", "Legal . M365 Copilot License . Role", "Contoso_LegalTracking", 35, 30),
+        new SeatLob("MARCOM", "Marketing & Communications", "Marketing and Communication . M365 Copilot License . Role", "Contoso_MarComTracking", 25, 19),
+        new SeatLob("BSAM", "BSAM (Balance Sheet Analytics and Modeling)", "Balance Sheet Analytics and Modeling . M365 Copilot License . Role", "Contoso_BSAMTracking", 15, 14),
     };
 
-    /// <summary>The other MCO groups: purpose guessed from the name only, so left unconfirmed.</summary>
+    /// <summary>The other Copilot groups: purpose guessed from the name only, so left unconfirmed.</summary>
     private static readonly (string Name, string Purpose, bool Confirmed, string Notes)[] OtherGroups =
     {
         (LicenseGroup, SeatGroupPurposes.License, true, "Group-based licensing assigns the Copilot add-on. Confirmed by the client."),
-        ("GSGu_MCO_CopilotM365Mgr", SeatGroupPurposes.Manager, false, "May be for managers or delegates; to confirm."),
-        ("GSGu_MCO_ExclusionLic", SeatGroupPurposes.Exclusion, false, "Looks like a license exclusion; to confirm."),
-        ("GSGu_MCO_FinExclude", SeatGroupPurposes.Exclusion, false, "Finance exclusion, by its name; to confirm."),
-        ("GSGu_MCO_EmpRelExclude", SeatGroupPurposes.Exclusion, false, "Employee Relations exclusion, by its name; to confirm."),
-        ("GSGu_MCO_ChatOnly", SeatGroupPurposes.ChatOnly, false, "Probably the Copilot Chat population without the paid license; to confirm."),
+        ("Contoso_CopilotM365Mgr", SeatGroupPurposes.Manager, false, "May be for managers or delegates; to confirm."),
+        ("Contoso_ExclusionLic", SeatGroupPurposes.Exclusion, false, "Looks like a license exclusion; to confirm."),
+        ("Contoso_FinExclude", SeatGroupPurposes.Exclusion, false, "Finance exclusion, by its name; to confirm."),
+        ("Contoso_EmpRelExclude", SeatGroupPurposes.Exclusion, false, "Employee Relations exclusion, by its name; to confirm."),
+        ("Contoso_ChatOnly", SeatGroupPurposes.ChatOnly, false, "Probably the Copilot Chat population without the paid license; to confirm."),
     };
 
     private static readonly string[] First = { "Ava", "Ben", "Carla", "Dev", "Elif", "Farid", "Gemma", "Hugo", "Ines", "Jamal", "Keiko", "Lars", "Mira", "Nikhil", "Orla", "Pavel", "Quinn", "Rosa", "Sami", "Tara", "Umar", "Vera", "Wes", "Xin", "Yara", "Zoltan", "Anouk", "Bruno", "Celine", "Diego", "Esme", "Femi" };
@@ -194,7 +194,7 @@ public static class SeatDemoSeeder
             if (s.Lob is string lob) members.Add((groupIds[Lobs.First(x => x.Code == lob).Group].EntraId, s.Oid));
             if (s.SecondLob is string lob2) members.Add((groupIds[Lobs.First(x => x.Code == lob2).Group].EntraId, s.Oid));
             if (s.Licensed && !s.Direct) members.Add((groupIds[LicenseGroup].EntraId, s.Oid));
-            if (s.Excluded) members.Add((groupIds["GSGu_MCO_ExclusionLic"].EntraId, s.Oid));
+            if (s.Excluded) members.Add((groupIds["Contoso_ExclusionLic"].EntraId, s.Oid));
         }
         await conn.ExecuteAsync(
             """
@@ -236,7 +236,7 @@ public static class SeatDemoSeeder
                 """
                 INSERT intg.SeatGroupReading (SyncRunId, SeatGroupId, EntraGroupId, Found, OnPremisesSynced, UserMembers, NestedGroups, LicensedSkuIds)
                 VALUES (@runId, @id, @entra, 1, 1, @count, @nested, @skus)
-                """, new { runId, id, entra, count, nested = name == "GSGu_MCO_ChatOnly" ? 1 : 0, skus = name == LicenseGroup ? CopilotSku.ToString() : null }, tx);
+                """, new { runId, id, entra, count, nested = name == "Contoso_ChatOnly" ? 1 : 0, skus = name == LicenseGroup ? CopilotSku.ToString() : null }, tx);
         }
 
         // 5. Monthly snapshots: five certified months and last month as a draft.
@@ -287,9 +287,9 @@ public static class SeatDemoSeeder
             (FindingTypes.SeatLicenseError, "HIGH", "TECHSYS", "2 Technology seats failed: not enough licenses", "Group-based licensing could not assign the add-on (CountViolation). Buy or free seats.", "Active", "CountViolation"),
             (FindingTypes.SeatLicenseError, "HIGH", "RETAIL", "1 Retail seat failed: usage location not set", "The person has no usage location, so the license cannot be assigned (ProhibitedInUsageLocationViolation).", "Active", "ProhibitedInUsageLocationViolation"),
             (FindingTypes.SeatLeaver, "HIGH", "LEGAL", "2 disabled accounts in Legal still hold a seat", "Leavers keep a paid seat until their OIM role is removed.", null, null),
-            (FindingTypes.SeatExcludedHolder, "MEDIUM", "HR", "2 HR seat holders are in GSGu_MCO_ExclusionLic", "Shown for the demo; raised only once the exclusion group's purpose is confirmed.", null, null),
+            (FindingTypes.SeatExcludedHolder, "MEDIUM", "HR", "2 HR seat holders are in Contoso_ExclusionLic", "Shown for the demo; raised only once the exclusion group's purpose is confirmed.", null, null),
             (FindingTypes.SeatPaidTwice, "MEDIUM", "FINANCE", "2 Finance people have E7 and the Copilot add-on", "E7 already includes Copilot: the add-on seat is paid twice.", null, null),
-            (FindingTypes.SeatNestedGroup, "MEDIUM", null, "GSGu_MCO_ChatOnly contains a nested group", "Group-based licensing ignores members of nested groups.", "0 nested groups", "1"),
+            (FindingTypes.SeatNestedGroup, "MEDIUM", null, "Contoso_ChatOnly contains a nested group", "Group-based licensing ignores members of nested groups.", "0 nested groups", "1"),
             (FindingTypes.SeatReservationsOverInventory, "LOW", null, "Reservations and buffer are close to the purchased seats", "990 reserved plus 25 buffer against 1,200 purchased: 185 seats free to reserve.", null, null),
         };
         var fi = 0;

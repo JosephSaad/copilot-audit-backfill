@@ -197,20 +197,20 @@ def overview_slide():
 
 
 LOBS = [
-    ("Asset Management Group (AMG)", "GSGu_MCO_AMGTracking", "Asset Management Group"),
-    ("Corporate & Institutional Banking (C&IB)", "GSGu_MCO_CIBTracking", "Corporate and Institutional Banking"),
-    ("Audit", "GSGu_MCO_AuditTracking", "Audit"),
-    ("Corporate Responsibility Group", "GSGu_MCO_CorpRespTracking", "Corporate Responsibility"),
-    ("Regional Presidents", "GSGu_MCO_RegPresTracking", "Regional President"),
-    ("Technology", "GSGu_MCO_TechSysTracking", "Technology and Systems"),
-    ("Independent Risk Management (IRM)", "GSGu_MCO_IRMTracking", "Independent Risk Management"),
-    ("Retail", "GSGu_MCO_RetailTracking", "Retail"),
-    ("Human Resources (HR)", "GSGu_MCO_HRTracking", "Human Resources"),
-    ("Finance Investments", "GSGu_MCO_FinInvTracking", "Finance Investments"),
-    ("Finance", "GSGu_MCO_FinanceTracking", "Finance"),
-    ("Legal", "GSGu_MCO_LegalTracking", "Legal"),
-    ("Marketing & Communications", "GSGu_MCO_MarComTracking", "Marketing and Communication"),
-    ("BSAM (Balance Sheet Analytics and Modeling)", "GSGu_MCO_BSAMTracking", "Balance Sheet Analytics and Modeling"),
+    ("Asset Management Group (AMG)", "Contoso_AMGTracking", "Asset Management Group"),
+    ("Corporate & Institutional Banking (C&IB)", "Contoso_CIBTracking", "Corporate and Institutional Banking"),
+    ("Audit", "Contoso_AuditTracking", "Audit"),
+    ("Corporate Responsibility Group", "Contoso_CorpRespTracking", "Corporate Responsibility"),
+    ("Regional Presidents", "Contoso_RegPresTracking", "Regional President"),
+    ("Technology", "Contoso_TechSysTracking", "Technology and Systems"),
+    ("Independent Risk Management (IRM)", "Contoso_IRMTracking", "Independent Risk Management"),
+    ("Retail", "Contoso_RetailTracking", "Retail"),
+    ("Human Resources (HR)", "Contoso_HRTracking", "Human Resources"),
+    ("Finance Investments", "Contoso_FinInvTracking", "Finance Investments"),
+    ("Finance", "Contoso_FinanceTracking", "Finance"),
+    ("Legal", "Contoso_LegalTracking", "Legal"),
+    ("Marketing & Communications", "Contoso_MarComTracking", "Marketing and Communication"),
+    ("BSAM (Balance Sheet Analytics and Modeling)", "Contoso_BSAMTracking", "Balance Sheet Analytics and Modeling"),
 ]
 
 
@@ -237,11 +237,11 @@ def table_rows(slide, x, y, colw, rows, header, size=11, rowh=0.33, header_fill=
 
 def lob_slide():
     s = new_slide("Overview")
-    title(s, "Fourteen LOBs, one tracking group each", "The LOB comes from the tracking group; the seat comes from the shared GSGu_MCO_CopilotM365 group")
+    title(s, "Fourteen LOBs, one tracking group each", "The LOB comes from the tracking group; the seat comes from the shared Contoso_CopilotM365 group")
     rows = [(l, g, f"{o} . M365 Copilot License . Role") for l, g, o in LOBS]
     table_rows(s, 0.6, 1.85, [4.1, 3.2, 4.8], rows, ["LOB", "Tracking group (AD)", "OIM role that adds people"], size=11, rowh=0.335)
     footer(s, "Overview")
-    notes(s, "All fourteen LOBs map one-to-one to a GSGu MCO Tracking group created by ServiceNow. Note that the OIM role names do not always match the LOB name, "
+    notes(s, "All fourteen LOBs map one-to-one to a Contoso Tracking group created by ServiceNow. Note that the OIM role names do not always match the LOB name, "
              "for example Technology's role is Technology and Systems. The Workbench records the exact role, because a reclaim ticket must name it.")
 
 
@@ -441,7 +441,7 @@ def decisions_slide():
         ("Seat rate", "The one monthly rate for every LOB", "Today: $30.00 USD placeholder"),
         ("Increase effective date", "From the decision date or the first of next month?", "Today: decision date"),
         ("April cycle vs calendar chargeback", "How remaining months count after an April true-down", "Today: whole calendar months, certified monthly"),
-        ("Other MCO groups", "What ExclusionLic, FinExclude, EmpRelExclude, ChatOnly and CopilotM365Mgr do", "Today: recorded, unconfirmed, no findings"),
+        ("Other Copilot groups", "What ExclusionLic, FinExclude, EmpRelExclude, ChatOnly and CopilotM365Mgr do", "Today: recorded, unconfirmed, no findings"),
     ]
     for i, (t, q, now) in enumerate(items):
         y = 1.9 + i * 1.0
@@ -451,7 +451,7 @@ def decisions_slide():
         text(s, 5.05, y + 0.1, 4.3, 0.66, q, size=13, color=MIST, anchor=MSO_ANCHOR.MIDDLE)
         text(s, 9.5, y + 0.1, 3.05, 0.66, now, size=12, color=AMBER, bold=True, anchor=MSO_ANCHOR.MIDDLE)
     notes(s, "Five points are still open. Who pays for seats no LOB claims; the real seat rate, today a thirty dollar placeholder; when an approved increase takes effect; "
-             "how the April EA cycle lines up with calendar-year chargeback; and what the other MCO groups are for. Each is a setting or a short rule in the Workbench.")
+             "how the April EA cycle lines up with calendar-year chargeback; and what the other Copilot groups are for. Each is a setting or a short rule in the Workbench.")
 
 
 def build():

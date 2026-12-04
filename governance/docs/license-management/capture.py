@@ -110,14 +110,14 @@ def run():
         pg.goto(f"{BASE}/Admin/SeatGroups", wait_until="networkidle")
         shot(pg, "seat-groups", S, "admin", "Map the license group and the LOB tracking groups",
              "The Workbench administrator opens Admin, Seat groups. Each group has a purpose. "
-             "GSGu MCO Copilot M365 is the shared license group. Each GSGu MCO Tracking group is tied to one LOB and to its OIM role. "
+             "Contoso Copilot M365 is the shared license group. Each Contoso Tracking group is tied to one LOB and to its OIM role. "
              "The read-back shows whether each group was found in Entra, whether it is synced from AD, and how many members it has.",
              highlight="table")
         # Open an unconfirmed exclusion group to confirm its purpose.
-        change = pg.locator("tr", has_text="GSGu_MCO_ExclusionLic").locator("a", has_text="Change").first
+        change = pg.locator("tr", has_text="Contoso_ExclusionLic").locator("a", has_text="Change").first
         if change.count():
             change.click(); pg.wait_for_load_state("networkidle")
-        shot(pg, "confirm-purpose", S, "admin", "Confirm what the other MCO groups are for",
+        shot(pg, "confirm-purpose", S, "admin", "Confirm what the other Copilot groups are for",
              "Groups whose purpose is not confirmed yet, such as the exclusion and Chat-only groups, raise no findings. "
              "Once their owner confirms what a group does, the administrator ticks Purpose confirmed. "
              "From then on, anyone holding a seat while in a confirmed exclusion group is flagged.",
