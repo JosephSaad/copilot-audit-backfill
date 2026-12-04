@@ -238,6 +238,12 @@ public abstract class InsightsPage(PageServices s) : PageModel
     public virtual string? Intro => null;
     public virtual string? RequiredRole => null;
     public virtual bool AdminOnly => false;
+
+    /// <summary>Whether the viewer may open this Admin page: a full administrator, or one whose Admin grant names its address. A page that holds the parts of two addresses says so itself.</summary>
+    protected virtual bool MayOpenAdmin => Viewer.CanAdmin(Request.Path);
+
+    /// <summary>Whether the viewer may make the change being posted: as <see cref="MayOpenAdmin"/>, unless the page's parts have rights of their own.</summary>
+    protected virtual bool MayChangeAdmin => Viewer.CanAdmin(Request.Path);
     /// <summary>A page that shows no usage data and that an administrator outside the dashboard's levels may still open (the start page).</summary>
     public virtual bool OpenToAdmins => false;
     /// <summary>A page for anyone with an Admin page, and no one else (not a page of the Admin section itself).</summary>
@@ -506,12 +512,12 @@ END");
         if (turnedOff && !Pages.HiddenReports.IsOff(off, Request.Path, Viewer))
             Denied = "This report is not open to you. An administrator can give you a preview of it in Admin › Access.";
         else if (turnedOff) Denied = "This report is turned off. An administrator can turn it back on in Admin › Reports shown.";
-        else if (!Viewer.Admitted && !(AdminOnly ? Viewer.CanAdmin(Request.Path) : OpenToAdmins && Viewer.AnyAdmin)) Denied = LimitRefusal(Viewer);
+        else if (!Viewer.Admitted && !(AdminOnly ? MayOpenAdmin : OpenToAdmins && Viewer.AnyAdmin)) Denied = LimitRefusal(Viewer);
         else if (NeedsWholeOrganization && Ctx.Root is not null)
             Denied = Viewer.OrgWide ? "This page counts the whole organization. Choose the whole organization rather than a team inside it."
                 : "This page counts the whole organization, so it needs organization-level access. An administrator can give it in Admin › Access.";
         else if (AdminsOnly && !Viewer.AnyAdmin) Denied = "This page is for dashboard administrators.";
-        else if (AdminOnly && !Viewer.CanAdmin(Request.Path))
+        else if (AdminOnly && !MayOpenAdmin)
             Denied = Viewer.AnyAdmin ? "This Admin page is not one of those your Admin role covers. A full administrator can add it in Admin › Access." : "This page is for dashboard administrators.";
         else if (!Nav.SectionOpen(Request.Path, Viewer, HiddenReports) && Nav.SectionOf(Request.Path) is { Key: not null } g)
             Denied = $"The {g.Persona} section is not among those granted to you. An administrator can grant it in Admin › Access.";
@@ -613,7 +619,7 @@ END");
     {
         if (!await PrepareAsync()) return Page();
         /* On an Admin page, whoever may open it (a limited administrator, their own pages); elsewhere, full administrators. */
-        if (!Viewer.CanAdmin(Request.Path))
+        if (!MayChangeAdmin)
         {
             await S.Audit.WriteAsync(Viewer, "Denied", Request.Path, null, "admin change refused");
             return StatusCode(403);

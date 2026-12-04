@@ -152,15 +152,16 @@ public class Release370NamesTests
         Assert.Equal("Seat management operator", CopilotInsights.Infrastructure.Roles.Title(CopilotInsights.Infrastructure.Roles.GovernanceOperator));
         Assert.Equal("Seat management auditor", CopilotInsights.Infrastructure.Roles.Title(CopilotInsights.Infrastructure.Roles.GovernanceAuditor));
         Assert.Equal("Governance", CopilotInsights.Infrastructure.Roles.Governance);   // the stored code is kept: every grant keeps working
-        Assert.Contains("{E(Roles.Title(g.Role))}", Repo("dashboard", "CopilotInsights", "Pages", "Admin", "Admin.cs"));
+        Assert.Contains("E(Roles.Title(g.Role)) +", Repo("dashboard", "CopilotInsights", "Pages", "Admin", "Admin.cs"));
     }
 
     [Fact]
     public void Copilot_Seat_Management_comes_before_Admin_with_its_own_color()
     {
         Assert.Contains("\"Copilot Seat Management\"", Repo("dashboard", "CopilotInsights", "Workbench", "WorkbenchNav.cs"));
-        var layout = Repo("dashboard", "CopilotInsights", "Pages", "Shared", "_Layout.cshtml");
-        Assert.Contains("groups.InsertRange(adminAt < 0 ? groups.Count : adminAt,", layout);
+        /* The menu is put together once a request (SiteMenu), for the layout and the start page. */
+        Assert.Contains("groups.InsertRange(adminAt < 0 ? groups.Count : adminAt, workbench);", Repo("dashboard", "CopilotInsights", "Pages", "AdminMenu.cs"));
+        Assert.Contains("var menu = await SiteMenu.ForAsync(Context, page);", Repo("dashboard", "CopilotInsights", "Pages", "Shared", "_Layout.cshtml"));
         var css = Repo("dashboard", "CopilotInsights", "wwwroot", "site.css");
         Assert.Contains("body[data-section=\"copilot-seat-management\"], [data-grp=\"Copilot Seat Management\"] { --sec:", css);
         Assert.Contains(":root[data-theme=\"dark\"] body[data-section=\"copilot-seat-management\"]", css);

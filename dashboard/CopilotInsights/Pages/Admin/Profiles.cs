@@ -6,17 +6,16 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace CopilotInsights.Pages.Admin;
 
-/* ---- Access profiles --------------------------------------------------------------------------- */
+/* ---- Access: the Profiles tab ------------------------------------------------------------------ */
 
 /// <summary>
-/// Named bundles of roles (each with or without the whole organization) and Admin pages, granted to people and groups as
-/// one: changing a profile changes it for everyone who holds it. The bundles people hold today are offered as profiles.
+/// Named bundles of sections, roles and Admin pages, granted to people and groups as one: changing a profile changes it
+/// for everyone who holds it. The bundles people hold today are offered as profiles. This part of Access keeps the
+/// right it had as a page of its own (<see cref="ProfilesAddress"/>), and its handlers' names begin "profile".
 /// </summary>
-public sealed class ProfilesModel(PageServices s) : AdminPage(s)
+public sealed partial class AccessModel
 {
-    public override string Title => "Access profiles";
-    public override string Intro => "Define access once, as a few named bundles, and grant each to a group: whoever is in the group has the bundle, and a change to the bundle reaches everyone who holds it. " +
-        "Requests and approvals can go through an Entra access package for each profile; its link is shown to anyone refused a page the profile would open.";
+    const string ProfilesId = "p-profiles", ProfileEditorId = "p-profile-editor";
 
     sealed class ProfileRow
     {
@@ -48,18 +47,17 @@ public sealed class ProfilesModel(PageServices s) : AdminPage(s)
     async Task<bool> InstalledAsync() => await Db.ScalarAsync<int>("SELECT CASE WHEN OBJECT_ID(N'dash.AccessProfile', N'U') IS NULL THEN 0 ELSE 1 END;") == 1;
 
     /// <summary>Whether this database has 3.1.0's section grants on profiles (dash.AccessProfileRole.Sections).</summary>
-    async Task<bool> HasSectionsAsync() => await Db.ScalarAsync<int>("SELECT CASE WHEN COL_LENGTH(N'dash.AccessProfileRole', N'Sections') IS NULL THEN 0 ELSE 1 END;") == 1;
+    async Task<bool> ProfileSectionsAsync() => await Db.ScalarAsync<int>("SELECT CASE WHEN COL_LENGTH(N'dash.AccessProfileRole', N'Sections') IS NULL THEN 0 ELSE 1 END;") == 1;
 
     async Task<Dictionary<int, List<ProfileRole>>> RolesAsync() =>
-        (await Db.QueryAsync<(int ProfileId, string Role, bool OrgWide, string? Pages, string? Sections, bool NamedPeople)>(await HasSectionsAsync()
+        (await Db.QueryAsync<(int ProfileId, string Role, bool OrgWide, string? Pages, string? Sections, bool NamedPeople)>(await ProfileSectionsAsync()
             ? "SELECT ProfileId, Role, OrgWide, Pages, Sections, NamedPeople FROM dash.AccessProfileRole;"
             : "SELECT ProfileId, Role, OrgWide, Pages, CAST(NULL AS NVARCHAR(1000)), CAST(0 AS BIT) FROM dash.AccessProfileRole;"))
             .GroupBy(r => r.ProfileId).ToDictionary(g => g.Key, g => AccessProfiles.Normalize(g.Select(r => new ProfileRole(r.Role, r.OrgWide, r.Pages, r.Sections, r.NamedPeople))));
 
-    protected override async Task BuildAsync()
+    async Task BuildProfilesAsync()
     {
-        ShowDone();
-        if (!await InstalledAsync())
+        if (!_profilesOn)
         {
             Panels.Add(new("Not set up", new HtmlString($"<p>{E(await NotSetUpAsync("Access profiles cannot be kept here yet", "2.8.0", "dash.AccessProfile", "dash.AccessProfileRole", "dash.ProfileGrant"))}</p>")));
             return;
@@ -70,6 +68,14 @@ SELECT p.ProfileId, p.Name, p.Description, p.OwnerUpn, p.ApproverPrincipal, p.Ma
 FROM dash.AccessProfile AS p ORDER BY p.Name;");
         var roles = await RolesAsync();
         List<ProfileRole> Of(int id) => roles.GetValueOrDefault(id) ?? [];
+
+        /* One profile to add or change, asked for from the list, is shown alone. */
+        var editing = int.TryParse(Request.Query["profile"], out var eid) ? profiles.FirstOrDefault(p => p.ProfileId == eid) : null;
+        if (editing is not null || Request.Query.ContainsKey("add"))
+        {
+            await ProfileEditorAsync(editing, editing is null ? [] : Of(editing.ProfileId));
+            return;
+        }
 
         Kpis.Add(new("Profiles", Num(profiles.Count), profiles.Count == 0 ? "none yet: start from those offered below" : "bundles of roles, granted as one"));
         Kpis.Add(new("Grants of a profile", Num(profiles.Sum(p => p.Holders)), "people and groups holding one"));
@@ -83,20 +89,26 @@ FROM dash.AccessProfile AS p ORDER BY p.Name;");
                 AccessProfiles.Describe(Of(p.ProfileId)), p.Holders,
                 p.RequestUrl is null ? null : new HtmlString($"<a href=\"{E(p.RequestUrl)}\" rel=\"noopener noreferrer\" target=\"_blank\">My Access</a>" + (p.MaxDays is { } d ? $" <small>({d} days)</small>" : "")),
                 p.OwnerUpn, p.UpdatedUtc,
-                new HtmlString($"<a class=\"btn quiet\" href=\"{E(Request.Path + "?edit=" + p.ProfileId)}\">Change</a>" +
-                    (p.Holders == 0 && Viewer.IsAdmin ? Form("delete", Hidden("id", p.ProfileId) + Button("Delete", $"Delete the profile {p.Name}? Nobody holds it.", quiet: true)) : ""))]);
-        Panels.Add(new("Profiles", t.Render(), "A profile can be deleted once nobody holds it. Change one, and everyone who holds it has the change from their next page."));
+                new HtmlString($"<a class=\"btn quiet\" href=\"{E(TabHref("profiles") + "&profile=" + p.ProfileId)}#{ProfileEditorId}\" title=\"{E($"Change the profile {p.Name}")}\">Change</a>" +
+                    (p.Holders == 0 && Viewer.IsAdmin ? Form("profiledelete", Hidden("id", p.ProfileId) + Button("Delete", $"Delete the profile {p.Name}? Nobody holds it.", quiet: true)) : ""))]);
+        Panels.Add(new("Profiles", new HtmlString(t.Render().Value + $"<p><a class=\"btn\" href=\"{E(TabHref("profiles") + "&add=1")}#{ProfileEditorId}\">Add a profile</a></p>"),
+            "Define access once, as a few named bundles, and grant each to a group: whoever is in the group has the bundle, and a change to the bundle reaches everyone who holds it, from their next page. " +
+            "Requests and approvals can go through an Entra access package for each profile; its link is shown to anyone refused a page the profile would open. A profile can be deleted once nobody holds it.") { Id = ProfilesId });
 
-        /* Add or change one. */
-        var editing = int.TryParse(Request.Query["edit"], out var eid) ? profiles.FirstOrDefault(p => p.ProfileId == eid) : null;
-        var current = editing is null ? [] : Of(editing.ProfileId);
+        await ProfileHoldersAsync(profiles, Of);
+        await ProfilesOfferedAsync(profiles, Of);
+    }
+
+    /// <summary>One profile, to add or to change: its name, what it gives, who answers for it and where to ask for it.</summary>
+    async Task ProfileEditorAsync(ProfileRow? editing, List<ProfileRole> current)
+    {
         /* The Workbench's roles only where the Workbench is set up. */
-        var workbenchOn = HttpContext.RequestServices.GetRequiredService<global::Governance.Web.Infrastructure.WorkbenchState>().On;
+        var workbenchOn = _workbenchOn;
         /* Sections are ticked in their own step. The roles offered are Organization, Admin and the Workbench's work roles,
            and a persona role the profile gives already (granted before 3.1.0), so it can be kept or taken off. */
         var offered = Roles.All.Where(r => r != Roles.Sections && (Viewer.IsAdmin || r != Roles.Admin) && (workbenchOn || !Roles.IsWorkbench(r))
                                            && (!AccessRules.IsPersona(r) || r == Roles.Organization || current.Any(c => c.Role == r))).ToList();
-        var hasSections = await HasSectionsAsync();
+        var hasSections = await ProfileSectionsAsync();
         var sectionRow = current.FirstOrDefault(c => c.Role == Roles.Sections);
         var form = new StringBuilder();
         if (editing is not null) form.Append(Hidden("id", editing.ProfileId));
@@ -115,53 +127,61 @@ FROM dash.AccessProfile AS p ORDER BY p.Name;");
         if (Viewer.IsAdmin)
         {
             var pages = AdminPages.Parse(current.FirstOrDefault(c => c.Role == Roles.Admin)?.Pages);
-            form.Append("<fieldset class=\"roles\"><legend>Admin pages (none ticked: every page)</legend>" +
-                string.Concat(AdminPages.Choices.Select(ap => $"<label><input type=\"checkbox\" name=\"adminPage\" value=\"{E(ap.Path)}\"{(pages.Contains(AdminPages.Normalize(ap.Path)) ? " checked" : "")}/> {E(ap.Title)}</label>")) + "</fieldset>");
+            form.Append(AdminMenu.PageBoxes(pages));
         }
         form.Append("</fieldset><fieldset class=\"step\"><legend>Who answers for it, and where to ask for it</legend><div class=\"row\">");
-        form.Append(PersonBox("owner", "Owner", editing?.OwnerUpn, 30, FieldTips.Fixed["/admin/profiles|owner"]) + Input("approver", "Approver", editing?.ApproverPrincipal, 30) +
+        form.Append(PersonBox("owner", "Owner", editing?.OwnerUpn, 30, FieldTips.Fixed[Address + "|owner"]) + Input("approver", "Approver", editing?.ApproverPrincipal, 30) +
                     Input("maxDays", "Access lasts (days)", editing?.MaxDays?.ToString(), 6, "number") + Input("requestUrl", "Request link (My Access)", editing?.RequestUrl, 50) + "</div></fieldset>");
         form.Append(Button(editing is null ? "Add the profile" : "Save the profile",
             editing is not null && editing.Holders > 0 ? $"Change {editing.Name} for the {editing.Holders} people and groups who hold it?" : null));
-        Panels.Add(new(editing is null ? "Add a profile" : $"Change {editing.Name}", new HtmlString(Form("save", form.ToString()).Replace("<form class=\"admin\"", "<form class=\"admin grantform\"") +
-            (editing is null ? "" : $"<p class=\"sub\"><a href=\"{E(Request.Path)}\">Add a new one instead</a></p>")),
+        Panels.Add(new(editing is null ? "Add a profile" : $"Change {editing.Name}", new HtmlString(Form("profilesave", form.ToString()).Replace("<form class=\"admin\"", "<form class=\"admin grantform\"") +
+            $"<p class=\"sub\"><a href=\"{E(TabHref("profiles"))}#{ProfilesId}\">Back to the profiles</a></p>"),
             (hasSections ? "Tick the sections it opens, as they are in the menu. " + SectionPicker.Help + " " : "") +
             "The other roles: Organization shows every section its holder has for the whole organization; Admin opens the Admin pages ticked (none ticked: every page). " +
             "The request link is where people ask for the profile, such as its Entra access package in My Access; anyone refused a page the profile opens is shown it." +
-            (Viewer.IsAdmin ? "" : " A profile that gives Admin is made and changed by a full administrator.")));
+            (Viewer.IsAdmin ? "" : " A profile that gives Admin is made and changed by a full administrator.")) { Id = ProfileEditorId });
+    }
 
-        /* Grant one to a person or group. */
-        if (profiles.Count > 0)
+    /// <summary>Who holds each profile, each removable here; and, for an administrator of this part only, the form that grants one.</summary>
+    async Task ProfileHoldersAsync(IReadOnlyList<ProfileRow> profiles, Func<int, List<ProfileRole>> Of)
+    {
+        if (profiles.Count == 0) return;
+        /* Granting is the editor on People and groups, where everything a person holds is in one place. An
+           administrator whose Admin role covers this part and not that one grants a profile here, as before. */
+        if (!MayPeople)
         {
             var graph = HttpContext.RequestServices.GetRequiredService<EntraGraph>();
             var grant = PersonBox("principal", "User (name or UPN) or group (DOMAIN\\Group)", null, 34) + Select("type", "Type", ["User", "Group"], "Group") +
-                (graph.Available ? $"<label>Or an Entra group<input type=\"text\" name=\"entraGroup\" size=\"34\" list=\"entra-groups\" autocomplete=\"off\" " +
-                    $"data-lookup=\"{E("/admin/access?handler=groups" + TenantQuery)}\" data-min=\"2\" placeholder=\"2 letters of the group's name\"/>{TipFor("entraGroup", "Or an Entra group")}</label><datalist id=\"entra-groups\"></datalist>" : "") +
+                (graph.Available ? EntraGroupBox() : "") +
                 Select("profile", "Profile", profiles.Select(p => (p.ProfileId.ToString(), p.Name)), null) + Input("note", "Why (optional)", null, 30) + Button("Grant the profile");
-            Panels.Add(new("Grant a profile", new HtmlString(Form("grant", grant)),
+            Panels.Add(new("Grant a profile", new HtmlString(Form("profilegrant", grant)),
                 "Grant a profile to a group rather than to people one by one: then access is group membership, which IT already manages and reviews. " +
                 "A group grant follows AD at sign-in (and Entra, for an Entra group), so adding someone to the group is all it takes."));
+        }
 
-            var holders = await Db.QueryAsync<HolderRow>(@"
+        var holders = await Db.QueryAsync<HolderRow>(@"
 SELECT g.GrantId, g.Principal, g.PrincipalType, g.PrincipalName, p.DisplayName, g.ProfileId, g.Note, g.GrantedBy, g.GrantedUtc
 FROM dash.ProfileGrant AS g LEFT JOIN dash.Person AS p ON p.Upn = g.Principal
 ORDER BY g.ProfileId, g.Principal;");
-            var ht = new Table { Zone = Zone, Headers = ["Profile", "Principal", "Name", "Type", "Why", "Granted by", "Granted (UTC)", ""], EmptyText = "Nobody holds a profile yet." };
-            var names = profiles.ToDictionary(p => p.ProfileId, p => p.Name);
-            foreach (var h in holders)
-            {
-                var gives = Of(h.ProfileId);
-                var removable = Viewer.IsAdmin || gives.All(r => r.Role != Roles.Admin);
-                ht.Rows.Add([names.GetValueOrDefault(h.ProfileId, "?"), h.Principal, h.PrincipalName ?? h.DisplayName, h.PrincipalType, h.Note, h.GrantedBy, h.GrantedUtc,
-                    removable ? new HtmlString(Form("revoke", Hidden("id", h.GrantId) + RemoveBox($"Remove {names.GetValueOrDefault(h.ProfileId, "the profile")} from {h.PrincipalName ?? h.Principal}"))) : null]);
-            }
-            Panels.Add(new("Who holds each profile", ht.Render(), "Removing a profile takes away what it gives, unless the person holds it some other way; it takes effect from their next page."));
+        var ht = new Table { Zone = Zone, Headers = ["Profile", "Principal", "Name", "Type", "Why", "Granted by", "Granted (UTC)", ""], EmptyText = "Nobody holds a profile yet." };
+        var names = profiles.ToDictionary(p => p.ProfileId, p => p.Name);
+        foreach (var h in holders)
+        {
+            var gives = Of(h.ProfileId);
+            var removable = Viewer.IsAdmin || gives.All(r => r.Role != Roles.Admin);
+            ht.Rows.Add([names.GetValueOrDefault(h.ProfileId, "?"), h.Principal, h.PrincipalName ?? h.DisplayName, h.PrincipalType, h.Note, h.GrantedBy, h.GrantedUtc,
+                removable ? new HtmlString(Form("profilerevoke", Hidden("id", h.GrantId) + RemoveBox($"Remove {names.GetValueOrDefault(h.ProfileId, "the profile")} from {h.PrincipalName ?? h.Principal}"))) : null]);
         }
+        Panels.Add(new("Who holds each profile", ht.Render(),
+            (MayPeople ? "To give someone a profile, open them on People and groups and tick it: everything they hold is in one place there. " : "") +
+            "Removing a profile takes away what it gives, unless the person holds it some other way; it takes effect from their next page."));
+    }
 
-        /* Offered: the bundles held today role by role, and the starters. */
+    /// <summary>Offered: the bundles held today role by role, and the starters.</summary>
+    async Task ProfilesOfferedAsync(IReadOnlyList<ProfileRow> profiles, Func<int, List<ProfileRole>> Of)
+    {
         var grants = (await ViewerService.GrantsAsync(Db)).Where(g => g.ProfileId is null).Select(g => (g.Principal, new ProfileRole(g.Role, g.OrgWide, g.Pages, g.Sections, g.NamedPeople)));
-        var proposals = AccessProfiles.Proposals(grants, profiles.Select(p => (IEnumerable<ProfileRole>)Of(p.ProfileId)), profiles.Select(p => p.Name),
-                HttpContext.RequestServices.GetRequiredService<global::Governance.Web.Infrastructure.WorkbenchState>().On)
+        var proposals = AccessProfiles.Proposals(grants, profiles.Select(p => (IEnumerable<ProfileRole>)Of(p.ProfileId)), profiles.Select(p => p.Name), _workbenchOn)
             .Where(p => Viewer.IsAdmin || p.Roles.All(r => r.Role != Roles.Admin)).Take(12).ToList();
         var pt = new Table { Headers = ["Offered as", "Gives", "Held today by", ""], Numeric = new HashSet<int> { 2 }, Sortable = false, EmptyText = "Nothing to offer: every bundle held today is a profile already." };
         foreach (var p in proposals)
@@ -172,11 +192,11 @@ ORDER BY g.ProfileId, g.Principal;");
                 Button("Make it a profile", quiet: true);
             pt.Rows.Add([new HtmlString(E(p.Name) + (p.Starter ? " <small>(a starter)</small>" : "")), AccessProfiles.Describe(p.Roles),
                 p.Holders.Count == 0 ? null : new HtmlString($"{p.Holders.Count:#,0}<span class=\"cellnote\">{E(string.Join(", ", p.Holders.Take(5)))}{(p.Holders.Count > 5 ? ", and more" : "")}</span>"),
-                new HtmlString(Form("create", body))]);
+                new HtmlString(Form("profilecreate", body))]);
         }
         Panels.Add(new("Offered from today's grants", pt.Render(),
             "Each set of roles that people or groups hold today role by role, most held first, then the starters. Make one a profile in a click, and rename or change it after. " +
-            "Granting it to today's holders keeps their role-by-role grants: remove those in Admin › Access once the profile is in place."));
+            "Granting it to today's holders keeps their role-by-role grants: remove those on People and groups once the profile is in place."));
     }
 
     /// <summary>The field's information icon, for a field the page writes itself.</summary>
@@ -204,7 +224,7 @@ ORDER BY g.ProfileId, g.Principal;");
 
     async Task WriteRolesAsync(int id, List<ProfileRole> roles)
     {
-        var hasSections = await HasSectionsAsync();
+        var hasSections = await ProfileSectionsAsync();
         if (!hasSections && roles.Any(r => r.Role == Roles.Sections)) throw new ArgumentException("a profile's sections need the 3.1.0 schema: run Install-CopilotAudit.ps1 -Dashboard.");
         await Db.ExecuteAsync("DELETE FROM dash.AccessProfileRole WHERE ProfileId = @id;", new { id });
         foreach (var r in roles)
@@ -216,7 +236,7 @@ ORDER BY g.ProfileId, g.Principal;");
 
     async Task<bool> GivesAdminAsync(int id) => await Db.ScalarAsync<int>("SELECT COUNT(*) FROM dash.AccessProfileRole WHERE ProfileId = @id AND Role = 'Admin';", new { id }) > 0;
 
-    public Task<IActionResult> OnPostSaveAsync(int? id, string? name, string? description, string[]? role, string[]? wide, string[]? adminPage,
+    public Task<IActionResult> OnPostProfileSaveAsync(int? id, string? name, string? description, string[]? role, string[]? wide, string[]? adminPage,
         string? owner, string? approver, int? maxDays, string? requestUrl, string[]? section = null, bool orgWide = false, bool named = false) => AdminChangeAsync(async () =>
     {
         await NeedInstalledAsync();
@@ -246,7 +266,7 @@ OUTPUT inserted.ProfileId VALUES (@name, @description, @owner, @approver, @maxDa
         return $"Added the profile {name}: it gives {AccessProfiles.Describe(roles)}.";
     });
 
-    public Task<IActionResult> OnPostCreateAsync(string? key, string? name, bool grantHolders = false) => AdminChangeAsync(async () =>
+    public Task<IActionResult> OnPostProfileCreateAsync(string? key, string? name, bool grantHolders = false) => AdminChangeAsync(async () =>
     {
         await NeedInstalledAsync();
         var roles = AccessProfiles.FromKey(key);
@@ -278,10 +298,10 @@ IF NOT EXISTS (SELECT 1 FROM dash.ProfileGrant WHERE Principal = @who AND Profil
             }
         }
         return $"Added the profile {name}: it gives {AccessProfiles.Describe(roles)}." +
-               (grantHolders ? $" Granted it to the {granted} who held this bundle; their role-by-role grants are kept until you remove them in Admin › Access." : "");
+               (grantHolders ? $" Granted it to the {granted} who held this bundle; their role-by-role grants are kept until you remove them on People and groups." : "");
     });
 
-    public Task<IActionResult> OnPostDeleteAsync(int id) => AdminChangeAsync(async () =>
+    public Task<IActionResult> OnPostProfileDeleteAsync(int id) => AdminChangeAsync(async () =>
     {
         await NeedInstalledAsync();
         if (!Viewer.IsAdmin) throw new ArgumentException("a profile is deleted by a full administrator.");
@@ -291,7 +311,7 @@ IF NOT EXISTS (SELECT 1 FROM dash.ProfileGrant WHERE Principal = @who AND Profil
         return name is null ? "That profile was already gone." : $"Deleted the profile {name}.";
     });
 
-    public Task<IActionResult> OnPostGrantAsync(string? principal, string? type, string? entraGroup, int profile, string? note) => AdminChangeAsync(async () =>
+    public Task<IActionResult> OnPostProfileGrantAsync(string? principal, string? type, string? entraGroup, int profile, string? note) => AdminChangeAsync(async () =>
     {
         await NeedInstalledAsync();
         if (!string.IsNullOrWhiteSpace(entraGroup)) (principal, type) = (entraGroup, "Group");
@@ -313,7 +333,7 @@ IF NOT EXISTS (SELECT 1 FROM dash.ProfileGrant WHERE Principal = @principal AND 
         return n > 0 ? $"Granted {name} to {type.ToLowerInvariant()} {who}." : $"{who} already holds {name}.";
     });
 
-    public Task<IActionResult> OnPostRevokeAsync(int id) => AdminChangeAsync(async () =>
+    public Task<IActionResult> OnPostProfileRevokeAsync(int id) => AdminChangeAsync(async () =>
     {
         await NeedInstalledAsync();
         var g = (await Db.QueryAsync<(string Principal, int ProfileId)>("SELECT Principal, ProfileId FROM dash.ProfileGrant WHERE GrantId = @id;", new { id })).FirstOrDefault();

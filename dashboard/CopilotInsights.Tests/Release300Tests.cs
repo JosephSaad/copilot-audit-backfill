@@ -113,7 +113,8 @@ public class Release300Tests
         Assert.Empty(all.Select(g => g.Persona).Intersect(CopilotInsights.Pages.Nav.Groups.Select(g => g.Persona)));
         // The layout serves both kinds of page.
         var layout = Read("dashboard", "CopilotInsights", "Pages", "Shared", "_Layout.cshtml");
-        Assert.Contains("WorkbenchNav.ForAsync(Context, WorkbenchMe, Workbench.On)", layout);
+        Assert.Contains("WorkbenchNav.ForAsync(ctx, me, state.On)", Read("dashboard", "CopilotInsights", "Pages", "AdminMenu.cs"));
+        Assert.Contains("var menu = await SiteMenu.ForAsync(Context, page);", layout);
         Assert.Contains("<div class=\"wb\">", layout);
     }
 

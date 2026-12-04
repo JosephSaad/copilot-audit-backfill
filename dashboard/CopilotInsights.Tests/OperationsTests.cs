@@ -393,7 +393,8 @@ public class PrivacyNavigationTests
         /* The name in the list is the title on the page: every name is some page's own title. */
         var titles = typeof(Pages.InsightsPage).Assembly.GetTypes().Where(t => !t.IsAbstract && typeof(Pages.InsightsPage).IsAssignableFrom(t))
             .Select(t => ((Pages.InsightsPage) System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(t)).Title).ToHashSet();
-        Assert.DoesNotContain(pages, p => !titles.Contains(p.Title));
+        /* But Access profiles: a tab of Access, kept in the list as the right an Admin grant limited to it names. */
+        Assert.DoesNotContain(pages, p => !titles.Contains(p.Title) && p.Path != Pages.Admin.AccessModel.ProfilesAddress);
     }
 
     [Fact]

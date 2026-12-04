@@ -238,7 +238,10 @@ public sealed class RegistryCommands(CommandRunner run, DecisionRecorder decisio
         => roleCode == Roles.PlatformOwner && insightsAdmin && platformOwnersToday == 0;
 
     public Task AssignRoleAsync(Guid idem, int personId, string roleCode, int? fundingOwnerId, DateTime? effectiveTo)
-        => run.RunAsync(idem, "role.assign", async uow =>
+        => run.RunAsync(idem, "role.assign", uow => AssignRoleAsync(uow, personId, roleCode, fundingOwnerId, effectiveTo));
+
+    /// <summary>One role given to one person, inside the caller's transaction: who may, the refusals and the audit row.</summary>
+    private async Task AssignRoleAsync(Uow uow, int personId, string roleCode, int? fundingOwnerId, DateTime? effectiveTo)
         {
             var first = FirstPlatformOwner(roleCode, Me.AppRoles.Contains(AppRoles.Admin), await uow.ScalarAsync<int>(PlatformOwnerHeldSql, new { today = Today }));
             if (personId == Me.PersonId && !first) throw new DomainException("You cannot assign a role to yourself. Another person with this permission assigns it.");
@@ -261,10 +264,13 @@ public sealed class RegistryCommands(CommandRunner run, DecisionRecorder decisio
                 "INSERT sec.RoleAssignment (PersonId, RoleCode, ScopeType, ScopeId, EffectiveFrom, EffectiveTo, Source, ReviewDueOn, GrantedByPersonId) VALUES (@personId, @roleCode, @scope, @fundingOwnerId, @today, @effectiveTo, 'WORKBENCH', @review, @me)",
                 new { personId, roleCode, scope, fundingOwnerId, today = Today, effectiveTo = effectiveTo?.Date, review = Today.AddYears(1), me = Me.PersonId });
             await run.AuditAsync(uow, "role.assign", "Person", personId, $"{roleCode} {scope} {fundingOwnerId}");
-        });
+        }
 
     public Task EndRoleAsync(Guid idem, Guid roleAssignmentPublicId)
-        => run.RunAsync(idem, "role.end", async uow =>
+        => run.RunAsync(idem, "role.end", uow => EndRoleAsync(uow, roleAssignmentPublicId));
+
+    /// <summary>One role assignment ended, inside the caller's transaction: who may, and the audit row.</summary>
+    private async Task EndRoleAsync(Uow uow, Guid roleAssignmentPublicId)
         {
             var ra = await uow.QuerySingleOrDefaultAsync<(int Id, string ScopeType, int? ScopeId, string RoleCode)>(
                 "SELECT RoleAssignmentId, ScopeType, ScopeId, RoleCode FROM sec.RoleAssignment WHERE PublicId = @roleAssignmentPublicId", new { roleAssignmentPublicId });
@@ -273,7 +279,57 @@ public sealed class RegistryCommands(CommandRunner run, DecisionRecorder decisio
             else run.Require(Permissions.RoleAssignCentral);
             await uow.ExecuteAsync("UPDATE sec.RoleAssignment SET EffectiveTo = @yesterday WHERE RoleAssignmentId = @Id AND (EffectiveTo IS NULL OR EffectiveTo >= @today)", new { yesterday = Today.AddDays(-1), today = Today, ra.Id });
             await run.AuditAsync(uow, "role.end", "RoleAssignment", roleAssignmentPublicId, ra.RoleCode);
+        }
+
+    /// <summary>What <see cref="SetCentralRolesAsync"/> changed, by role name.</summary>
+    public sealed record CentralRoleChange(IReadOnlyList<string> Assigned, IReadOnlyList<string> Ended)
+    {
+        public bool Nothing => Assigned.Count == 0 && Ended.Count == 0;
+    }
+
+    /// <summary>
+    /// What setting a person's central roles to <paramref name="wanted"/> comes to: the roles to assign (wanted, not
+    /// held) and the assignments to end (held through the Workbench, no longer wanted). A role held through an Entra
+    /// group is the group's: it is neither assigned again nor ended here. Pure, for the tests.
+    /// </summary>
+    public static (IReadOnlyList<string> Assign, IReadOnlyList<Guid> End) PlanCentralRoles(
+        IEnumerable<(Guid PublicId, string RoleCode, string Source)> held, IEnumerable<string> central, IEnumerable<string> wanted)
+    {
+        var has = held.ToList();
+        var want = wanted.ToHashSet(StringComparer.Ordinal);
+        return (central.Where(c => want.Contains(c) && has.All(h => h.RoleCode != c)).ToList(),
+                has.Where(h => h.Source != "ENTRA_GROUP" && !want.Contains(h.RoleCode)).Select(h => h.PublicId).ToList());
+    }
+
+    /// <summary>
+    /// A person's central roles set in one step: each role ticked that the person does not hold is assigned, and each
+    /// one assigned in the Workbench and no longer ticked is ended, all or nothing. Each change goes through the same
+    /// rules, refusals and audit rows as assigning or ending it by itself, and the stored role codes are the same.
+    /// Null when the same form was sent twice: the first one did the work.
+    /// </summary>
+    public async Task<CentralRoleChange?> SetCentralRolesAsync(Guid idem, int personId, IReadOnlyCollection<string> roleCodes, DateTime? effectiveTo)
+    {
+        CentralRoleChange? done = null;
+        await run.RunAsync(idem, "role.set", async uow =>
+        {
+            var central = (await uow.QueryAsync<(string RoleCode, string Name)>(
+                "SELECT RoleCode, Name FROM sec.RoleDefinition WHERE IsCentral = 1 AND ScopeType = @tenant ORDER BY SortOrder", new { tenant = ScopeTypes.Tenant })).ToList();
+            var unknown = roleCodes.FirstOrDefault(c => central.All(x => x.RoleCode != c));
+            if (unknown is not null) throw new DomainException("Unknown central role.");
+            var held = (await uow.QueryAsync<(Guid PublicId, string RoleCode, string Source)>(
+                """
+                SELECT ra.PublicId, ra.RoleCode, ra.Source FROM sec.RoleAssignment ra
+                WHERE ra.PersonId = @personId AND ra.ScopeType = @tenant AND (ra.EffectiveTo IS NULL OR ra.EffectiveTo >= @today)
+                """, new { personId, tenant = ScopeTypes.Tenant, today = Today })).ToList();
+            var (assign, end) = PlanCentralRoles(held, central.Select(c => c.RoleCode), roleCodes);
+            foreach (var code in assign) await AssignRoleAsync(uow, personId, code, null, effectiveTo);
+            foreach (var id in end) await EndRoleAsync(uow, id);
+            string Name(string code) => central.First(c => c.RoleCode == code).Name;
+            done = new CentralRoleChange([.. assign.Select(Name)], [.. held.Where(h => end.Contains(h.PublicId)).Select(h => Name(h.RoleCode))]);
+            return $"{assign.Count}|{end.Count}";
         });
+        return done;
+    }
 
     public Task AddDelegationAsync(Guid idem, Guid fundingOwnerPublicId, int delegatePersonId, decimal? maxCredits, DateTime from, DateTime? to, IReadOnlyList<int> envelopeIds, string? notes)
         => run.RunAsync(idem, "delegation.add", async uow =>

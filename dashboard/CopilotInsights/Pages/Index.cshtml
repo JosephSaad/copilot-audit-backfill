@@ -37,7 +37,9 @@
     {
         <div class="denied"><b>Set the top of the organization.</b> Nobody sees the whole organization by level until the CEO's sign-in (UPN) is set in <a href="/admin/access?tab=rules">Admin › Access › Rules</a>. Until then only people granted Organization do.</div>
     }
-    var groups = Nav.For(Model.Viewer, Model.PrivacyMode, Tenants.Many, Model.HiddenReports);
+    /* The menu's sections as the menu has them: the Workbench's sections (Copilot Seat Management) are areas like the
+       others, each with its card, and Admin is its few entries. */
+    var groups = (await SiteMenu.ForAsync(Model.HttpContext, Model)).Groups.ToList();
     @* Money found: saved to date and the high-confidence savings found a month, each opening Costs and savings, which
        shows the same figure. Only for those the page is for, and only once the ledger holds something. *@
     @if (Model.Ledger is { Any: true } led && groups.Any(g => g.Pages.Any(p => p.Path == "/leadership/costs")))

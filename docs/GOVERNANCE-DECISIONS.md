@@ -17,11 +17,11 @@ the Workbench's own decisions from before, with page names updated.
 | D6 | Two app registrations: the pipeline's (audit read) and the worker's (users, groups, access reviews, mail, Teams) | Each permission set is reviewed and granted on its own |
 | D7 | Version 3.0.0 | A new database, a Windows service and a new SQL Server requirement for one part |
 | | Off unless `ConnectionStrings:Governance` is set; then every `/workbench` address answers 404 | A client can install 3.0.0 with no governance setup and nothing changes |
-| | Pages under `/workbench/...`, in menu sections named Ownership and approvals, Approval queues, Ownership registry, Governance operations and Workbench settings | The dashboard already has a Governance section (AI apps, DLP, models and controls) |
+| | Pages under `/workbench/...`, in menu sections named Ownership and approvals, Approval queues, Ownership registry, Governance operations and Workbench settings (from 3.9.0 the settings pages are in the menu's Admin section) | The dashboard already has a Governance section (AI apps, DLP, models and controls) |
 | | The seat read takes Copilot activity from the dashboard's own records when it can read them, else Microsoft's usage report | It covers every loaded day and never hides names |
 | | From 3.0.0 the governance database follows the dashboard's schema rule: additive only | Reports and the client's data survive every upgrade |
 
-**Seats (D1).** `core.SeatReservation`, by line of business, is the record. With the Workbench on, Insights' Leadership › Copilot reservations and Licensing › Reservation holders read it; Insights' own register (`dash.Reservation` and its rate and snapshots) keeps its rows and columns but is no longer edited, and its nightly snapshot adds nothing (`dash.Setting` *SeatModel* = `Governance`). Workbench settings › Seat groups offers the register's rows once, as each funding owner's first reservation, recorded by the FinOps lead through the Workbench's own command.
+**Seats (D1).** `core.SeatReservation`, by line of business, is the record. With the Workbench on, Insights' Leadership › Copilot reservations and Licensing › Reservation holders read it; Insights' own register (`dash.Reservation` and its rate and snapshots) keeps its rows and columns but is no longer edited, and its nightly snapshot adds nothing (`dash.Setting` *SeatModel* = `Governance`). Admin › Seat management setup › Seat groups offers the register's rows once, as each funding owner's first reservation, recorded by the FinOps lead through the Workbench's own command.
 
 ## Open decisions (architecture section 15.2)
 
@@ -106,7 +106,7 @@ apply to the database and the worker.
 
 | Item | Choice | Why |
 |---|---|---|
-| Business calendar | Canadian federal statutory holidays, with the observed Monday when a holiday falls on a weekend; time zone Eastern | The demo institution is a Toronto bank; replace with the institution's own calendar in Workbench settings › SLAs and escalation |
+| Business calendar | Canadian federal statutory holidays, with the observed Monday when a holiday falls on a weekend; time zone Eastern | The demo institution is a Toronto bank; replace with the institution's own calendar in Admin › Workbench setup › SLAs and escalation |
 | Envelope period | The calendar year | The seed must produce envelopes active today; set the institution's fiscal year in production |
 | The real administrator | Workbench administrator and auditor only | Administrators cannot decide (SoD5); business personas are used through the test-only Act as switch |
 | Personas | 46 fictional people, `@example.invalid` mail, flagged synthetic | No real personal data in the demo |

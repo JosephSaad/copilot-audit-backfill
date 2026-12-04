@@ -1,7 +1,7 @@
 @model string?
 @{
     var req = ViewContext.HttpContext.Request;
-    var keep = new[] { "sort", "desc", "state", "open", "type", "role", "from", "to", "action", "campaign", "all" };
+    var keep = new[] { "tab", "edit", "sort", "desc", "state", "open", "type", "role", "from", "to", "action", "campaign", "all" };
 }
 <div class="table-tools">
     <form method="get" role="search">
@@ -17,7 +17,7 @@
         <button class="btn btn-small btn-ghost" type="submit">Search</button>
         @if (!string.IsNullOrEmpty(Model))
         {
-            <a class="btn btn-small btn-ghost" href="@req.Path">Clear</a>
+            <a class="btn btn-small btn-ghost" href="@(req.Path + (req.Query.TryGetValue("tab", out var part) && !string.IsNullOrEmpty(part) ? "?tab=" + Uri.EscapeDataString(part.ToString()) : ""))">Clear</a>
         }
     </form>
 </div>

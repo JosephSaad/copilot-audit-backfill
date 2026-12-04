@@ -4,7 +4,7 @@ using Governance.Application.Data;
 namespace Governance.Application.Commands;
 
 /// <summary>
-/// The Workbench's own settings (ref.Setting) changed on Workbench settings › Settings, each checked here so a value the
+/// The Workbench's own settings (ref.Setting) changed on Admin › Settings › Seat management settings, each checked here so a value the
 /// worker or the pages cannot read is refused on the page. The seat settings are on Seat groups, intake on the Intake
 /// switch, and the setup steps' records are written by the steps themselves: none of those is changed here.
 /// </summary>

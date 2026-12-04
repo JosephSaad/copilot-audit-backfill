@@ -15,7 +15,7 @@ them.
 They are with the rest of the product's documents, in the repository's `docs` folder:
 
 - [OPERATIONS.md, Governance Workbench](../docs/OPERATIONS.md#governance-workbench): turning it on, who grants
-  which role, every Workbench settings page, every worker job and the ledger digest.
+  which role, every Workbench admin page, every worker job and the ledger digest.
 - [DASHBOARD.md, Governance Workbench pages](../docs/DASHBOARD.md#governance-workbench-pages): every page and
   who sees it.
 - [GOVERNANCE-USER-GUIDE.md](../docs/GOVERNANCE-USER-GUIDE.md): where each role starts and what it does.

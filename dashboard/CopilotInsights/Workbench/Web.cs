@@ -93,10 +93,16 @@ public sealed class HelpTagHelper(HelpText texts) : TagHelper
     private static string Enc(string s) => System.Net.WebUtility.HtmlEncode(s);
 }
 
-/// <summary>&lt;idem /&gt; adds the idempotency key every form post carries (wf.CommandLog).</summary>
+/// <summary>
+/// &lt;idem /&gt; adds the idempotency key every form post carries (wf.CommandLog) and, on a page shown a part at a
+/// time, the part the form was sent from, so the page comes back to it.
+/// </summary>
 [HtmlTargetElement("idem", TagStructure = TagStructure.WithoutEndTag)]
 public sealed class IdemTagHelper : TagHelper
 {
+    [HtmlAttributeNotBound, Microsoft.AspNetCore.Mvc.ViewFeatures.ViewContext]
+    public Microsoft.AspNetCore.Mvc.Rendering.ViewContext? ViewContext { get; set; }
+
     public override void Process(TagHelperContext context, TagHelperOutput output)
     {
         output.TagName = "input";
@@ -104,6 +110,8 @@ public sealed class IdemTagHelper : TagHelper
         output.Attributes.SetAttribute("type", "hidden");
         output.Attributes.SetAttribute("name", "__idem");
         output.Attributes.SetAttribute("value", Guid.NewGuid().ToString());
+        if (ViewContext?.ViewData.Model is GovPage { Parts.Count: > 0 } page)
+            output.PostElement.AppendHtml($"<input type=\"hidden\" name=\"tab\" value=\"{System.Net.WebUtility.HtmlEncode(page.Tab)}\" />");
     }
 }
 
@@ -136,6 +144,29 @@ public abstract class GovPage : PageModel
 
     public ListQuery Query => new(Search, Sort, Desc, Math.Max(1, PageNo));
 
+    /// <summary>The part of the page asked for (?tab=), as sent; <see cref="Tab"/> is the part shown.</summary>
+    [BindProperty(SupportsGet = true, Name = "tab")] public string? TabAsked { get; set; }
+
+    /// <summary>A long page's parts, shown one at a time as tabs (links, so they work without script). None: the page is shown whole.</summary>
+    public virtual IReadOnlyList<CopilotInsights.Pages.PageTab> Parts => [];
+
+    /// <summary>The part shown: the one asked for where the page has it, else the first.</summary>
+    public string Tab => Parts.Count == 0 ? "" : Parts.FirstOrDefault(p => string.Equals(p.Key, TabAsked, StringComparison.OrdinalIgnoreCase))?.Key ?? Parts[0].Key;
+
+    /// <summary>Whether a part is the one shown. Not a handler: Razor Pages would take a public On... method for one.</summary>
+    [NonHandler] public bool OnTab(string key) => Parts.Count == 0 || Tab == key;
+
+    /// <summary>Where an admin page is, for the line above its title: Admin, then its entry of the Admin menu.</summary>
+    public string AdminCrumb => CopilotInsights.Pages.AdminMenu.Crumb(Request.Path, SeatsOnly);
+
+    /// <summary>Back to this page after a change, on the part the form was sent from, at <paramref name="fragment"/> when given.</summary>
+    protected IActionResult Back(string? fragment = null, object? values = null)
+    {
+        var route = new Microsoft.AspNetCore.Routing.RouteValueDictionary(values);
+        if (Parts.Count > 0 && Tab != Parts[0].Key) route["tab"] = Tab;
+        return RedirectToPage(null, null, route, fragment);
+    }
+
     protected ILogger Log => HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(GetType());
 
     /// <summary>Runs a command, then redirects (post-redirect-get). Business refusals show as they are; anything else as an incident reference.</summary>
@@ -145,12 +176,12 @@ public abstract class GovPage : PageModel
         {
             await action();
             Flash = success;
-            return next?.Invoke() ?? RedirectToPage();
+            return next?.Invoke() ?? Back();
         }
         catch (DomainException ex) { FlashError = ex.Message; }
         catch (ConcurrencyException ex) { FlashError = ex.Message; }
         catch (Exception ex) { FlashError = Incident.Note(Log, ex, what); }
-        return RedirectToPage();
+        return Back();
     }
 
     protected async Task<IActionResult> Act<T>(Func<Task<T>> action, Func<T, string> success, Func<T, IActionResult>? next = null, string what = "saving your change")
@@ -159,12 +190,12 @@ public abstract class GovPage : PageModel
         {
             var r = await action();
             Flash = success(r);
-            return next?.Invoke(r) ?? RedirectToPage();
+            return next?.Invoke(r) ?? Back();
         }
         catch (DomainException ex) { FlashError = ex.Message; }
         catch (ConcurrencyException ex) { FlashError = ex.Message; }
         catch (Exception ex) { FlashError = Incident.Note(Log, ex, what); }
-        return RedirectToPage();
+        return Back();
     }
 
     /// <summary>

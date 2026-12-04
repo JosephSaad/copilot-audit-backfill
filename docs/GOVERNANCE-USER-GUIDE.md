@@ -2,11 +2,11 @@
 
 The Governance Workbench is part of Copilot Insights. Its pages are in the same site, under `/workbench`, in
 the navigation's sections after the dashboard's: Ownership and approvals, Approval queues, Ownership registry,
-Governance operations and Workbench settings. You sign in as you do for the dashboard. [DASHBOARD.md](DASHBOARD.md#governance-workbench-pages)
+and Governance operations; its admin pages are in the menu's Admin section (3.9.0). You sign in as you do for the dashboard. [DASHBOARD.md](DASHBOARD.md#governance-workbench-pages)
 lists every page.
 
-**Copilot seats only (3.6.0).** Unless an administrator has turned the whole Workbench back on (Workbench settings ›
-Settings › *What the Workbench is used for*), the Workbench does one thing: it shows each line of business's Copilot
+**Copilot seats only (3.6.0).** Unless an administrator has turned the whole Workbench back on (Admin › Settings ›
+Seat management settings › *What the Workbench is used for*), the Workbench does one thing: it shows each line of business's Copilot
 license holders and how they use Copilot. Its menu has one section, *Copilot Seat Management*; the journeys
 below (requests, approvals, workloads, envelopes, recertification and the rest) are not offered, and their addresses
 open Copilot seats. The LOB seat admin and FinOps sections below still apply; a line of business is active once it is
@@ -133,12 +133,12 @@ The dashboard shows the same seats: Leadership › Copilot reservations, by line
 ## Platform Owner and Steering
 
 - **You do:** own the catalog, templates and the Workbench; approve RACI and template versions together
-  (two different people); open intake once setup is done. You reach Workbench settings › RACI, Intake switch,
+  (two different people); open intake once setup is done. You reach Admin › Workbench setup › RACI, Intake switch,
   Workbench roles, Wording and Seat groups without the Admin role.
 
 ## Workbench administrator (Admin)
 
-- **You do:** configuration, integrations, notification wording and roles, on the Workbench settings pages.
+- **You do:** configuration, integrations, notification wording and roles, on the Workbench's admin pages (in the menu's Admin section).
   An Insights administrator is a Workbench administrator.
 - **Never here:** approve business decisions or change decision records.
 

@@ -175,10 +175,11 @@ public class Release390Tests
     public void Every_tab_has_panels_and_every_panel_group_a_tab(string file, int pages)
     {
         var src = Read("Pages", "Admin", file);
-        var lines = Regex.Matches(src, @"IReadOnlyList<PageTab> Tabs => \[(.*)\];");
+        /* A page's tabs, or its parts where the menu lists them too (Health, Access). */
+        var lines = Regex.Matches(src, @"IReadOnlyList<PageTab> (?:Tabs =>|Parts =) \[(.*)\];");
         Assert.Equal(pages, lines.Count);
         var named = lines.SelectMany(l => Regex.Matches(l.Groups[1].Value, "new\\(\"([a-z]+)\", \"([^\"]+)\"\\)")).Select(m => m.Groups[1].Value).ToList();
-        var used = Regex.Matches(src, "OnTab\\(\"([a-z]+)\"\\)").Select(m => m.Groups[1].Value).Distinct().ToList();
+        var used = Regex.Matches(src, "\\bOn(?:Tab)?\\(\"([a-z]+)\"\\)").Select(m => m.Groups[1].Value).Distinct().ToList();
         Assert.Equal(named.Distinct().Order(), used.Order());
         /* A page has two tabs or more, and no tab twice. */
         foreach (Match l in lines)
@@ -247,5 +248,172 @@ public class Release390Tests
                      .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) && !f.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar)))
             foreach (Match m in Regex.Matches(File.ReadAllText(f), @"[^.\r\n]*\b(set|price|currency|default \d+ days)\b[^.\r\n]*Admin › Access\b[^.\r\n]*"))
                 Assert.True(Regex.IsMatch(m.Value, "organization|level|group size|grant|role|section|open the dashboard", RegexOptions.IgnoreCase), $"{Path.GetFileName(f)}: {m.Value.Trim()}");
+    }
+
+    /* ---- The Workbench's admin pages: the same tabs, messages and one editor a person ---------------- */
+
+    static readonly Guid A = Guid.Parse("11111111-1111-1111-1111-111111111111"), B = Guid.Parse("22222222-2222-2222-2222-222222222222"), C = Guid.Parse("33333333-3333-3333-3333-333333333333");
+    static readonly string[] Central = ["PLATFORM_OWNER", "FINOPS_LEAD", "WORKBENCH_ADMIN", "AUDITOR"];
+
+    [Fact]
+    public void Saving_a_persons_central_roles_assigns_what_is_new_and_ends_what_is_no_longer_ticked()
+    {
+        var held = new[] { (A, "FINOPS_LEAD", "WORKBENCH"), (B, "AUDITOR", "WORKBENCH") };
+        var (assign, end) = Governance.Application.Commands.RegistryCommands.PlanCentralRoles(held, Central, ["FINOPS_LEAD", "WORKBENCH_ADMIN"]);
+        Assert.Equal(["WORKBENCH_ADMIN"], assign);
+        Assert.Equal([B], end);
+    }
+
+    [Fact]
+    public void Saving_what_is_already_held_changes_nothing()
+    {
+        var held = new[] { (A, "FINOPS_LEAD", "WORKBENCH"), (B, "AUDITOR", "ENTRA_GROUP") };
+        var (assign, end) = Governance.Application.Commands.RegistryCommands.PlanCentralRoles(held, Central, ["FINOPS_LEAD"]);
+        Assert.Empty(assign);
+        Assert.Empty(end);
+    }
+
+    [Fact]
+    public void A_role_held_through_an_Entra_group_is_neither_ended_nor_assigned_again()
+    {
+        var held = new[] { (A, "AUDITOR", "ENTRA_GROUP"), (B, "PLATFORM_OWNER", "WORKBENCH"), (C, "FINOPS_LEAD", "IMPORT") };
+        /* The group's role is left whether its box came back ticked or not (a box that cannot be changed is not sent). */
+        var (assign, end) = Governance.Application.Commands.RegistryCommands.PlanCentralRoles(held, Central, []);
+        Assert.Empty(assign);
+        Assert.Equal([B, C], end);
+        (assign, end) = Governance.Application.Commands.RegistryCommands.PlanCentralRoles(held, Central, ["AUDITOR", "PLATFORM_OWNER", "FINOPS_LEAD"]);
+        Assert.Empty(assign);
+        Assert.Empty(end);
+    }
+
+    [Fact]
+    public void Roles_are_assigned_in_the_lists_order_and_only_central_ones()
+    {
+        var (assign, _) = Governance.Application.Commands.RegistryCommands.PlanCentralRoles([], Central, ["AUDITOR", "LOB_CHAMPION", "PLATFORM_OWNER"]);
+        Assert.Equal(["PLATFORM_OWNER", "AUDITOR"], assign);
+    }
+
+    [Fact]
+    public void The_one_step_save_goes_through_the_same_rules_as_assigning_and_ending_one_role()
+    {
+        var commands = File.ReadAllText(Path.Combine(Root(), "governance", "src", "Governance.Application", "Commands", "RegistryCommands.cs"));
+        var set = commands[commands.IndexOf("public async Task<CentralRoleChange?> SetCentralRolesAsync", StringComparison.Ordinal)..];
+        set = set[..set.IndexOf("\n    }", StringComparison.Ordinal)];
+        /* Nothing is written here but through the two methods the single commands use, in one transaction. */
+        Assert.Contains("await AssignRoleAsync(uow, personId, code, null, effectiveTo);", set);
+        Assert.Contains("await EndRoleAsync(uow, id);", set);
+        Assert.DoesNotContain("INSERT", set);
+        Assert.DoesNotContain("UPDATE", set);
+        Assert.Contains("=> run.RunAsync(idem, \"role.assign\", uow => AssignRoleAsync(uow, personId, roleCode, fundingOwnerId, effectiveTo));", commands);
+        Assert.Contains("=> run.RunAsync(idem, \"role.end\", uow => EndRoleAsync(uow, roleAssignmentPublicId));", commands);
+        /* The refusals are where they were. */
+        Assert.Contains("if (!first) run.Require(Permissions.RoleAssignCentral, null, \"The Platform Owner assigns central roles.\");", commands);
+        Assert.Contains("You cannot assign a role to yourself.", commands);
+        Assert.Contains("else run.Require(Permissions.RoleAssignCentral);", commands);
+        /* The role codes stored are the ones the role list holds. */
+        Assert.Contains("VALUES (@personId, @roleCode, @scope, @fundingOwnerId, @today, @effectiveTo, 'WORKBENCH', @review, @me)", commands);
+    }
+
+    [Fact]
+    public void The_people_tab_lists_each_person_once_with_what_they_hold_today()
+    {
+        var today = new DateTime(2026, 12, 4);
+        Governance.Application.Queries.RoleAssignmentRow Row(int person, string name, string code, string source, DateTime from, DateTime? to = null) =>
+            new() { PersonId = person, PersonName = name, Upn = name.ToLowerInvariant() + "@contoso.com", RoleCode = code, RoleName = code, Source = source, EffectiveFrom = from, EffectiveTo = to };
+        var holders = Governance.Web.Pages.Admin.RolesModel.HoldersOf(
+        [
+            Row(2, "Jo", "AUDITOR", "WORKBENCH", today.AddDays(-30)),
+            Row(1, "Avery", "FINOPS_LEAD", "ENTRA_GROUP", today.AddDays(-9)),
+            Row(1, "Avery", "PLATFORM_OWNER", "WORKBENCH", today.AddDays(-9), today),
+            Row(1, "Avery", "AUDITOR", "WORKBENCH", today.AddDays(-90), today.AddDays(-1)),   // ended yesterday
+            Row(1, "Avery", "STEERING", "WORKBENCH", today.AddDays(1)),                       // starts tomorrow
+            Row(3, "Kim", "AUDITOR", "WORKBENCH", today.AddDays(-90), today.AddDays(-20)),
+        ], today);
+        Assert.Equal(["Avery", "Jo"], holders.Select(h => h.Name));
+        Assert.Equal([("FINOPS_LEAD", "FINOPS_LEAD", true), ("PLATFORM_OWNER", "PLATFORM_OWNER", false)], holders[0].Roles);
+    }
+
+    [Theory]
+    [InlineData("Platform Owner;Auditor", "", "Assigned: Platform Owner, Auditor.")]
+    [InlineData("", "FinOps lead", "Ended: FinOps lead.")]
+    [InlineData("Auditor", "FinOps lead", "Assigned: Auditor. Ended: FinOps lead.")]
+    [InlineData("", "", "Nothing changed: the person holds exactly these roles.")]
+    public void A_save_says_what_it_did(string assigned, string ended, string said)
+    {
+        static string[] List(string s) => s.Length == 0 ? [] : s.Split(';');
+        Assert.Equal(said, Governance.Web.Pages.Admin.RolesModel.Said(new(List(assigned), List(ended))));
+        Assert.Equal("Central roles saved.", Governance.Web.Pages.Admin.RolesModel.Said(null));
+    }
+
+    [Fact]
+    public void Long_Workbench_admin_pages_show_a_part_at_a_time_and_a_form_returns_to_its_part()
+    {
+        var web = Read("Workbench", "Web.cs");
+        /* The part is a link (no script), carried by every form, and kept by the redirect after a change. */
+        Assert.Contains("<input type=\\\"hidden\\\" name=\\\"tab\\\"", web);
+        Assert.Contains("[BindProperty(SupportsGet = true, Name = \"tab\")] public string? TabAsked { get; set; }", web);
+        /* A public method named On... is a handler to Razor Pages unless it says otherwise: the page would not open. */
+        Assert.Contains("[NonHandler] public bool OnTab(string key)", web);
+        Assert.Equal(4, Regex.Matches(web, @"\?\? Back\(\);|return Back\(\);").Count);
+        var tabs = Read("Pages", "Workbench", "_Tabs.cshtml");
+        Assert.Contains("<nav class=\"tabs\"", tabs);
+        Assert.Contains("aria-current=", tabs);
+        foreach (var (file, keys) in new[] { ("Roles.cshtml", new[] { "people", "assignments", "groups" }), ("SeatGroups.cshtml", ["groups", "import", "environments", "skus", "settings"]) })
+        {
+            var page = Read("Pages", "Workbench", "Admin", file);
+            Assert.Contains("<partial name=\"_Tabs\" model=\"Model\" />", page);
+            foreach (var k in keys) Assert.Contains($"@if (Model.OnTab(\"{k}\"))", page);
+            /* Nothing of the page is outside a part: after the tabs, every top-level block opens with its part. */
+            var body = page[page.IndexOf("<partial name=\"_Tabs\"", StringComparison.Ordinal)..];
+            Assert.Equal(keys.Length, Regex.Matches(body, @"(?m)^@if \(Model\.OnTab\(").Count);
+            Assert.DoesNotMatch(@"(?m)^<(div|h2|form|table)", body);
+        }
+        /* A search and its Clear stay on the part. */
+        var search = Read("Pages", "Workbench", "_Search.cshtml");
+        Assert.Contains("var keep = new[] { \"tab\", \"edit\",", search);
+        var models = Read("Pages", "Workbench", "Admin", "SeatGroups.cshtml.cs") + Read("Pages", "Workbench", "Admin", "Admin.cshtml.cs");
+        Assert.DoesNotContain("RedirectToPage(", Read("Pages", "Workbench", "Admin", "SeatGroups.cshtml.cs"));
+        Assert.Contains("public override IReadOnlyList<CopilotInsights.Pages.PageTab> Parts", models);
+    }
+
+    [Fact]
+    public void What_a_Workbench_change_did_stays_in_view_where_the_page_was_left()
+    {
+        var css = Read("wwwroot", "workbench.css");
+        Assert.Matches(@"\.wb > \.alert-ok, \.wb > \.alert-bad \{ position: sticky; top: 8px;", css);
+        /* A form or card with an id is a place the script keeps, as a panel is; and it opens under the message. */
+        Assert.Contains("el.closest('section.panel[id], .wb form[id], .wb .card[id]')", Read("wwwroot", "site.js"));
+        Assert.Contains(".wb form[id], .wb .card[id] { scroll-margin-top:", css);
+        var layout = Read("Pages", "Shared", "_Layout.cshtml");
+        Assert.Contains("<div class=\"alert alert-ok\" role=\"status\">", layout);
+        Assert.Contains("<div class=\"alert alert-bad\" role=\"alert\">", layout);
+    }
+
+    [Fact]
+    public void A_Workbench_admin_page_says_where_it_is_under_Admin()
+    {
+        foreach (var f in Directory.GetFiles(Path.Combine(Root(), "dashboard", "CopilotInsights", "Pages", "Workbench", "Admin"), "*.cshtml"))
+        {
+            var page = File.ReadAllText(f);
+            Assert.DoesNotContain("<div class=\"crumbs\">Workbench settings</div>", page);
+            Assert.Contains("<div class=\"crumbs\">@Model.AdminCrumb</div>", page);
+        }
+        Assert.Equal("Admin › Access", CopilotInsights.Pages.AdminMenu.Crumb("/workbench/Admin/Roles"));
+        Assert.Equal("Admin › Seat management setup", CopilotInsights.Pages.AdminMenu.Crumb("/workbench/Admin/SeatGroups"));
+        Assert.Equal("Admin › Workbench setup", CopilotInsights.Pages.AdminMenu.Crumb("/workbench/Admin/Raci", seatsOnly: false));
+        Assert.Equal("Admin › Settings", CopilotInsights.Pages.AdminMenu.Crumb("/workbench/Admin/Settings"));
+    }
+
+    /* ---- The start page ------------------------------------------------------------------------------- */
+
+    [Fact]
+    public void The_start_page_has_a_card_for_every_section_of_the_menu_the_Workbenchs_included()
+    {
+        var index = Read("Pages", "Index.cshtml");
+        Assert.Contains("var groups = (await SiteMenu.ForAsync(Model.HttpContext, Model)).Groups.ToList();", index);
+        Assert.DoesNotContain("IsWorkbenchPath", index);
+        Assert.Contains("@foreach (var g in groups)", index);
+        /* The section has its color on a card as in the menu. */
+        Assert.Contains("[data-grp=\"Copilot Seat Management\"] { --sec:", Read("wwwroot", "site.css"));
     }
 }

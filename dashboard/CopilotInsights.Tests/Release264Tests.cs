@@ -119,19 +119,24 @@ public class AdminPagesTests
     {
         var page = Source.Read("Pages", "Admin", "Admin.cs");
         Assert.Contains("only a full administrator can grant Admin.", page);
-        Assert.Contains("only a full administrator can remove Admin.", page);
+        /* The editor gives, limits and removes Admin for a full administrator only: for anyone else it is not among the roles a save touches. */
+        Assert.Contains("|| (AccessRules.IsOlder(r) && rows.Any(x => Is(x.Role, r))) || (r == Roles.Admin && Viewer.IsAdmin)).ToList();", page);
+        Assert.Contains("Admin is given, limited and removed by a full administrator.", page);
         Assert.Contains("only a full administrator can remove Admin, and someone selected holds it.", page);
         Assert.Contains("you cannot limit your own Admin role", page);
         /* The Admin tick box is offered to full administrators only. */
-        Assert.Contains("(r == Roles.Admin && Viewer.IsAdmin)", page);
+        Assert.Matches(@"if \(Viewer\.IsAdmin\)\s+other \+= ""<fieldset class=\\""roles\\""><legend>Admin</legend>"" \+ RoleBox\(Roles\.Admin\)", page);
     }
 
     [Fact]
     public void Every_admin_check_goes_by_the_page()
     {
         var page = Source.Read("Pages", "InsightsPage.cs");
-        Assert.Contains("AdminOnly && !Viewer.CanAdmin(Request.Path)", page);
-        Assert.Contains("if (!Viewer.CanAdmin(Request.Path))", Source.Method(page, "AdminChangeAsync"));
+        /* By the page's address, unless the page holds the parts of two addresses (Access, with Profiles) and says so itself. */
+        Assert.Contains("protected virtual bool MayOpenAdmin => Viewer.CanAdmin(Request.Path);", page);
+        Assert.Contains("protected virtual bool MayChangeAdmin => Viewer.CanAdmin(Request.Path);", page);
+        Assert.Contains("AdminOnly && !MayOpenAdmin", page);
+        Assert.Contains("if (!MayChangeAdmin)", Source.Method(page, "AdminChangeAsync"));
         Assert.Contains("page.Admin ? viewer.CanAdmin(page.Path)", Source.Read("Pages", "Nav.cs"));
         Assert.Contains("!viewer.Admitted && !viewer.AnyAdmin", Source.Read("Program.cs"));
         Assert.Contains("viewer.CanAdmin(\"/admin/\" + name)", Source.Read("Infrastructure", "DataApi.cs"));

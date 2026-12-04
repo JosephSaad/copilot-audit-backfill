@@ -27,6 +27,13 @@ public class SeatGroupsModel(SeatQueries seats, SeatCommands commands, RegistryQ
     public SeatGroupRow? Editing { get; private set; }
     public bool CanEdit => Principal.Can(Permissions.AdminConfigure) || Principal.Can(Permissions.RegistryEdit);
 
+    /* The page a part at a time. "First reservations" is offered while there is something to start from, and to the form
+       sent from it. */
+    static readonly IReadOnlyList<CopilotInsights.Pages.PageTab> AllParts =
+        [new("groups", "Seat groups"), new("import", "First reservations"), new("environments", "Copilot Studio environments"), new("skus", "Copilot SKUs"), new("settings", "Seat settings")];
+    public override IReadOnlyList<CopilotInsights.Pages.PageTab> Parts =>
+        ImportOffered || string.Equals(TabAsked, "import", StringComparison.OrdinalIgnoreCase) ? AllParts : [.. AllParts.Where(t => t.Key != "import")];
+
     public static readonly IReadOnlyDictionary<string, (string Label, string Help)> Purposes = new Dictionary<string, (string, string)>
     {
         ["LICENSE"] = ("License group", "Group-based licensing assigns the Copilot add-on to its members. Shared by every LOB."),
@@ -49,12 +56,12 @@ public class SeatGroupsModel(SeatQueries seats, SeatCommands commands, RegistryQ
     /// </summary>
     public async Task<IActionResult> OnPostEnvironmentsAsync(IFormFile? file)
     {
-        if (!CanEdit) { FlashError = "The Platform Owner or a Workbench administrator uploads the personal environments list."; return RedirectToPage(null, null, "environments"); }
-        if (file is null || file.Length == 0 || file.Length > 10 * 1024 * 1024) { FlashError = "Choose the list's CSV export, up to 10 MB."; return RedirectToPage(null, null, "environments"); }
+        if (!CanEdit) { FlashError = "The Platform Owner or a Workbench administrator uploads the personal environments list."; return Back("environments"); }
+        if (file is null || file.Length == 0 || file.Length > 10 * 1024 * 1024) { FlashError = "Choose the list's CSV export, up to 10 MB."; return Back("environments"); }
         string csv;
         using (var reader = new StreamReader(file.OpenReadStream(), System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true)) csv = await reader.ReadToEndAsync();
         var parsed = StudioEnvironments.Parse(csv);
-        if (parsed.Rows.Count == 0) { FlashError = parsed.Problem ?? "No sign-in names were found in the file."; return RedirectToPage(null, null, "environments"); }
+        if (parsed.Rows.Count == 0) { FlashError = parsed.Problem ?? "No sign-in names were found in the file."; return Back("environments"); }
         try
         {
             await StudioEnvironments.SaveAsync(insights, parsed, "Upload", Me.Upn ?? Me.DisplayName, Path.GetFileName(file.FileName));
@@ -66,18 +73,30 @@ public class SeatGroupsModel(SeatQueries seats, SeatCommands commands, RegistryQ
         {
             FlashError = "The list could not be saved. " + CopilotInsights.Infrastructure.Incident.Note(Log, ex, "saving the personal environments list");
         }
-        return RedirectToPage(null, null, "environments");
+        return Back("environments");
     }
 
     public async Task OnGetAsync()
     {
-        try { Environments = await StudioEnvironments.LatestAsync(insights); }
-        catch (Exception ex) { CopilotInsights.Infrastructure.Incident.Note(Log, ex, "reading the personal environments list's last load"); }
-        Groups = await seats.GroupsAsync();
-        Skus = await seats.SkusAsync();
-        Settings = await seats.SeatSettingRowsAsync();
-        Lobs = await registry.FundingOwnerOptionsAsync();
-        if (EditId is Guid g) Editing = Groups.FirstOrDefault(x => x.PublicId == g);
+        /* Whether there is something to start from decides the parts, so it is read first; then what the part shown needs. */
+        await ImportAsync();
+        if (OnTab("environments"))
+        {
+            try { Environments = await StudioEnvironments.LatestAsync(insights); }
+            catch (Exception ex) { CopilotInsights.Infrastructure.Incident.Note(Log, ex, "reading the personal environments list's last load"); }
+        }
+        if (OnTab("groups"))
+        {
+            Groups = await seats.GroupsAsync();
+            Lobs = await registry.FundingOwnerOptionsAsync();
+            if (EditId is Guid g) Editing = Groups.FirstOrDefault(x => x.PublicId == g);
+        }
+        if (OnTab("skus")) Skus = await seats.SkusAsync();
+        if (OnTab("settings")) Settings = await seats.SeatSettingRowsAsync();
+    }
+
+    async Task ImportAsync()
+    {
         try
         {
             ImportRows = await import.RowsAsync();
@@ -97,11 +116,11 @@ public class SeatGroupsModel(SeatQueries seats, SeatCommands commands, RegistryQ
     /// </summary>
     public async Task<IActionResult> OnPostImportAsync(List<string>? org, List<string>? owner)
     {
-        if (!CanImport) { FlashError = "FinOps records a line of business's first seat reservation: someone with the FinOps role confirms this."; return RedirectToPage(); }
+        if (!CanImport) { FlashError = "FinOps records a line of business's first seat reservation: someone with the FinOps role confirms this."; return Back(); }
         var chosen = new Dictionary<string, Guid>(StringComparer.Ordinal);
         for (var i = 0; i < Math.Min(org?.Count ?? 0, owner?.Count ?? 0); i++)
             if (!string.IsNullOrWhiteSpace(org![i]) && Guid.TryParse(owner![i], out var g)) chosen[org[i]] = g;
-        if (chosen.Count == 0) { FlashError = "Choose a funding owner for at least one row: rows left without one are not copied."; return RedirectToPage(); }
+        if (chosen.Count == 0) { FlashError = "Choose a funding owner for at least one row: rows left without one are not copied."; return Back(); }
         var done = new List<string>();
         var notDone = new List<string>();
         try
@@ -122,16 +141,16 @@ public class SeatGroupsModel(SeatQueries seats, SeatCommands commands, RegistryQ
         {
             FlashError = Incident.Note(Log, ex, "starting the seat reservations from AI Insights' register") +
                          (done.Count > 0 ? $" Recorded before it stopped: {string.Join("; ", done)}." : "");
-            return RedirectToPage();
+            return Back();
         }
         if (done.Count > 0) Flash = $"First reservations recorded from AI Insights' register: {string.Join("; ", done)}. Later changes go through a seat reservation request.";
         if (notDone.Count > 0) FlashError = "Not recorded: " + string.Join(" ", notDone);
-        return RedirectToPage();
+        return Back();
     }
 
     public Task<IActionResult> OnPostSaveAsync(Guid? id, string displayName, string purpose, int? fundingOwnerId, string? oimRoleName, string source, bool purposeConfirmed, string? notes, Guid? entraGroupId)
         => Act(() => commands.SaveGroupAsync(Idem, id, new SeatGroupInput(displayName, purpose, fundingOwnerId, oimRoleName, source, purposeConfirmed, notes, entraGroupId)),
-            id is null ? "Group added. The next license read finds it in Entra by name." : "Group mapping changed. The old mapping is kept in history.", () => RedirectToPage(new { edit = (Guid?)null }));
+            id is null ? "Group added. The next license read finds it in Entra by name." : "Group mapping changed. The old mapping is kept in history.", () => Back());
 
     public Task<IActionResult> OnPostEndAsync(Guid id) => Act(() => commands.EndGroupAsync(Idem, id), "Group mapping ended.");
 

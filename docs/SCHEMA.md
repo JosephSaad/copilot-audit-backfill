@@ -906,7 +906,7 @@ Indexes and constraints:
 
 ### audit.MicrosoftGroup
 
-*Table.* One row per Microsoft group for reporting (3.8.4): the Microsoft 365, Teams or Entra groups listed on Workbench settings › Seat groups with that purpose, read each night by tools\Import-MicrosoftGroups.ps1 with an app of its own (GroupMember.Read.All). Ad hoc reporting lists them in its group box. A group taken off the list is removed with its members.
+*Table.* One row per Microsoft group for reporting (3.8.4): the Microsoft 365, Teams or Entra groups listed on Admin › Seat management setup › Seat groups with that purpose, read each night by tools\Import-MicrosoftGroups.ps1 with an app of its own (GroupMember.Read.All). Ad hoc reporting lists them in its group box. A group taken off the list is removed with its members.
 
 **Script** `Create-CopilotEnrichmentSchema.sql` · **In** Copilot database
 

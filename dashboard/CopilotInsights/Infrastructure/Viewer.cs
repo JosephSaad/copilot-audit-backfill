@@ -232,6 +232,14 @@ public static class AccessRules
         return a;
     }
 
+    /// <summary>
+    /// The roles granted before sections were: each opens its own sections with their lists that name people. They are
+    /// still read, so a grant of one works as it always did, and are no longer granted: a section grant says the same.
+    /// </summary>
+    public static readonly string[] OlderRoles = [Roles.Adoption, Roles.Licensing, Roles.Security, Roles.Compliance, Roles.Agents, Roles.Enablement, Roles.Platforms];
+
+    public static bool IsOlder(string role) => OlderRoles.Contains(role, StringComparer.OrdinalIgnoreCase);
+
     /// <summary>A persona role, whose section "across the whole organization" can widen: not Admin, not Organization.</summary>
     public static bool IsPersona(string role) =>
         Roles.All.Contains(role, StringComparer.OrdinalIgnoreCase) && !Roles.IsWorkbench(role)
@@ -435,7 +443,10 @@ public sealed class ViewerService(
     /// Every grant, the role-by-role ones and each access profile's roles, with the columns a database from before them
     /// lacks given as they were: no pages (the whole Admin role), not across the organization, no profile, no sections.
     /// </summary>
-    public static Task<List<GrantRow>> GrantsAsync(Db db) => db.QueryAsync<GrantRow>(@"
+    public static Task<List<GrantRow>> GrantsAsync(Db db) => db.QueryAsync<GrantRow>(GrantsSql);
+
+    /// <summary>The query behind <see cref="GrantsAsync"/>: one row a grant, a profile's roles as rows of each of its holders.</summary>
+    public const string GrantsSql = @"
 DECLARE @pages NVARCHAR(60) = CASE WHEN COL_LENGTH(N'dash.RoleGrant', N'Pages') IS NULL THEN N'CAST(NULL AS NVARCHAR(1000))' ELSE N'Pages' END;
 DECLARE @org NVARCHAR(60) = CASE WHEN COL_LENGTH(N'dash.RoleGrant', N'OrgWide') IS NULL THEN N'CAST(0 AS BIT)' ELSE N'OrgWide' END;
 DECLARE @sec NVARCHAR(60) = CASE WHEN COL_LENGTH(N'dash.RoleGrant', N'Sections') IS NULL THEN N'CAST(NULL AS NVARCHAR(1000))' ELSE N'Sections' END;
@@ -447,7 +458,7 @@ DECLARE @sql NVARCHAR(MAX) = N'SELECT Principal, PrincipalType, Role, ' + @pages
 IF OBJECT_ID(N'dash.ProfileGrant', N'U') IS NOT NULL
     SET @sql += N' UNION ALL SELECT g.Principal, g.PrincipalType, r.Role, r.Pages, r.OrgWide, g.ProfileId, ' + @psec + N', ' + @pnamed + N'
                    FROM dash.ProfileGrant AS g JOIN dash.AccessProfileRole AS r ON r.ProfileId = g.ProfileId';
-EXEC sys.sp_executesql @sql;");
+EXEC sys.sp_executesql @sql;";
 
     /// <summary>
     /// The roles granted to the account, its UPN or its groups, directly or through an access profile, and what they

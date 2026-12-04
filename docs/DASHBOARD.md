@@ -193,7 +193,7 @@ Which sections a person sees comes from their grants in Admin › Access: **Gove
 | | Governance KPIs | `/workbench/Reports/Kpis` | The Workbench's own measures: cycle times, SLAs met, findings closed | Governance, GovernanceOperator, GovernanceAuditor |
 | | Audit trail | `/workbench/Reports/Audit` | Who did what in the Workbench, from the tamper-evident ledger, with export | Governance, GovernanceOperator, GovernanceAuditor |
 | | Seat chargeback | `/workbench/Reports/SeatChargeback` | Monthly Copilot seat chargeback per line of business, drafted by the worker and certified by FinOps | Governance, GovernanceOperator, GovernanceAuditor |
-| Workbench settings | RACI | `/workbench/Admin/Raci` | Who is responsible, accountable, consulted and informed for each activity | Admin; Platform Owner and Steering |
+| Admin (Workbench setup; 3.9.0) | RACI | `/workbench/Admin/Raci` | Who is responsible, accountable, consulted and informed for each activity | Admin; Platform Owner and Steering |
 | | Workflows | `/workbench/Admin/Workflows` | The stages of each journey and who acts at each | Admin |
 | | SLAs and escalation | `/workbench/Admin/Sla` | How long each stage may take, the reminders and the escalation ladder | Admin |
 | | Notifications | `/workbench/Admin/Notifications` | Which notices go to whom, by email and Teams | Admin |

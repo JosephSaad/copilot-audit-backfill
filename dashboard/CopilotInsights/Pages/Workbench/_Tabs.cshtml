@@ -1,0 +1,16 @@
+@model Governance.Web.Infrastructure.GovPage
+@{
+    /* A long page, a part at a time: each tab is a link, so it works without script, and a form sent from a part
+       comes back to it (the idem tag carries the part). The same look as the tabs of the Admin pages. */
+    var path = ViewContext.HttpContext.Request.Path;
+}
+@if (Model.Parts.Count > 1)
+{
+    <nav class="tabs" aria-label="Parts of this page">
+        @foreach (var t in Model.Parts)
+        {
+            var on = t.Key == Model.Tab;
+            <a href="@(t.Key == Model.Parts[0].Key ? path.ToString() : path + "?tab=" + t.Key)" class="@(on ? "on" : null)" aria-current="@(on ? "page" : null)">@t.Label</a>
+        }
+    </nav>
+}

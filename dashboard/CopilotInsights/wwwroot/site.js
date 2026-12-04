@@ -71,7 +71,8 @@
   var PLACE = 'insights-place', store = null;
   try { store = window.sessionStorage; store.getItem(PLACE); } catch (e) { store = null; }
   function samePath(a, b) { return (a.replace(/\/+$/, '') || '/') === (b.replace(/\/+$/, '') || '/'); }
-  function panelOf(el) { var p = el && el.closest ? el.closest('section.panel[id]') : null; return p ? p.id : ''; }
+  // The panel a form or link is in: a report or Admin panel, or on a Workbench page the form or card with an id.
+  function panelOf(el) { var p = el && el.closest ? el.closest('section.panel[id], .wb form[id], .wb .card[id]') : null; return p ? p.id : ''; }
   function keepPlace(panel) {
     if (!store) return;
     var side = document.querySelector('nav.side');

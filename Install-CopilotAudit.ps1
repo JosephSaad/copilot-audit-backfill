@@ -35,6 +35,13 @@
     The site itself is installed on the web server with
     dashboard\Install-CopilotInsights.ps1.
 
+.PARAMETER KeepOlderRoles
+    With -Dashboard: leave the roles granted before sections were (Adoption,
+    Licensing, Security, Compliance, Agents, Enablement, Platforms) as they are.
+    Without it they become section grants wherever that is exactly the same
+    access; the rest are left, and listed with the reason on Admin > Access.
+    The dashboard reads both, so either way nobody sees more or less.
+
 .PARAMETER OrgTopUpn
     The top of the organization for the dashboard (usually the CEO). Leave it
     out and the dashboard uses the one person the org chart has most people
@@ -94,6 +101,7 @@ param(
     [pscredential] $SqlCredential,
     [switch] $TrustServerCertificate,
     [switch] $Dashboard,
+    [switch] $KeepOlderRoles,
     [string] $OrgTopUpn,
     [switch] $Rebuild,
     # The license records were all shredded by an earlier release, in a run that finished: do not shred them once more.
@@ -352,6 +360,13 @@ WHERE p.class = 3 AND p.major_id = SCHEMA_ID(N'bi') AND p.permission_name = N'SE
 "@
 if ($wide -isnot [DBNull] -and $wide) {
     Write-Warning "These accounts can read every table of the bi schema in $Database, not only its views, so privacy mode does not hide names from them: $wide. Give a reporting account to -ReportingAccount again to narrow it to the views."
+}
+
+# Older role grants as section grants, where that is exactly the same access (dash.usp_ConvertOlderRoles). It says
+# what it did; run again, it finds nothing left to convert.
+if ($Dashboard -and -not $KeepOlderRoles) {
+    Invoke-Sql -Catalog $Database -Sql 'EXEC dash.usp_ConvertOlderRoles;'
+    Write-Done 'older roles checked (dash.usp_ConvertOlderRoles)'
 }
 
 if ($Dashboard -and $OrgTopUpn) {

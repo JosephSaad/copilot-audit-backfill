@@ -134,7 +134,7 @@ public class Release300SeatTests
         /* With the Workbench on, the forms are not drawn: the note points to the Workbench's seat pages. */
         var view = Source.Read("Pages", "Leadership", "Reservations.Workbench.cs");
         Assert.Contains("Ownership registry › Copilot seats", view);
-        Assert.Contains("Workbench settings › Seat groups", view);
+        Assert.Contains("Admin › Seat management setup › Seat groups", view);
         Assert.DoesNotContain("AdminAsync(", view);
     }
 

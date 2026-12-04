@@ -31,6 +31,16 @@ EXTRA = ['/apps/detail?app=1', '/agents/detail?agent=1', '/forecasting/actions?k
          '/licensing/ranking?by=free', '/admin/values?col=30', '/admin/directory?check=nomail', '/compliance/person?upn=alex.saleh@contoso.com',
          '/security/flags?status=any', '/adoption/leaderboard?by=Country', '/licensing/chargeback?by=Division']
 
+# A long Admin page shows a part at a time: each part past the first is a view of its own, and so are the two editors.
+TABS = ['/admin/health?tab=directory', '/admin/health?tab=sources', '/admin/health?tab=speed',
+        '/admin/access?tab=people&edit=tomas.lindqvist@contoso.com', '/admin/access?tab=profiles', '/admin/access?tab=profiles&add=1',
+        '/admin/access?tab=rules', '/admin/access?tab=check',
+        '/admin/reference?tab=labels', '/admin/reference?tab=apps', '/admin/reference?tab=accounts', '/admin/directory?tab=source',
+        '/admin/classifications?tab=usecases', '/admin/classifications?tab=events', '/admin/email?tab=sent',
+        '/admin/notifications?tab=digests', '/admin/notifications?tab=reports', '/admin/assumptions?tab=adoption', '/admin/assumptions?tab=costs',
+        '/workbench/Admin/Roles?tab=assignments', '/workbench/Admin/Roles?tab=groups', '/workbench/Admin/SeatGroups?tab=environments',
+        '/workbench/Admin/SeatGroups?tab=skus', '/workbench/Admin/SeatGroups?tab=settings']
+
 AUDIT_JS = r"""
 (() => {
   const issues = [];
@@ -150,7 +160,7 @@ def pages():
     # The Governance Workbench's pages, from its menu (when the site has it set up; otherwise they answer 404).
     wb = open(os.path.join(REPO, 'dashboard', 'CopilotInsights', 'Workbench', 'WorkbenchNav.cs'), encoding='utf-8').read()
     paths += sorted(set('/workbench' + p for p in re.findall(r'new\("[^"]+", \$"\{P\}(/[^"]*)"', wb)))
-    return ['/?home=1'] + [p for p in paths] + EXTRA
+    return ['/?home=1'] + [p for p in paths] + EXTRA + TABS
 
 
 def main():

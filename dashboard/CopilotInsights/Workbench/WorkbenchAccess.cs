@@ -20,7 +20,7 @@ public static class WorkbenchAccess
         if (pageRoles.Contains(AppRoles.Central)) list.Add("the approval queues, the whole registry, consumption events and findings");
         if (pageRoles.Contains(AppRoles.Operator)) list.Add("sync and freshness, and attestations");
         if (pageRoles.Contains(AppRoles.Auditor) || pageRoles.Contains(AppRoles.Central)) list.Add("the Workbench's reports and audit trail");
-        if (pageRoles.Contains(AppRoles.Admin)) list.Add("the Workbench settings");
+        if (pageRoles.Contains(AppRoles.Admin)) list.Add("the Workbench's admin pages");
         return list;
     }
 
@@ -71,7 +71,7 @@ public static class WorkbenchAccess
                 SELECT fo.Name FROM sec.Person p JOIN sec.Delegation d ON d.DelegatePersonId = p.PersonId JOIN core.FundingOwner fo ON fo.FundingOwnerId = d.FundingOwnerId
                 WHERE p.UserPrincipalName = @upn AND d.Status = 'ACTIVE' AND d.EffectiveFrom <= @today AND (d.EffectiveTo IS NULL OR d.EffectiveTo >= @today)
                 """, new { upn, today })).Distinct().ToList();
-            html += $"<p>Workbench roles (given in Workbench settings › Workbench roles, or by a line of business's owner): {(roles.Count == 0 ? "none" : E(string.Join(", ", roles.Select(r => r.Scope is null ? r.Name : $"{r.Name} for {r.Scope}"))))}." +
+            html += $"<p>Workbench roles (given in Admin › Access › Seat management roles, or by a line of business's owner): {(roles.Count == 0 ? "none" : E(string.Join(", ", roles.Select(r => r.Scope is null ? r.Name : $"{r.Name} for {r.Scope}"))))}." +
                     (delegations.Count == 0 ? "" : $" Delegated approver for {E(string.Join(", ", delegations))}.") + "</p>";
         }
         catch (Exception ex)

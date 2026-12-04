@@ -175,7 +175,11 @@
     <div class="notice" role="status">@Model.Notice</div>
 }
 
-@if (Model.Tabs.Count > 0)
+@{
+    /* A page whose tabs are listed with its Admin entry's other pages, across the top (the layout draws them), has no second row. */
+    var tabsAbove = AdminMenu.ListsTabsOf(Context.Request.Path) && AdminMenu.Strip(await SiteMenu.ForAsync(Context, Model), Context.Request.Path, Model.Tab) is not null;
+}
+@if (Model.Tabs.Count > 0 && !tabsAbove)
 {
     @* A long page, a tab at a time. Each tab is a link, so it works without script; a form sent from a tab returns to it. *@
     <nav class="tabs" aria-label="Parts of @Model.Title">

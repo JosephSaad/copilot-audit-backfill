@@ -440,6 +440,23 @@ IF OBJECT_ID(N'dash.ProfileGrant', N'U') IS NULL
         CONSTRAINT UQ_DashProfileGrant UNIQUE (Principal, ProfileId)
     );
 
+/* What dash.usp_ConvertOlderRoles did with each holder of an older role (Adoption, Licensing, Security, Compliance,
+   Agents, Enablement, Platforms): turned into a section grant where that is exactly the same access, or left as it
+   is, with the reason. Converted rows are kept as the record; Left rows are the list as it stands after the last run,
+   shown on Admin > Access. */
+IF OBJECT_ID(N'dash.RoleConversion', N'U') IS NULL
+    CREATE TABLE dash.RoleConversion
+    (
+        ConversionId INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_DashRoleConversion PRIMARY KEY,
+        AtUtc        DATETIME2(0)   NOT NULL CONSTRAINT DF_DashRoleConversion_At DEFAULT (SYSUTCDATETIME()),
+        Kind         VARCHAR(8)     NOT NULL,   -- Grant (a person or group) or Profile
+        Holder       NVARCHAR(256)  NOT NULL,   -- the principal, or the profile's name
+        Roles        VARCHAR(200)   NOT NULL,   -- the older roles it held
+        Outcome      VARCHAR(10)    NOT NULL,   -- Converted, or Left
+        Reason       NVARCHAR(300)  NULL,       -- why it was left
+        Sections     NVARCHAR(1000) NULL        -- what its section grant names afterwards
+    );
+
 /* Friendly names and owners for agents, set by an administrator: they come before the name the audit log gives. */
 IF OBJECT_ID(N'dash.AgentAlias', N'U') IS NULL
     CREATE TABLE dash.AgentAlias
