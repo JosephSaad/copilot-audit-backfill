@@ -416,4 +416,30 @@ public class Release390Tests
         /* The section has its color on a card as in the menu. */
         Assert.Contains("[data-grp=\"Copilot Seat Management\"] { --sec:", Read("wwwroot", "site.css"));
     }
+
+    /// <summary>
+    /// Ad hoc reporting is offered once: as its role. Every report in the section needs the role, so a section box would
+    /// open a header with nothing under it; a tick stored before is still shown, so a save keeps it, and the rules that
+    /// read grants are untouched.
+    /// </summary>
+    [Fact]
+    public void Ad_hoc_reporting_is_offered_once_as_its_role_and_a_tick_stored_before_is_kept()
+    {
+        var none = CopilotInsights.Pages.Admin.SectionPicker.Boxes(new HashSet<string>(), workbenchOn: true);
+        Assert.DoesNotContain("value=\"adhoc\"", none);
+        foreach (var s in Sections.All.Where(s => s.Key != Sections.Adhoc)) Assert.Contains($"value=\"{s.Key}\"", none);
+        var held = CopilotInsights.Pages.Admin.SectionPicker.Boxes(new HashSet<string> { Sections.Adhoc, Sections.People }, workbenchOn: false);
+        Assert.Contains("value=\"adhoc\" checked", held);
+        Assert.Contains("It is given as the role Ad hoc reporting, under Other roles", CopilotInsights.Pages.Admin.SectionPicker.Tip(Sections.Find(Sections.Adhoc)!));
+        /* Every report of the section needs the role: that is why the box alone gave nothing. */
+        Assert.Equal(Roles.AdhocReporting, CopilotInsights.Pages.Nav.Groups.Single(g => g.Key == Sections.Adhoc).Role);
+        Assert.Contains("public override string? RequiredRole => Roles.AdhocReporting;", Read("Pages", "Adhoc", "Adhoc.cs"));
+        /* The editor and a profile both offer the role; what a grant gives is read as before. */
+        Assert.Contains("r == Roles.Organization || r == Roles.AdhocReporting || r == Roles.Preview", Read("Pages", "Admin", "Admin.cs"));
+        Assert.Contains("|| r == Roles.Organization || r == Roles.AdhocReporting || current.Any(c => c.Role == r)", Read("Pages", "Admin", "Profiles.cs"));
+        var bySection = AccessRules.Resolve([new ViewerService.GrantRow("a@contoso.com", "User", Roles.Sections, null, false, null, "adhoc", true)]);
+        var byRole = AccessRules.Resolve([new ViewerService.GrantRow("a@contoso.com", "User", Roles.AdhocReporting, null, false, null)]);
+        Assert.Contains(Roles.AdhocReporting, bySection.Roles);
+        Assert.Contains(Sections.Adhoc, byRole.Sections);
+    }
 }

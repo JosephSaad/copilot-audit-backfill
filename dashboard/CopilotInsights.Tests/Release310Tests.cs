@@ -192,8 +192,9 @@ public class Release310Tests
         Assert.Contains("<h3>Sections they see</h3>", page);
         /* Every box carries its information icon, naming the reports behind it. */
         var boxes = SectionPicker.Boxes(new HashSet<string> { Sections.Leadership }, workbenchOn: true);
-        Assert.Equal(Sections.All.Count, System.Text.RegularExpressions.Regex.Matches(boxes, "name=\"section\"").Count);
-        Assert.Equal(Sections.All.Count, System.Text.RegularExpressions.Regex.Matches(boxes, "class=\"infob\"").Count);
+        /* All but the one given as its role, which has no box unless it is ticked already. */
+        Assert.Equal(Sections.All.Count - 1, System.Text.RegularExpressions.Regex.Matches(boxes, "name=\"section\"").Count);
+        Assert.Equal(Sections.All.Count - 1, System.Text.RegularExpressions.Regex.Matches(boxes, "class=\"infob\"").Count);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(boxes, " checked"));
         Assert.DoesNotContain("wb-ownership", SectionPicker.Boxes(new HashSet<string>(), workbenchOn: false));
         Assert.Contains("Lists that name people, shown with Named people ticked: Unused licenses", SectionPicker.Tip(Sections.Find(Sections.Licensing)!));

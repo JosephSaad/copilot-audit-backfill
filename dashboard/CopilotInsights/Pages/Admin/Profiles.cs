@@ -104,10 +104,11 @@ FROM dash.AccessProfile AS p ORDER BY p.Name;");
     {
         /* The Workbench's roles only where the Workbench is set up. */
         var workbenchOn = _workbenchOn;
-        /* Sections are ticked in their own step. The roles offered are Organization, Admin and the Workbench's work roles,
+        /* Sections are ticked in their own step. The roles offered are Organization, Ad hoc reporting (a section given as its
+           role, which always sees the whole organization), Admin and the Workbench's work roles,
            and a persona role the profile gives already (granted before 3.1.0), so it can be kept or taken off. */
         var offered = Roles.All.Where(r => r != Roles.Sections && (Viewer.IsAdmin || r != Roles.Admin) && (workbenchOn || !Roles.IsWorkbench(r))
-                                           && (!AccessRules.IsPersona(r) || r == Roles.Organization || current.Any(c => c.Role == r))).ToList();
+                                           && (!AccessRules.IsPersona(r) || r == Roles.Organization || r == Roles.AdhocReporting || current.Any(c => c.Role == r))).ToList();
         var hasSections = await ProfileSectionsAsync();
         var sectionRow = current.FirstOrDefault(c => c.Role == Roles.Sections);
         var form = new StringBuilder();
@@ -122,7 +123,7 @@ FROM dash.AccessProfile AS p ORDER BY p.Name;");
         {
             var have = current.FirstOrDefault(c => c.Role == r);
             return $"<label><input type=\"checkbox\" name=\"role\" value=\"{E(r)}\"{(have is not null ? " checked" : "")}/> {E(Roles.Title(r))}</label>" +
-                   (AccessRules.IsPersona(r) && r != Roles.Organization ? $"<label class=\"check sub\"><input type=\"checkbox\" name=\"wide\" value=\"{E(r)}\"{(have?.OrgWide == true ? " checked" : "")}/> whole organization</label>" : "");
+                   (AccessRules.IsPersona(r) && r != Roles.Organization && r != Roles.AdhocReporting ? $"<label class=\"check sub\"><input type=\"checkbox\" name=\"wide\" value=\"{E(r)}\"{(have?.OrgWide == true ? " checked" : "")}/> whole organization</label>" : "");
         })) + "</fieldset>");
         if (Viewer.IsAdmin)
         {

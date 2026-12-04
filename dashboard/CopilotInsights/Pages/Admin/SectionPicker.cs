@@ -29,8 +29,16 @@ public static class SectionPicker
             : Nav.Groups.FirstOrDefault(g => g.Key == s.Key)?.Pages.Where(p => p.Role is not null).Select(p => p.Title).ToList() ?? [];
         return $"{s.Name} ({s.Who}): {string.Join(", ", Reports(s.Key))}." +
                (named.Count > 0 ? $" Lists that name people, shown with Named people ticked: {string.Join(", ", named)}." : s.Workbench ? "" : " It has no list that names people.") +
-               (s.Workbench ? " The Governance and Governance operator roles, and Admin, open it without a tick." : "");
+               (s.Workbench ? " The Governance and Governance operator roles, and Admin, open it without a tick." : "") +
+               (GivenAsRole(s.Key) ? $" It is given as the role {s.Name}, under Other roles: this box is here only because it was ticked before." : "");
     }
+
+    /// <summary>
+    /// A section offered once, as its role under Other roles, and not as a box here: every report in it needs that role,
+    /// so the box alone would open a header with nothing under it, and the role is one tick that touches no other section.
+    /// Its box is still shown where a grant or a profile already has it ticked, so a save keeps what is stored.
+    /// </summary>
+    public static bool GivenAsRole(string key) => key == Sections.Adhoc;
 
     /// <summary>The boxes for every section, ticked where <paramref name="ticked"/> holds it.</summary>
     public static string Boxes(IReadOnlySet<string> ticked, bool workbenchOn)
@@ -41,7 +49,7 @@ public static class SectionPicker
             return $"<label class=\"sec\"><input type=\"checkbox\" name=\"section\" value=\"{E(s.Key)}\"{(ticked.Contains(s.Key) ? " checked" : "")}/>" +
                    $"<span class=\"sn\"><b>{E(s.Name)}{Icon(Tip(s), s.Name)}</b><small>{E(s.Who)} · {n} report{(n == 1 ? "" : "s")}</small></span></label>";
         }
-        var html = "<p class=\"grouphead\">AI Insights</p><div class=\"secgrid\">" + string.Concat(Sections.All.Where(s => !s.Workbench).Select(Box)) + "</div>";
+        var html = "<p class=\"grouphead\">AI Insights</p><div class=\"secgrid\">" + string.Concat(Sections.All.Where(s => !s.Workbench && (!GivenAsRole(s.Key) || ticked.Contains(s.Key))).Select(Box)) + "</div>";
         if (workbenchOn)
             html += "<p class=\"grouphead\">Governance Workbench</p><div class=\"secgrid\">" + string.Concat(Sections.All.Where(s => s.Workbench).Select(Box)) + "</div>";
         return html;

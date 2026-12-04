@@ -48,6 +48,9 @@ as one product. Nobody sees more or less than before.
   - **The older roles are no longer offered** (Adoption, Licensing, Security, Compliance, Agents, Enablement,
     Platforms). A section ticked with *Named people* gives the same lists. One that someone holds stays ticked until
     it is unticked, and `M -Task GrantRole` still grants them.
+  - **Ad hoc reporting is offered once**, as a role under *Other roles*, in the editor and in a profile. It was also
+    a box among the sections, which alone opened an empty header: every report in it needs the role. A section
+    tick stored before is kept and still shown.
 - **The Admin menu has six entries:** Health, Access, Directory and names, Email and alerts, Settings, and Seat
   management setup. Each entry's pages are listed across the top of every one of them. Every page keeps its
   address and its rule, and an entry lists only the pages open to the viewer.
