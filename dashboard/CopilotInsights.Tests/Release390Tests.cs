@@ -498,6 +498,8 @@ public class Release390Tests
         Assert.Contains("Copilot seats also needs Copilot Seat Management opened for the person in Admin › Access", Read("Pages", "Workbench", "AccessDenied.cshtml"));
         Assert.DoesNotContain("GovernanceOperator, GovernanceAuditor: work in the Governance Workbench", Read("Infrastructure", "FieldTips.cs"));
         Assert.Contains("[\"seatAccess\"]", Read("Infrastructure", "FieldTips.cs"));
+        /* A link to a panel that sits on a tab names the tab: the fragment alone would open the first tab, where the panel is not. */
+        Assert.Contains("/workbench/Admin/SeatGroups?tab=environments#environments", Read("Pages", "Workbench", "Registry", "_StudioFigures.cshtml"));
     }
 
     /// <summary>
