@@ -739,7 +739,7 @@ The installer installs the IIS role services (with Application Initialization, s
 
 *Browser.*
 
-A member of `-AdminPrincipal` opens the site and goes to **Admin › Access**: the top of the organization, the minimum group size, the license price, and the roles. Then **Admin › Targets and assumptions** (targets, minutes saved, the licensing group) and **Admin › Privacy and retention** if privacy mode or a JSON retention is needed.
+A member of `-AdminPrincipal` opens the site and goes to **Admin › Access**: the top of the organization, the minimum group size, and the roles. Then **Admin › Targets and assumptions** (the license price and currency, the time zone, targets, minutes saved, the licensing group) and **Admin › Privacy and retention** if privacy mode or a JSON retention is needed.
 
 ### Step 24. Email, alerts and digests
 

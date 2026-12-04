@@ -42,7 +42,7 @@ What it creates:
 | Notification mailbox | A shared mailbox, with the worker's Mail.Send scoped to that mailbox only (Exchange RBAC for Applications). |
 | Power Platform role | The worker gets Power Platform reader (a preview API). |
 | Teams app | Uploaded to your org catalog and installed for you, with permission to send you activity-feed notices. |
-| Copilot seats (`-Steps Seats`) | Adds `LicenseAssignment.Read.All` and `Reports.Read.All` to the worker and opens its consent page. Creates cloud stand-ins for the on-premises seat groups: `CGW Test - GSGu_MCO_CopilotM365` (you are a member; no license is assigned to it) and one `CGW Test - GSGu_MCO_<LOB>Tracking` group per test LOB. Record them on Workbench settings › Seat groups so the seat read uses them. |
+| Copilot seats (`-Steps Seats`) | Adds `LicenseAssignment.Read.All` and `Reports.Read.All` to the worker and opens its consent page. Creates cloud stand-ins for the on-premises seat groups: `CGW Test - SG-Copilot-License` (you are a member; no license is assigned to it) and one `CGW Test - SG-Copilot-<LOB>Tracking` group per test LOB. Record them on Admin › Seat management setup › Seat groups so the seat read uses them. |
 
 The script writes the IDs it made to `governance\config\tenant.test.json`: tenant, the two app IDs and service
 principal IDs, certificate subjects and thumbprints, group IDs, access package IDs, the catalog, the mailbox,
@@ -115,7 +115,7 @@ Running the seed again on a seeded database changes nothing.
 ## 5. Grant yourself the Workbench roles
 
 The seed records your Workbench roles; which pages you may open comes from your dashboard grants. You are
-already Admin (step 2), which opens the queues, the registry and every Workbench settings page. Add the
+already Admin (step 2), which opens the queues, the registry and every Workbench admin page. Add the
 operator and auditor roles to reach Sync and freshness, Attestations and the reports. Either sign in later and
 use Admin › Access › *Grant a role*, or now:
 

@@ -164,7 +164,7 @@ public sealed class CreditChargebackModel(PageServices s, CreditChargeData data)
         Add("Environments with credits and no route", unrouted.Count, "Register each one's path and line of business: " + string.Join(", ", unrouted.Select(l => l.EnvironmentName).Take(12)) + (unrouted.Count > 12 ? ", ..." : ""));
         var unknown = await data.UnknownOrgsAsync();
         if (data.ByFundingOwner)
-            Add("Routes naming an Org ID that is not a Workbench funding owner", unknown.Count, "Correct the route to the funding owner's code (Ownership registry › Funding owners), or add the funding owner there: " + string.Join(", ", unknown));
+            Add("Routes naming an Org ID that is not a Workbench funding owner", unknown.Count, $"Correct the route to the funding owner's code ({Sections.LinesPlace(await global::Governance.Web.Infrastructure.WorkbenchMode.SeatsOnlyAsync(HttpContext))}), or add the funding owner there: " + string.Join(", ", unknown));
         else
             Add("Routes naming an Org ID not in the reservation register", unknown.Count, "Add the line of business to Copilot reservations (reserved 0 if it reserves no seats), or correct the Org ID: " + string.Join(", ", unknown));
         if (mis is null)
@@ -225,7 +225,7 @@ public sealed class CreditChargebackModel(PageServices s, CreditChargeData data)
         Panels.Add(new("Credit routing register", new HtmlString(rt.Render().Value + add + paste),
             $"{routes.Count:#,0} routes over {routes.Select(r => r.EnvironmentName).Distinct(StringComparer.OrdinalIgnoreCase).Count():#,0} environments. The environment is named as the consumption report names it. " +
             (data.ByFundingOwner
-                ? "LoB Productivity and LoB Business Application name the line of business charged: its funding owner's code in the Governance Workbench (Ownership registry › Funding owners); Enterprise Shared names none; Innovation may name its sponsor. "
+                ? $"LoB Productivity and LoB Business Application name the line of business charged: its code in {Sections.LinesPlace(await global::Governance.Web.Infrastructure.WorkbenchMode.SeatsOnlyAsync(HttpContext))}; Enterprise Shared names none; Innovation may name its sponsor. "
                 : "LoB Productivity and LoB Business Application name the line of business charged (its Org ID in Copilot reservations); Enterprise Shared names none; Innovation may name its sponsor. ") +
             "A change is a new row from its date: the environment's open row is ended the day before, so past months keep their route. Every change is in the audit log.", "full"));
 

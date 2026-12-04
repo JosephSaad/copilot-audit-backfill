@@ -15,7 +15,7 @@ public static partial class FieldTips
         /* Admin › Directory quality: a setting saved before the next install has no description in dash.Setting yet. */
         ["/admin/directory|OtherDirectoryDomains"] = "More AD domains the nightly load reads, comma-separated (prod.contoso.com): for people whose account there signs in on premises with an ID of its own and to Microsoft 365 with its mail. They are keyed by mail; an account linked to the same person in the users' domain is left to that account. Empty: OtherDomains in the settings file.",
         /* Admin › Targets and assumptions: the price list and the suites. */
-        ["/admin/assumptions|price"] = "What one unit costs a month (a credit: each), in the currency set in Admin › Access, after any discount your agreement gives.",
+        ["/admin/assumptions|price"] = "What one unit costs a month (a credit: each), in the currency set under General on this page, after any discount your agreement gives.",
         ["tierFrom"] = "From this many seats every seat costs the volume price. Empty: no volume price.",
         ["tierPrice"] = "What each seat costs a month once the seats reach the number beside it.",
         ["dbGb"] = "Dataverse database capacity each seat adds to the tenant, in GB (Power Apps Premium: 0.25).",
@@ -60,8 +60,12 @@ public static partial class FieldTips
         ["orgWide"] = "Their own team: the ticked sections show the person and everyone under them in the directory. Whole organization: they show everyone. People at levels 1 and 2 always see the whole organization.",
         ["section"] = "Each box is a header in the menu. Ticked, the header and its reports appear; not ticked, the header is gone and its reports are refused, whatever the person's level.",
         ["named"] = "Adds the lists that name people (who has not started, unused licenses, flagged interactions) in the ticked sections that have them. Off: the figures only. Privacy mode still hides every name.",
-        ["role"] = "Organization: every section the person has shows the whole organization, and Power BI's Organization role follows it. Admin: the Admin pages. Governance, GovernanceOperator, GovernanceAuditor: work in the Governance Workbench.",
-        ["/admin/access|profile"] = "An access profile to grant as well: a named set of sections and roles kept in Admin › Access profiles. Change the profile and everyone who holds it changes with it.",
+        ["role"] = "Organization: every section the person has shows the whole organization, and Power BI's Organization role follows it. Admin: the Admin pages. Preview: every beta report. Stories: the success stories. Ad hoc reporting: the Ad hoc reporting section, for the whole organization.",
+        ["seatAccess"] = "Everything that opens Copilot Seat Management (the Governance Workbench, where the whole Workbench is in use), in one place. The section puts it in a person's menu for their own line of business. " +
+                         "A central role opens it for every line of business and needs no section. These decide which pages open; what a person may do on them is their seat role, kept in Admin › Access.",
+        ["/admin/access|profile"] = "A profile is a named set of sections and roles, kept on the Profiles tab: whoever holds it has what it gives, and a change to it reaches everyone who holds it.",
+        ["/admin/access|edit"] = "A person's name or sign-in (UPN), or an AD group as DOMAIN\\Group. Open shows everything they hold, to change in one step; someone new holds nothing yet.",
+        ["/admin/access|holding"] = "Lists only the people and groups who hold this profile or role.",
         ["/admin/access|type"] = "User for one person; Group for an AD group (DOMAIN\\Group) or an Entra group, whose members get the grant.",
         ["previewPage"] = "The beta reports (Admin › Reports shown) this person or group may open, inside the sections they see already. None ticked: no preview. Granting again replaces the reports ticked.",
         ["/admin/reports|beta"] = "Beta: only administrators and the people given a preview of it (Admin › Access) see this report, with a Beta badge. Untick it to show the report to everyone with its section.",
@@ -81,15 +85,12 @@ public static partial class FieldTips
         ["/stories|reason"] = "Why the story is declined, as the person who entered it sees it.",
         ["/stories|status"] = "Which stories to list: waiting for review, approved, sent, declined, withdrawn, or all.",
         /* Admin › Access profiles. */
-        ["/admin/profiles|name"] = "The profile's name, as people ask for it (Agent program lead).",
-        ["/admin/profiles|description"] = "What the profile is for, and who should hold it (optional).",
-        ["/admin/profiles|owner"] = "The person who answers for the profile: who should hold it, and what it gives (optional).",
-        ["/admin/profiles|approver"] = "Who approves a request for it, as people asking are told: a person or a group (optional). The approval itself is set in the access package.",
-        ["/admin/profiles|maxDays"] = "How long access lasts once granted, as the access package sets it, in days (optional). Shown beside the request link.",
-        ["/admin/profiles|requestUrl"] = "Where people ask for the profile: its Entra access package's My Access link, https:// only (optional). Shown to anyone refused a page it opens.",
-        ["/admin/profiles|profile"] = "The profile to grant.",
-        ["/admin/profiles|type"] = "User for one person; Group for an AD group (DOMAIN\\Group), whose members hold the profile.",
-        ["/admin/profiles|principal"] = "A person's name or sign-in (UPN), or an AD group as DOMAIN\\Group: the profile reaches the group's members.",
+        ["/admin/access|name"] = "The profile's name, as people ask for it (Agent program lead).",
+        ["/admin/access|description"] = "What the profile is for, and who should hold it (optional).",
+        ["/admin/access|owner"] = "The person who answers for the profile: who should hold it, and what it gives (optional).",
+        ["/admin/access|approver"] = "Who approves a request for it, as people asking are told: a person or a group (optional). The approval itself is set in the access package.",
+        ["/admin/access|maxDays"] = "How long access lasts once granted, as the access package sets it, in days (optional). Shown beside the request link.",
+        ["/admin/access|requestUrl"] = "Where people ask for the profile: its Entra access package's My Access link, https:// only (optional). Shown to anyone refused a page it opens.",
         /* Admin › Alerts and digests. */
         ["/admin/notifications|name"] = "A name for the digest, shown in its subject line.",
         ["recipients"] = "Email addresses, separated by commas or semicolons.",
@@ -103,7 +104,7 @@ public static partial class FieldTips
         /* Forecasting › Budget and renewal: the contracts. */
         ["/forecasting/budget|name"] = "The agreement's name, as Finance knows it.",
         ["seats"] = "The Microsoft 365 Copilot seats the agreement buys.",
-        ["/forecasting/budget|price"] = "What one seat costs a month under this agreement, after its discount: the price that settles disagreements with Admin › Access.",
+        ["/forecasting/budget|price"] = "What one seat costs a month under this agreement, after its discount: the price that settles disagreements with Admin › Targets and assumptions.",
         ["/forecasting/budget|start"] = "The day the agreement started.",
         ["renewal"] = "The day the agreement renews.",
         /* Leadership › Credit chargeback: the routing register and the charge rate. */

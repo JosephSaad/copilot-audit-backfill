@@ -24,6 +24,7 @@ python tools/dev/ui/ui_audit.py
 
 - **What it needs.** A dashboard running on this machine with the demo data (`dashboard/demo/New-InsightsDemo.ps1`). Your Windows account must be an administrator of it, so that every page opens.
 - **Other widths.** Pass them as arguments, for example `python tools/dev/ui/ui_audit.py 1280`.
+- **Tabs.** Besides every page of the menu, it opens each tab of the long Admin and Workbench pages and the two access editors (the `TABS` list in the script). Add a page's tabs there when it gets some.
 - **Environment variables:**
 
 | Variable | Default | Use |

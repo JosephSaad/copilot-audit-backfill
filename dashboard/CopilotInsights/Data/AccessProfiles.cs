@@ -55,21 +55,22 @@ public static class AccessProfiles
         }));
 
     /// <summary>What a bundle gives, in words: "Agents across the organization; Admin (Health, Audit log)".</summary>
-    public static string Describe(IEnumerable<ProfileRole> roles)
+    /// <param name="seatsOnly">What the Workbench is used for, which names its sections and roles as its menu does.</param>
+    public static string Describe(IEnumerable<ProfileRole> roles, bool seatsOnly = true)
     {
         var list = Normalize(roles);
         return list.Count == 0 ? "nothing" : string.Join("; ", list.Select(r =>
             r.Role == Infrastructure.Roles.Sections
-                ? Infrastructure.Sections.Names(r.Sections) + (r.OrgWide ? " for the whole organization" : " for their own team") + (r.NamedPeople ? ", with named people" : "")
-                : r.Role + (r.OrgWide ? " across the organization" : "") + (r.Role == Infrastructure.Roles.Admin ? $" ({AdminPages.Names(r.Pages)})" : "")));
+                ? Infrastructure.Sections.Names(r.Sections, seatsOnly) + (Infrastructure.Sections.OnlyWorkbench(r.Sections) ? "" : r.OrgWide ? " for the whole organization" : " for their own team") + (r.NamedPeople ? ", with named people" : "")
+                : Infrastructure.Roles.Title(r.Role, seatsOnly) + (r.OrgWide ? " across the organization" : "") + (r.Role == Infrastructure.Roles.Admin ? $" ({AdminPages.Names(r.Pages)})" : "")));
     }
 
     /// <summary>A name for a bundle nobody has named: its roles.</summary>
-    public static string SuggestName(IEnumerable<ProfileRole> roles)
+    public static string SuggestName(IEnumerable<ProfileRole> roles, bool seatsOnly = true)
     {
         var list = Normalize(roles);
-        var names = list.SelectMany(r => r.Role == Infrastructure.Roles.Sections ? Infrastructure.Sections.Parse(r.Sections).Select(Infrastructure.Sections.NameOf)
-                                         : [r.Role == Infrastructure.Roles.Admin && r.Pages is not null ? "Admin pages" : r.Role]).ToList();
+        var names = list.SelectMany(r => r.Role == Infrastructure.Roles.Sections ? Infrastructure.Sections.Parse(r.Sections).Select(k => Infrastructure.Sections.NameOf(k, seatsOnly))
+                                         : [r.Role == Infrastructure.Roles.Admin && r.Pages is not null ? "Admin pages" : Infrastructure.Roles.Title(r.Role, seatsOnly)]).ToList();
         var name = names.Count switch { 0 => "Profile", 1 => names[0], _ => string.Join(", ", names[..^1]) + " and " + names[^1] };
         if (list.Any(r => r.OrgWide)) name += list.All(r => r.OrgWide || !(AccessRules.IsPersona(r.Role) || r.Role == Infrastructure.Roles.Sections)) ? ", whole organization" : ", partly whole organization";
         return name.Length <= 100 ? name : name[..100];
@@ -89,17 +90,32 @@ public static class AccessProfiles
         new("Dashboard operator", [new(Infrastructure.Roles.Admin, Pages: "/admin/health,/admin/notifications,/admin/audit")], [], true),
     ];
 
-    /// <summary>The Governance Workbench's starters, offered when it is set up: its central team, its operators and its auditors.</summary>
     /// <summary>A Sections row: these sections, for the whole organization or the holder's own team, with or without named people.</summary>
     public static ProfileRole SectionsOf(bool orgWide, bool named, params string[] keys) =>
         new(Infrastructure.Roles.Sections, orgWide, null, Infrastructure.Sections.Format(keys), named);
 
+    /// <summary>
+    /// The whole Workbench's starters, offered when it is set up: a line of business's owner, then its central team, its
+    /// operators and its auditors, each named as its role is.
+    /// </summary>
     public static readonly IReadOnlyList<ProfileProposal> WorkbenchStarters =
     [
         new("Line-of-business owner", [SectionsOf(false, false, Infrastructure.Sections.Leadership, Infrastructure.Sections.WorkbenchOwnership, Infrastructure.Sections.WorkbenchRegistry)], [], true),
-        new("Governance team", [new(Infrastructure.Roles.Governance)], [], true),
+        new("Workbench team", [new(Infrastructure.Roles.Governance)], [], true),
+        new("Workbench operator", [new(Infrastructure.Roles.GovernanceOperator)], [], true),
+        new("Workbench auditor", [new(Infrastructure.Roles.GovernanceAuditor)], [], true),
+    ];
+
+    /// <summary>
+    /// The same while the Workbench holds Copilot seats only: the owner's starter leaves out Ownership and approvals,
+    /// which opens nothing in that menu, and the three are named Seat management, as their roles are.
+    /// </summary>
+    public static readonly IReadOnlyList<ProfileProposal> SeatStarters =
+    [
+        new("Line-of-business owner", [SectionsOf(false, false, Infrastructure.Sections.Leadership, Infrastructure.Sections.WorkbenchRegistry)], [], true),
+        new("Seat management team", [new(Infrastructure.Roles.Governance)], [], true),
         new("Seat management operator", [new(Infrastructure.Roles.GovernanceOperator)], [], true),
-        new("Governance auditor", [new(Infrastructure.Roles.GovernanceAuditor)], [], true),
+        new("Seat management auditor", [new(Infrastructure.Roles.GovernanceAuditor)], [], true),
     ];
 
     /// <summary>
@@ -108,7 +124,7 @@ public static class AccessProfiles
     /// only a full Admin is left out: administrators are few, and named one by one on purpose.
     /// </summary>
     public static IReadOnlyList<ProfileProposal> Proposals(IEnumerable<(string Principal, ProfileRole Role)> grants,
-        IEnumerable<IEnumerable<ProfileRole>> existing, IEnumerable<string> existingNames, bool workbench = false)
+        IEnumerable<IEnumerable<ProfileRole>> existing, IEnumerable<string> existingNames, bool workbench = false, bool seatsOnly = false)
     {
         var taken = existing.Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var names = existingNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -117,11 +133,11 @@ public static class AccessProfiles
             .Where(x => x.Roles.Count > 0 && !(x.Roles.Count == 1 && x.Roles[0] is { Role: Infrastructure.Roles.Admin, Pages: null }))
             .GroupBy(x => Key(x.Roles))
             .Where(g => !taken.Contains(g.Key))
-            .Select(g => new ProfileProposal(SuggestName(g.First().Roles), g.First().Roles, g.Select(x => x.Principal).Order(StringComparer.OrdinalIgnoreCase).ToList(), false))
+            .Select(g => new ProfileProposal(SuggestName(g.First().Roles, seatsOnly), g.First().Roles, g.Select(x => x.Principal).Order(StringComparer.OrdinalIgnoreCase).ToList(), false))
             .OrderByDescending(p => p.Holders.Count).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
         var seen = fromGrants.Select(p => Key(p.Roles)).ToHashSet();
-        IEnumerable<ProfileProposal> starters = workbench ? [.. Starters, .. WorkbenchStarters] : Starters;
+        IEnumerable<ProfileProposal> starters = !workbench ? Starters : seatsOnly ? [.. Starters, .. SeatStarters] : [.. Starters, .. WorkbenchStarters];
         return [.. fromGrants, .. starters.Where(s => !names.Contains(s.Name) && !taken.Contains(Key(s.Roles)) && seen.Add(Key(s.Roles)))];
     }
 

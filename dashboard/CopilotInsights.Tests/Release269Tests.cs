@@ -132,7 +132,7 @@ public class AssumptionRegisterTests
     {
         var lines = Assumptions.Conflicts(30m, 18m, new DateTime(2026, 1, 1), 30m, "USD");
         var line = Assert.Single(lines);
-        Assert.Contains("30 USD a month in Admin › Access", line);
+        Assert.Contains("30 USD a month in Admin › Targets and assumptions", line);
         Assert.Contains("18 USD on Leadership › Copilot reservations", line);
         Assert.Empty(Assumptions.Conflicts(18m, 18m, null, 18m, "USD"));
         Assert.Equal(2, Assumptions.Conflicts(30m, 18m, null, 25m, "USD").Count);

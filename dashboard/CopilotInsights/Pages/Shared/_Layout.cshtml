@@ -11,6 +11,12 @@
     var viewer = page?.Viewer ?? (wb && Context.User.Identity?.IsAuthenticated == true
         ? await Context.RequestServices.GetRequiredService<CopilotInsights.Infrastructure.ViewerService>().GetAsync() : null);
     string Href(NavPage p) => page?.Ctx is null || p.Admin || global::Governance.Web.Infrastructure.WorkbenchSetup.IsWorkbenchPath(p.Path) ? p.Path : page.Ctx.Url(p.Path);
+    /* The menu, with Admin as its few entries: the Workbench's admin pages are pages of those entries too. */
+    var menu = await SiteMenu.ForAsync(Context, page);
+    var entry = AdminMenu.EntryAt(path);
+    var strip = AdminMenu.Strip(menu, path, page?.Tab);
+    /* The link this page is reached by: its own, or its Admin entry's. */
+    bool Here(NavGroup g, NavPage p) => g.Persona == AdminMenu.Persona ? entry is not null && AdminMenu.EntryOf(p) == entry : p.Path == path;
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -22,7 +28,7 @@
     @if (wb) { <link rel="stylesheet" href="~/workbench.css" asp-append-version="true" /> }
     <script src="~/theme.js" asp-append-version="true"></script>
 </head>
-<body data-section="@(page is not null ? InsightsPage.SectionSlug(page.Persona) : Context.Request.Path.StartsWithSegments("/workbench") ? "copilot-seat-management" : null)">
+<body data-section="@(page is not null ? InsightsPage.SectionSlug(page.Persona) : wb && entry is not null ? InsightsPage.SectionSlug(AdminMenu.Persona) : Context.Request.Path.StartsWithSegments("/workbench") ? "copilot-seat-management" : null)">
 @* The first thing the Tab key reaches. With a keyboard or a screen reader the page was a hundred links away,
    past the whole list of reports, on every page. *@
 <a class="skip" href="#main">Skip to the page</a>
@@ -72,9 +78,7 @@
         }
         @{
             /* The Workbench's sections (Copilot Seat Management) come before Admin, which stays last. */
-            var groups = Nav.For(viewer, page?.PrivacyMode ?? false, Tenants.Many, page?.HiddenReports).ToList();
-            var adminAt = groups.FindIndex(g => g.Persona == "Admin");
-            groups.InsertRange(adminAt < 0 ? groups.Count : adminAt, await global::Governance.Web.Infrastructure.WorkbenchNav.ForAsync(Context, WorkbenchMe, Workbench.On));
+            var groups = menu.Groups;
         }
         @if (groups.Count > 0)
         {
@@ -83,7 +87,7 @@
             <p class="none" id="nav-count" role="status" hidden></p>
             @* On a narrow window (a phone, a tablet upright) the list is above the page, and would fill the first screen:
                there it folds behind one button that says where you are. Finding still shows its matches. *@
-            var at = groups.SelectMany(g => g.Pages.Select(p => (g, p))).FirstOrDefault(x => x.p.Path == path);
+            var at = groups.SelectMany(g => g.Pages.Select(p => (g, p))).FirstOrDefault(x => Here(x.g, x.p));
             <button type="button" class="navtog" aria-expanded="false" aria-controls="nav-sections"
                     aria-label="Show or hide the list of reports">@(at.p is null ? "All reports" : $"{at.g.Persona} › {at.p.Title}")</button>
         }
@@ -105,7 +109,7 @@
         }
         @foreach (var g in groups)
         {
-            var here = g.Pages.Any(p => p.Path == path);
+            var here = g.Pages.Any(p => Here(g, p));
             var id = "nav-" + g.Persona.ToLowerInvariant().Replace(' ', '-');
             <div class="grp @(here ? "here open" : "")" data-grp="@g.Persona" data-who="@g.Who">
                 <button type="button" class="gname" aria-expanded="@(here ? "true" : "false")" aria-controls="@(id)-links"><span>@g.Persona</span><span class="n">@g.Pages.Count</span></button>
@@ -113,7 +117,7 @@
                     @foreach (var p in g.Pages)
                     {
                         var href = Href(p);
-                        <a class="@(path == p.Path ? "on" : "")" href="@href" data-what="@NavText.Tip(p)" aria-description="@NavText.Tip(p)">@p.Title@if (CopilotInsights.Pages.HiddenReports.Is(page?.BetaReports, CopilotInsights.Pages.Nav.Key(g, p))) { <span class="beta">Beta</span> }</a>
+                        <a class="@(Here(g, p) ? "on" : "")" href="@href" data-what="@NavText.Tip(p)" aria-description="@NavText.Tip(p)">@p.Title@if (CopilotInsights.Pages.HiddenReports.Is(page?.BetaReports, CopilotInsights.Pages.Nav.Key(g, p))) { <span class="beta">Beta</span> }</a>
                     }
                     <button type="button" class="gabout" aria-haspopup="dialog" aria-expanded="false" aria-controls="@(id)-panel">About these reports</button>
                 </div>
@@ -126,7 +130,7 @@
                             @foreach (var p in sub.Pages)
                             {
                                 var href = Href(p);
-                                <li><a class="@(path == p.Path ? "on" : "")" href="@href"><span class="rt"><b>@p.Title</b><small>@NavText.What(p)</small>@if (p.Role is not null) { <em>names people</em> }</span></a></li>
+                                <li><a class="@(Here(g, p) ? "on" : "")" href="@href"><span class="rt"><b>@p.Title</b><small>@NavText.What(p)</small>@if (p.Role is not null) { <em>names people</em> }</span></a></li>
                             }
                         </ul>
                     }
@@ -136,6 +140,18 @@
         </div>
     </nav>
     <main id="main" tabindex="-1">
+        @if (strip is { } st && (wb || page is { Denied: null }))
+        {
+            @* An Admin entry's pages across the top of each of them: links, so they work without script. A page whose own
+               tabs are among them draws no second row. *@
+            <nav class="tabs strip" aria-label="@st.Title">
+                <span class="sname">@st.Title</span>
+                @foreach (var l in st.Links)
+                {
+                    <a href="@l.Href" class="@(l.On ? "on" : null)" aria-current="@(l.On ? "page" : null)">@l.Label</a>
+                }
+            </nav>
+        }
         @if (wb)
         {
             @* The Workbench's pages: who is acting (Development "act as"), what the last action did, then the page. *@
@@ -170,20 +186,23 @@
             /* 2.4.10: the report before this one in its section and the one after, at the foot of the page, among those
                this person can open. By the end of a report the list is a long way up, and on a phone it is folded away. */
             var (before, after, sect) = Nav.Beside(groups, path);
+            var sectName = sect?.Persona;
+            /* A page of an Admin entry: the entry's link before it and the one after. */
+            if (entry is not null) { (before, after, sectName) = AdminMenu.Beside(menu, path, page?.Tab); }
         }
-        @if (sect is not null && (page is { Denied: null } || wb) && (before ?? after) is not null)
+        @if (sectName is not null && (page is { Denied: null } || wb) && (before ?? after) is not null)
         {
-            <nav class="pager" aria-label="More in @sect.Persona">
+            <nav class="pager" aria-label="More in @sectName">
                 @if (before is not null)
                 {
                     <a class="prev" href="@Href(before)">
-                        <span class="dir">Previous in @sect.Persona</span><b>@before.Title</b><span class="what">@NavText.What(before)</span>
+                        <span class="dir">Previous in @sectName</span><b>@before.Title</b><span class="what">@NavText.What(before)</span>
                     </a>
                 }
                 @if (after is not null)
                 {
                     <a class="next" href="@Href(after)">
-                        <span class="dir">Next in @sect.Persona</span><b>@after.Title</b><span class="what">@NavText.What(after)</span>
+                        <span class="dir">Next in @sectName</span><b>@after.Title</b><span class="what">@NavText.What(after)</span>
                     </a>
                 }
             </nav>

@@ -62,7 +62,8 @@ public class Release340Tests
             Assert.Contains($":root[data-theme=\"dark\"] body[data-section=\"{slug}\"]", css);
             Assert.Contains($":root:not([data-theme=\"light\"]) body[data-section=\"{slug}\"]", css);
         }
-        Assert.Contains("data-section=\"@(page is not null ? InsightsPage.SectionSlug(page.Persona) : Context.Request.Path.StartsWithSegments(\"/workbench\") ? \"copilot-seat-management\" : null)\"", Repo("dashboard", "CopilotInsights", "Pages", "Shared", "_Layout.cshtml"));
+        /* A Workbench page reached through an Admin entry has Admin's color; the Workbench's other pages their own. */
+        Assert.Contains("data-section=\"@(page is not null ? InsightsPage.SectionSlug(page.Persona) : wb && entry is not null ? InsightsPage.SectionSlug(AdminMenu.Persona) : Context.Request.Path.StartsWithSegments(\"/workbench\") ? \"copilot-seat-management\" : null)\"", Repo("dashboard", "CopilotInsights", "Pages", "Shared", "_Layout.cshtml"));
         /* Status tags carry their word, never color alone. */
         Assert.Contains(".tag.good", css);
         Assert.Contains(".tag.crit", css);

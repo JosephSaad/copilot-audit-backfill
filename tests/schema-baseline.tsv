@@ -1,4 +1,4 @@
-# release 3.8.4
+# release 3.9.0
 # The shape of the schema this release installs: with the dashboard, the first load's tables and a reporting account.
 # The next release must stay compatible with it; tests/SchemaCompatibility.ps1 has the rules and the columns.
 # Written by tools/dev/schema/Update-SchemaBaseline.ps1. Do not edit it by hand.
@@ -1667,6 +1667,14 @@ C	copilot	dash.ResourcePeriod	U	6	N14	int	0
 C	copilot	dash.ResourcePeriod	U	7	N30	int	0	
 C	copilot	dash.ResourcePeriod	U	8	N90	int	0	
 C	copilot	dash.ResourcePeriod	U	9	N180	int	0	
+C	copilot	dash.RoleConversion	U	1	ConversionId	int	0	I
+C	copilot	dash.RoleConversion	U	2	AtUtc	datetime2(0)	0	D
+C	copilot	dash.RoleConversion	U	3	Kind	varchar(8)	0	
+C	copilot	dash.RoleConversion	U	4	Holder	nvarchar(256)	0	
+C	copilot	dash.RoleConversion	U	5	Roles	varchar(200)	0	
+C	copilot	dash.RoleConversion	U	6	Outcome	varchar(10)	0	
+C	copilot	dash.RoleConversion	U	7	Reason	nvarchar(300)	1	
+C	copilot	dash.RoleConversion	U	8	Sections	nvarchar(1000)	1	
 C	copilot	dash.RoleGrant	U	1	GrantId	int	0	I
 C	copilot	dash.RoleGrant	U	10	PrincipalName	nvarchar(256)	1	
 C	copilot	dash.RoleGrant	U	11	OrgWide	bit	0	D
@@ -2585,6 +2593,7 @@ O	copilot	dash.ReservationSnapshot	U
 O	copilot	dash.ResourceDay	U
 O	copilot	dash.ResourceItem	U
 O	copilot	dash.ResourcePeriod	U
+O	copilot	dash.RoleConversion	U
 O	copilot	dash.RoleGrant	U
 O	copilot	dash.SavedView	U
 O	copilot	dash.SavingLedger	U
@@ -2622,6 +2631,7 @@ O	copilot	dash.fnReservationMember	IF
 O	copilot	dash.fnScopeUsers	IF
 O	copilot	dash.fnValueName	FN
 O	copilot	dash.usp_ApplyRetention	P
+O	copilot	dash.usp_ConvertOlderRoles	P
 O	copilot	dash.usp_GetSecret	P
 O	copilot	dash.usp_RefreshDashboard	P
 O	copilot	dash.usp_RefreshResourceTotals	P
@@ -2698,6 +2708,7 @@ P	copilot	dash.fnReservationMember	IF	1	@AsOf	date	0	0
 P	copilot	dash.fnScopeUsers	IF	1	@RootUpn	nvarchar(256)	0	0
 P	copilot	dash.fnValueName	FN	1	@ColumnId	smallint	0	0
 P	copilot	dash.fnValueName	FN	2	@Value	nvarchar(400)	0	0
+P	copilot	dash.usp_ConvertOlderRoles	P	1	@WhatIf	bit	0	1
 P	copilot	dash.usp_GetSecret	P	1	@Name	varchar(64)	0	0
 P	copilot	dash.usp_GetSecret	P	2	@Value	nvarchar(2000)	1	0
 P	copilot	dash.usp_RefreshDashboard	P	1	@SinceUtc	datetime2(0)	0	1

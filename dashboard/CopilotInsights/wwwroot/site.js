@@ -62,11 +62,54 @@
     try { localStorage.setItem('insights-theme', next); } catch (e) { }
   });
 
+  // ---- Staying where you were ---------------------------------------------------------------
+  // A save, a filter, a search, a sort or a page of a list loads the same page again: it opens where it was left, not
+  // at its top. The place is kept when a form is sent or a link to this same page is followed, and put back when that
+  // page loads (at the end of this file, once the tables are laid out). An address that names a place of its own wins:
+  // ?focus=, or a #fragment, unless the fragment is the panel the form or link was in, which the server adds so that
+  // the page returns to that panel without script. Back, Forward and Reload are left to the browser.
+  var PLACE = 'insights-place', store = null;
+  try { store = window.sessionStorage; store.getItem(PLACE); } catch (e) { store = null; }
+  function samePath(a, b) { return (a.replace(/\/+$/, '') || '/') === (b.replace(/\/+$/, '') || '/'); }
+  // The panel a form or link is in: a report or Admin panel, or on a Workbench page the form or card with an id.
+  function panelOf(el) { var p = el && el.closest ? el.closest('section.panel[id], .wb form[id], .wb .card[id]') : null; return p ? p.id : ''; }
+  function keepPlace(panel) {
+    if (!store) return;
+    var side = document.querySelector('nav.side');
+    try {
+      store.setItem(PLACE, JSON.stringify({ p: location.pathname, x: window.scrollX, y: window.scrollY, n: side ? side.scrollTop : 0, a: panel || '', t: Date.now() }));
+    } catch (e) { }
+  }
+  // After the forms' own listeners (a question the person answered No to stops the form, and nothing is kept).
+  document.addEventListener('submit', function (e) {
+    if (e.defaultPrevented || !e.target || e.target.tagName !== 'FORM') return;
+    keepPlace(panelOf(e.target));
+  });
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    if ((a.target && a.target !== '_self') || a.hasAttribute('download') || a.origin !== location.origin) return;
+    if (!samePath(a.pathname, location.pathname) || /[?&]handler=/.test(a.search)) return;   // another page, or a file to download
+    var panel = panelOf(a);
+    if (a.hash && a.hash !== '#' + panel) return;   // a place of its own on the page
+    keepPlace(panel);
+  });
+  // A box that sends its form when changed: as a button would, so the form's own checks and the place kept apply.
+  function send(form) {
+    if (form.requestSubmit) form.requestSubmit();
+    else { keepPlace(panelOf(form)); form.submit(); }
+  }
   document.querySelectorAll('select[data-autosubmit]').forEach(function (s) {
-    s.addEventListener('change', function () { s.form.submit(); });
+    s.addEventListener('change', function () { if (s.form) send(s.form); });
   });
   document.querySelectorAll('select[data-navigate]').forEach(function (s) {
-    s.addEventListener('change', function () { if (s.value) location.href = s.value; });
+    s.addEventListener('change', function () {
+      if (!s.value) return;
+      var to = document.createElement('a');
+      to.href = s.value;
+      if (to.origin === location.origin && samePath(to.pathname, location.pathname)) keepPlace('');
+      location.href = s.value;
+    });
   });
   // A report subscription (My subscriptions): daily only for a period of up to 30 days, and only the day box the
   // frequency uses is shown. Without script every box shows and the server checks the same.
@@ -449,5 +492,34 @@
     field.scrollIntoView({ block: 'center' });
     field.focus({ preventScroll: true });
     setTimeout(function () { mark.classList.remove('focus-mark'); }, 4000);
+  })();
+
+  /* The place kept when this page was left for itself (see "Staying where you were", above) is put back, once: last
+     in this file, when the tables that page in the browser have their first page and the page has its full height. */
+  (function () {
+    if (!store) return;
+    var was = null;
+    try { was = JSON.parse(store.getItem(PLACE) || 'null'); store.removeItem(PLACE); } catch (e) { was = null; }
+    if (!was || typeof was.y !== 'number' || !samePath(String(was.p || ''), location.pathname)) return;
+    if (Date.now() - was.t > 10 * 60 * 1000) return;   // a change that took longer than this was not being watched
+    var entry = window.performance && performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
+    if (entry && entry.type !== 'navigate') return;   // Back, Forward, Reload: the browser's own
+    if (new URLSearchParams(location.search).get('focus')) return;
+    if (location.hash && (!was.a || location.hash !== '#' + was.a)) return;
+    function put() {
+      var side = document.querySelector('nav.side');
+      if (side && was.n) side.scrollTop = was.n;
+      window.scrollTo(was.x || 0, was.y);
+    }
+    put();
+    // The browser goes to a #fragment in its own time, as late as the page's load: the place is put back after it too,
+    // unless the person has scrolled meanwhile.
+    if (location.hash) {
+      var moved = false, stop = function () { moved = true; };
+      window.addEventListener('wheel', stop, { passive: true, once: true });
+      window.addEventListener('touchmove', stop, { passive: true, once: true });
+      window.addEventListener('keydown', stop, { once: true });
+      window.addEventListener('load', function () { if (!moved) { put(); setTimeout(function () { if (!moved) put(); }, 0); } });
+    }
   })();
 })();

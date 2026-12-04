@@ -43,17 +43,14 @@
         if (e.key === 'Escape') document.querySelectorAll('.help.open').forEach(function (h) { h.classList.remove('open'); });
     });
 
-    // Confirmation for irreversible actions.
-    document.querySelectorAll('form[data-confirm]').forEach(function (f) {
-        f.addEventListener('submit', function (e) {
-            if (!window.confirm(f.getAttribute('data-confirm'))) e.preventDefault();
-        });
-    });
+    // The question before an irreversible action (form[data-confirm]) is asked by site.js, which every Workbench page
+    // also loads: asked here as well, it came up twice.
 
-    // Prevent double submission: the idempotency key protects the server; this protects the user's patience.
+    // Prevent double submission: the idempotency key protects the server; this protects the user's patience. A form
+    // the person answered No to was not sent, and keeps its buttons.
     document.querySelectorAll('form[method=post]').forEach(function (f) {
-        f.addEventListener('submit', function () {
-            setTimeout(function () { f.querySelectorAll('button[type=submit]').forEach(function (b) { b.disabled = true; }); }, 0);
+        f.addEventListener('submit', function (e) {
+            setTimeout(function () { if (!e.defaultPrevented) f.querySelectorAll('button[type=submit]').forEach(function (b) { b.disabled = true; }); }, 0);
         });
     });
 
@@ -76,10 +73,8 @@
         apply();
     });
 
-    // Selects that save on change (RACI cells). Inline handlers are blocked by the Content Security Policy.
-    document.querySelectorAll('select[data-autosubmit]').forEach(function (s) {
-        s.addEventListener('change', function () { if (s.form.requestSubmit) s.form.requestSubmit(); else s.form.submit(); });
-    });
+    // Selects that save on change (RACI cells, a month box) are sent by site.js (select[data-autosubmit]), which also
+    // keeps the place on the page: sent here as well, the form went twice.
 
     // Show the fields that apply to the choice made (data-show-when="selectName=value1|value2").
     function refreshConditional() {

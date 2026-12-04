@@ -63,6 +63,13 @@ public static class Roles
         _ => role,
     };
 
+    /// <summary>
+    /// The same, for what the Workbench is used for: with the whole Workbench its three roles open more than seats, and
+    /// are named for it (Workbench, Workbench operator, Workbench auditor), as the Admin menu names its pages.
+    /// </summary>
+    public static string Title(string role, bool seatsOnly) =>
+        seatsOnly || !IsWorkbench(role) ? Title(role) : Title(role).Replace("Seat management", "Workbench", StringComparison.Ordinal);
+
     public static readonly Dictionary<string, string> Describe = new()
     {
         [Admin] = "Runs the admin module: access, settings, reference data, health and the audit log; or only the Admin pages ticked for them. Sees no usage data by itself.",
@@ -73,9 +80,9 @@ public static class Roles
         [Compliance] = "The Compliance section, and in it who accessed which sensitivity-labeled or blocked resources.",
         [Agents] = "The Agents section, and in it the named people using each agent.",
         [Enablement] = "The Enablement section, and in it the named champions and people who may need support.",
-        [Governance] = "Copilot Seat Management's central pages: every line of business, the seat reports, findings and the registry. Shows no usage data. (Stored as Governance.)",
+        [Governance] = "Copilot Seat Management for every line of business: Copilot seats, Lines of business, the seat reports and the seat findings. It needs no section ticked, and shows no usage data. (Stored as Governance.)",
         [GovernanceOperator] = "Everything Seat management opens, and the operator pages: sync and freshness, and reading the seats on demand. (Stored as GovernanceOperator.)",
-        [GovernanceAuditor] = "The seat reports and the audit trail, read only, with exports. (Stored as GovernanceAuditor.)",
+        [GovernanceAuditor] = "The seat reports and the audit trail, read only, with exports. Copilot seats itself needs the Copilot Seat Management section ticked as well. (Stored as GovernanceAuditor.)",
         [Sections] = "The menu sections ticked on the grant, for the holder's own part of the organization or the whole of it, with or without the lists that name people.",
         [Preview] = "Every beta report (Admin › Reports shown sets which are beta), in the sections the holder sees already, as those sections show them. Shows nothing else.",
         [Stories] = "Curates the success stories: sees every story entered, edits, approves or declines them, and ticks the ones the weekly report quotes. Shows no usage data.",
@@ -231,6 +238,14 @@ public static class AccessRules
         }
         return a;
     }
+
+    /// <summary>
+    /// The roles granted before sections were: each opens its own sections with their lists that name people. They are
+    /// still read, so a grant of one works as it always did, and are no longer granted: a section grant says the same.
+    /// </summary>
+    public static readonly string[] OlderRoles = [Roles.Adoption, Roles.Licensing, Roles.Security, Roles.Compliance, Roles.Agents, Roles.Enablement, Roles.Platforms];
+
+    public static bool IsOlder(string role) => OlderRoles.Contains(role, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A persona role, whose section "across the whole organization" can widen: not Admin, not Organization.</summary>
     public static bool IsPersona(string role) =>
@@ -435,7 +450,10 @@ public sealed class ViewerService(
     /// Every grant, the role-by-role ones and each access profile's roles, with the columns a database from before them
     /// lacks given as they were: no pages (the whole Admin role), not across the organization, no profile, no sections.
     /// </summary>
-    public static Task<List<GrantRow>> GrantsAsync(Db db) => db.QueryAsync<GrantRow>(@"
+    public static Task<List<GrantRow>> GrantsAsync(Db db) => db.QueryAsync<GrantRow>(GrantsSql);
+
+    /// <summary>The query behind <see cref="GrantsAsync"/>: one row a grant, a profile's roles as rows of each of its holders.</summary>
+    public const string GrantsSql = @"
 DECLARE @pages NVARCHAR(60) = CASE WHEN COL_LENGTH(N'dash.RoleGrant', N'Pages') IS NULL THEN N'CAST(NULL AS NVARCHAR(1000))' ELSE N'Pages' END;
 DECLARE @org NVARCHAR(60) = CASE WHEN COL_LENGTH(N'dash.RoleGrant', N'OrgWide') IS NULL THEN N'CAST(0 AS BIT)' ELSE N'OrgWide' END;
 DECLARE @sec NVARCHAR(60) = CASE WHEN COL_LENGTH(N'dash.RoleGrant', N'Sections') IS NULL THEN N'CAST(NULL AS NVARCHAR(1000))' ELSE N'Sections' END;
@@ -447,7 +465,7 @@ DECLARE @sql NVARCHAR(MAX) = N'SELECT Principal, PrincipalType, Role, ' + @pages
 IF OBJECT_ID(N'dash.ProfileGrant', N'U') IS NOT NULL
     SET @sql += N' UNION ALL SELECT g.Principal, g.PrincipalType, r.Role, r.Pages, r.OrgWide, g.ProfileId, ' + @psec + N', ' + @pnamed + N'
                    FROM dash.ProfileGrant AS g JOIN dash.AccessProfileRole AS r ON r.ProfileId = g.ProfileId';
-EXEC sys.sp_executesql @sql;");
+EXEC sys.sp_executesql @sql;";
 
     /// <summary>
     /// The roles granted to the account, its UPN or its groups, directly or through an access profile, and what they

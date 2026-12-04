@@ -185,17 +185,20 @@ public class Release310Tests
     public void Admin_access_grants_sections_and_says_what_changed()
     {
         var page = Source.Read("Pages", "Admin", "Admin.cs");
-        Assert.Contains("SectionPicker.Boxes(ticked, workbenchOn)", page);
-        Assert.Contains("'s sections were {Say(before[0].Sections, before[0].OrgWide, before[0].NamedPeople)}; they are now {Say(sections, orgWide, named)}.", page);
-        Assert.Contains("tick at least one section, role or beta report, or choose a profile.", page);
+        Assert.Contains("SectionPicker.Boxes(ticked)", page);
+        Assert.Contains("the sections were {Say(had, before.OrgWide, before.NamedPeople)}; they are now {Say(sections, orgWide, named)}", page);
+        Assert.Contains("tick at least one profile, section or role.", page);
         Assert.Contains("async Task WhoLosesAccessAsync(int max)", page);
         Assert.Contains("<h3>Sections they see</h3>", page);
         /* Every box carries its information icon, naming the reports behind it. */
-        var boxes = SectionPicker.Boxes(new HashSet<string> { Sections.Leadership }, workbenchOn: true);
-        Assert.Equal(Sections.All.Count, System.Text.RegularExpressions.Regex.Matches(boxes, "name=\"section\"").Count);
-        Assert.Equal(Sections.All.Count, System.Text.RegularExpressions.Regex.Matches(boxes, "class=\"infob\"").Count);
+        var boxes = SectionPicker.Boxes(new HashSet<string> { Sections.Leadership });
+        /* AI Insights' sections, all but the one given as its role, which has no box unless it is ticked already. The
+           Workbench's are in its own step. */
+        var insights = Sections.All.Count(s => !s.Workbench) - 1;
+        Assert.Equal(insights, System.Text.RegularExpressions.Regex.Matches(boxes, "name=\"section\"").Count);
+        Assert.Equal(insights, System.Text.RegularExpressions.Regex.Matches(boxes, "class=\"infob\"").Count);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(boxes, " checked"));
-        Assert.DoesNotContain("wb-ownership", SectionPicker.Boxes(new HashSet<string>(), workbenchOn: false));
+        Assert.DoesNotContain("wb-ownership", SectionPicker.Boxes(new HashSet<string>()));
         Assert.Contains("Lists that name people, shown with Named people ticked: Unused licenses", SectionPicker.Tip(Sections.Find(Sections.Licensing)!));
     }
 

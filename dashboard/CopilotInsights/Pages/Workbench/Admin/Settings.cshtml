@@ -5,7 +5,7 @@
 }
 <div class="page-head">
     <div>
-        <div class="crumbs">Workbench settings</div>
+        <div class="crumbs">@Model.AdminCrumb</div>
         <h1>Settings</h1>
         <p class="lead">@(Model.SeatsOnly ? "What the Workbench is used for, and the settings it still reads: the business time zone, the missed directory reads before the banner, how long the worker keeps its records and the address in notices." : "The Workbench's own settings: the business time zone, notice days, evidence files, how long the worker keeps its records and the address in notices.") The seat settings are on <a href="/workbench/Admin/SeatGroups">Seat groups</a>@if (!Model.SeatsOnly) {<text>, intake on the <a href="/workbench/Admin/Intake">Intake switch</a></text>}. <help>Each value is checked before it is kept, and each change is in the audit trail with the old and new value. A Workbench administrator or the Platform Owner changes them.</help></p>
     </div>

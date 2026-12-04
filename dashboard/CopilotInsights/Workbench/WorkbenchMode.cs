@@ -15,6 +15,10 @@ public sealed class WorkbenchMode(Db db, IMemoryCache cache, ILogger<WorkbenchMo
 
     public static void Forget(IMemoryCache cache) => cache.Remove(CacheKey);
 
+    /// <summary>For a page of AI Insights that names the Workbench's pages: seats only where the Workbench is not set up, since nothing of it shows.</summary>
+    public static async Task<bool> SeatsOnlyAsync(HttpContext ctx) =>
+        !ctx.RequestServices.GetRequiredService<WorkbenchState>().On || await ctx.RequestServices.GetRequiredService<WorkbenchMode>().SeatsOnlyAsync();
+
     /// <summary>Copilot seats per line of business only. A database that cannot be read counts as seats only: fewer pages, never more.</summary>
     public async Task<bool> SeatsOnlyAsync()
     {

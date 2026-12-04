@@ -59,22 +59,22 @@ public class Release370Tests
         var today = new DateTime(2027, 1, 15);
         var fin = new M(Guid.NewGuid(), "Finance", "Finance", "robert@contoso.com", 2);
         var fin2 = new M(Guid.NewGuid(), "Finance analytics", "Finance", "robert@contoso.com", 2);
-        var cib = new M(Guid.NewGuid(), "CIB", "CIB", "michael@contoso.com", 2);
+        var corporate = new M(Guid.NewGuid(), "CORPORATE", "CORPORATE", "michael@contoso.com", 2);
         var blank = new List<P> { new("new@contoso.com", "new", null) };
         // A blank record alone is not a new hire (an account from 2014 with no manager is missing data); a recent AD account date is.
-        Assert.Equal(SeatAuditRules.MissingData, SeatAuditRules.Evaluate(fin, blank, null, today, 90, [fin, cib]).Status);
-        Assert.Equal(SeatAuditRules.NewHire, SeatAuditRules.Evaluate(fin, blank, today.AddDays(-20), today, 90, [fin, cib]).Status);
+        Assert.Equal(SeatAuditRules.MissingData, SeatAuditRules.Evaluate(fin, blank, null, today, 90, [fin, corporate]).Status);
+        Assert.Equal(SeatAuditRules.NewHire, SeatAuditRules.Evaluate(fin, blank, today.AddDays(-20), today, 90, [fin, corporate]).Status);
         // The manager from on-premises AD gives the chain: one level below the manager, then the manager's chain.
         var managerChain = new List<P> { new("boss@contoso.com", "boss", 3), new("robert@contoso.com", "robert", 2), new("ceo@contoso.com", "ceo", 1) };
         var fromAd = SeatAudit.ChainFromManager("jane@contoso.com", "Jane", managerChain);
         Assert.Equal((4, 4), (fromAd.Count, fromAd[0].Level ?? 0));
-        Assert.Equal(SeatAuditRules.Pass, SeatAuditRules.Evaluate(fin, fromAd, new DateTime(2014, 5, 1), today, 90, [fin, cib]).Status);
+        Assert.Equal(SeatAuditRules.Pass, SeatAuditRules.Evaluate(fin, fromAd, new DateTime(2014, 5, 1), today, 90, [fin, corporate]).Status);
         Assert.True(SeatAudit.Blank(blank));
         Assert.False(SeatAudit.Blank(fromAd));
-        Assert.Equal(SeatAuditRules.MissingData, SeatAuditRules.Evaluate(fin, blank, today.AddYears(-3), today, 90, [fin, cib]).Status);
+        Assert.Equal(SeatAuditRules.MissingData, SeatAuditRules.Evaluate(fin, blank, today.AddYears(-3), today, 90, [fin, corporate]).Status);
         // In Finance analytics but under Robert: Finance has the same leader, so it is not suggested.
         var chain = new List<P> { new("a@contoso.com", "a", 4), new("b@contoso.com", "b", 3), new("robert@contoso.com", "robert", 2), new("ceo@contoso.com", "ceo", 1) };
-        Assert.Equal(SeatAuditRules.Pass, SeatAuditRules.Evaluate(fin2, chain, null, today, 90, [fin, fin2, cib]).Status);
+        Assert.Equal(SeatAuditRules.Pass, SeatAuditRules.Evaluate(fin2, chain, null, today, 90, [fin, fin2, corporate]).Status);
     }
 
     [Fact]
@@ -152,15 +152,16 @@ public class Release370NamesTests
         Assert.Equal("Seat management operator", CopilotInsights.Infrastructure.Roles.Title(CopilotInsights.Infrastructure.Roles.GovernanceOperator));
         Assert.Equal("Seat management auditor", CopilotInsights.Infrastructure.Roles.Title(CopilotInsights.Infrastructure.Roles.GovernanceAuditor));
         Assert.Equal("Governance", CopilotInsights.Infrastructure.Roles.Governance);   // the stored code is kept: every grant keeps working
-        Assert.Contains("{E(Roles.Title(g.Role))}", Repo("dashboard", "CopilotInsights", "Pages", "Admin", "Admin.cs"));
+        Assert.Contains("E(Roles.Title(g.Role, _seatsOnly)) +", Repo("dashboard", "CopilotInsights", "Pages", "Admin", "Admin.cs"));
     }
 
     [Fact]
     public void Copilot_Seat_Management_comes_before_Admin_with_its_own_color()
     {
         Assert.Contains("\"Copilot Seat Management\"", Repo("dashboard", "CopilotInsights", "Workbench", "WorkbenchNav.cs"));
-        var layout = Repo("dashboard", "CopilotInsights", "Pages", "Shared", "_Layout.cshtml");
-        Assert.Contains("groups.InsertRange(adminAt < 0 ? groups.Count : adminAt,", layout);
+        /* The menu is put together once a request (SiteMenu), for the layout and the start page. */
+        Assert.Contains("groups.InsertRange(adminAt < 0 ? groups.Count : adminAt, workbench);", Repo("dashboard", "CopilotInsights", "Pages", "AdminMenu.cs"));
+        Assert.Contains("var menu = await SiteMenu.ForAsync(Context, page);", Repo("dashboard", "CopilotInsights", "Pages", "Shared", "_Layout.cshtml"));
         var css = Repo("dashboard", "CopilotInsights", "wwwroot", "site.css");
         Assert.Contains("body[data-section=\"copilot-seat-management\"], [data-grp=\"Copilot Seat Management\"] { --sec:", css);
         Assert.Contains(":root[data-theme=\"dark\"] body[data-section=\"copilot-seat-management\"]", css);

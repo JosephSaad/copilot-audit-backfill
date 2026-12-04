@@ -2,57 +2,151 @@
 @model Governance.Web.Pages.Admin.RolesModel
 @{
     ViewData["Title"] = "Roles";
+    var ed = Model.Editing;
 }
 <div class="page-head">
     <div>
-        <div class="crumbs">Workbench settings</div>
-        <h1>Central roles</h1>
-        <p class="lead">Roles that act for the whole tenant: Platform Owner, intake, operations, architecture, risk, FinOps, commercial, sourcing, steering, administrators and auditors. They can be synced from Entra security groups. LOB roles are assigned on each funding owner's page. Every assignment has an effective period and a yearly review.</p>
+        <div class="crumbs">@Model.AdminCrumb</div>
+        <h1>Central roles <help>Roles that act for the whole tenant: Platform Owner, intake, operations, architecture, risk, FinOps, commercial, sourcing, steering, administrators and auditors. They can be synced from Entra security groups. LOB roles are assigned on each funding owner's page. Every assignment has an effective period and a yearly review.</help></h1>
+        <p class="lead">Who acts for the whole tenant. One row a person with everything they hold; change a person's roles in one step.</p>
     </div>
 </div>
-<partial name="_Search" model="Model.Search" />
-<div class="table-wrap">
-    <table class="stack">
-        <thead>
-        <tr>
-            <partial name="_Th" model='("person", "Person", "Who holds the role.")' />
-            <partial name="_Th" model='("role", "Role", "What they can do.")' />
-            <partial name="_Th" model='("from", "From", "Effective from.")' />
-            <partial name="_Th" model='("", "Until", "Effective until; open when blank.")' />
-            <partial name="_Th" model='("", "Source", "Assigned in the Workbench, or synced from an Entra group.")' />
-            <th scope="col"><span class="sr-only">End</span></th>
-        </tr>
-        </thead>
-        <tbody>
-        @foreach (var r in Model.Items.Items)
-        {
-            <tr>
-                <td>@r.PersonName<div class="small muted">@r.Upn</div></td>
-                <td>@r.RoleName</td>
-                <td>@Ui.Date(r.EffectiveFrom)</td>
-                <td>@(r.EffectiveTo is null ? "Open" : Ui.Date(r.EffectiveTo))</td>
-                <td>@Ui.Words(r.Source)</td>
-                <td>@if (Model.CanAssign && r.Source != "ENTRA_GROUP" && (r.EffectiveTo is null || r.EffectiveTo >= DateTime.UtcNow.Date)) { <form method="post" asp-page-handler="End" asp-route-role="@r.PublicId"><idem /><button class="btn btn-small btn-ghost" type="submit">End</button></form> }</td>
-            </tr>
-        }
-        </tbody>
-    </table>
-</div>
-<partial name="_Pager" model="(Model.Items.Query.Page, Model.Items.Pages, Model.Items.Total)" />
-@if (Model.CanAssign)
+<partial name="_Tabs" model="Model" />
+
+@if (Model.OnTab("people"))
 {
-    <div class="grid grid-2 mt">
-        <form method="post" asp-page-handler="Assign" class="card">
+    @if (Model.CanAssign && Model.FirstOwner)
+    {
+        <form method="post" asp-page-handler="Assign" class="card" id="role-editor">
             <idem />
-            <h2>Assign a central role</h2>
+            <h2>Name the first Platform Owner <help>Nobody holds Platform Owner yet. As an AI Insights administrator you name the first one, yourself included; from then on the Platform Owner gives the central roles.</help></h2>
+            <input type="hidden" name="roleCode" value="@Roles.PlatformOwner" />
             <div class="form-grid">
-                <div class="field"><label for="rp">Person <help>Who gets the role. Central roles apply to every funding owner.</help></label><select id="rp" name="personId" required><option value="">Choose one</option>@foreach (var p in Model.People) { <option value="@p.Value">@p.Text</option> }</select><partial name="_FindPerson" model='("rp", false)' /></div>
-                <div class="field"><label for="rr">Role <help>Administrators configure but never decide (SoD5). Auditors read only.</help></label><select id="rr" name="roleCode">@foreach (var r in Model.CentralRoles) { <option value="@r.RoleCode">@r.Name</option> }</select></div>
+                <div class="field"><label for="rp">Person <help>Who becomes the Platform Owner. Central roles apply to every funding owner.</help></label><select id="rp" name="personId" required><option value="">Choose one</option>@foreach (var p in Model.People) { <option value="@p.Value">@p.Text</option> }</select><partial name="_FindPerson" model='("rp", false)' /></div>
                 <div class="field"><label for="rt">Until (optional) <help>The last day the role applies. Leave empty for open-ended; every assignment is still reviewed each year.</help></label><input id="rt" type="date" name="effectiveTo" /></div>
             </div>
-            <button class="btn btn-ghost mt" type="submit">Assign</button>
+            <button class="btn mt" type="submit">Assign</button>
         </form>
-        <form method="post" asp-page-handler="Map" class="card">
+    }
+    else if (Model.CanAssign && ed is not null)
+    {
+        <form method="post" asp-page-handler="Save" class="card" id="role-editor">
+            <idem />
+            <input type="hidden" name="personId" value="@ed.PersonId" />
+            <h2>Central roles of @ed.Name <help>Tick the roles this person holds and save: a role newly ticked is assigned from today, one no longer ticked ends today. Nothing changes until you save.</help></h2>
+            <fieldset>
+                <legend>Roles <help>Administrators configure but never decide (SoD5). Auditors read only. Nobody assigns a role to themselves.</help></legend>
+                <div class="checks roles-held">
+                    @foreach (var r in Model.CentralRoles)
+                    {
+                        var held = ed.Roles.FirstOrDefault(h => h.RoleCode == r.RoleCode);
+                        var has = held.RoleCode is not null;
+                        <label class="check"><input type="checkbox" name="role" value="@r.RoleCode" checked="@has" disabled="@(has && held.FromGroup)" /> <span>@r.Name@if (has && held.FromGroup) { <span class="small muted"> (from an Entra group)</span> } <help label="About @r.Name">@r.Description@(has && held.FromGroup ? " Held through an Entra group: it ends when the person leaves the group." : "")</help></span></label>
+                    }
+                </div>
+            </fieldset>
+            <div class="form-grid">
+                <div class="field"><label for="rt">Until (optional) <help>The last day the roles newly ticked apply. Leave empty for open-ended; every assignment is still reviewed each year. Roles already held keep their dates.</help></label><input id="rt" type="date" name="effectiveTo" /></div>
+            </div>
+            <div class="btn-row mt"><button class="btn" type="submit">Save</button><a class="btn btn-ghost" href="@Model.Request.Path">Cancel</a></div>
+        </form>
+    }
+    else if (Model.CanAssign)
+    {
+        <form method="get" class="card" id="role-editor" action="#role-editor">
+            <h2>Add or change a person's roles <help>Choose a person to see every central role they hold and change them in one step. The same person can be opened from the list below.</help></h2>
+            <div class="form-grid">
+                <div class="field"><label for="rp">Person <help>Who holds, or is to hold, a central role. Central roles apply to every funding owner.</help></label><select id="rp" name="edit" required><option value="">Choose one</option>@foreach (var p in Model.People) { <option value="@p.Value">@p.Text</option> }</select><partial name="_FindPerson" model='("rp", false)' /></div>
+            </div>
+            <button class="btn mt" type="submit">Open</button>
+        </form>
+    }
+    <partial name="_Search" model="Model.Search" />
+    <div class="table-wrap">
+        <table class="stack">
+            <thead>
+            <tr>
+                <partial name="_Th" model='("", "Person", "Who holds a central role today.")' />
+                <partial name="_Th" model='("", "Holds", "Every central role the person holds today. A role marked group comes from an Entra group and is changed there.")' />
+                <th scope="col"><span class="sr-only">Change</span></th>
+            </tr>
+            </thead>
+            <tbody>
+            @if (Model.Holders.Count == 0) { <tr><td colspan="3" class="muted">@(string.IsNullOrEmpty(Model.Search) ? "Nobody holds a central role yet." : "Nobody holding a central role matches the search.")</td></tr> }
+            @foreach (var h in Model.Holders)
+            {
+                <tr>
+                    <td data-label="Person">@h.Name<div class="small muted">@h.Upn</div></td>
+                    <td data-label="Holds">@foreach (var r in h.Roles) { <span class="pill pill-info">@r.RoleName@(r.FromGroup ? " (group)" : "")</span> }</td>
+                    <td>@if (Model.CanAssign && !Model.FirstOwner) { <a class="btn btn-small btn-ghost" href="?edit=@h.PersonId#role-editor">Change</a> }</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (Model.OnTab("assignments"))
+{
+    <p class="small muted">Every assignment with its period, those ended included. A role is ended here, or from the person's roles on the People tab.</p>
+    <partial name="_Search" model="Model.Search" />
+    <div class="table-wrap">
+        <table class="stack">
+            <thead>
+            <tr>
+                <partial name="_Th" model='("person", "Person", "Who holds the role.")' />
+                <partial name="_Th" model='("role", "Role", "What they can do.")' />
+                <partial name="_Th" model='("from", "From", "Effective from.")' />
+                <partial name="_Th" model='("", "Until", "Effective until; open when blank.")' />
+                <partial name="_Th" model='("", "Source", "Assigned in the Workbench, or synced from an Entra group.")' />
+                <th scope="col"><span class="sr-only">End</span></th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (var r in Model.Items.Items)
+            {
+                <tr>
+                    <td data-label="Person">@r.PersonName<div class="small muted">@r.Upn</div></td>
+                    <td data-label="Role">@r.RoleName</td>
+                    <td data-label="From">@Ui.Date(r.EffectiveFrom)</td>
+                    <td data-label="Until">@(r.EffectiveTo is null ? "Open" : Ui.Date(r.EffectiveTo))</td>
+                    <td data-label="Source">@Ui.Words(r.Source)</td>
+                    <td>@if (Model.CanAssign && r.Source != "ENTRA_GROUP" && (r.EffectiveTo is null || r.EffectiveTo >= DateTime.UtcNow.Date)) { <form method="post" asp-page-handler="End" asp-route-role="@r.PublicId"><idem /><button class="btn btn-small btn-ghost" type="submit">End</button></form> }</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    <partial name="_Pager" model="(Model.Items.Query.Page, Model.Items.Pages, Model.Items.Total)" />
+}
+
+@if (Model.OnTab("groups"))
+{
+    <div class="table-wrap">
+        <table class="stack">
+            <thead>
+            <tr>
+                <partial name="_Th" model='("", "Entra group", "The group whose members hold the role, by the name given here; the ID is what counts.")' />
+                <partial name="_Th" model='("", "Role", "The central role its members hold from the next directory sync.")' />
+                <th scope="col"><span class="sr-only">Remove</span></th>
+            </tr>
+            </thead>
+            <tbody>
+            @if (Model.Groups.Count == 0) { <tr><td colspan="3" class="muted">No Entra group gives a central role.</td></tr> }
+            @foreach (var g in Model.Groups)
+            {
+                <tr>
+                    <td data-label="Entra group">@(g.GroupName ?? g.EntraGroupId.ToString())<div class="small muted mono">@g.EntraGroupId</div></td>
+                    <td data-label="Role">@g.RoleName</td>
+                    <td>@if (Model.CanAssign && !Model.FirstOwner) { <form method="post" asp-page-handler="Map" class="inline" data-confirm="Stop giving @g.RoleName to the members of this group? They keep it until the next directory sync."><idem /><input type="hidden" name="groupId" value="@g.EntraGroupId" /><input type="hidden" name="roleCode" value="@g.RoleCode" /><input type="hidden" name="remove" value="true" /><button class="btn btn-small btn-ghost" type="submit">Remove</button></form> }</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    @if (Model.CanAssign && !Model.FirstOwner)
+    {
+        <form method="post" asp-page-handler="Map" class="card mt" id="group-map">
             <idem />
             <h2>Sync a role from an Entra group <help>Members of the group get the role at the next directory sync (every 15 minutes) and lose it when they leave the group.</help></h2>
             <div class="form-grid">
@@ -60,12 +154,7 @@
                 <div class="field"><label for="gn">Group name <help>A name to recognize the group by; the ID is what counts.</help></label><input id="gn" name="groupName" maxlength="256" /></div>
                 <div class="field"><label for="gr">Role <help>The Workbench role members of this group hold.</help></label><select id="gr" name="roleCode">@foreach (var r in Model.CentralRoles) { <option value="@r.RoleCode">@r.Name</option> }</select></div>
             </div>
-            <button class="btn btn-ghost mt" type="submit">Map</button>
-            @if (Model.Groups.Count > 0)
-            {
-                <h3>Mapped groups</h3>
-                <ul>@foreach (var g in Model.Groups) { <li>@(g.GroupName ?? g.EntraGroupId.ToString()) → @g.RoleName</li> }</ul>
-            }
+            <button class="btn mt" type="submit">Map</button>
         </form>
-    </div>
+    }
 }

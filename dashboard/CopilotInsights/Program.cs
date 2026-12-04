@@ -193,6 +193,9 @@ app.MapGet("/agents/production", (HttpRequest r) => Moved(r, "/agents/inventory"
 app.MapGet("/admin/agent-hierarchy", (HttpRequest r) => Moved(r, "/adhoc/agent-usage"));
 app.MapGet("/admin/agent-usage", (HttpRequest r) => Moved(r, "/adhoc/agent-usage"));
 app.MapGet("/admin/user-usage", (HttpRequest r) => Moved(r, "/adhoc/user-usage"));
+/* Access profiles is a tab of Access. A link, a bookmark and an Admin grant limited to the old address keep working. */
+app.MapGet(CopilotInsights.Pages.Admin.AccessModel.ProfilesAddress, (HttpRequest r) => Moved(r, CopilotInsights.Pages.Admin.AccessModel.Address,
+    "tab=profiles" + (int.TryParse(r.Query["edit"], out var id) ? "&profile=" + id : "")));   // ?edit= named the profile to change
 app.MapDataApi();
 /* Signed in through Entra ID, a way out: of the dashboard and of Entra ID, back to the start page. */
 if (entraSignIn) app.MapGet(EntraSignIn.SignOutPath, EntraSignIn.SignOut);

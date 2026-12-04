@@ -418,7 +418,7 @@ public sealed class RaciMatrix
 
 public sealed class AdminQueries(Db db)
 {
-    /// <summary>The settings changed on Workbench settings › Settings: all but the seat settings, intake and the setup records.</summary>
+    /// <summary>The settings changed on Admin › Settings › Seat management settings: all but the seat settings, intake and the setup records.</summary>
     public async Task<IReadOnlyList<SettingRow>> EditableSettingsAsync()
     {
         await using var c = await db.OpenSystemAsync();

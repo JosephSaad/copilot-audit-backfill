@@ -5120,6 +5120,80 @@ if ($null -eq $oldPrice -or $oldPrice -is [DBNull]) { Invoke-SqlText -Sql "DELET
 else { Invoke-SqlText -Sql 'UPDATE dash.Setting SET Value = @v WHERE Name = N''LicenseMonthlyCost'';' -Parameters @{ '@v' = [string] $oldPrice } }
 
 # ---------------------------------------------------------------------------
+# 31. Older roles as section grants (dash.usp_ConvertOlderRoles, which Install-CopilotAudit.ps1 -Dashboard runs): a
+#     holder's older roles become one section grant only where that is the same sections, the same scope and the same
+#     named lists; the rest is left with its reason; @WhatIf changes nothing; a second run converts nothing more.
+# ---------------------------------------------------------------------------
+Write-Host "`n31. Older roles as section grants" -ForegroundColor Cyan
+Invoke-SqlText -Sql @"
+DELETE FROM dash.RoleConversion;
+DELETE FROM dash.RoleGrant WHERE Principal LIKE N'it-conv-%' OR Principal = N'CONTOSO\it-conv';
+DELETE FROM dash.AccessProfile WHERE Name LIKE N'it-conv-%';
+INSERT INTO dash.RoleGrant (Principal, PrincipalType, Role, GrantedBy, OrgWide, Sections, NamedPeople, Pages) VALUES
+ (N'it-conv-one@contoso.com', 'User', 'Licensing', N'it', 0, NULL, 0, NULL),
+ (N'it-conv-wide@contoso.com', 'User', 'Adoption', N'it', 1, NULL, 0, NULL), (N'it-conv-wide@contoso.com', 'User', 'Security', N'it', 1, NULL, 0, NULL),
+ (N'it-conv-mixed@contoso.com', 'User', 'Adoption', N'it', 1, NULL, 0, NULL), (N'it-conv-mixed@contoso.com', 'User', 'Security', N'it', 0, NULL, 0, NULL),
+ (N'it-conv-merge@contoso.com', 'User', 'Sections', N'it', 0, N'leadership,regions', 0, NULL), (N'it-conv-merge@contoso.com', 'User', 'Agents', N'it', 0, NULL, 0, NULL),
+ (N'it-conv-named@contoso.com', 'User', 'Sections', N'it', 0, N'leadership,security', 0, NULL), (N'it-conv-named@contoso.com', 'User', 'Adoption', N'it', 0, NULL, 0, NULL),
+ (N'it-conv-scope@contoso.com', 'User', 'Sections', N'it', 1, N'leadership', 0, NULL), (N'it-conv-scope@contoso.com', 'User', 'Compliance', N'it', 0, NULL, 0, NULL),
+ (N'it-conv-form@contoso.com', 'User', 'Sections', N'it', 0, N'leadership,bogus', 0, NULL), (N'it-conv-form@contoso.com', 'User', 'Agents', N'it', 0, NULL, 0, NULL),
+ (N'CONTOSO\it-conv', 'Group', 'Enablement', N'it', 0, NULL, 0, NULL), (N'CONTOSO\it-conv', 'Group', 'Platforms', N'it', 0, NULL, 0, NULL),
+ (N'CONTOSO\it-conv', 'Group', 'Organization', N'it', 0, NULL, 0, NULL), (N'CONTOSO\it-conv', 'Group', 'Admin', N'it', 0, NULL, 0, N'/admin/health,/admin/audit'),
+ (N'it-conv-none@contoso.com', 'User', 'Stories', N'it', 0, NULL, 0, NULL), (N'it-conv-none@contoso.com', 'User', 'Preview', N'it', 0, NULL, 0, N'/leadership/act');
+INSERT INTO dash.AccessProfile (Name, UpdatedBy) VALUES (N'it-conv-profile', N'it'), (N'it-conv-profile-mixed', N'it');
+INSERT INTO dash.AccessProfileRole (ProfileId, Role, OrgWide) SELECT ProfileId, 'Adoption', 0 FROM dash.AccessProfile WHERE Name = N'it-conv-profile';
+INSERT INTO dash.AccessProfileRole (ProfileId, Role, OrgWide) SELECT ProfileId, 'Stories', 0 FROM dash.AccessProfile WHERE Name = N'it-conv-profile';
+INSERT INTO dash.AccessProfileRole (ProfileId, Role, OrgWide) SELECT ProfileId, 'Licensing', 1 FROM dash.AccessProfile WHERE Name = N'it-conv-profile-mixed';
+INSERT INTO dash.AccessProfileRole (ProfileId, Role, OrgWide) SELECT ProfileId, 'Agents', 0 FROM dash.AccessProfile WHERE Name = N'it-conv-profile-mixed';
+"@
+$convSql = @"
+SELECT g.Principal + N'|' + g.Role + N'|' + CAST(g.OrgWide AS CHAR(1)) + N'|' + ISNULL(g.Sections, N'-') + N'|' + CAST(g.NamedPeople AS CHAR(1)) + N'|' + ISNULL(g.Pages, N'-') AS Line
+FROM dash.RoleGrant AS g WHERE g.Principal LIKE N'it-conv-%' OR g.Principal = N'CONTOSO\it-conv'
+UNION ALL
+SELECT p.Name + N'|' + r.Role + N'|' + CAST(r.OrgWide AS CHAR(1)) + N'|' + ISNULL(r.Sections, N'-') + N'|' + CAST(r.NamedPeople AS CHAR(1)) + N'|' + ISNULL(r.Pages, N'-')
+FROM dash.AccessProfileRole AS r JOIN dash.AccessProfile AS p ON p.ProfileId = r.ProfileId WHERE p.Name LIKE N'it-conv-%'
+ORDER BY Line;
+"@
+$grantLines = { ((Invoke-SqlText -As Table -Sql $convSql).Rows | ForEach-Object { [string] $_.Line }) -join "`n" }
+$conv0 = & $grantLines
+$whatIf = Invoke-SqlText -As Table -Sql 'EXEC dash.usp_ConvertOlderRoles @WhatIf = 1;'
+$mine = @($whatIf.Rows | Where-Object { [string] $_.Holder -like '*it-conv*' })
+Assert-That ((& $grantLines) -eq $conv0 -and [int] (Invoke-SqlText -As Scalar -Sql 'SELECT COUNT(*) FROM dash.RoleConversion;') -eq 0) '@WhatIf = 1 changes no grant and records nothing'
+Assert-That (@($mine | Where-Object Outcome -eq 'Convert').Count -eq 5 -and @($mine | Where-Object Outcome -eq 'Leave').Count -eq 5) "@WhatIf lists what a run would do: 5 holders to convert, 5 to leave ($(@($mine | Where-Object Outcome -eq 'Convert').Count), $(@($mine | Where-Object Outcome -eq 'Leave').Count))"
+$convAudit = "SELECT COUNT(*) FROM dash.AuditLog WHERE Kind = 'Admin' AND Page = N'/admin/access' AND Detail LIKE N'dash.usp_ConvertOlderRoles.%';"
+$audit0 = [int] (Invoke-SqlText -As Scalar -Sql $convAudit)
+$run1 = Invoke-SqlText -As Table -Sql 'EXEC dash.usp_ConvertOlderRoles;'
+$conv1 = & $grantLines
+$expect = @(
+    'CONTOSO\it-conv|Admin|0|-|0|/admin/health,/admin/audit', 'CONTOSO\it-conv|Organization|0|-|0|-', 'CONTOSO\it-conv|Sections|0|enablement,platforms|1|-',
+    'it-conv-form@contoso.com|Agents|0|-|0|-', 'it-conv-form@contoso.com|Sections|0|leadership,bogus|0|-',
+    'it-conv-merge@contoso.com|Sections|0|leadership,agents,regions|1|-',
+    'it-conv-mixed@contoso.com|Adoption|1|-|0|-', 'it-conv-mixed@contoso.com|Security|0|-|0|-',
+    'it-conv-named@contoso.com|Adoption|0|-|0|-', 'it-conv-named@contoso.com|Sections|0|leadership,security|0|-',
+    'it-conv-none@contoso.com|Preview|0|-|0|/leadership/act', 'it-conv-none@contoso.com|Stories|0|-|0|-',
+    'it-conv-one@contoso.com|Sections|0|licensing,forecasting|1|-',
+    'it-conv-profile-mixed|Agents|0|-|0|-', 'it-conv-profile-mixed|Licensing|1|-|0|-',
+    'it-conv-profile|Sections|0|adoption|1|-', 'it-conv-profile|Stories|0|-|0|-',
+    'it-conv-scope@contoso.com|Compliance|0|-|0|-', 'it-conv-scope@contoso.com|Sections|1|leadership|0|-',
+    'it-conv-wide@contoso.com|Sections|1|adoption,security|1|-')
+$got = @($conv1 -split "`n")
+$missing = @($expect | Where-Object { $got -notcontains $_ }); $extra = @($got | Where-Object { $expect -notcontains $_ })
+Assert-That ($missing.Count -eq 0 -and $extra.Count -eq 0) "older roles become one section grant with named people where that is the same access, and stay where it is not (missing: $($missing -join '; '); not expected: $($extra -join '; '))"
+Assert-That ([int] $run1.Rows[0].Converted -ge 5 -and [int] $run1.Rows[0].LeftAsTheyAre -ge 5) "the run reports what it converted and what it left ($($run1.Rows[0].Converted), $($run1.Rows[0].LeftAsTheyAre))"
+$why = Invoke-SqlText -As Table -Sql "SELECT Holder, Reason FROM dash.RoleConversion WHERE Outcome = 'Left' AND Holder LIKE N'it-conv-%' ORDER BY Holder;"
+Assert-That ($why.Rows.Count -eq 5 -and @($why.Rows | Where-Object { [string] $_.Reason -eq '' }).Count -eq 0 -and
+    [string] ($why.Rows | Where-Object Holder -eq 'it-conv-mixed@contoso.com').Reason -like '*whole organization and some are not*' -and
+    [string] ($why.Rows | Where-Object Holder -eq 'it-conv-named@contoso.com').Reason -like '*no named people*' -and
+    [string] ($why.Rows | Where-Object Holder -eq 'it-conv-scope@contoso.com').Reason -like '*differ on whole organization*' -and
+    [string] ($why.Rows | Where-Object Holder -eq 'it-conv-form@contoso.com').Reason -like '*stored in a form*') 'each holder left as it is has its reason in dash.RoleConversion, a profile by its name'
+$run2 = Invoke-SqlText -As Table -Sql 'EXEC dash.usp_ConvertOlderRoles;'
+Assert-That ([int] $run2.Rows[0].Converted -eq 0 -and (& $grantLines) -eq $conv1) 'a second run converts nothing more and changes no grant'
+$counts = Invoke-SqlText -As Table -Sql "SELECT SUM(CASE WHEN Outcome = 'Left' THEN 1 ELSE 0 END) AS L, SUM(CASE WHEN Outcome = 'Converted' THEN 1 ELSE 0 END) AS C FROM dash.RoleConversion WHERE Holder LIKE N'%it-conv%';"
+Assert-That ([int] $counts.Rows[0].L -eq 5 -and [int] $counts.Rows[0].C -eq 5) 'the list of what was left is rewritten, not repeated, and what was converted stays on record'
+Assert-That ([int] (Invoke-SqlText -As Scalar -Sql $convAudit) -eq $audit0 + 1) 'a run that converts is in the audit log once; one that converts nothing is not'
+Invoke-SqlText -Sql "DELETE FROM dash.RoleGrant WHERE Principal LIKE N'it-conv-%' OR Principal = N'CONTOSO\it-conv'; DELETE FROM dash.AccessProfile WHERE Name LIKE N'it-conv-%'; DELETE FROM dash.RoleConversion;"
+
+# ---------------------------------------------------------------------------
 Write-Host ''
 if ($script:Failures.Count) {
     Write-Host "$($script:Failures.Count) assertion(s) failed." -ForegroundColor Red

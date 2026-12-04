@@ -149,7 +149,7 @@ public sealed class UnusedModel(PageServices s) : InsightsPage(s)
     public override string Persona => "Licensing";
     public override string? RequiredRole => Roles.Licensing;
     public override string Intro => "People holding a Microsoft 365 Copilot license who have not used Copilot for the number of days chosen below: candidates to reclaim or to follow up. " +
-        "Disabled accounts are included once their grace period after their last use has passed (Admin › Access, default 90 days).";
+        "Disabled accounts are included once their grace period after their last use has passed (Admin › Targets and assumptions, default 90 days).";
 
     static readonly Dictionary<string, string> Sorts = new()
     {

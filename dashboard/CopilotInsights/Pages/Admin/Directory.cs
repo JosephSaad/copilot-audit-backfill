@@ -13,6 +13,7 @@ public sealed class DirectoryModel(PageServices s) : AdminPage(s)
 {
     public override string Title => "Directory quality";
     public override string Intro => "The gaps in Active Directory that weaken the reports and who sees what: people with no manager, managers who are not in the directory, missing departments, titles and email addresses, and accounts the sign-in check cannot match. Fix them in AD; the next nightly load picks them up.";
+    public override IReadOnlyList<PageTab> Tabs => [new("checks", "Checks"), new("source", "Where it is read from")];
 
     /// <summary>Each check: its label, why it matters, and the WHERE over dash.Person p / audit.UserDirectory ud.</summary>
     internal static readonly (string Key, string Label, string Why, string Where)[] Checks =
@@ -116,62 +117,68 @@ WHEN NOT MATCHED THEN INSERT (Name, Value, Description, UpdatedBy)
            users' domain is named here and every directory read uses it: the nightly AD load (users, role groups and the
            weekly report's groups) and the dashboard's own lookup of a viewer. */
         ShowDone();
-        var set = await S.Settings.AllAsync();
-        string V(string k) => set.GetValueOrDefault(k) ?? "";
-        Panels.Add(new("Where users and groups are read from", new HtmlString(Form("ad", "<div class=\"field-grid\">" +
-            Input("DirectoryDomain", "Users' AD domain (for example users.contoso.com)", V("DirectoryDomain"), 30) +
-            Input("OtherDirectoryDomains", "Other users' domains, comma-separated (people keyed by mail)", V("OtherDirectoryDomains"), 34) +
-            Input("CopilotLicenseGroup", "Microsoft 365 Copilot license group (DOMAIN\\group)", V("CopilotLicenseGroup"), 34) +
-            Input("CopilotChatGroup", "Copilot Chat group (DOMAIN\\group)", V("CopilotChatGroup"), 34) + "</div>" + Button("Save"))),
-            "Every read of users or groups from Active Directory goes to this domain: the nightly load of users, the groups that grant roles or mark " +
-            "non-human accounts, the two groups the weekly Copilot report counts as Users Enabled, and the dashboard's lookup of who is signed in. " +
-            "Set it when the dashboard or the job server is in another domain than the users. Empty: TargetDomain, CopilotLicenseGroup and " +
-            "CopilotChatGroup in copilot-audit.settings.psd1 on the job server. A value here wins over the file. It applies from the next nightly load, or from a load asked for below. " +
-            "Other users' domains: more domains whose people the nightly load reads too, for users split between domains, where an account there " +
-            "signs in on premises with an ID of its own and to Microsoft 365 with its mail address: they are keyed by mail, and only those with " +
-            "mail are loaded; a manager in any of the domains joins the chain. Empty: OtherDomains in the settings file.", "half"));
-
-        /* 3.5.1: a directory load now, run by the job server's on-request task, so a change in AD or above shows the same day. */
-        var load = (await Db.QueryAsync<(string Name, string? Value)>(
-            "SELECT Name, Value FROM dash.Setting WHERE Name IN ('DirectoryLoadRequested', 'DirectoryLoadState');")).ToDictionary(x => x.Name, x => x.Value ?? "");
-        var asked = load.GetValueOrDefault("DirectoryLoadRequested") ?? "";
-        var state = load.GetValueOrDefault("DirectoryLoadState") ?? "";
-        var status = asked.Length > 0
-            ? $"<b>Asked for</b> {System.Net.WebUtility.HtmlEncode(asked)}: waiting for the job server, which looks every 15 minutes."
-            : state.Length > 0 ? System.Net.WebUtility.HtmlEncode(state) : "Not asked for yet: the directory is loaded each night.";
-        Panels.Add(new("Load the directory now", new HtmlString($"<p class=\"res-state\" role=\"status\">{status}</p>" +
-            (asked.Length > 0 ? "" : Form("load", Button("Load the directory now", "Ask the job server to load the users from AD now and rebuild the org chart?")))),
-            "Loads the users from AD and rebuilds the org chart now, as the nightly run does, without waiting for the night: after a change in AD or in the domain and groups beside. " +
-            "The job server's task \"Copilot audit - directory on request\" picks it up within 15 minutes (tools\\Install-CopilotJobServer.ps1 adds it), and the load takes as long as the night's directory step and dashboard refresh. " +
-            "It waits while the nightly run or an upgrade holds the database.", "half"));
-
-        var check = Checks.FirstOrDefault(c => c.Key == Request.Query["check"]);
-        var t = new Table { Headers = ["Check", "People", "Share", "Why it matters", ""], Numeric = new HashSet<int> { 1, 2 }, Sortable = false };
-        foreach (var c in Checks)
-            t.Rows.Add([c.Label, counts[c.Key], Pct(Ratio(counts[c.Key], people)), c.Why,
-                counts[c.Key] == 0 ? null : PrivacyMode ? "privacy mode: counts only" : new Link(c.Key == check.Key ? "Listed below" : "List them", Request.Path + "?check=" + c.Key)]);
-        Panels.Add(new("Checks", t.Render(), "From the nightly directory load (audit.UserDirectory) and the org chart built from it (dash.Person)."));
-        if (check.Key is null || PrivacyMode) return;
-
-        var pg = new Paging(Request, new Dictionary<string, string>
+        if (OnTab("source"))
         {
-            ["name"] = "p.DisplayName", ["dept"] = "p.Department, p.DisplayName", ["upn"] = "p.Upn", ["title"] = "ud.JobTitle, p.DisplayName, p.Upn",
-            ["manager"] = "p.ManagerUpn, p.DisplayName, p.Upn", ["reports"] = "p.DirectReports DESC, p.DisplayName, p.Upn",
-        }, "name");
-        var rows = await Db.QueryAsync<Row>($@"
+            var set = await S.Settings.AllAsync();
+            string V(string k) => set.GetValueOrDefault(k) ?? "";
+            Panels.Add(new("Where users and groups are read from", new HtmlString(Form("ad", "<div class=\"field-grid\">" +
+                Input("DirectoryDomain", "Users' AD domain (for example users.contoso.com)", V("DirectoryDomain"), 30) +
+                Input("OtherDirectoryDomains", "Other users' domains, comma-separated (people keyed by mail)", V("OtherDirectoryDomains"), 34) +
+                Input("CopilotLicenseGroup", "Microsoft 365 Copilot license group (DOMAIN\\group)", V("CopilotLicenseGroup"), 34) +
+                Input("CopilotChatGroup", "Copilot Chat group (DOMAIN\\group)", V("CopilotChatGroup"), 34) + "</div>" + Button("Save"))),
+                "Every read of users or groups from Active Directory goes to this domain: the nightly load of users, the groups that grant roles or mark " +
+                "non-human accounts, the two groups the weekly Copilot report counts as Users Enabled, and the dashboard's lookup of who is signed in. " +
+                "Set it when the dashboard or the job server is in another domain than the users. Empty: TargetDomain, CopilotLicenseGroup and " +
+                "CopilotChatGroup in copilot-audit.settings.psd1 on the job server. A value here wins over the file. It applies from the next nightly load, or from a load asked for beside this. " +
+                "Other users' domains: more domains whose people the nightly load reads too, for users split between domains, where an account there " +
+                "signs in on premises with an ID of its own and to Microsoft 365 with its mail address: they are keyed by mail, and only those with " +
+                "mail are loaded; a manager in any of the domains joins the chain. Empty: OtherDomains in the settings file.", "half"));
+
+            /* 3.5.1: a directory load now, run by the job server's on-request task, so a change in AD or above shows the same day. */
+            var load = (await Db.QueryAsync<(string Name, string? Value)>(
+                "SELECT Name, Value FROM dash.Setting WHERE Name IN ('DirectoryLoadRequested', 'DirectoryLoadState');")).ToDictionary(x => x.Name, x => x.Value ?? "");
+            var asked = load.GetValueOrDefault("DirectoryLoadRequested") ?? "";
+            var state = load.GetValueOrDefault("DirectoryLoadState") ?? "";
+            var status = asked.Length > 0
+                ? $"<b>Asked for</b> {System.Net.WebUtility.HtmlEncode(asked)}: waiting for the job server, which looks every 15 minutes."
+                : state.Length > 0 ? System.Net.WebUtility.HtmlEncode(state) : "Not asked for yet: the directory is loaded each night.";
+            Panels.Add(new("Load the directory now", new HtmlString($"<p class=\"res-state\" role=\"status\">{status}</p>" +
+                (asked.Length > 0 ? "" : Form("load", Button("Load the directory now", "Ask the job server to load the users from AD now and rebuild the org chart?")))),
+                "Loads the users from AD and rebuilds the org chart now, as the nightly run does, without waiting for the night: after a change in AD or in the domain and groups beside. " +
+                "The job server's task \"Copilot audit - directory on request\" picks it up within 15 minutes (tools\\Install-CopilotJobServer.ps1 adds it), and the load takes as long as the night's directory step and dashboard refresh. " +
+                "It waits while the nightly run or an upgrade holds the database.", "half"));
+        }
+
+        if (OnTab("checks"))
+        {
+            var check = Checks.FirstOrDefault(c => c.Key == Request.Query["check"]);
+            var t = new Table { Headers = ["Check", "People", "Share", "Why it matters", ""], Numeric = new HashSet<int> { 1, 2 }, Sortable = false };
+            foreach (var c in Checks)
+                t.Rows.Add([c.Label, counts[c.Key], Pct(Ratio(counts[c.Key], people)), c.Why,
+                    counts[c.Key] == 0 ? null : PrivacyMode ? "privacy mode: counts only" : new Link(c.Key == check.Key ? "Listed below" : "List them", Request.Path + "?check=" + c.Key)]);
+            Panels.Add(new("Checks", t.Render(), "From the nightly directory load (audit.UserDirectory) and the org chart built from it (dash.Person)."));
+            if (check.Key is null || PrivacyMode) return;
+
+            var pg = new Paging(Request, new Dictionary<string, string>
+            {
+                ["name"] = "p.DisplayName", ["dept"] = "p.Department, p.DisplayName", ["upn"] = "p.Upn", ["title"] = "ud.JobTitle, p.DisplayName, p.Upn",
+                ["manager"] = "p.ManagerUpn, p.DisplayName, p.Upn", ["reports"] = "p.DirectReports DESC, p.DisplayName, p.Upn",
+            }, "name");
+            var rows = await Db.QueryAsync<Row>($@"
 SELECT p.Upn, p.DisplayName, p.Department, p.ManagerUpn, ud.JobTitle, p.DirectReports, COUNT(*) OVER () AS TotalRows
 {From} WHERE {check.Where} AND (@q IS NULL OR p.DisplayName LIKE @q OR p.Upn LIKE @q OR p.Department LIKE @q)
 {pg.OrderAndPage()};", new { top, q = pg.Like });
-        pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
-        var lt = new Table
-        {
-            Headers = ["Name", "Sign-in", "Department", "Job title", "Manager (UPN in AD)", "Direct reports"], Numeric = new HashSet<int> { 5 },
-            Server = new(pg, Request, ["name", "upn", "dept", "title", "manager", "reports"], new HashSet<int> { 5 }),
-        };
-        foreach (var r in rows) lt.Rows.Add([r.DisplayName, r.Upn, r.Department, r.JobTitle, r.ManagerUpn, r.DirectReports]);
-        CsvTable = lt;
-        Panels.Add(new(check.Label, new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["name"] = "Name", ["dept"] = "Department" }).Value + lt.Render().Value),
-            check.Why + " Download the list for the AD team.", "full", CsvUrl()));
+            pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
+            var lt = new Table
+            {
+                Headers = ["Name", "Sign-in", "Department", "Job title", "Manager (UPN in AD)", "Direct reports"], Numeric = new HashSet<int> { 5 },
+                Server = new(pg, Request, ["name", "upn", "dept", "title", "manager", "reports"], new HashSet<int> { 5 }),
+            };
+            foreach (var r in rows) lt.Rows.Add([r.DisplayName, r.Upn, r.Department, r.JobTitle, r.ManagerUpn, r.DirectReports]);
+            CsvTable = lt;
+            Panels.Add(new(check.Label, new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["name"] = "Name", ["dept"] = "Department" }).Value + lt.Render().Value),
+                check.Why + " Download the list for the AD team.", "full", CsvUrl()));
+        }
     }
 }
 
@@ -182,6 +189,7 @@ public sealed class ClassificationsModel(PageServices s) : AdminPage(s)
 {
     public override string Title => "Classifications and events";
     public override string Intro => "Rules that group job titles into job families (People › Job families) and interactions into use cases (Leadership › Use cases), and the events drawn on every trend chart: a rollout wave, a training push, an outage, a policy change. Patterns use SQL LIKE: % matches anything, so %engineer% is any title containing engineer. The first matching rule by priority wins.";
+    public override IReadOnlyList<PageTab> Tabs => [new("families", "Job families"), new("usecases", "Use cases"), new("events", "Events")];
 
     static readonly string[] Kinds = ["Rollout", "Training", "Outage", "Policy", "Other"];
     static readonly string[] Tri = ["Either", "Yes", "No"];
@@ -189,42 +197,51 @@ public sealed class ClassificationsModel(PageServices s) : AdminPage(s)
     protected override async Task BuildAsync()
     {
         ShowDone();
-        var families = await Db.QueryAsync<(int RuleId, string Pattern, string Family, int Priority, string UpdatedBy)>("SELECT RuleId, Pattern, Family, Priority, UpdatedBy FROM dash.JobFamilyRule ORDER BY Priority, RuleId;");
-        var ft = new Table { Headers = ["Priority", "Job title pattern", "Family", "Set by", ""], Numeric = new HashSet<int> { 0 }, EmptyText = "No rules: everyone is \"(no family)\".", Sortable = false };
-        foreach (var f in families)
-            ft.Rows.Add([f.Priority, f.Pattern, f.Family, f.UpdatedBy, new HtmlString(Form("delfamily", Hidden("id", f.RuleId) + Button("Remove", quiet: true)))]);
-        var min = await S.Settings.IntAsync("MinGroupSize", 10);
-        var titles = await Db.QueryAsync<(string Title, int People)>(@"
+        if (OnTab("families"))
+        {
+            var families = await Db.QueryAsync<(int RuleId, string Pattern, string Family, int Priority, string UpdatedBy)>("SELECT RuleId, Pattern, Family, Priority, UpdatedBy FROM dash.JobFamilyRule ORDER BY Priority, RuleId;");
+            var ft = new Table { Headers = ["Priority", "Job title pattern", "Family", "Set by", ""], Numeric = new HashSet<int> { 0 }, EmptyText = "No rules: everyone is \"(no family)\".", Sortable = false };
+            foreach (var f in families)
+                ft.Rows.Add([f.Priority, f.Pattern, f.Family, f.UpdatedBy, new HtmlString(Form("delfamily", Hidden("id", f.RuleId) + Button("Remove", quiet: true)))]);
+            var min = await S.Settings.IntAsync("MinGroupSize", 10);
+            var titles = await Db.QueryAsync<(string Title, int People)>(@"
 SELECT TOP (25) du.JobTitle, COUNT(*) FROM bi.DimUser AS du
 WHERE du.AccountEnabled = 1 AND du.DirectoryStatus = N'Found' AND NULLIF(du.JobTitle, N'') IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM dash.JobFamilyRule AS r WHERE du.JobTitle LIKE r.Pattern)
 GROUP BY du.JobTitle HAVING COUNT(*) >= @min ORDER BY COUNT(*) DESC;", new { min });
-        var tt = new Table { Headers = ["Title without a family", "People"], Numeric = new HashSet<int> { 1 }, EmptyText = "Every common title has a family." };
-        foreach (var x in titles) tt.Rows.Add([x.Title, x.People]);
-        Panels.Add(new("Job families", new HtmlString(ft.Render().Value + "<h3>Add a rule</h3>" + Form("family",
-            Input("pattern", "Job title pattern (% matches anything)", "%engineer%", 24) + Input("family", "Family", "Engineering", 24) + Input("priority", "Priority (lower first)", "100", 5, "number") + Button("Add")) +
-            "<h3>The most common titles no rule covers</h3>" + tt.Render().Value), $"Titles held by fewer than {min} people are not listed."));
+            var tt = new Table { Headers = ["Title without a family", "People"], Numeric = new HashSet<int> { 1 }, EmptyText = "Every common title has a family." };
+            foreach (var x in titles) tt.Rows.Add([x.Title, x.People]);
+            Panels.Add(new("Job families", new HtmlString(ft.Render().Value + "<h3>Add a rule</h3>" + Form("family",
+                Input("pattern", "Job title pattern (% matches anything)", "%engineer%", 24) + Input("family", "Family", "Engineering", 24) + Input("priority", "Priority (lower first)", "100", 5, "number") + Button("Add")) +
+                "<h3>The most common titles no rule covers</h3>" + tt.Render().Value), $"Titles held by fewer than {min} people are not listed."));
+        }
 
-        var cases = await Db.QueryAsync<(int RuleId, string AppPattern, bool? WebGrounded, bool? WithAgent, string UseCase, int Priority)>(
-            "SELECT RuleId, AppPattern, WebGrounded, WithAgent, UseCase, Priority FROM dash.UseCaseRule ORDER BY Priority, RuleId;");
-        static string T(bool? b) => b is null ? "Either" : b.Value ? "Yes" : "No";
-        var ct = new Table { Headers = ["Priority", "App pattern", "Searched the web", "With an agent", "Use case", ""], Numeric = new HashSet<int> { 0 }, Sortable = false };
-        foreach (var c in cases)
-            ct.Rows.Add([c.Priority, c.AppPattern, T(c.WebGrounded), T(c.WithAgent), c.UseCase, new HtmlString(Form("delcase", Hidden("id", c.RuleId) + Button("Remove", quiet: true)))]);
-        var apps = await Db.QueryAsync<string>("SELECT App FROM bi.DimApp ORDER BY App;");
-        Panels.Add(new("Use cases", new HtmlString(ct.Render().Value + "<h3>Add a rule</h3>" + Form("usecase",
-            Input("app", "App pattern (% is any app)", "%", 16) + Select("web", "Searched the web", Tri, "Either") + Select("agent", "With an agent", Tri, "Either") +
-            Input("usecase", "Use case", null, 24) + Input("priority", "Priority (lower first)", "50", 5, "number") + Button("Add")) +
-            Form("resetcases", Button("Put back the default rules", "Replace every use-case rule with the defaults?", quiet: true)) +
-            $"<p class=\"sub\">Apps in the data: {E(string.Join(", ", apps))}.</p>"),
-            "Interactions no rule matches count as Other; the defaults end with a catch-all."));
+        if (OnTab("usecases"))
+        {
+            var cases = await Db.QueryAsync<(int RuleId, string AppPattern, bool? WebGrounded, bool? WithAgent, string UseCase, int Priority)>(
+                "SELECT RuleId, AppPattern, WebGrounded, WithAgent, UseCase, Priority FROM dash.UseCaseRule ORDER BY Priority, RuleId;");
+            static string T(bool? b) => b is null ? "Either" : b.Value ? "Yes" : "No";
+            var ct = new Table { Headers = ["Priority", "App pattern", "Searched the web", "With an agent", "Use case", ""], Numeric = new HashSet<int> { 0 }, Sortable = false };
+            foreach (var c in cases)
+                ct.Rows.Add([c.Priority, c.AppPattern, T(c.WebGrounded), T(c.WithAgent), c.UseCase, new HtmlString(Form("delcase", Hidden("id", c.RuleId) + Button("Remove", quiet: true)))]);
+            var apps = await Db.QueryAsync<string>("SELECT App FROM bi.DimApp ORDER BY App;");
+            Panels.Add(new("Use cases", new HtmlString(ct.Render().Value + "<h3>Add a rule</h3>" + Form("usecase",
+                Input("app", "App pattern (% is any app)", "%", 16) + Select("web", "Searched the web", Tri, "Either") + Select("agent", "With an agent", Tri, "Either") +
+                Input("usecase", "Use case", null, 24) + Input("priority", "Priority (lower first)", "50", 5, "number") + Button("Add")) +
+                Form("resetcases", Button("Put back the default rules", "Replace every use-case rule with the defaults?", quiet: true)) +
+                $"<p class=\"sub\">Apps in the data: {E(string.Join(", ", apps))}.</p>"),
+                "Interactions no rule matches count as Other; the defaults end with a catch-all."));
+        }
 
-        var markers = await Db.QueryAsync<(int MarkerId, DateTime Day, string Label, string Kind, string UpdatedBy)>("SELECT MarkerId, Day, Label, Kind, UpdatedBy FROM dash.EventMarker ORDER BY Day DESC;");
-        var mt = new Table { Headers = ["Day", "Event", "Kind", "Added by", ""], EmptyText = "No events yet." };
-        foreach (var m in markers) mt.Rows.Add([m.Day, m.Label, m.Kind, m.UpdatedBy, new HtmlString(Form("delmarker", Hidden("id", m.MarkerId) + Button("Remove", quiet: true)))]);
-        Panels.Add(new("Events on the trend charts", new HtmlString(mt.Render().Value + "<h3>Add an event</h3>" + Form("marker",
-            Input("day", "Day", DateTime.Today.ToString("yyyy-MM-dd"), 10, "date") + Input("label", "Event", null, 30) + Select("kind", "Kind", Kinds, "Rollout") + Button("Add"))),
-            "Each shows as a dashed rule with its name on every trend in the period it falls in; hover for the detail."));
+        if (OnTab("events"))
+        {
+            var markers = await Db.QueryAsync<(int MarkerId, DateTime Day, string Label, string Kind, string UpdatedBy)>("SELECT MarkerId, Day, Label, Kind, UpdatedBy FROM dash.EventMarker ORDER BY Day DESC;");
+            var mt = new Table { Headers = ["Day", "Event", "Kind", "Added by", ""], EmptyText = "No events yet." };
+            foreach (var m in markers) mt.Rows.Add([m.Day, m.Label, m.Kind, m.UpdatedBy, new HtmlString(Form("delmarker", Hidden("id", m.MarkerId) + Button("Remove", quiet: true)))]);
+            Panels.Add(new("Events on the trend charts", new HtmlString(mt.Render().Value + "<h3>Add an event</h3>" + Form("marker",
+                Input("day", "Day", DateTime.Today.ToString("yyyy-MM-dd"), 10, "date") + Input("label", "Event", null, 30) + Select("kind", "Kind", Kinds, "Rollout") + Button("Add"))),
+                "Each shows as a dashed rule with its name on every trend in the period it falls in; hover for the detail."));
+        }
     }
 
     static string Required(string? v, string what, int max)

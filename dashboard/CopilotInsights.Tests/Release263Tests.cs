@@ -65,9 +65,9 @@ public class RoleGrantsTests
         Assert.Contains("OnPostRevokeManyAsync(string[]? principal)", page);
         Assert.Contains("DELETE FROM dash.RoleGrant OUTPUT deleted.Principal, deleted.Role WHERE Principal IN @list;", page);
         /* Both are admin changes (refused to anyone else, and audited), and both buttons ask before they remove. */
-        Assert.Contains("AdminChangeAsync(() => RemoveEveryRoleAsync(", page);
-        Assert.Contains("data-confirm=\\\"{E($\"Remove every role from {principal}?", page);
-        Assert.Contains("Button(\"Remove every role from the selected\", \"Remove every role from each person and group ticked?", page);
+        Assert.Contains("AdminChangeAsync(() => RemoveEverythingAsync(", page);
+        Assert.Contains("data-confirm=\\\"{E($\"Remove every role, section and profile from {principal}?", page);
+        Assert.Contains("Button(\"Remove everything from the selected\", \"Remove every role, section and profile from each person and group ticked?", page);
     }
 
     static string Source()

@@ -160,7 +160,7 @@ public sealed class AdminCommands(CommandRunner run, DecisionRecorder decisions,
             await run.AuditAsync(uow, "group.map", "GroupRoleMap", groupId, $"{(remove ? "remove" : "add")} {roleCode}");
         });
 
-    /// <summary>A Workbench setting changed on Workbench settings › Settings, checked by <see cref="WorkbenchSettings.Check"/>, audited with its old and new value.</summary>
+    /// <summary>A Workbench setting changed on Admin › Settings › Seat management settings, checked by <see cref="WorkbenchSettings.Check"/>, audited with its old and new value.</summary>
     public Task SaveSettingAsync(Guid idem, string key, string? value)
         => run.RunAsync(idem, "setting.save", async uow =>
         {

@@ -1120,3 +1120,131 @@ BEGIN
     RAISERROR(@msg, 0, 1) WITH NOWAIT;
 END;
 GO
+
+/*
+    Older role grants as section grants, where that is exactly the same access.
+
+    Before sections were granted, a person or group was given a role (Adoption, Licensing, Security, Compliance, Agents,
+    Enablement, Platforms): it opens its own sections with their lists that name people, for the holder's own team or,
+    with OrgWide, the whole organization. A section grant with named people says the same in one row, which is what
+    Admin > Access now writes. This procedure rewrites a holder's older roles as its section grant only where nothing
+    changes for anyone the grant reaches: the same sections, the same scope, the same named lists. Anything else is left
+    as it is and listed in dash.RoleConversion with the reason; the dashboard keeps reading the older roles, so what is
+    left works as before. The same for an access profile's roles.
+
+    Safe to run again: a holder already converted has no older role left, and the list of what was left is rewritten.
+    @WhatIf = 1 changes nothing and returns what a run would do. Install-CopilotAudit.ps1 -Dashboard runs it.
+*/
+CREATE OR ALTER PROCEDURE dash.usp_ConvertOlderRoles @WhatIf BIT = 0
+AS
+BEGIN
+    SET NOCOUNT ON; SET XACT_ABORT ON;
+    /* The menu's sections in the menu's order, each with the role its named lists need (Sections.cs in the dashboard).
+       An older role's own sections are the ones that need it: Licensing has two. */
+    DECLARE @sec TABLE (Ord INT NOT NULL PRIMARY KEY, SectionKey VARCHAR(32) NOT NULL, NamedRole VARCHAR(32) NULL);
+    INSERT INTO @sec VALUES (1, 'leadership', NULL), (2, 'adoption', 'Adoption'), (3, 'licensing', 'Licensing'), (4, 'security', 'Security'),
+        (5, 'compliance', 'Compliance'), (6, 'agents', 'Agents'), (7, 'enablement', 'Enablement'), (8, 'forecasting', 'Licensing'), (9, 'regions', NULL),
+        (10, 'people', NULL), (11, 'app-owners', NULL), (12, 'governance', NULL), (13, 'platforms', 'Platforms'), (14, 'adhoc', 'AdhocReporting'),
+        (15, 'wb-ownership', NULL), (16, 'wb-registry', NULL);
+    DECLARE @old TABLE (Role VARCHAR(32) NOT NULL PRIMARY KEY);
+    INSERT INTO @old VALUES ('Adoption'), ('Licensing'), ('Security'), ('Compliance'), ('Agents'), ('Enablement'), ('Platforms');
+
+    /* Every older role row and every Sections row, of grants (Holder = the principal) and of profiles (Holder = the id).
+       A Sections row's keys as ",a,b," in lower case without spaces, to look a key up in. */
+    /* A temporary table's text takes tempdb's collation unless told otherwise: this database's, so it compares with the grants. */
+    CREATE TABLE #row (Kind VARCHAR(8) COLLATE DATABASE_DEFAULT NOT NULL, Holder NVARCHAR(256) COLLATE DATABASE_DEFAULT NOT NULL,
+                       Role VARCHAR(32) COLLATE DATABASE_DEFAULT NOT NULL, OrgWide BIT NOT NULL,
+                       NamedPeople BIT NOT NULL, Stored NVARCHAR(1010) COLLATE DATABASE_DEFAULT NULL);
+    INSERT INTO #row
+    SELECT 'Grant', g.Principal, g.Role, g.OrgWide, g.NamedPeople, N',' + REPLACE(LOWER(ISNULL(g.Sections, N'')), N' ', N'') + N','
+    FROM dash.RoleGrant AS g WHERE g.Role = 'Sections' OR g.Role IN (SELECT Role FROM @old);
+    IF OBJECT_ID(N'dash.AccessProfileRole', N'U') IS NOT NULL AND COL_LENGTH(N'dash.AccessProfileRole', N'Sections') IS NOT NULL
+        INSERT INTO #row
+        SELECT 'Profile', CAST(r.ProfileId AS NVARCHAR(20)), r.Role, r.OrgWide, r.NamedPeople, N',' + REPLACE(LOWER(ISNULL(r.Sections, N'')), N' ', N'') + N','
+        FROM dash.AccessProfileRole AS r WHERE r.Role = 'Sections' OR r.Role IN (SELECT Role FROM @old);
+
+    /* One row per holder of an older role: its roles' scope, and its Sections row if it has one. */
+    SELECT o.Kind, o.Holder,
+           MIN(CAST(o.OrgWide AS INT)) AS Wide, MAX(CAST(o.OrgWide AS INT)) AS MaxWide,
+           CAST(MAX(CASE WHEN s.Holder IS NULL THEN 0 ELSE 1 END) AS BIT) AS HasRow,
+           MAX(ISNULL(s.Stored, N'')) AS Stored, MAX(ISNULL(CAST(s.OrgWide AS INT), 0)) AS RowWide, MAX(ISNULL(CAST(s.NamedPeople AS INT), 0)) AS RowNamed,
+           CAST(NULL AS NVARCHAR(300)) AS Reason, CAST(NULL AS NVARCHAR(1000)) AS Merged, CAST(NULL AS VARCHAR(200)) AS Roles
+    INTO #h
+    FROM #row AS o LEFT JOIN #row AS s ON s.Kind = o.Kind AND s.Holder = o.Holder AND s.Role = 'Sections'
+    WHERE o.Role <> 'Sections' GROUP BY o.Kind, o.Holder;
+
+    UPDATE h SET Roles = STUFF((SELECT ',' + r.Role FROM #row AS r WHERE r.Kind = h.Kind AND r.Holder = h.Holder AND r.Role <> 'Sections' ORDER BY r.Role FOR XML PATH('')), 1, 1, '')
+    FROM #h AS h;
+
+    /* The sections each holder would have: those of its Sections row, and each older role's own. */
+    SELECT h.Kind, h.Holder, s.Ord, s.SectionKey, s.NamedRole,
+           CAST(CASE WHEN h.Stored LIKE N'%,' + s.SectionKey + N',%' THEN 1 ELSE 0 END AS BIT) AS InRow,
+           CAST(CASE WHEN EXISTS (SELECT 1 FROM #row AS r WHERE r.Kind = h.Kind AND r.Holder = h.Holder AND r.Role = s.NamedRole AND r.Role <> 'Sections') THEN 1 ELSE 0 END AS BIT) AS FromRole
+    INTO #k FROM #h AS h CROSS JOIN @sec AS s;
+    DELETE FROM #k WHERE InRow = 0 AND FromRole = 0;
+
+    /* Left as it is, with the first reason that applies. One section grant has one scope and one named-people switch. */
+    UPDATE h SET Reason = CASE
+        WHEN h.Wide <> h.MaxWide
+            THEN N'Some of its older roles are for the whole organization and some are not; one section grant has one scope.'
+        WHEN h.HasRow = 1 AND LEN(h.Stored) > 2
+             AND LEN(h.Stored) - 2 <> ISNULL((SELECT SUM(LEN(k.SectionKey)) + COUNT(*) - 1 FROM #k AS k WHERE k.Kind = h.Kind AND k.Holder = h.Holder AND k.InRow = 1), -1)
+            THEN N'Its section grant is stored in a form this step does not rewrite; save it once in Admin > Access.'
+        WHEN EXISTS (SELECT 1 FROM #k AS k WHERE k.Kind = h.Kind AND k.Holder = h.Holder AND k.InRow = 1) AND h.RowWide <> h.Wide
+            THEN N'Its section grant and its older roles differ on whole organization; one section grant has one scope.'
+        WHEN h.RowNamed = 0 AND EXISTS (SELECT 1 FROM #k AS k WHERE k.Kind = h.Kind AND k.Holder = h.Holder AND k.InRow = 1 AND k.FromRole = 0 AND k.NamedRole IS NOT NULL)
+            THEN N'Its section grant shows no named people; merged with the older roles it would show them in more sections.'
+        END
+    FROM #h AS h;
+    UPDATE h SET Merged = STUFF((SELECT ',' + k.SectionKey FROM #k AS k WHERE k.Kind = h.Kind AND k.Holder = h.Holder ORDER BY k.Ord FOR XML PATH('')), 1, 1, '')
+    FROM #h AS h WHERE h.Reason IS NULL;
+
+    DECLARE @converted INT = (SELECT COUNT(*) FROM #h WHERE Reason IS NULL), @left INT = (SELECT COUNT(*) FROM #h WHERE Reason IS NOT NULL);
+
+    IF @WhatIf = 1
+    BEGIN
+        SELECT h.Kind, CASE WHEN h.Kind = 'Profile' THEN ISNULL((SELECT p.Name FROM dash.AccessProfile AS p WHERE p.ProfileId = TRY_CAST(h.Holder AS INT)), h.Holder) ELSE h.Holder END AS Holder,
+               h.Roles, CASE WHEN h.Reason IS NULL THEN 'Convert' ELSE 'Leave' END AS Outcome, h.Reason, h.Merged AS Sections
+        FROM #h AS h ORDER BY h.Kind, Holder;
+        RETURN;
+    END;
+
+    BEGIN TRANSACTION;
+    /* Grants: the Sections row takes the merged sections with named people (a principal without one has its first older
+       row become it, keeping who granted it and when); the older rows go. */
+    UPDATE g SET Sections = h.Merged, NamedPeople = 1, OrgWide = h.Wide
+    FROM dash.RoleGrant AS g JOIN #h AS h ON h.Kind = 'Grant' AND h.Holder = g.Principal AND h.Reason IS NULL AND h.HasRow = 1 WHERE g.Role = 'Sections';
+    UPDATE g SET Role = 'Sections', Sections = h.Merged, NamedPeople = 1, Pages = NULL
+    FROM dash.RoleGrant AS g JOIN #h AS h ON h.Kind = 'Grant' AND h.Holder = g.Principal AND h.Reason IS NULL AND h.HasRow = 0
+    WHERE g.GrantId = (SELECT MIN(x.GrantId) FROM dash.RoleGrant AS x WHERE x.Principal = g.Principal AND x.Role IN (SELECT Role FROM @old));
+    DELETE g FROM dash.RoleGrant AS g JOIN #h AS h ON h.Kind = 'Grant' AND h.Holder = g.Principal AND h.Reason IS NULL WHERE g.Role IN (SELECT Role FROM @old);
+
+    /* Profiles, the same way. */
+    IF EXISTS (SELECT 1 FROM #h WHERE Kind = 'Profile' AND Reason IS NULL)
+    BEGIN
+        UPDATE r SET Sections = h.Merged, NamedPeople = 1, OrgWide = h.Wide
+        FROM dash.AccessProfileRole AS r JOIN #h AS h ON h.Kind = 'Profile' AND h.Holder = CAST(r.ProfileId AS NVARCHAR(20)) AND h.Reason IS NULL AND h.HasRow = 1 WHERE r.Role = 'Sections';
+        UPDATE r SET Role = 'Sections', Sections = h.Merged, NamedPeople = 1, Pages = NULL
+        FROM dash.AccessProfileRole AS r JOIN #h AS h ON h.Kind = 'Profile' AND h.Holder = CAST(r.ProfileId AS NVARCHAR(20)) AND h.Reason IS NULL AND h.HasRow = 0
+        WHERE r.Role = (SELECT MIN(x.Role) FROM dash.AccessProfileRole AS x WHERE x.ProfileId = r.ProfileId AND x.Role IN (SELECT Role FROM @old));
+        DELETE r FROM dash.AccessProfileRole AS r JOIN #h AS h ON h.Kind = 'Profile' AND h.Holder = CAST(r.ProfileId AS NVARCHAR(20)) AND h.Reason IS NULL WHERE r.Role IN (SELECT Role FROM @old);
+    END;
+
+    /* What was done, kept; what was left is the list as it stands now, so a second run repeats nothing. */
+    DELETE FROM dash.RoleConversion WHERE Outcome = 'Left';
+    INSERT INTO dash.RoleConversion (Kind, Holder, Roles, Outcome, Reason, Sections)
+    SELECT h.Kind, CASE WHEN h.Kind = 'Profile' THEN ISNULL((SELECT p.Name FROM dash.AccessProfile AS p WHERE p.ProfileId = TRY_CAST(h.Holder AS INT)), h.Holder) ELSE h.Holder END,
+           h.Roles, CASE WHEN h.Reason IS NULL THEN 'Converted' ELSE 'Left' END, h.Reason, h.Merged
+    FROM #h AS h;
+
+    DECLARE @msg NVARCHAR(400) = CONCAT(N'Older roles: ', @converted, N' converted to section grants with exactly the same access, ', @left,
+        N' left as they are', CASE WHEN @left > 0 THEN N' (each with its reason on Admin > Access, and in dash.RoleConversion)' ELSE N'' END, N'.');
+    /* A change to who holds what is in the audit log, as one made on the page is. */
+    IF @converted > 0 AND OBJECT_ID(N'dash.AuditLog', N'U') IS NOT NULL
+        INSERT INTO dash.AuditLog (Viewer, Kind, Page, Detail) VALUES (LEFT(SUSER_SNAME(), 256), 'Admin', N'/admin/access', LEFT(N'dash.usp_ConvertOlderRoles. ' + @msg, 2000));
+    COMMIT TRANSACTION;
+
+    RAISERROR(@msg, 0, 1) WITH NOWAIT;
+    SELECT @converted AS Converted, @left AS LeftAsTheyAre;
+END;
+GO

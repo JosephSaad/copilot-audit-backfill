@@ -15,7 +15,7 @@ them.
 They are with the rest of the product's documents, in the repository's `docs` folder:
 
 - [OPERATIONS.md, Governance Workbench](../docs/OPERATIONS.md#governance-workbench): turning it on, who grants
-  which role, every Workbench settings page, every worker job and the ledger digest.
+  which role, every Workbench admin page, every worker job and the ledger digest.
 - [DASHBOARD.md, Governance Workbench pages](../docs/DASHBOARD.md#governance-workbench-pages): every page and
   who sees it.
 - [GOVERNANCE-USER-GUIDE.md](../docs/GOVERNANCE-USER-GUIDE.md): where each role starts and what it does.
@@ -84,7 +84,6 @@ LOB only its own rows. It needs SQL Server 2022 or later.
 | `setup` | Test tenant setup (app registrations, groups, access packages, mailbox, Teams app) |
 | `deploy` | The ledger digest script, server prerequisite checks, certificate key access and the worker's sample settings |
 | `tests` | Unit, integration (real SQL Server), contract and UI tests |
-| `docs/license-management` | The License Management walkthrough deck and its build scripts |
 
 The pages themselves are in `dashboard/CopilotInsights/Pages/Workbench`, with their helpers in
 `dashboard/CopilotInsights/Workbench`.

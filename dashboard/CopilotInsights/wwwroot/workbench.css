@@ -85,6 +85,10 @@
 .wb .pill-bad { background: var(--bad-soft); color: var(--bad); }
 .wb .pill-info { background: var(--info-soft); color: var(--info); }
 .wb .alert { border-radius: var(--radius-sm); padding: .75rem 1rem; margin-bottom: 1rem; border: 1px solid transparent; }
+/* What the last action did stays in view where the page was left: a change returns to the place it was made from. */
+/* A form or card the page returns to opens under that message, not behind it. */
+.wb form[id], .wb .card[id] { scroll-margin-top: 4.5rem; }
+.wb > .alert-ok, .wb > .alert-bad { position: sticky; top: 8px; z-index: 5; border-color: currentColor; box-shadow: 0 2px 8px var(--edge, rgba(0, 0, 0, .12)); }
 .wb .alert-ok { background: var(--ok-soft); color: var(--ok); }
 .wb .alert-bad { background: var(--bad-soft); color: var(--bad); }
 .wb .alert-warn { background: var(--warn-soft); color: var(--warn); }

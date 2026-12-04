@@ -76,36 +76,36 @@ public sealed class SeatTests(SeededFixture fx) : IClassFixture<SeededFixture>
     {
         using var c = fx.Admin();
         Assert.Equal(14, c.ExecuteScalar<int>("SELECT COUNT(*) FROM core.SeatGroup WHERE Purpose = 'LOB_TRACKING' AND EffectiveTo IS NULL"));
-        Assert.Equal("Marketing and Communication . M365 Copilot License . Role",
-            c.ExecuteScalar<string>("SELECT OimRoleName FROM core.SeatGroup WHERE DisplayName = 'GSGu_MCO_MarComTracking'"));
-        Assert.Equal(1, c.ExecuteScalar<int>("SELECT COUNT(*) FROM core.SeatGroup WHERE Purpose = 'LICENSE' AND DisplayName = 'GSGu_MCO_CopilotM365'"));
-        var cib = c.QuerySingle<(int Reserved, int Assigned, int Over)>("SELECT ReservedSeats, AssignedSeats, OverSeats FROM rpt.fn_SeatPosition(CAST(SYSUTCDATETIME() AS date)) WHERE Code = 'CIB'");
-        Assert.Equal(150, cib.Reserved);
-        Assert.True(cib.Over > 0, "C&IB is seeded above its reservation.");
+        Assert.Equal("Marketing and Communication Copilot license role",
+            c.ExecuteScalar<string>("SELECT OimRoleName FROM core.SeatGroup WHERE DisplayName = 'SG-Copilot-MarComTracking'"));
+        Assert.Equal(1, c.ExecuteScalar<int>("SELECT COUNT(*) FROM core.SeatGroup WHERE Purpose = 'LICENSE' AND DisplayName = 'SG-Copilot-License'"));
+        var corporate = c.QuerySingle<(int Reserved, int Assigned, int Over)>("SELECT ReservedSeats, AssignedSeats, OverSeats FROM rpt.fn_SeatPosition(CAST(SYSUTCDATETIME() AS date)) WHERE Code = 'CORPORATE'");
+        Assert.Equal(150, corporate.Reserved);
+        Assert.True(corporate.Over > 0, "Corporate Services is seeded above its reservation.");
         Assert.Equal(6, c.ExecuteScalar<int>("SELECT AssignedSeats FROM rpt.fn_SeatPosition(CAST(SYSUTCDATETIME() AS date)) WHERE FundingOwnerId IS NULL"));
-        foreach (var code in new[] { "AMG", "CIB", "AUDIT", "RETAIL", "MARCOM", "BSAM" }) Assert.True(ActiveAdmins(code) >= 1, code);
+        foreach (var code in new[] { "INVEST", "CORPORATE", "AUDIT", "RETAIL", "MARCOM", "ANALYTICS" }) Assert.True(ActiveAdmins(code) >= 1, code);
     }
 
     [Fact]
     public async Task A_seat_admin_can_name_another_seat_admin_for_the_same_lob()
     {
-        var before = ActiveAdmins("AMG");
-        await Commands(As("AMG.seatadmin")).AddSeatAdminAsync(Guid.NewGuid(), Lob("AMG"), fx.Seed.Person("RETAIL.maker1").ToString());
-        Assert.Equal(before + 1, ActiveAdmins("AMG"));
+        var before = ActiveAdmins("INVEST");
+        await Commands(As("INVEST.seatadmin")).AddSeatAdminAsync(Guid.NewGuid(), Lob("INVEST"), fx.Seed.Person("RETAIL.maker1").ToString());
+        Assert.Equal(before + 1, ActiveAdmins("INVEST"));
         using var c = fx.Admin();
-        Assert.Equal(fx.Seed.Person("AMG.seatadmin"), c.ExecuteScalar<int>(
+        Assert.Equal(fx.Seed.Person("INVEST.seatadmin"), c.ExecuteScalar<int>(
             "SELECT GrantedByPersonId FROM sec.RoleAssignment WHERE RoleCode = 'LOB_SEAT_ADMIN' AND PersonId = @p AND ScopeId = @fo",
-            new { p = fx.Seed.Person("RETAIL.maker1"), fo = fx.Seed.FundingOwners["AMG"] }));
-        Assert.True(c.ExecuteScalar<int>("SELECT COUNT(*) FROM aud.AuditLog WHERE Action = 'role.assign' AND PersonId = @p", new { p = fx.Seed.Person("AMG.seatadmin") }) >= 1);
+            new { p = fx.Seed.Person("RETAIL.maker1"), fo = fx.Seed.FundingOwners["INVEST"] }));
+        Assert.True(c.ExecuteScalar<int>("SELECT COUNT(*) FROM aud.AuditLog WHERE Action = 'role.assign' AND PersonId = @p", new { p = fx.Seed.Person("INVEST.seatadmin") }) >= 1);
     }
 
     [Fact]
     public async Task A_seat_admin_cannot_name_seat_admins_for_another_lob()
     {
-        var before = ActiveAdmins("CIB");
-        var ex = await Assert.ThrowsAsync<DomainException>(() => Commands(As("FININV.seatadmin")).AddSeatAdminAsync(Guid.NewGuid(), Lob("CIB"), fx.Seed.Person("RETAIL.maker2").ToString()));
+        var before = ActiveAdmins("CORPORATE");
+        var ex = await Assert.ThrowsAsync<DomainException>(() => Commands(As("TREASURY.seatadmin")).AddSeatAdminAsync(Guid.NewGuid(), Lob("CORPORATE"), fx.Seed.Person("RETAIL.maker2").ToString()));
         Assert.Contains("this LOB", ex.Message);
-        Assert.Equal(before, ActiveAdmins("CIB"));
+        Assert.Equal(before, ActiveAdmins("CORPORATE"));
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public sealed class SeatTests(SeededFixture fx) : IClassFixture<SeededFixture>
 
     [Fact]
     public async Task A_seat_admin_cannot_name_themselves()
-        => await Assert.ThrowsAsync<DomainException>(() => Commands(As("BSAM.seatadmin")).AddSeatAdminAsync(Guid.NewGuid(), Lob("BSAM"), fx.Seed.Person("BSAM.seatadmin").ToString()));
+        => await Assert.ThrowsAsync<DomainException>(() => Commands(As("ANALYTICS.seatadmin")).AddSeatAdminAsync(Guid.NewGuid(), Lob("ANALYTICS"), fx.Seed.Person("ANALYTICS.seatadmin").ToString()));
 
     [Fact]
     public async Task A_seat_admin_sees_only_their_lob()
@@ -148,7 +148,7 @@ public sealed class SeatTests(SeededFixture fx) : IClassFixture<SeededFixture>
         var q = new SeatQueries(WebDb(p), p, fx.Host.Clock);
         var lobs = await q.LobsAsync();
         Assert.Equal(new int?[] { fo }, lobs.Select(l => l.FundingOwnerId).ToArray());
-        Assert.Null(await q.LobAsync(Lob("CIB")));
+        Assert.Null(await q.LobAsync(Lob("CORPORATE")));
         Assert.NotNull(await q.LobAsync(Lob("MARCOM")));
         Assert.All(await q.SnapshotAsync(DateTime.UtcNow.AddMonths(-2)), r => Assert.Equal(fo, r.FundingOwnerId));
         Assert.Empty(await q.UnattributedAsync());
@@ -163,13 +163,13 @@ public sealed class SeatTests(SeededFixture fx) : IClassFixture<SeededFixture>
     public async Task Reclaim_by_the_business_owner_opens_an_itsm_task_naming_the_oim_role()
     {
         using var c = fx.Admin();
-        var reclaim = c.ExecuteScalar<Guid>("SELECT TOP (1) PublicId FROM core.SeatReclaim WHERE FundingOwnerId = @fo AND Status = 'PROPOSED'", new { fo = fx.Seed.FundingOwners["TECHSYS"] });
-        await Assert.ThrowsAsync<DomainException>(() => Commands(As("TECHSYS.seatadmin")).DecideReclaimAsync(Guid.NewGuid(), reclaim, true, "Unused"));
-        var ticket = await Commands(As("TECHSYS.owner")).DecideReclaimAsync(Guid.NewGuid(), reclaim, true, "No use in the last quarter.");
+        var reclaim = c.ExecuteScalar<Guid>("SELECT TOP (1) PublicId FROM core.SeatReclaim WHERE FundingOwnerId = @fo AND Status = 'PROPOSED'", new { fo = fx.Seed.FundingOwners["TECH"] });
+        await Assert.ThrowsAsync<DomainException>(() => Commands(As("TECH.seatadmin")).DecideReclaimAsync(Guid.NewGuid(), reclaim, true, "Unused"));
+        var ticket = await Commands(As("TECH.owner")).DecideReclaimAsync(Guid.NewGuid(), reclaim, true, "No use in the last quarter.");
         Assert.NotNull(ticket);
         Assert.Equal("RECLAIM", c.ExecuteScalar<string>("SELECT Status FROM core.SeatReclaim WHERE PublicId = @reclaim", new { reclaim }));
         var payload = c.ExecuteScalar<string>("SELECT Payload FROM wf.ItsmTicket WHERE ItsmTicketId = @id", new { id = long.Parse(ticket!) });
-        Assert.Contains("Technology and Systems . M365 Copilot License . Role", payload);
+        Assert.Contains("Technology Copilot license role", payload);
         Assert.Equal(1, c.ExecuteScalar<int>("SELECT COUNT(*) FROM ntf.Outbox WHERE DedupeKey = @k", new { k = $"ITSM.Create:{ticket}" }));
     }
 
@@ -236,7 +236,7 @@ public sealed class SeatTests(SeededFixture fx) : IClassFixture<SeededFixture>
         var owner = fx.Seed.As("finopsLead");
         var cmd = new SeatCommands(new CommandRunner(fx.Host.DbFor(owner), new FinOps(owner.PersonId, Governance.Domain.Permissions.RegistryEdit), new AuditWriter(fx.Host.Clock)), fx.Host.Clock, new OutboxWriter());
         var e = await Assert.ThrowsAsync<DomainException>(() => cmd.SaveGroupAsync(Guid.NewGuid(), null,
-            new SeatGroupInput("GSGu_MCO_TestTracking", "LICENSE", fx.Seed.FundingOwners["HR"], null, "ON_PREM_AD", false, null, null)));
+            new SeatGroupInput("SG-Copilot-TestTracking", "LICENSE", fx.Seed.FundingOwners["HR"], null, "ON_PREM_AD", false, null, null)));
         Assert.Contains("Only an LOB tracking group belongs to a line of business", e.Message);
     }
 

@@ -7,7 +7,7 @@ the pages, the roles and the worker's jobs.
 
 **Run a job again.** On the worker's server, as the worker's account, in the worker's folder:
 `.\Governance.Worker.exe --once <job name>` (several: `--once DirectorySync,EntitlementSync`), then check
-Workbench settings › Integrations. `--drain` delivers every notice due now. The job names are in
+Admin › Workbench setup › Integrations. `--drain` delivers every notice due now. The job names are in
 [OPERATIONS.md](OPERATIONS.md#worker-jobs). There is no button for it on the site.
 
 ## Every /workbench address says Page not found
@@ -22,11 +22,11 @@ Page access comes from the person's grants in Admin › Access: Governance, Gove
 GovernanceAuditor or Admin ([OPERATIONS.md](OPERATIONS.md#who-opens-which-pages)). Admin › Access ›
 *Check someone's access* shows the Workbench pages their grants open and their Workbench roles. If they can
 open a page but not act on it (no Approve, no seats of a line of business), the missing piece is a Workbench
-role: Workbench settings › Workbench roles, or the line of business's funding owner page.
+role: Admin › Access › Seat management roles, or the line of business's funding owner page.
 
 ## Integration permission failure
 
-**Signs:** N19 alert; Workbench settings › Integrations shows a failed job or integration.
+**Signs:** N19 alert; Admin › Workbench setup › Integrations shows a failed job or integration.
 
 1. Find the job and the call in the worker's log at the time of the failed run (errors are logged, never
    shown on a page).
@@ -61,21 +61,21 @@ people in as Copilot Insights does; its Entra certificate, where it has one, is 
 
 **Signs:** a staleness note on pages that show Microsoft data; N21 for inventory older than 7 days.
 
-1. Directory and entitlement sync: check the job's last run on Workbench settings › Integrations and the
+1. Directory and entitlement sync: check the job's last run on Admin › Workbench setup › Integrations and the
    worker's log; fix permissions; run it again. A lost delta token makes the next run a full read; that is
    expected and slower.
 2. Copilot seats: the worker reads them daily, app-only. Activity comes from Copilot Insights' own records
    when the worker has `ConnectionStrings:Insights`; check that connection and that the nightly pipeline ran
    (Admin › Health). Without it, the usage report is read: if the run says the report conceals names, turn off
    concealed names in the Microsoft 365 admin center (Settings › Org settings › Reports). If a seat group is
-   not found, check its name on Workbench settings › Seat groups and that Entra Connect syncs it. An operator
+   not found, check its name on Admin › Seat management setup › Seat groups and that Entra Connect syncs it. An operator
    can read seats at once from Governance operations › Sync and freshness › *Read seats now*.
 3. Inventory: the inventory API works only with an operator's own sign-in. An operator opens Sync and
    freshness and runs it, also before every verification.
 
 ## Dead letters
 
-**Signs:** Workbench settings › Integrations shows dead letters above zero.
+**Signs:** Admin › Workbench setup › Integrations shows dead letters above zero.
 
 1. Read the worker's log for those messages to find the cause (mailbox scope, Teams app not installed for the
    person, flow owner left, ITSM down).
@@ -90,7 +90,7 @@ people in as Copilot Insights does; its Entra certificate, where it has one, is 
 ## SQL failover
 
 1. The availability group listener moves; the site and the worker reconnect on the next call.
-2. Check Workbench settings › Integrations: every job should run within its schedule. A job holds its lock in
+2. Check Admin › Workbench setup › Integrations: every job should run within its schedule. A job holds its lock in
    a SQL session, so a job interrupted by the failover simply runs again.
 3. Outbox rows claimed before the failover are claimed again after their 60-second lock expires.
 4. Verify the ledger against the saved digests after any restore

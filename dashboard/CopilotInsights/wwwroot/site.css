@@ -160,6 +160,32 @@ details.notice.access summary { cursor: pointer; list-style: none; }
 details.notice.access summary::-webkit-details-marker { display: none; }
 details.notice.access .more { color: var(--accent); font-weight: 600; margin-left: 6px; white-space: nowrap; }
 details.notice.access[open] .more { display: none; }
+/* A panel a save, a search or a page of a list came back to: a little air above it, and what the change did stays in
+   view at the panel's top while the panel is scrolled through. */
+.panel { scroll-margin-top: 12px; }
+.panel > .notice { position: sticky; top: 8px; z-index: 3; margin: 6px 0 10px; max-width: none; border: 1px solid var(--accent); box-shadow: 0 2px 8px var(--edge); }
+/* A long Admin page, a tab at a time: links, so they work without script. On a phone the row wraps to a second
+   line, and the tab shown is marked. */
+nav.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 14px; border-bottom: 1px solid var(--rule); }
+nav.tabs a { padding: 7px 14px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; margin-bottom: -1px;
+  color: var(--muted); text-decoration: none; font-weight: 600; }
+nav.tabs a:hover { color: var(--accent); background: var(--accent-soft); }
+nav.tabs a.on { color: var(--ink); background: var(--surface); border-color: var(--rule); }
+@media print { nav.tabs { display: none; } }
+/* An Admin entry's pages across the top of each of them: the tabs' look, with the entry's name before them. */
+nav.tabs.strip { align-items: flex-end; margin-top: 0; }
+nav.tabs.strip .sname { padding: 7px 10px 7px 0; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+/* What a person or group holds, said in a line above their editor; the custom sections folded until some are ticked. */
+p.sub .grant { display: inline-block; margin: 0 14px 2px 0; }
+form.admin details.custom > summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 13px; width: fit-content; margin-bottom: 8px; }
+form.admin fieldset.adminpages { margin-top: 8px; }
+form.admin fieldset.adminpages .grouphead { flex-basis: 100%; margin: 6px 0 0; }
+/* An explanation folded under a panel's title, or inside a form: one line to open it. */
+details.phelp { margin: 0 0 8px; max-width: 90ch; }
+details.phelp > summary { cursor: pointer; color: var(--accent); font-size: 12.5px; font-weight: 600; width: fit-content; }
+details.phelp > summary:hover { text-decoration: underline; }
+details.phelp[open] > summary { margin-bottom: 4px; }
+@media print { details.phelp > summary { display: none; } details.phelp > *:not(summary) { display: block; } }
 .jump { margin: 18px 0 6px; }
 /* The start page's three questions: a card each, its figure large, the pages that answer it under it. */
 .questions { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 16px 0 8px; }

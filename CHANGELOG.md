@@ -4,6 +4,129 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.0] - 2026-12-04
+
+A simpler dashboard to run. A save, a search or a page of a list no longer jumps to the top of the page. The long
+Admin pages show one group of panels at a time. Access is managed in one place, with one editor per person or group.
+The Admin menu has six entries in place of fifteen, and the Workbench's admin pages are among them, so the two read
+as one product. Nobody sees more or less than before.
+
+**Install over 3.8.0, 3.8.1, 3.8.2, 3.8.3 or 3.8.4** (the change bundle runs from v3.8.0).
+1. On the job server, split the bundle with Split-ChangeBundle.ps1. It updates the installer and the SQL files.
+2. Run `.\Install-CopilotAudit.ps1 -SqlServer <server> -Dashboard` once, with `-Database` and `-TrustServerCertificate`
+   as your server needs. It adds one empty table, `dash.RoleConversion`, and one procedure, then turns the older role
+   grants into section grants where that is exactly the same access, and says how many it converted and how many it
+   left. Add `-KeepOlderRoles` to leave them all as they are. Nothing is rebuilt. Coming from before 3.8.4, the same
+   run also does 3.8.4's database step.
+3. Workbench database: nothing for 3.9.0. Coming from before 3.8.4, run
+   `governance\src\Governance.Database\Scripts\070-seats.sql` in SSMS on the Workbench database, as 3.8.4 says.
+4. Build and deploy the dashboard to every web server (docs\BUILD-FROM-SOURCE.md), as before.
+
+### Changed
+- **The page stays where you were.** After a save, a search, a sort, a filter or a page of a list, the page opens at
+  the same place, on every page of the dashboard and the Workbench. The result of a save ("Saved: ...") shows in the
+  panel that was changed, not at the top of the page. With script turned off, the page opens at that panel.
+  A link that says where to open (a figure's list, *Change it* beside an assumption) still opens there.
+- **Long Admin pages are in tabs**, under the page's title: Health, Access, Directory quality, Email, Alerts and
+  digests, Targets and assumptions, Reference data, and Classifications and events. A tab is a link, so it works
+  without script, can be bookmarked, and a save returns to it.
+- **Help is one click away, not in the way.** An Admin page's introduction is behind the (i) beside its title, and a
+  panel's explanation behind its (i) or under *About this*.
+- **The general settings moved from Access to Targets and assumptions** (*General* tab): the default period,
+  unused-after days, the grace days of a disabled account, the Copilot license price and currency, the
+  pay-as-you-go cost and the time zone. Access keeps the top of the organization and the minimum group size.
+  **For an administrator limited to some Admin pages:** these settings are now changed with *Targets and
+  assumptions* ticked; *Access* alone no longer reaches them.
+- **Access is one page in four tabs:** People and groups, Profiles, Rules, and Check access.
+  - **One editor per person or group.** *Edit* beside a holder, or *Add or change access*, shows everything they
+    hold and saves it in one step: a profile first, then sections of their own, the other roles, and for Admin its
+    pages. It replaces the step-by-step *Grant access* form and the separate role and profile forms.
+  - **Profiles** were a page of their own (Admin › Access profiles). `/admin/profiles` forwards to the tab.
+  - **Rules** holds who can open the dashboard, the levels never on revoke or train lists, the top of the
+    organization and the minimum group size. *Who loses access* shows only while it lists someone.
+  - **Remove all** now takes away a holder's profiles together with their roles. Before, it left the profiles.
+  - **The older roles are no longer offered** (Adoption, Licensing, Security, Compliance, Agents, Enablement,
+    Platforms). A section ticked with *Named people* gives the same lists. One that someone holds stays ticked until
+    it is unticked, and `M -Task GrantRole` still grants them.
+  - **Ad hoc reporting is offered once**, as a role under *Other roles*, in the editor and in a profile. It was also
+    a box among the sections, which alone opened an empty header: every report in it needs the role. A section
+    tick stored before is kept and still shown.
+  - **Copilot Seat Management has one step and one name.** Where the Workbench is set up, the editor and a profile
+    have a step named as the menu names it (*Copilot Seat Management*; *Governance Workbench* with the whole
+    Workbench) that holds everything that opens it: the section, for a person's own line of business, and the three
+    central roles, for every line of business. Before, the same things had three names: the section boxes sat under
+    a *Governance Workbench* heading as *Ownership and approvals* and *Ownership registry*, the roles under *Other
+    roles* as *Seat management*, and the menu said *Copilot Seat Management*. With seats only, *Ownership and
+    approvals* opens nothing in the menu and is no longer offered; a tick stored before stays shown and ticked. The
+    list of people and groups, the messages after a save, *Check access*, *Who loses access*, the page a refused
+    person sees and the starter profiles use the same names. What is stored (`wb-registry`, `wb-ownership`,
+    `Governance`, `GovernanceOperator`, `GovernanceAuditor`) and what each grant opens are unchanged.
+- **The Admin menu has six entries:** Health, Access, Directory and names, Email and alerts, Settings, and Seat
+  management setup. Each entry's pages are listed across the top of every one of them. Every page keeps its
+  address and its rule, and an entry lists only the pages open to the viewer.
+  - **A limited Admin grant keeps working as it is stored.** One limited to *Access* has People and groups, Rules
+    and Check access; one limited to *Access profiles* has the Profiles tab; nothing is converted.
+- **The Workbench's admin pages are in the Admin menu**, where they were a menu section named Workbench settings:
+  the central roles under Access, the Workbench's settings under Settings, and Seat groups under Seat management
+  setup (with the whole Workbench turned on: RACI, Workflows, SLAs and escalation, Notifications, Integrations,
+  Intake switch and Wording too). They have the same title line, tabs and messages as the other Admin pages. Their
+  addresses, and who may open each, are unchanged. Hierarchy mapping stays with the seat reports.
+  - **Central roles** are in three tabs: People, Assignments and Entra groups. *Change* beside a person opens one
+    editor that assigns the roles newly ticked and ends the ones unticked in one step, under the same rules as
+    before (nobody assigns a role to themselves; a role held through an Entra group is shown and left alone). The
+    stored role codes are unchanged.
+  - **Seat groups** is in tabs: Seat groups, First reservations, Copilot Studio environments, Copilot SKUs and Seat
+    settings. A form returns to its tab.
+  - **What a change did stays in view** on Workbench pages: the message stays at the top of the window while the
+    page stays where it was.
+- **Sample names in the Workbench's demo data.** The demo seed, the tests, the test-tenant setup script, the Seat
+  groups help text and the guides name the seat groups `SG-Copilot-License` and `SG-Copilot-<LOB>Tracking`, with
+  made-up lines of business and the role wording "<LOB> Copilot license role". The License Management walkthrough
+  folder (`governance/docs/license-management`) is removed. `governance/setup/Setup-TestTenant.ps1 -Steps Seats`
+  creates its stand-in groups under the new names; stand-ins and demo databases made earlier keep the names they
+  have. No product behavior changes.
+
+### Added
+- **Older roles become section grants, where that is exactly the same access.** `Install-CopilotAudit.ps1 -Dashboard`
+  runs `dash.usp_ConvertOlderRoles`: a person's, a group's or a profile's older roles become one Sections grant only
+  when the sections, the share of the organization and the named lists come out the same. The rest are left, and
+  work as before, since the dashboard reads both.
+  - Admin › Access › *People and groups* lists what was left under *Older roles left as they are*, each with its
+    reason and a link to finish it by hand.
+  - `dash.RoleConversion` keeps what was converted and what was left, and each run is one line in the audit log.
+  - Run again, it converts nothing more. `-KeepOlderRoles` skips it, and `EXEC dash.usp_ConvertOlderRoles @WhatIf = 1`
+    in SSMS shows what a run would do without changing anything.
+- **Remove an Entra group's mapping** to a central role, on the Entra groups tab.
+- **The layout check opens every tab** of the long Admin and Workbench pages and the two access editors, at 1440,
+  1024 and 390 pixels wide.
+
+### Fixed
+- **The start page had no card for Copilot Seat Management**, although the menu had the section. It now has a card
+  for every section of the menu.
+- **On Workbench pages the question before an irreversible action was asked twice**, and a box that saves on change
+  (a month, a RACI cell) sent its form twice. Each now happens once.
+- A Workbench form kept its buttons disabled after the question was answered *Cancel*.
+- **With Copilot seats only, *Who loses access* named people with a seat role as lacking *Ownership and approvals***,
+  which opens nothing in that menu, and its button ticked that section for them. It now checks the section Copilot
+  seats needs, Copilot Seat Management, and offers that.
+- A profile's description named the Workbench's roles by their stored codes (*Governance*); it names them as the
+  editor does.
+
+### Known limits
+- The place is kept in the browser tab for ten minutes. Opening the same page in a new tab starts at its top.
+- Workbench pages keep their place with script only; without script they open at the top, or at the form sent.
+- The conversion leaves an older role as it is in four cases: its holder's older roles differ on the whole
+  organization; a section they already hold does not show its named lists; their sections and older roles differ on
+  the whole organization; or their section grant is stored in a form this release does not know. Each is listed with
+  its reason, and can be finished by hand in the editor.
+- Git history and the source zips of earlier releases still carry the earlier sample names.
+- A person's seat role (business owner, seat admin, Platform Owner, FinOps) is still given on the Workbench's own
+  pages, and the pages it needs in the access editor: two places, each now naming the other.
+- Not tested: IIS and Windows sign-in through Kerberos, a load balancer, Entra sign-in and Entra group grants
+  against a live tenant, the client's own grants (the conversion was run twice on a copy of the demo data with test
+  grants of every kind, and the effective access of every holder compared before and after), the whole Workbench
+  (`Workbench.Scope` FULL) beyond its menu and page titles, screen readers, and browsers other than Edge.
+
 ## [3.8.4] - 2026-12-04
 
 The dashboard is now **AI Insights**, with a new **Ad hoc reporting** section: Agent usage and User usage for any
