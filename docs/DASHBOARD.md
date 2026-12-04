@@ -355,7 +355,7 @@ A group with several Microsoft 365 tenants keeps each in its own database (loade
 
 **Forecast.** Each weekly series (the last 52 complete Saturday-to-Friday weeks in the viewer's scope) is projected with damped-trend exponential smoothing: Holt's method with the trend damped by 0.9 a week, its two smoothing parameters chosen by a grid search on the one-step error. Damping keeps a recent climb from being projected upward for ever, as rollouts level off. The shaded band is a 95% interval from the fitted error, widening with the horizon. It projects history: a planned rollout or reclaim will move it. A forecast needs 8 weeks of history.
 
-**Recommendations**, from the last 30 days and the price per license in Admin › Access:
+**Recommendations**, from the last 30 days and the price per license in Admin › Targets and assumptions:
 
 | Recommendation | Who |
 |---|---|
@@ -439,7 +439,7 @@ A manager digest that fails is tried again an hour later, three times in all (`d
 
 **Contracts** (entered by an administrator on Forecasting › Budget and renewal): each agreement's seats, price and renewal date. The page compares them with the seats to renew (2.7.1): the licensed people forecast to use Copilot each week in 13 weeks (or the last 30 days' users, if more), plus the spare share kept on purpose (Admin › Targets and assumptions), plus the heavy Copilot Chat users with no license, less the people who hold Copilot only through a suite. License optimization's right size is the same figure before that last step.
 
-**Time zone** (2.4.10, Admin › Access › Settings): the zone every time is shown in and schedules run by; by default the server's, as the data's days are cut. See [OPERATIONS.md](OPERATIONS.md).
+**Time zone** (2.4.10, Admin › Targets and assumptions › General): the zone every time is shown in and schedules run by; by default the server's, as the data's days are cut. See [OPERATIONS.md](OPERATIONS.md).
 
 **Reports shown** (2.4.9, Admin › Reports shown): an administrator turns any report off, and it is gone for everyone, administrators too: from the navigation, the start page, and at its address. The page lists the reports by section as the start page does, each with a box to tick. See [OPERATIONS.md](OPERATIONS.md).
 
@@ -690,7 +690,7 @@ Admin shows no usage data by itself. An administrator who should also see the re
 - the audit searches: those waiting at Microsoft Purview for a load under way, how many had to be resubmitted or failed, and what the last load took (when it was merged, the records it fetched and how many were new, and in how many searches). A load's searches are listed only while it runs, and are counted with the load once it is merged; a load merged before that count was kept shows its records without it;
 - the last ten dashboard refreshes.
 
-**Admin › Access.** The settings (top of the organization, minimum group size, default period, unused-after days, and what a license costs a month and in which currency, for the license recommendations), granting and removing roles, and checking one person's effective access. A new top of the organization takes effect at once.
+**Admin › Access.** The settings (top of the organization, minimum group size), granting and removing roles, and checking one person's effective access. The default period, unused-after days, and what a license costs a month and in which currency, for the license recommendations, are on Admin › Targets and assumptions (3.9.0). A new top of the organization takes effect at once.
 
 **Admin › Reference data.** Friendly names and owners for agents: an agent shows under the name the audit log gives it (2.4.11), and a name given here shows instead. Names and sensitivity order for labels, which it records by id only (`Get-Label` lists them). Which apps count as Copilot Chat.
 

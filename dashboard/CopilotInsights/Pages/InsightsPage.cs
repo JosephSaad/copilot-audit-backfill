@@ -32,7 +32,18 @@ public sealed record WhyInput(string Label, string Value, string? Href, string? 
 /// A panel of a few sentences that names no one (3.4.0): sent in a subscription's email as its text, without its
 /// links. Tables and lists of people are never sent, whatever this says; only the page that writes the sentences sets it.
 /// </param>
-public sealed record Panel(string Title, IHtmlContent Body, string? Sub = null, string Size = "full", string? Csv = null, bool Email = false);
+public sealed record Panel(string Title, IHtmlContent Body, string? Sub = null, string Size = "full", string? Csv = null, bool Email = false)
+{
+    /// <summary>
+    /// The panel's id on the page, where its title is not a steady name for it (a title with a count in it); else the
+    /// id is the title's (<see cref="PanelLinks.Slug"/>). A save, a search or a page of a list made inside the panel
+    /// comes back to it.
+    /// </summary>
+    public string? Id { get; init; }
+}
+
+/// <summary>One of the tabs a long page is cut into: its key in the address (?tab=), and its name.</summary>
+public sealed record PageTab(string Key, string Label);
 
 public sealed record Link(string Text, string Href);
 
@@ -270,6 +281,38 @@ public abstract class InsightsPage(PageServices s) : PageModel
     public List<Panel> Panels { get; } = [];
     public string? Denied { get; private set; }
     public string? Notice { get; protected set; }
+    /// <summary>The id of the panel the change behind <see cref="Notice"/> was made in: the message is shown there, where the page returns to.</summary>
+    public string? NoticeAt { get; private set; }
+
+    /// <summary>
+    /// The tabs a long page is cut into, in order; none for a page shown whole. One tab's panels show at a time: each
+    /// tab is a link to the page with ?tab=, so it works without script, and a form sent from a tab comes back to it.
+    /// </summary>
+    public virtual IReadOnlyList<PageTab> Tabs => [];
+
+    /// <summary>The tab shown: the one the address names, else the first. Null for a page without tabs.</summary>
+    public string? Tab => Tabs.Count == 0 ? null
+        : Tabs.FirstOrDefault(t => string.Equals(t.Key, Request.Query["tab"].ToString(), StringComparison.OrdinalIgnoreCase))?.Key ?? Tabs[0].Key;
+
+    /// <summary>
+    /// Every tab's panels at once: an address that opens the page at a field (?focus=) without naming a tab, since the
+    /// field may be on any of them, and a CSV export, which takes the page's list whichever tab holds it.
+    /// </summary>
+    public bool AllTabs => Tabs.Count > 0 && !Request.Query.ContainsKey("tab") && (Request.Query.ContainsKey("focus") || Request.Query["handler"] == "csv");
+
+    /// <summary>Whether to build this tab's panels: it is the one shown, or the page has no tabs, or all are shown.</summary>
+    protected bool OnTab(string key) => Tabs.Count == 0 || AllTabs || string.Equals(Tab, key, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The address of one of this page's tabs: the page, the tab, and the tenant where there are several.</summary>
+    public string TabHref(string key) => Request.Path + "?tab=" + Uri.EscapeDataString(key) + TenantQuery;
+
+    /// <summary>The panels with their ids, and their HTML carrying the id where it loads this page again (<see cref="PanelLinks"/>).</summary>
+    public IReadOnlyList<(Panel Panel, string Id, IHtmlContent Body)> PanelsShown()
+    {
+        var ids = PanelLinks.Ids(Panels.Select(p => (p.Id, p.Title)));
+        return Panels.Select((p, i) => (p, ids[i], p.Body is HtmlString { Value: { } html }
+            ? new HtmlString(PanelLinks.Anchor(html, ids[i], Request.Path, Request.PathBase)) : p.Body)).ToList();
+    }
     /// <summary>Privacy mode: pages that name people are refused (see Settings.PrivacyModeAsync).</summary>
     public bool PrivacyMode { get; private set; }
     /// <summary>Set when the data is older than the freshness limit: a banner on every page.</summary>
@@ -339,7 +382,7 @@ public abstract class InsightsPage(PageServices s) : PageModel
         using (QueryCache.Use()) await BuildAsync();
     }
 
-    /// <summary>The zone times are shown in: Admin › Access, else the data's own, else the server's.</summary>
+    /// <summary>The zone times are shown in: Admin › Targets and assumptions, else the data's own, else the server's.</summary>
     public TimeZoneInfo Zone { get; private set; } = TimeZoneInfo.Utc;
 
     /// <summary>
@@ -569,10 +612,21 @@ END");
             await S.Audit.WriteAsync(Viewer, "Denied", Request.Path, null, "admin change refused");
             return StatusCode(403);
         }
-        var done = await AuditedAsync("Admin", transactional, change);
+        return Back(await AuditedAsync("Admin", transactional, change));
+    }
+
+    /// <summary>
+    /// Back to the page after a change, with what it did: the same address without the handler, at the panel the form
+    /// was sent from (its hidden <see cref="PanelLinks.Field"/>), where the message is then shown. Without the field,
+    /// the page's top, as before.
+    /// </summary>
+    IActionResult Back(string done)
+    {
         TempData["done"] = done;
+        var at = Request.HasFormContentType ? PanelLinks.Valid(Request.Form[PanelLinks.Field].ToString()) : null;
+        if (at is not null) TempData["at"] = at;
         var q = Request.Query.Where(kv => kv.Key != "handler").Select(kv => $"{Uri.EscapeDataString(kv.Key)}={Uri.EscapeDataString(kv.Value.ToString())}").ToList();
-        return Redirect(Request.Path + (q.Count > 0 ? "?" + string.Join("&", q) : ""));
+        return Redirect(Request.Path + (q.Count > 0 ? "?" + string.Join("&", q) : "") + (at is null ? "" : "#" + at));
     }
 
     /// <summary>
@@ -631,10 +685,7 @@ END");
             await S.Audit.WriteAsync(Viewer, "Denied", Request.Path, null, $"change refused: needs {role}");
             return StatusCode(403);
         }
-        var done = await AuditedAsync("Change", true, change);
-        TempData["done"] = done;
-        var q = Request.Query.Where(kv => kv.Key != "handler").Select(kv => $"{Uri.EscapeDataString(kv.Key)}={Uri.EscapeDataString(kv.Value.ToString())}").ToList();
-        return Redirect(Request.Path + (q.Count > 0 ? "?" + string.Join("&", q) : ""));
+        return Back(await AuditedAsync("Change", true, change));
     }
 
     /// <summary>The line a revoke, reclaim or training list opens with, saying which levels it never lists; empty when none are.</summary>
@@ -695,6 +746,7 @@ SELECT DB_NAME(), USER_NAME(), STRING_AGG(n, N'|') FROM (VALUES {names}) AS o(n)
     {
         if (Warming || ForEmail) return;
         if (TempData["done"] is string d) Notice = d;
+        if (TempData["at"] is string at) NoticeAt = PanelLinks.Valid(at);
     }
 
     /* ---- forms the pages write themselves (anti-forgery token included) ---------------------- */
@@ -732,8 +784,12 @@ SELECT DB_NAME(), USER_NAME(), STRING_AGG(n, N'|') FROM (VALUES {names}) AS o(n)
         return listed ? null : Ctx.Url(bare, days: days, keepOrg: keepOrg, extra: extra);
     }
 
+    /// <summary>A form that posts to one of the page's handlers. On a page with tabs it carries the tab shown, so the page comes back to it.</summary>
     protected string Form(string handler, string body, string? extraQuery = null) =>
-        $"<form class=\"admin\" method=\"post\" action=\"{E(Request.Path + "?handler=" + handler + (extraQuery is null ? "" : "&" + extraQuery) + TenantQuery)}\">{Token()}{body}</form>";
+        $"<form class=\"admin\" method=\"post\" action=\"{E(Request.Path + "?handler=" + handler + (extraQuery is null ? "" : "&" + extraQuery) + TabQuery + TenantQuery)}\">{Token()}{body}</form>";
+
+    /// <summary>"&amp;tab=key" on a page with tabs, where the address named one; else empty (the first tab needs no naming).</summary>
+    string TabQuery => Tabs.Count > 0 && Request.Query.ContainsKey("tab") && Tab is { } t ? "&tab=" + Uri.EscapeDataString(t) : "";
 
     /// <summary>A form on one line, posting back with the page's own query (its period, scope and filters).</summary>
     protected string InlineForm(string handler, string body)
@@ -773,6 +829,9 @@ SELECT DB_NAME(), USER_NAME(), STRING_AGG(n, N'|') FROM (VALUES {names}) AS o(n)
     /// <summary>A small x box that removes the item beside it, named for screen readers and asked to confirm.</summary>
     protected static string RemoveBox(string what) =>
         $"<button class=\"btn quiet x\" type=\"submit\" aria-label=\"{E(what)}\" title=\"{E(what)}\" data-confirm=\"{E(what)}?\">&#215;</button>";
+
+    /// <summary>An explanation folded behind one line, opened by whoever wants it: the page stays short, and nothing is lost. Works without script, and prints open.</summary>
+    protected static string Fold(string summary, string html) => $"<details class=\"phelp\"><summary>{E(summary)}</summary>{html}</details>";
 
     protected static string Hidden(string name, object? value) => $"<input type=\"hidden\" name=\"{name}\" value=\"{E(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture))}\"/>";
 

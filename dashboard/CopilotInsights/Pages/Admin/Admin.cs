@@ -46,7 +46,8 @@ public abstract class AdminPage(PageServices s) : InsightsPage(s)
 public sealed class HealthModel(PageServices s) : AdminPage(s)
 {
     public override string Title => "Health";
-    public override string Intro => "Is the data current, and did the last run work? The three figures answer that; below them, each step of the pipeline, the directory behind who sees what, and a manual refresh.";
+    public override string Intro => "Is the data current, and did the last run work? The figures answer that; under them, a tab each for the steps of the pipeline and a manual refresh, the directory behind who sees what, the certificates and the other sources, and how the reports are kept fast.";
+    public override IReadOnlyList<PageTab> Tabs => [new("pipeline", "Pipeline"), new("directory", "Directory"), new("sources", "Certificates and sources"), new("speed", "Report speed")];
 
     /* A step by a name that says what it is, with a line on what it does ("bi star schema" and "Dashboard rollups"
        told an administrator nothing). Optional: the way records are fetched from the audit log, which a site loaded from files may never use. */
@@ -97,12 +98,13 @@ WHERE s.Status = N'Succeeded' ORDER BY s.RunId DESC;", "agents loaded", optional
                         age is null ? null : age.Value.TotalHours < 48 ? $"{age.Value.TotalHours:0} h" : $"{age.Value.TotalDays:0} days",
                         st.Rows, st.Finished is null && st.Note != NotInstalled ? null : st.Note, new HtmlString($"<span class=\"{status.Item1}\">{status.Item2}</span>")]);
         }
-        Panels.Add(new("Pipeline", t.Render(),
-            $"Fresh: finished in the last {fresh} hours. Stale: in the last 7 days. Old: longer ago. Not used: this way of loading records has never run here."));
+        if (OnTab("pipeline"))
+            Panels.Add(new("Pipeline", t.Render(),
+                $"Fresh: finished in the last {fresh} hours. Stale: in the last 7 days. Old: longer ago. Not used: this way of loading records has never run here."));
 
         /* The runs Invoke-CopilotPipeline.ps1 records, with the failing step and its last lines. */
         var runs0 = await HttpContext.RequestServices.GetRequiredService<CopilotInsights.Data.OpsData>().PipelineRunsAsync(10);
-        if (runs0.Count > 0)
+        if (runs0.Count > 0 && OnTab("pipeline"))
         {
             var pr = new Table { Zone = Zone, Headers = ["Run", "Started (UTC)", "Took", "Result", "Stopped at", "Server", "Last lines"] };
             foreach (var r in runs0)
@@ -155,7 +157,7 @@ SELECT (SELECT COUNT(*) FROM bi.DimUser WHERE DirectoryStatus = N'Found'),
         Card("Users matched to the directory", $"{d.Found:#,0} of {seen:#,0} people in the audit data are in AD. {d.NotFound:#,0} {(d.NotFound == 1 ? "was" : "were")} not found in AD (usually people who have left); {d.NotLooked:#,0} {(d.NotLooked == 1 ? "was" : "were")} never looked up. Unmatched people count only in whole-organization views.",
             seen > 0 && d.Found >= seen * 0.95 ? "status-ok" : "status-warn");
         Card("Latest day with data", d.LastKey is null ? "No data yet." : $"{d.LastKey / 10000}-{d.LastKey / 100 % 100:00}-{d.LastKey % 100:00}", d.LastKey is null ? "status-bad" : "status-ok");
-        Panels.Add(new("Directory and security model", new HtmlString(sb.Append("</div>").ToString())));
+        if (OnTab("directory")) Panels.Add(new("Directory and security model", new HtmlString(sb.Append("</div>").ToString())));
 
         /* The certificates the pipeline signs in with (the audit app's and, where the agent workbook comes from SharePoint
            Online, that app's), and the audit searches waiting at Microsoft. */
@@ -205,9 +207,9 @@ FROM w;")).Single();
             OpsCard("Audit searches", E(text), cls);
         }
         catch (Microsoft.Data.SqlClient.SqlException) { OpsCard("Audit searches", "No search windows in this database (records were not fetched from the audit log here, or this is not installed).", "status-warn"); }
-        Panels.Add(new("Certificates and audit searches", new HtmlString(ops.Append("</div>").ToString()),
+        if (OnTab("sources")) Panels.Add(new("Certificates and audit searches", new HtmlString(ops.Append("</div>").ToString()),
             "The pipeline signs in with one certificate to read the audit log from Microsoft Purview, and with a second to fetch the agent workbook from SharePoint Online, where one is set up; the Foundry usage load can have one of its own. Each expires on its own date, and an alert goes out before any does (Admin › Alerts and digests)."));
-        if (certs.Count > 0)
+        if (certs.Count > 0 && OnTab("sources"))
         {
             /* Every detail the job server recorded, a certificate to a column, so two read side by side. */
             var fields = certs.Select(c => Certificates.Details(c, d => When(d))).ToList();
@@ -220,7 +222,7 @@ FROM w;")).Single();
         }
 
         /* AI usage outside Microsoft 365 Copilot: the last run of each optional loader. */
-        try
+        if (OnTab("sources")) try
         {
             var loaded = await ExternalUsage.ReadAsync(Db);
             var ext = new StringBuilder("<div class=\"cards\">");
@@ -234,17 +236,21 @@ FROM w;")).Single();
         }
         catch (Microsoft.Data.SqlClient.SqlException) { /* A site account not yet granted the table (the installer grants it): the panel is left out. */ }
 
-        var runs = await Db.QueryAsync<(DateTime StartedUtc, DateTime EndedUtc, DateTime? SinceUtc, int People, int ClosureRows, int UserDayRows)>(
-            "SELECT TOP (10) StartedUtc, EndedUtc, SinceUtc, People, ClosureRows, UserDayRows FROM dash.RefreshRun ORDER BY RunId DESC;");
-        var rt = new Table { Zone = Zone, Headers = ["Started (UTC)", "Took", "From", "People", "Org pairs", "Person-days"], Numeric = new HashSet<int> { 3, 4, 5 }, EmptyText = "Never refreshed." };
-        foreach (var r in runs)
-            rt.Rows.Add([r.StartedUtc, $"{(r.EndedUtc - r.StartedUtc).TotalSeconds:0} s", r.SinceUtc is null ? "Every day" : r.SinceUtc.Value, r.People, r.ClosureRows, r.UserDayRows]);
-        Panels.Add(new("Refresh the dashboard", new HtmlString(
-            "<p class=\"sub\">The scheduled backfill refreshes the dashboard after each run. Refresh by hand after changing the directory, the top of the organization or app categories.</p>" +
-            Form("refresh", "<input type=\"hidden\" name=\"days\" value=\"7\"/>" + Button("Refresh the last 7 days")) +
-            Form("refresh", "<input type=\"hidden\" name=\"days\" value=\"0\"/>" + Button("Rebuild every day", "Rebuild every day of the rollups? On a large tenant this takes minutes.", quiet: true)) +
-            rt.Render().Value)));
+        if (OnTab("pipeline"))
+        {
+            var runs = await Db.QueryAsync<(DateTime StartedUtc, DateTime EndedUtc, DateTime? SinceUtc, int People, int ClosureRows, int UserDayRows)>(
+                "SELECT TOP (10) StartedUtc, EndedUtc, SinceUtc, People, ClosureRows, UserDayRows FROM dash.RefreshRun ORDER BY RunId DESC;");
+            var rt = new Table { Zone = Zone, Headers = ["Started (UTC)", "Took", "From", "People", "Org pairs", "Person-days"], Numeric = new HashSet<int> { 3, 4, 5 }, EmptyText = "Never refreshed." };
+            foreach (var r in runs)
+                rt.Rows.Add([r.StartedUtc, $"{(r.EndedUtc - r.StartedUtc).TotalSeconds:0} s", r.SinceUtc is null ? "Every day" : r.SinceUtc.Value, r.People, r.ClosureRows, r.UserDayRows]);
+            Panels.Add(new("Refresh the dashboard", new HtmlString(
+                Form("refresh", "<input type=\"hidden\" name=\"days\" value=\"7\"/>" + Button("Refresh the last 7 days")) +
+                Form("refresh", "<input type=\"hidden\" name=\"days\" value=\"0\"/>" + Button("Rebuild every day", "Rebuild every day of the rollups? On a large tenant this takes minutes.", quiet: true)) +
+                rt.Render().Value),
+                "The scheduled backfill refreshes the dashboard after each run. Refresh by hand after changing the directory, the top of the organization or app categories."));
+        }
 
+        if (!OnTab("speed")) return;
         /* The report pages' queries are kept until the data changes, and built ahead for the whole organization. */
         var qc = HttpContext.RequestServices.GetRequiredService<QueryCache>();
         var warmer = HttpContext.RequestServices.GetRequiredService<PageWarmer>();
@@ -375,7 +381,8 @@ public sealed class AccessModel(PageServices s) : AdminPage(s)
     public override string Intro => "Who sees which sections, and how much of the organization. Every section of the menu is granted here: a section no grant opens for a person is not in their menu and its reports are refused, whatever their level. " +
         "Levels decide how much a section shows: levels 1 and 2 below the top see the whole organization, everyone else their own part of it, unless a grant says the whole organization.";
 
-    static readonly string[] SettingNames = ["OrgTopUpn", "MinGroupSize", "DefaultDays", "InactiveDays", "DisabledGraceDays"];
+    /* One part at a time: who holds what, the rules that apply to everyone, and one person's access worked out. */
+    public override IReadOnlyList<PageTab> Tabs => [new("people", "People and groups"), new("rules", "Rules"), new("check", "Check access")];
 
     sealed class GrantRow
     {
@@ -406,36 +413,23 @@ public sealed class AccessModel(PageServices s) : AdminPage(s)
     {
         ShowDone();
         var set = await S.Settings.AllAsync();
-        var reportingZone = await S.Settings.ReportingTimeZoneAsync();
+        var levels = await Db.QueryAsync<(byte? Level, int N)>("SELECT Level, COUNT(*) FROM dash.Person WHERE AccountEnabled = 1 GROUP BY Level ORDER BY Level;");
+        var max = Math.Clamp(int.TryParse(set.GetValueOrDefault("MaxViewerLevel"), out var mv) ? mv : 0, 0, 15);
+        if (OnTab("rules"))
+        {
+        /* The two settings that decide who sees what. The period, the thresholds, the prices and the time zone, which
+           were here too, are on Targets and assumptions. */
         Panels.Add(new("Settings", new HtmlString(Form("settings",
             Input("OrgTopUpn", "Top of the organization (UPN)", set.GetValueOrDefault("OrgTopUpn"), 34) +
             Input("MinGroupSize", "Minimum group size", set.GetValueOrDefault("MinGroupSize"), 4, "number") +
-            Select("DefaultDays", "Default period", ReportContext.DayChoices.Select(d => (d.ToString(), ReportContext.ChoiceLabel(d))), set.GetValueOrDefault("DefaultDays")) +
-            Input("InactiveDays", "Unused after (days)", set.GetValueOrDefault("InactiveDays"), 4, "number") +
-            Input("DisabledGraceDays", "Disabled accounts: reclaim after (days since last use)", set.GetValueOrDefault("DisabledGraceDays") ?? OpsData.DefaultGraceDays.ToString(), 4, "number") +
-            Input("LicenseMonthlyCost", "Copilot license cost a month, after discount", set.GetValueOrDefault("LicenseMonthlyCost"), 6) +
-            Input("LicenseCurrency", "Currency", set.GetValueOrDefault("LicenseCurrency"), 4) +
-            Input("PaygInteractionCost", $"Pay-as-you-go cost an interaction ({set.GetValueOrDefault("LicenseCurrency") ?? "USD"})", set.GetValueOrDefault("PaygInteractionCost") ?? "0.12", 6) +
-            ZonePicker(set.GetValueOrDefault(Zones.Setting), reportingZone) +
             Button("Save settings")) +
-            /* What each setting does, one line a setting (it was one paragraph for all of them). */
-            "<ul class=\"tips sub\">" +
+            Fold("What each setting does", "<ul class=\"tips sub\">" +
             $"<li><b>Top of the organization.</b> Usually the CEO: they and their direct reports (levels 1 and 2) see the whole organization in the sections granted to them. Empty by default: the dashboard then uses the one the org chart shows{(set.GetValueOrDefault("OrgTopUpnDetected") is { Length: > 0 } det ? $" ({E(det)})" : "")}.</li>" +
             "<li><b>Minimum group size.</b> A group smaller than this is folded into \"Smaller groups\" wherever reports break figures down, and what is folded reaches it too, so no figure describes one or two people. It is also the smallest part of the organization a report can be narrowed to. Default 5.</li>" +
-            "<li><b>Default period.</b> The period every report opens with, until the viewer chooses another at the top of the page. Default 30 days.</li>" +
-            "<li><b>Disabled accounts: reclaim after.</b> A license on a disabled account counts as reclaimable only once this many days have passed since its last Copilot use, so someone on leave or disabled by mistake keeps it meanwhile. A license never used, or on an account gone from the directory, is reclaimable at once. 0 to 365; default 90.</li>" +
-            "<li><b>Unused after.</b> The days without any Copilot use after which a Copilot license counts as unused, wherever a report counts unused licenses. 7 to 180; default 30.</li>" +
-            "<li><b>License cost a month, and currency.</b> The price of one Microsoft 365 Copilot license a month, after any discount, used wherever a cost or a saving is shown. Default 30 USD.</li>" +
-            "<li><b>Pay-as-you-go cost an interaction.</b> What one agent or work-grounded chat interaction costs in Copilot Credits without a license, for Licensing &gt; Better on pay-as-you-go: 0.12 is 12 credits (a generative answer, 2, and tenant data, 10) at 0.01 each. Default 0.12.</li>" +
-            $"<li><b>Time zone.</b> Every time the dashboard shows, and the hour digests, alerts and extracts go out, is in it. It is {E(Zones.Label(Zone))} now ({E(Zones.Source(set.GetValueOrDefault(Zones.Setting), reportingZone))}). " +
-            "Left on Default, it is the zone the data's days are cut in, which a new install takes from its server. " +
-            (reportingZone is null ? "" : $"The days in the reports are cut in {E(reportingZone)}, set when the data was installed; choosing a zone here does not move them.") + "</li>" +
-            "</ul>"),
-            "A change takes effect at once, and is recorded in the audit log."));
+            "</ul>")),
+            "A change takes effect at once, and is recorded in the audit log. The default period, the unused and reclaim thresholds, the license price, the currency and the time zone are on Admin › Targets and assumptions."));
 
         /* Who can open the dashboard: levels 1 to N below the top, with each choice's head count. */
-        var levels = await Db.QueryAsync<(byte? Level, int N)>("SELECT Level, COUNT(*) FROM dash.Person WHERE AccountEnabled = 1 GROUP BY Level ORDER BY Level;");
-        var max = Math.Clamp(int.TryParse(set.GetValueOrDefault("MaxViewerLevel"), out var mv) ? mv : 0, 0, 15);
         var deepest = Math.Min(15, Math.Max(max, levels.Where(l => l.Level is not null).Select(l => (int)l.Level!.Value).DefaultIfEmpty(0).Max()));
         var everyone = levels.Sum(l => l.N);
         var granted = await Db.QueryAsync<(string PrincipalType, int N)>(
@@ -466,10 +460,15 @@ public sealed class AccessModel(PageServices s) : AdminPage(s)
             "Fading use, Not started, Enablement's one-off and not-started people, or License optimization's counts, nor in their files, digests and the data API. " +
             "Lists of accounts nobody can use keep everyone: disabled and departed accounts, departures ahead and non-human accounts." +
             $" Now: {(keep == 0 ? "none" : $"levels 1 to {keep}")}. Default: levels 1 to 5."));
+        }
 
         /* Admin can be limited to some of the Admin pages. Only a full administrator gives, limits or removes
            Admin, so someone limited to this page cannot make themselves, or anyone, more than they are. */
         var hasPages = await HasPagesAsync();
+        var has28 = await Has28Async();
+        var has31 = await HasSectionsAsync();
+        if (OnTab("people"))
+        {
         /* The Workbench's roles and sections only where the Workbench is set up. */
         var workbenchOn = HttpContext.RequestServices.GetRequiredService<global::Governance.Web.Infrastructure.WorkbenchState>().On;
         /* Sections are ticked in their own step; the roles left are Organization, Admin and the Workbench's work roles. A
@@ -478,8 +477,6 @@ public sealed class AccessModel(PageServices s) : AdminPage(s)
         var pagePicker = !Viewer.IsAdmin || !hasPages ? "" :
             "<fieldset class=\"roles\"><legend>Admin pages (none ticked: every page)</legend>" +
             string.Concat(AdminPages.Choices.Select(ap => $"<label><input type=\"checkbox\" name=\"adminPage\" value=\"{E(ap.Path)}\"/> {E(ap.Title)}</label>")) + "</fieldset>";
-        var has28 = await Has28Async();
-        var has31 = await HasSectionsAsync();
         var entraGroups = HttpContext.RequestServices.GetRequiredService<EntraGraph>().Available && has28;
         /* ?edit= a person or group opens their section grant, ready to change; ?section= ticks a section (from Who loses access). */
         var edit = Request.Query["edit"].FirstOrDefault()?.Trim();
@@ -577,11 +574,14 @@ WHERE g.Principal IN @list;", new { list });
             "The x beside a role removes that role. Remove all removes every role the person or group holds. To clear several at once, tick them and use the button under the table. " +
             "Each removal is recorded in the audit log and takes effect from the person's next page. " +
             "An Admin role limited to some pages lists them in brackets; a full administrator changes them by granting Admin again. " +
-            "Administrators named in the site's configuration (Insights:BootstrapAdmins) are not listed here and cannot be removed from this page."));
+            "Administrators named in the site's configuration (Insights:BootstrapAdmins) are not listed here and cannot be removed from this page.") { Id = "p-grants" });
+        }
 
+        if (OnTab("check"))
+        {
         /* Effective access for one person. */
         var who = Request.Query["who"].FirstOrDefault()?.Trim();
-        var body = new StringBuilder($"<form class=\"admin\" method=\"get\" action=\"{E(Request.Path)}\">{PersonBox("who", "Person (name or UPN)", who, 34)}{Button("Check")}</form>");
+        var body = new StringBuilder($"<form class=\"admin\" method=\"get\" action=\"{E(Request.Path)}\">{Hidden("tab", "check")}{PersonBox("who", "Person (name or UPN)", who, 34)}{Button("Check")}</form>");
         if (!string.IsNullOrEmpty(who))
         {
             var p = (await Db.QueryAsync<(string Upn, string? DisplayName, byte? Level, int PeopleBelow, string? ManagerUpn)>(
@@ -693,14 +693,18 @@ SELECT Principal, MAX(PrincipalName) FROM (SELECT Principal, PrincipalName FROM 
             if (HttpContext.RequestServices.GetRequiredService<global::Governance.Web.Infrastructure.WorkbenchState>().On)
                 body.Append(await global::Governance.Web.Infrastructure.WorkbenchAccess.DescribeAsync(HttpContext.RequestServices, upn, roles, HttpContext.RequestAborted, gives.Sections));
         }
-        Panels.Add(new("Check someone's access", new HtmlString(body.ToString()), null, "half"));
+        Panels.Add(new("Check someone's access", new HtmlString(body.ToString())));
+        }
 
+        if (OnTab("rules"))
+        {
         var lt = new Table { Headers = ["Level", "People", "Sees"], Numeric = new HashSet<int> { 1 }, Sortable = false };
         foreach (var l in levels)
             lt.Rows.Add([l.Level?.ToString() ?? "Not under the top", l.N,
                          !AccessRules.MayUseDashboard(l.Level, new HashSet<string>(), max) ? "Nothing, unless granted" : l.Level is 1 or 2 ? "The sections granted to them, for the whole organization" : "The sections granted to them, for their own part"]);
         Panels.Add(new("People by level", lt.Render(), null, "half"));
         await WhoLosesAccessAsync(max);
+        }
     }
 
     /// <summary>
@@ -711,7 +715,7 @@ SELECT Principal, MAX(PrincipalName) FROM (SELECT Principal, PrincipalName FROM 
     /// </summary>
     async Task WhoLosesAccessAsync(int max)
     {
-        var link = $"<a class=\"btn quiet\" href=\"{E(Request.Path + "?lose=1")}#lose\">Work out who loses access</a>";
+        var link = $"<a class=\"btn quiet\" href=\"{E(Request.Path + "?tab=rules&lose=1")}#lose\">Work out who loses access</a>";
         if (Request.Query["lose"].FirstOrDefault() != "1")
         {
             Panels.Add(new("Who loses access", new HtmlString("<div id=\"lose\">" + link + "</div>"),
@@ -744,7 +748,7 @@ SELECT Principal, MAX(PrincipalName) FROM (SELECT Principal, PrincipalName FROM 
         var t = new Table { Headers = ["Section", "People who lose it", "", ""], Numeric = new HashSet<int> { 1 }, Sortable = false };
         foreach (var k in openBefore)
             t.Rows.Add([Sections.NameOf(k), lose[k].Count,
-                lose[k].Count == 0 ? null : new HtmlString($"<a href=\"{E(Request.Path + "?lose=1&losesection=" + k)}#lose\">List them</a>"),
+                lose[k].Count == 0 ? null : new HtmlString($"<a href=\"{E(Request.Path + "?tab=rules&lose=1&losesection=" + k)}#lose\">List them</a>"),
                 new HtmlString($"<a class=\"btn quiet\" href=\"{E(Request.Path + "?section=" + k)}#grant\">Grant it to a group</a>")]);
         var body = new StringBuilder("<div id=\"lose\">" + t.Render().Value);
         if (Request.Query["losesection"].FirstOrDefault() is { } ls && lose.TryGetValue(ls, out var list) && list.Count > 0)
@@ -780,39 +784,14 @@ SELECT Principal, MAX(PrincipalName) FROM (SELECT Principal, PrincipalName FROM 
             ". Before 3.1.0, the dashboard let in " + (max <= 0 ? "everyone in the directory" : $"levels 1 to {max} and anyone granted a role") + ". Grant a section to the groups that need it; the list changes from the next look."));
     }
 
-    /// <summary>The time zone box: the default first, then every zone this server knows, by its offset.</summary>
-    static string ZonePicker(string? chosen, string? reporting)
+    /// <summary>The two settings that decide who sees what. The others this form once held are saved by Targets and assumptions.</summary>
+    public Task<IActionResult> OnPostSettingsAsync(string? OrgTopUpn, int MinGroupSize) => AdminChangeAsync(async () =>
     {
-        var fallback = Zones.Resolve(null, reporting);
-        var options = $"<option value=\"\"{(string.IsNullOrWhiteSpace(chosen) ? " selected" : "")}>Default: {E(fallback.DisplayName)}</option>" +
-            string.Concat(TimeZoneInfo.GetSystemTimeZones().Select(z =>
-                $"<option value=\"{E(z.Id)}\"{(string.Equals(z.Id, chosen, StringComparison.OrdinalIgnoreCase) ? " selected" : "")}>{E(z.DisplayName)}</option>"));
-        return $"<label>Time zone<select name=\"TimeZone\">{options}</select></label>";
-    }
-
-    public Task<IActionResult> OnPostSettingsAsync(string? OrgTopUpn, int MinGroupSize, int DefaultDays, int InactiveDays, string? LicenseMonthlyCost, string? LicenseCurrency, string? PaygInteractionCost, string? TimeZone, int? DisabledGraceDays = null) => AdminChangeAsync(async () =>
-    {
-        TimeZone = string.IsNullOrWhiteSpace(TimeZone) ? null : TimeZone.Trim();
-        if (TimeZone is not null)
-            try { TimeZone = TimeZoneInfo.FindSystemTimeZoneById(TimeZone).Id; }
-            catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException) { throw new ArgumentException("the time zone is not one this server knows."); }
         OrgTopUpn = string.IsNullOrWhiteSpace(OrgTopUpn) ? null : OrgTopUpn.Trim();
         if (OrgTopUpn is not null && await Db.ScalarAsync<int>("SELECT COUNT(*) FROM dash.Person WHERE Upn = @OrgTopUpn", new { OrgTopUpn }) == 0)
             throw new ArgumentException($"{OrgTopUpn} is not in the directory.");
         if (MinGroupSize is < 1 or > 50) throw new ArgumentException("the minimum group size must be 1 to 50.");
-        if (!ReportContext.DayChoices.Contains(DefaultDays)) throw new ArgumentException("the default period must be one of the periods offered.");
-        if (InactiveDays is < 7 or > 180) throw new ArgumentException("unused-after must be 7 to 180 days.");
-        if (DisabledGraceDays is < 0 or > 365) throw new ArgumentException("the grace period for disabled accounts must be 0 to 365 days.");
-        if (!decimal.TryParse(LicenseMonthlyCost, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var cost) || cost < 0 || cost > 10000)
-            throw new ArgumentException("the license cost is a number, such as 30 or 31.50.");
-        if (!decimal.TryParse(string.IsNullOrWhiteSpace(PaygInteractionCost) ? "0.12" : PaygInteractionCost, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var payg) || payg < 0 || payg > 100)
-            throw new ArgumentException("the pay-as-you-go cost is a number, such as 0.12.");
-        LicenseCurrency = (LicenseCurrency ?? "").Trim().ToUpperInvariant();
-        if (LicenseCurrency.Length is < 1 or > 8) throw new ArgumentException("the currency is a short code, such as USD or CAD.");
-        var values = new Dictionary<string, string?> { ["OrgTopUpn"] = OrgTopUpn, ["MinGroupSize"] = MinGroupSize.ToString(), ["DefaultDays"] = DefaultDays.ToString(), ["InactiveDays"] = InactiveDays.ToString(),
-                                                        ["DisabledGraceDays"] = (DisabledGraceDays ?? OpsData.DefaultGraceDays).ToString(),
-                                                        ["LicenseMonthlyCost"] = cost.ToString(System.Globalization.CultureInfo.InvariantCulture), ["LicenseCurrency"] = LicenseCurrency,
-                                                        ["PaygInteractionCost"] = payg.ToString(System.Globalization.CultureInfo.InvariantCulture), [Zones.Setting] = TimeZone };
+        var values = new Dictionary<string, string?> { ["OrgTopUpn"] = OrgTopUpn, ["MinGroupSize"] = MinGroupSize.ToString() };
         var before = await S.Settings.AllAsync();
         var changed = values.Where(kv => before.GetValueOrDefault(kv.Key) != kv.Value).ToList();
         foreach (var kv in changed)
@@ -1064,6 +1043,7 @@ public sealed class ReferenceModel(PageServices s) : AdminPage(s)
 {
     public override string Title => "Reference data";
     public override string Intro => "Names the audit log does not carry: friendly agent names and owners, sensitivity label names and their order, which apps count as Copilot Chat, and which accounts are not a person.";
+    public override IReadOnlyList<PageTab> Tabs => [new("agents", "Agents"), new("labels", "Sensitivity labels"), new("apps", "App categories"), new("accounts", "Non-human accounts")];
 
     sealed class AgentRow
     {
@@ -1080,76 +1060,88 @@ public sealed class ReferenceModel(PageServices s) : AdminPage(s)
     protected override async Task BuildAsync()
     {
         ShowDone();
-        var pg = new Paging(Request, new Dictionary<string, string>
+        if (OnTab("agents"))
         {
-            ["new"] = "a.FirstSeenUtc DESC", ["name"] = "a.AgentName", ["unnamed"] = "CASE WHEN al.AgentKey IS NULL THEN 0 ELSE 1 END, a.FirstSeenUtc DESC",
-            ["audit"] = "ISNULL(a.AuditName, a.AgentId), a.AgentKey", ["source"] = "a.AgentSource, ISNULL(a.AuditName, a.AgentId), a.AgentKey",
-        }, "unnamed");
-        var agents = await Db.QueryAsync<AgentRow>($@"
+            var pg = new Paging(Request, new Dictionary<string, string>
+            {
+                ["new"] = "a.FirstSeenUtc DESC", ["name"] = "a.AgentName", ["unnamed"] = "CASE WHEN al.AgentKey IS NULL THEN 0 ELSE 1 END, a.FirstSeenUtc DESC",
+                ["audit"] = "ISNULL(a.AuditName, a.AgentId), a.AgentKey", ["source"] = "a.AgentSource, ISNULL(a.AuditName, a.AgentId), a.AgentKey",
+            }, "unnamed");
+            var agents = await Db.QueryAsync<AgentRow>($@"
 SELECT a.AgentKey, a.AgentId, a.AuditName, a.AgentSource, al.FriendlyName, al.Owner, a.FirstSeenUtc, COUNT(*) OVER () AS TotalRows
 FROM dash.Agent AS a LEFT JOIN dash.AgentAlias AS al ON al.AgentKey = a.AgentKey
 WHERE a.AgentSource <> N'(no agent)'
   AND (@q IS NULL OR a.AgentName LIKE @q OR a.AuditName LIKE @q OR a.AgentId LIKE @q OR al.Owner LIKE @q)
 {pg.OrderAndPage()};", new { q = pg.Like });
-        pg.Total = agents.FirstOrDefault()?.TotalRows ?? 0;
-        var t = new Table
+            pg.Total = agents.FirstOrDefault()?.TotalRows ?? 0;
+            var t = new Table
+            {
+                Headers = ["Name in the audit log", "Source", "First used", "Friendly name and owner"], EmptyText = "No agents seen yet.",
+                Server = new(pg, Request, ["audit", "source", "new", null], new HashSet<int> { 2 }),
+            };
+            foreach (var a in agents)
+                t.Rows.Add([a.AuditName ?? a.AgentId, a.AgentSource, a.FirstSeenUtc.Date, new HtmlString(Form("alias",
+                    $"<input type=\"hidden\" name=\"key\" value=\"{a.AgentKey}\"/>" + Input("name", "Friendly name", a.FriendlyName, 22) + PersonBox("owner", "Owner", a.Owner, 22) + Button("Save")))]);
+            Panels.Add(new("Agents", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["unnamed"] = "Unnamed first", ["new"] = "Newest", ["name"] = "Name" }).Value + t.Render().Value),
+                "An agent appears under the friendly name the audit log gives it, the latest when its maker renames it; where the log gives none, under a name read from its id (a Copilot Studio agent's schema name). A name given here shows everywhere instead; clear it to go back."));
+        }
+
+        if (OnTab("labels"))
         {
-            Headers = ["Name in the audit log", "Source", "First used", "Friendly name and owner"], EmptyText = "No agents seen yet.",
-            Server = new(pg, Request, ["audit", "source", "new", null], new HashSet<int> { 2 }),
-        };
-        foreach (var a in agents)
-            t.Rows.Add([a.AuditName ?? a.AgentId, a.AgentSource, a.FirstSeenUtc.Date, new HtmlString(Form("alias",
-                $"<input type=\"hidden\" name=\"key\" value=\"{a.AgentKey}\"/>" + Input("name", "Friendly name", a.FriendlyName, 22) + PersonBox("owner", "Owner", a.Owner, 22) + Button("Save")))]);
-        Panels.Add(new("Agents", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["unnamed"] = "Unnamed first", ["new"] = "Newest", ["name"] = "Name" }).Value + t.Render().Value),
-            "An agent appears under the friendly name the audit log gives it, the latest when its maker renames it; where the log gives none, under a name read from its id (a Copilot Studio agent's schema name). A name given here shows everywhere instead; clear it to go back."));
+            /* The labels seen and how often: one pass over the rollup instead of two, and kept until the data
+               changes, as a report's queries are. It reads every day there is: 1.4 seconds at 120 million interactions on
+               each visit to this page otherwise. The names and their order are read as they are now. */
+            List<(string LabelId, long N)> seen;
+            await S.Stamp.EnsureAsync();
+            using (QueryCache.Use())
+                seen = await Db.QueryAsync<(string LabelId, long N)>(
+                    "SELECT rd.Item, SUM(CAST(rd.Interactions AS BIGINT)) FROM dash.ResourceDay AS rd WHERE rd.Kind = 'Label' GROUP BY rd.Item;");
+            var named = await Db.QueryAsync<(string LabelId, string? Name, byte? Rank)>("SELECT LabelId, Name, Rank FROM dash.SensitivityLabel;");
+            var labels = seen.Select(x => x.LabelId).Union(named.Select(x => x.LabelId), StringComparer.OrdinalIgnoreCase)
+                .Select(id => (LabelId: id, Named: named.FirstOrDefault(x => string.Equals(x.LabelId, id, StringComparison.OrdinalIgnoreCase)),
+                               N: seen.Where(x => string.Equals(x.LabelId, id, StringComparison.OrdinalIgnoreCase)).Sum(x => x.N)))
+                .Select(x => (x.LabelId, x.Named.Name, x.Named.Rank, x.N))
+                .OrderBy(x => x.Rank ?? 255).ThenBy(x => x.LabelId, StringComparer.OrdinalIgnoreCase).ToList();
+            var lt = new Table { Headers = ["Label id", "Interactions", "Name and order"], Numeric = new HashSet<int> { 1 }, EmptyText = "No labeled content seen yet.", Sortable = false };
+            foreach (var l in labels)
+                lt.Rows.Add([l.LabelId, l.N, new HtmlString(Form("label", $"<input type=\"hidden\" name=\"id\" value=\"{E(l.LabelId)}\"/>" +
+                    Input("name", "Name", l.Name, 22) + Input("rank", "Order (0 least)", l.Rank?.ToString(), 4, "number") + Button("Save")))]);
+            Panels.Add(new("Sensitivity labels", lt.Render(),
+                "The audit log records label ids only. Name them as in Purview, and order them least to most sensitive. Get-Label in Security & Compliance PowerShell lists them.", "half"));
+        }
 
-        /* The labels seen and how often: one pass over the rollup instead of two, and kept until the data
-           changes, as a report's queries are. It reads every day there is: 1.4 seconds at 120 million interactions on
-           each visit to this page otherwise. The names and their order are read as they are now. */
-        List<(string LabelId, long N)> seen;
-        await S.Stamp.EnsureAsync();
-        using (QueryCache.Use())
-            seen = await Db.QueryAsync<(string LabelId, long N)>(
-                "SELECT rd.Item, SUM(CAST(rd.Interactions AS BIGINT)) FROM dash.ResourceDay AS rd WHERE rd.Kind = 'Label' GROUP BY rd.Item;");
-        var named = await Db.QueryAsync<(string LabelId, string? Name, byte? Rank)>("SELECT LabelId, Name, Rank FROM dash.SensitivityLabel;");
-        var labels = seen.Select(x => x.LabelId).Union(named.Select(x => x.LabelId), StringComparer.OrdinalIgnoreCase)
-            .Select(id => (LabelId: id, Named: named.FirstOrDefault(x => string.Equals(x.LabelId, id, StringComparison.OrdinalIgnoreCase)),
-                           N: seen.Where(x => string.Equals(x.LabelId, id, StringComparison.OrdinalIgnoreCase)).Sum(x => x.N)))
-            .Select(x => (x.LabelId, x.Named.Name, x.Named.Rank, x.N))
-            .OrderBy(x => x.Rank ?? 255).ThenBy(x => x.LabelId, StringComparer.OrdinalIgnoreCase).ToList();
-        var lt = new Table { Headers = ["Label id", "Interactions", "Name and order"], Numeric = new HashSet<int> { 1 }, EmptyText = "No labeled content seen yet.", Sortable = false };
-        foreach (var l in labels)
-            lt.Rows.Add([l.LabelId, l.N, new HtmlString(Form("label", $"<input type=\"hidden\" name=\"id\" value=\"{E(l.LabelId)}\"/>" +
-                Input("name", "Name", l.Name, 22) + Input("rank", "Order (0 least)", l.Rank?.ToString(), 4, "number") + Button("Save")))]);
-        Panels.Add(new("Sensitivity labels", lt.Render(),
-            "The audit log records label ids only. Name them as in Purview, and order them least to most sensitive. Get-Label in Security & Compliance PowerShell lists them.", "half"));
-
-        var apps = await Db.QueryAsync<(string App, string? Category, bool Mapped)>(@"
+        if (OnTab("apps"))
+        {
+            var apps = await Db.QueryAsync<(string App, string? Category, bool Mapped)>(@"
 SELECT a.App, COALESCE(c.AppCategory, a.AppCategory), CAST(CASE WHEN c.App IS NULL THEN 0 ELSE 1 END AS BIT)
 FROM bi.DimApp AS a LEFT JOIN audit.SessionAppCategory AS c ON c.App = a.App ORDER BY a.App;");
-        var at = new Table { Headers = ["App", "Category"] };
-        foreach (var a in apps)
-            at.Rows.Add([a.App + (a.Mapped ? "" : " (default)"), new HtmlString(Form("app", $"<input type=\"hidden\" name=\"app\" value=\"{E(a.App)}\"/>" +
-                Select("category", "Category", ["Copilot Chat", "In-App Copilot"], a.Category) + Button("Save")))]);
-        Panels.Add(new("App categories", at.Render(),
-            "Copilot Chat or Copilot inside an app. A change applies the next time the pipeline builds sessions and the report tables, and shows on the dashboard after that.", "half"));
+            var at = new Table { Headers = ["App", "Category"] };
+            foreach (var a in apps)
+                at.Rows.Add([a.App + (a.Mapped ? "" : " (default)"), new HtmlString(Form("app", $"<input type=\"hidden\" name=\"app\" value=\"{E(a.App)}\"/>" +
+                    Select("category", "Category", ["Copilot Chat", "In-App Copilot"], a.Category) + Button("Save")))]);
+            Panels.Add(new("App categories", at.Render(),
+                "Copilot Chat or Copilot inside an app. A change applies the next time the pipeline builds sessions and the report tables, and shows on the dashboard after that.", "half"));
+        }
 
-        /* Which accounts are not a person: a Copilot license on one is a policy breach. */
-        var r = await CopilotInsights.Data.NonHuman.RulesAsync(S.Settings);
-        string Box(string name, string label, bool on) => $"<label><input type=\"checkbox\" name=\"{name}\" value=\"On\"{(on ? " checked" : "")}/> {E(label)}</label>";
-        var set = await S.Settings.AllAsync();
-        Panels.Add(new("Non-human accounts", new HtmlString(Form("nonhuman",
-            Box("guests", "Guests (an #EXT# sign-in, or Entra's user type)", r.Guests) +
-            Box("names", "Sign-ins and names that read like a service, shared, test or room account (svc-, service, admin, test-, noreply, shared, room-, \"shared mailbox\")", r.Names) +
-            Box("nochart", "Accounts with no manager, outside the org chart", r.NoChart) +
-            Input("patterns", "More sign-in patterns (comma-separated, * for any text: bot-*, *-svc)", string.Join(", ", r.Patterns), 50) +
-            Input("types", "Employee types that are not people (comma-separated: SERVICE, RESOURCE)", string.Join(", ", r.EmployeeTypes), 50) +
-            Input("groups", "AD groups of service accounts (DOMAIN\\Group, comma-separated)", string.Join(", ", r.Groups), 50) +
-            Select("alert", "Alert Security and Licensing when one is found", ["Yes", "No"], set.GetValueOrDefault("NonHumanAlert") == "0" ? "No" : "Yes") +
-            Button("Save", "Change which accounts count as not a person? It changes every breach count, the removal files and the alerts."))),
-            "A Copilot license on an account these rules match is a policy breach, on Security, Compliance and Licensing › Copilot on non-human accounts, " +
-            "unless an administrator confirms the account is a person there. The groups' members are read by the next nightly directory load. " +
-            "The alert goes to the Security and Licensing alert recipients (Admin › Alerts and digests), once for each account."));
+        if (OnTab("accounts"))
+        {
+            /* Which accounts are not a person: a Copilot license on one is a policy breach. */
+            var r = await CopilotInsights.Data.NonHuman.RulesAsync(S.Settings);
+            string Box(string name, string label, bool on) => $"<label><input type=\"checkbox\" name=\"{name}\" value=\"On\"{(on ? " checked" : "")}/> {E(label)}</label>";
+            var set = await S.Settings.AllAsync();
+            Panels.Add(new("Non-human accounts", new HtmlString(Form("nonhuman",
+                Box("guests", "Guests (an #EXT# sign-in, or Entra's user type)", r.Guests) +
+                Box("names", "Sign-ins and names that read like a service, shared, test or room account (svc-, service, admin, test-, noreply, shared, room-, \"shared mailbox\")", r.Names) +
+                Box("nochart", "Accounts with no manager, outside the org chart", r.NoChart) +
+                Input("patterns", "More sign-in patterns (comma-separated, * for any text: bot-*, *-svc)", string.Join(", ", r.Patterns), 50) +
+                Input("types", "Employee types that are not people (comma-separated: SERVICE, RESOURCE)", string.Join(", ", r.EmployeeTypes), 50) +
+                Input("groups", "AD groups of service accounts (DOMAIN\\Group, comma-separated)", string.Join(", ", r.Groups), 50) +
+                Select("alert", "Alert Security and Licensing when one is found", ["Yes", "No"], set.GetValueOrDefault("NonHumanAlert") == "0" ? "No" : "Yes") +
+                Button("Save", "Change which accounts count as not a person? It changes every breach count, the removal files and the alerts."))),
+                "A Copilot license on an account these rules match is a policy breach, on Security, Compliance and Licensing › Copilot on non-human accounts, " +
+                "unless an administrator confirms the account is a person there. The groups' members are read by the next nightly directory load. " +
+                "The alert goes to the Security and Licensing alert recipients (Admin › Alerts and digests), once for each account."));
+        }
     }
 
     /// <summary>The longest list of patterns, types or groups: dash.Setting.Value is NVARCHAR(400).</summary>

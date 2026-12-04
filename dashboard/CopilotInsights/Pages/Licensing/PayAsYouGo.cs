@@ -95,7 +95,7 @@ SELECT COUNT(*), ISNULL(SUM(x.Metered), 0) FROM #x AS x;", Ctx.Args(new { q = pg
         Kpis.Add(new($"Saving a month ({cur})", Num((long)Math.Max(0, saving)),
             $"{candidates:#,0} licenses at {price:#,0.##} {cur} a month, less what their use would cost in credits",
             Why: await WhyAsync($"Candidates × the Copilot license price ({candidates:#,0} × {price:#,0.##} {cur}), less their metered interactions × the pay-as-you-go cost of an interaction.", "LicenseMonthlyCost", "PaygInteractionCost")));
-        Kpis.Add(new("Pay-as-you-go cost assumed", $"{rate:#,0.00##} {cur}", "for each Premium or agent interaction (set in Admin › Access)"));
+        Kpis.Add(new("Pay-as-you-go cost assumed", $"{rate:#,0.00##} {cur}", "for each Premium or agent interaction (set in Admin › Targets and assumptions)"));
 
         var names = await SkuNames.LoadAsync(Db);   // Product names, not part numbers
         var t = new Table

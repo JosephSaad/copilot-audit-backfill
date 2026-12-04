@@ -64,6 +64,7 @@ public sealed class EmailModel(PageServices s, Mailer mailer, SecretStore secret
 {
     public override string Title => "Email";
     public override string Intro => "How the dashboard sends alerts and digests: Exchange Online, or any SMTP server on any port. Passwords and secrets are stored encrypted in the database, never shown again, and needed by nothing but this.";
+    public override IReadOnlyList<PageTab> Tabs => [new("setup", "Settings"), new("sent", "Sent and troubleshooting")];
 
     protected override async Task BuildAsync()
     {
@@ -80,52 +81,58 @@ public sealed class EmailModel(PageServices s, Mailer mailer, SecretStore secret
             cfg.Mode == MailMode.Off ? null : $"{host}:{port}, {tls}", cfg.Mode == MailMode.Off ? "warn" : null));
         Kpis.Add(new("Ready to send", problems.Count == 0 ? "Yes" : "No", problems.Count == 0 ? null : string.Join(" ", problems), problems.Count == 0 ? null : "warn"));
 
-        Panels.Add(new("How to send", new HtmlString(Form("mail",
-            Select("MailMode", "Send email", [("Off", "Off"), ("ExchangeOnline", "Through Exchange Online"), ("Smtp", "Through an SMTP server")], V("MailMode") is "" ? "Off" : V("MailMode")) +
-            Input("MailFrom", "From address", V("MailFrom"), 30) + Input("MailReplyTo", "Reply-To (optional)", V("MailReplyTo"), 30) +
-            Input("DashboardUrl", "The dashboard's address, for links", V("DashboardUrl"), 36) +
-            "<h3>Exchange Online</h3><p class=\"sub\">smtp.office365.com, port 587, STARTTLS. <b>Password</b>: SMTP AUTH with the mailbox's own password; the mailbox needs Authenticated SMTP allowed, and Microsoft turns SMTP AUTH with passwords off by default from the end of 2026. <b>OAuth</b>: an app registration (it can be a separate one) with the Office 365 Exchange Online permission SMTP.SendAsApp, registered in Exchange Online with New-ServicePrincipal and given Send As on the mailbox; no Microsoft Graph permission is involved.</p>" +
-            Select("ExoAuth", "Sign in with", ["Password", "OAuth"], V("ExoAuth") is "" ? "Password" : V("ExoAuth")) +
-            Input("ExoTenantId", "Tenant (OAuth)", V("ExoTenantId"), 30) + Input("ExoClientId", "App (client) id (OAuth)", V("ExoClientId"), 38) +
-            Input("ExoClientSecret", hasSecret ? "Client secret (stored; leave empty to keep)" : "Client secret (OAuth)", null, 30, "password") +
-            "<h3>SMTP server</h3><p class=\"sub\">Any server and port, such as an internal relay on 2525 that asks for a user name. Security: StartTls upgrades a plain connection (25, 587, 2525); Implicit is TLS from the first byte (465); Auto decides by port; None sends in the clear (a relay on the same network only). " +
-            "A stored password is sent only to the server, port, security and user name it was typed in with: change any of them, and type it again.</p>" +
-            Input("SmtpHost", "Server", V("SmtpHost"), 30) + Input("SmtpPort", "Port", V("SmtpPort") is "" ? "587" : V("SmtpPort"), 6, "number") +
-            Select("SmtpSecurity", "Security", MailConfig.SecurityChoices, V("SmtpSecurity") is "" ? "StartTls" : V("SmtpSecurity")) +
-            Input("SmtpUser", "User name (empty for none; for Exchange Online Password, the mailbox if not the From address)", V("SmtpUser"), 30) +
-            Input("SmtpPassword", cfg.PasswordMoved ? "Password (stored for another server or user; type it again)" : hasPw ? "Password (stored; leave empty to keep)" : "Password", null, 24, "password") +
-            $"<label><input type=\"checkbox\" name=\"clearPassword\" value=\"1\"/> Remove the stored password and secret</label>" +
-            $"<label><input type=\"checkbox\" name=\"SmtpAcceptAnyCertificate\" value=\"1\"{(V("SmtpAcceptAnyCertificate") == "1" ? " checked" : "")}/> Accept any server certificate (a lab relay)</label>" +
-            Button("Save"))), "Nothing is sent while email is off; alerts are still recorded below and in the Windows event log."));
+        if (OnTab("setup"))
+        {
+            Panels.Add(new("How to send", new HtmlString(Form("mail",
+                Select("MailMode", "Send email", [("Off", "Off"), ("ExchangeOnline", "Through Exchange Online"), ("Smtp", "Through an SMTP server")], V("MailMode") is "" ? "Off" : V("MailMode")) +
+                Input("MailFrom", "From address", V("MailFrom"), 30) + Input("MailReplyTo", "Reply-To (optional)", V("MailReplyTo"), 30) +
+                Input("DashboardUrl", "The dashboard's address, for links", V("DashboardUrl"), 36) +
+                "<h3>Exchange Online</h3>" + Fold("How Exchange Online is reached", "<p class=\"sub\">smtp.office365.com, port 587, STARTTLS. <b>Password</b>: SMTP AUTH with the mailbox's own password; the mailbox needs Authenticated SMTP allowed, and Microsoft turns SMTP AUTH with passwords off by default from the end of 2026. <b>OAuth</b>: an app registration (it can be a separate one) with the Office 365 Exchange Online permission SMTP.SendAsApp, registered in Exchange Online with New-ServicePrincipal and given Send As on the mailbox; no Microsoft Graph permission is involved.</p>") +
+                Select("ExoAuth", "Sign in with", ["Password", "OAuth"], V("ExoAuth") is "" ? "Password" : V("ExoAuth")) +
+                Input("ExoTenantId", "Tenant (OAuth)", V("ExoTenantId"), 30) + Input("ExoClientId", "App (client) id (OAuth)", V("ExoClientId"), 38) +
+                Input("ExoClientSecret", hasSecret ? "Client secret (stored; leave empty to keep)" : "Client secret (OAuth)", null, 30, "password") +
+                "<h3>SMTP server</h3>" + Fold("Servers, ports and security", "<p class=\"sub\">Any server and port, such as an internal relay on 2525 that asks for a user name. Security: StartTls upgrades a plain connection (25, 587, 2525); Implicit is TLS from the first byte (465); Auto decides by port; None sends in the clear (a relay on the same network only). " +
+                "A stored password is sent only to the server, port, security and user name it was typed in with: change any of them, and type it again.</p>") +
+                Input("SmtpHost", "Server", V("SmtpHost"), 30) + Input("SmtpPort", "Port", V("SmtpPort") is "" ? "587" : V("SmtpPort"), 6, "number") +
+                Select("SmtpSecurity", "Security", MailConfig.SecurityChoices, V("SmtpSecurity") is "" ? "StartTls" : V("SmtpSecurity")) +
+                Input("SmtpUser", "User name (empty for none; for Exchange Online Password, the mailbox if not the From address)", V("SmtpUser"), 30) +
+                Input("SmtpPassword", cfg.PasswordMoved ? "Password (stored for another server or user; type it again)" : hasPw ? "Password (stored; leave empty to keep)" : "Password", null, 24, "password") +
+                $"<label><input type=\"checkbox\" name=\"clearPassword\" value=\"1\"/> Remove the stored password and secret</label>" +
+                $"<label><input type=\"checkbox\" name=\"SmtpAcceptAnyCertificate\" value=\"1\"{(V("SmtpAcceptAnyCertificate") == "1" ? " checked" : "")}/> Accept any server certificate (a lab relay)</label>" +
+                Button("Save"))), "Nothing is sent while email is off; alerts are still recorded under Sent and troubleshooting and in the Windows event log."));
 
-        Panels.Add(new("Send a test", new HtmlString(Form("test", Input("to", "To", Viewer.Upn, 30) + Button("Send a test email"))),
-            "Sends one message with the settings saved above and records the result below.", "half"));
+            Panels.Add(new("Send a test", new HtmlString(Form("test", Input("to", "To", Viewer.Upn, 30) + Button("Send a test email"))),
+                "Sends one message with the settings saved above and records the result under Sent and troubleshooting.", "half"));
+        }
 
-        /* The conversation with the mail server is kept from 2.6.2 (dash.NotificationLog.Detail); a database not yet upgraded has none. */
-        var kept = await Db.ScalarAsync<int>("SELECT CASE WHEN COL_LENGTH(N'dash.NotificationLog', N'Detail') IS NULL THEN 0 ELSE 1 END") == 1;
-        var log = await Db.QueryAsync<(DateTime AtUtc, string Kind, string Subject, string? Recipients, string Status, string? Error, string? Detail)>(
-            $"SELECT TOP (50) AtUtc, Kind, Subject, Recipients, Status, Error, {(kept ? "Detail" : "CAST(NULL AS NVARCHAR(MAX))")} FROM dash.NotificationLog ORDER BY LogId DESC;");
+        if (OnTab("sent"))
+        {
+            /* The conversation with the mail server is kept from 2.6.2 (dash.NotificationLog.Detail); a database not yet upgraded has none. */
+            var kept = await Db.ScalarAsync<int>("SELECT CASE WHEN COL_LENGTH(N'dash.NotificationLog', N'Detail') IS NULL THEN 0 ELSE 1 END") == 1;
+            var log = await Db.QueryAsync<(DateTime AtUtc, string Kind, string Subject, string? Recipients, string Status, string? Error, string? Detail)>(
+                $"SELECT TOP (50) AtUtc, Kind, Subject, Recipients, Status, Error, {(kept ? "Detail" : "CAST(NULL AS NVARCHAR(MAX))")} FROM dash.NotificationLog ORDER BY LogId DESC;");
 
-        /* Where to look when email does not arrive: the last test's whole conversation, open on the page. */
-        var last = log.FirstOrDefault(l => l.Kind == "Test" && l.Detail is not null);
-        var where = "<ul class=\"sub\">" +
-            "<li><b>This page, Recently sent</b>: every message the dashboard tried to send, with why not. For a test, and for any message that was not sent, <i>show</i> under Conversation opens what was said to the mail server and what it answered.</li>" +
-            "<li><b>The last test</b>, below: send a test above, and its conversation is shown here whole. Read it from the top: the server and port, the security used, who signed in, then each command (C:) and the server's answer (S:). The line that fails is the last one.</li>" +
-            "<li><b>The database</b>: the same rows are in dash.NotificationLog (Status, Error, Detail), kept for the days set in Admin › Privacy and retention.</li>" +
-            "<li><b>The web server's Windows Application log</b>, source <i>Copilot Insights</i>: each alert, sent or not; and source <i>.NET Runtime</i> or <i>IIS AspNetCore Module V2</i> if the site itself failed.</li></ul>" +
-            "<p class=\"sub\">Common answers: <i>535</i> or <i>Authentication unsuccessful</i> is the user name or password, or the server does not allow that sign-in; no <i>250-AUTH</i> line after EHLO means the server offers no sign-in on that port, or only after STARTTLS; " +
-            "<i>530 Must issue a STARTTLS command first</i> needs Security StartTls; a certificate that is not trusted needs the relay's certificate trusted on this web server (or, in a lab, Accept any server certificate); " +
-            "<i>550 5.7.60</i> or <i>SendAsDenied</i> means the account may not send as the From address; nothing after <i>Server ...</i> means the server and port were never reached (name, firewall).</p>";
-        Panels.Add(new("Troubleshooting: where the logs are", new HtmlString(where +
-            (last.Detail is null ? "<p class=\"muted\">No test has been sent since the conversation began to be kept. Send a test above.</p>"
-                : $"<h3>The last test, {E(When(last.AtUtc))}: {E(last.Status == "Sent" ? "sent" : "not sent")}</h3><pre class=\"log whole\">{E(last.Detail)}</pre>")),
-            "The password is never in a conversation, nor the message itself."));
+            /* Where to look when email does not arrive: the last test's whole conversation, open on the page. */
+            var last = log.FirstOrDefault(l => l.Kind == "Test" && l.Detail is not null);
+            var where = "<ul class=\"sub\">" +
+                "<li><b>This page, Recently sent</b>: every message the dashboard tried to send, with why not. For a test, and for any message that was not sent, <i>show</i> under Conversation opens what was said to the mail server and what it answered.</li>" +
+                "<li><b>The last test</b>, below: send a test under Settings, and its conversation is shown here whole. Read it from the top: the server and port, the security used, who signed in, then each command (C:) and the server's answer (S:). The line that fails is the last one.</li>" +
+                "<li><b>The database</b>: the same rows are in dash.NotificationLog (Status, Error, Detail), kept for the days set in Admin › Privacy and retention.</li>" +
+                "<li><b>The web server's Windows Application log</b>, source <i>Copilot Insights</i>: each alert, sent or not; and source <i>.NET Runtime</i> or <i>IIS AspNetCore Module V2</i> if the site itself failed.</li></ul>" +
+                "<p class=\"sub\">Common answers: <i>535</i> or <i>Authentication unsuccessful</i> is the user name or password, or the server does not allow that sign-in; no <i>250-AUTH</i> line after EHLO means the server offers no sign-in on that port, or only after STARTTLS; " +
+                "<i>530 Must issue a STARTTLS command first</i> needs Security StartTls; a certificate that is not trusted needs the relay's certificate trusted on this web server (or, in a lab, Accept any server certificate); " +
+                "<i>550 5.7.60</i> or <i>SendAsDenied</i> means the account may not send as the From address; nothing after <i>Server ...</i> means the server and port were never reached (name, firewall).</p>";
+            Panels.Add(new("Troubleshooting: where the logs are", new HtmlString(where +
+                (last.Detail is null ? "<p class=\"muted\">No test has been sent since the conversation began to be kept. Send a test under Settings.</p>"
+                    : $"<h3>The last test, {E(When(last.AtUtc))}: {E(last.Status == "Sent" ? "sent" : "not sent")}</h3><pre class=\"log whole\">{E(last.Detail)}</pre>")),
+                "The password is never in a conversation, nor the message itself."));
 
-        var t = new Table { Zone = Zone, Headers = ["When (UTC)", "Kind", "Subject", "To", "Result", "Why not", "Conversation"], EmptyText = "Nothing sent yet." };
-        foreach (var l in log)
-            t.Rows.Add([l.AtUtc, l.Kind, l.Subject, l.Recipients, new HtmlString($"<span class=\"{(l.Status == "Sent" ? "status-ok" : "status-warn")}\">{E(l.Status)}</span>"), l.Error,
-                l.Detail is null ? null : new HtmlString($"<details><summary>show</summary><pre class=\"log\">{E(l.Detail)}</pre></details>")]);
-        Panels.Add(new("Recently sent", t.Render(), "Kept for the days set in Admin › Privacy and retention. The conversation with the mail server is kept for a test and for a message that was not sent."));
+            var t = new Table { Zone = Zone, Headers = ["When (UTC)", "Kind", "Subject", "To", "Result", "Why not", "Conversation"], EmptyText = "Nothing sent yet." };
+            foreach (var l in log)
+                t.Rows.Add([l.AtUtc, l.Kind, l.Subject, l.Recipients, new HtmlString($"<span class=\"{(l.Status == "Sent" ? "status-ok" : "status-warn")}\">{E(l.Status)}</span>"), l.Error,
+                    l.Detail is null ? null : new HtmlString($"<details><summary>show</summary><pre class=\"log\">{E(l.Detail)}</pre></details>")]);
+            Panels.Add(new("Recently sent", t.Render(), "Kept for the days set in Admin › Privacy and retention. The conversation with the mail server is kept for a test and for a message that was not sent."));
+        }
     }
 
     public Task<IActionResult> OnPostMailAsync(string? MailMode, string? MailFrom, string? MailReplyTo, string? DashboardUrl, string? ExoAuth, string? ExoTenantId,
@@ -197,6 +204,7 @@ public sealed class NotificationsModel(PageServices s, Notifier notifier, OpsRep
 {
     public override string Title => "Alerts and digests";
     public override string Intro => "Who hears about what, when to raise an alert, the digests sent on a schedule, and how the weekly Copilot report counts its groups. Alerts are checked every five minutes and after each nightly refresh; each fires once per occurrence, by email and in the Windows Application log.";
+    public override IReadOnlyList<PageTab> Tabs => [new("alerts", "Alerts"), new("digests", "Digests"), new("reports", "Reports by email")];
 
     static readonly (string Key, string Label)[] Recipients =
     [
@@ -237,119 +245,140 @@ public sealed class NotificationsModel(PageServices s, Notifier notifier, OpsRep
         ShowDone();
         var set = await S.Settings.AllAsync();
         string V(string k) => set.GetValueOrDefault(k) ?? "";
-        Panels.Add(new("Who hears about what", new HtmlString(Form("recipients",
-            string.Concat(Recipients.Select(r => Input(r.Key, r.Label, V(r.Key), 50))) + Button("Save"))),
-            "Addresses separated by semicolons; a distribution list keeps it short. Empty by default: nobody gets that alert by email. Email is set up in Admin › Email.", "half"));
-
-        Panels.Add(new("When to alert", new HtmlString(Form("thresholds",
-            string.Concat(Numbers.Select(n => Input(n.Key, n.Label, V(n.Key), 6, "number"))) +
-            Input("AlertLabelRank", "Labels at or above this order are sensitive (empty off)", V("AlertLabelRank"), 4, "number") +
-            $"<label><input type=\"checkbox\" name=\"NewAgentAlert\" value=\"1\"{(V("NewAgentAlert") != "0" ? " checked" : "")}/> Alert on agents used for the first time</label>" +
-            $"<label><input type=\"checkbox\" name=\"AiBudgetAlert\" value=\"1\"{(V("AiBudgetAlert") != "0" ? " checked" : "")}/> Alert, once a week, on an AI budget in Azure forecast to go over (to the licensing addresses)</label>" +
-            $"<label><input type=\"checkbox\" name=\"EventLogAlerts\" value=\"1\"{(V("EventLogAlerts") != "0" ? " checked" : "")}/> Also write alerts to the Windows Application log (source Copilot Insights)</label>" +
-            Button("Save"))),
-            "A security signal (jailbreak attempts, prompt injections, blocked resources, sensitive labeled content) alerts when a day's count reaches its threshold, or when the day is the spike factor times its 28-day daily average. Drops and spikes in use are those on Adoption › Drops and spikes. Label order is set in Admin › Reference data. " +
-            "Defaults: stale after 36 hours; 1 jailbreak attempt, 1 prompt injection and 25 blocked-resource interactions a day; 1 sensitive labeled interaction a day, with no label order set (off); spike factor 3; a drop at 50% below usual, a spike at 200% above; the pool at 95% assigned; the certificate 30 days before it expires; both boxes ticked.", "half"));
-
-        var subs = await Db.QueryAsync<SubRow>("SELECT * FROM dash.Subscription ORDER BY Name;");
         var zone = await HttpContext.RequestServices.GetRequiredService<OpsData>().ZoneAsync();
-        var t = new Table { Zone = Zone, Headers = ["Name", "Report", "To", "When", "For", "Period", "Last sent (UTC)", "Result", ""], EmptyText = "No digests yet." };
-        foreach (var sub in subs)
-            t.Rows.Add([sub.Name, sub.Report, sub.Recipients, When(sub), sub.RootUpn ?? "Whole organization", ReportContext.ChoiceLabel(sub.Days), sub.LastSentUtc, sub.LastStatus,
-                new HtmlString("<div class=\"acts\">" +
-                    $"<a href=\"{E(Request.Path + $"?handler=preview&report={sub.Report}&days={sub.Days}&root={Uri.EscapeDataString(sub.RootUpn ?? "")}")}\">Preview</a> " +
-                    Form("sendnow", $"<input type=\"hidden\" name=\"id\" value=\"{sub.SubscriptionId}\"/>" + Button("Send now", quiet: true)) +
-                    Form("toggle", $"<input type=\"hidden\" name=\"id\" value=\"{sub.SubscriptionId}\"/>" + Button(sub.Enabled ? "Pause" : "Resume", quiet: true)) +
-                    Form("remove", $"<input type=\"hidden\" name=\"id\" value=\"{sub.SubscriptionId}\"/>" + Button("Remove", $"Remove the digest {sub.Name}?", quiet: true)) + "</div>")]);
         var days = new[] { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
-        Panels.Add(new("Digests", new HtmlString(t.Render().Value + "<h3>Add a digest</h3>" + Form("add",
-            Input("name", "Name", null, 24) + Select("report", "Report", OpsReports.DigestKinds.Keys, "Leadership") + Input("recipients", "To", null, 40) +
-            Select("frequency", "How often", Schedule.Frequencies, "Weekly") + Select("dow", "Day (weekly)", days, "Monday") +
-            Input("dom", "Day of the month (monthly)", "1", 4, "number") + Input("hour", $"Hour ({zone.StandardName})", "7", 4, "number") +
-            Select("days", "Covering", ReportContext.DayChoices.Select(d => ($"{d}", ReportContext.ChoiceLabel(d))), "30") +
-            Input("root", "A manager's organization (UPN; empty for everyone)", null, 30) + Button("Add")) +
-            "<ul class=\"sub\">" + string.Concat(OpsReports.DigestKinds.Select(k => $"<li><b>{E(k.Key)}</b>: {E(k.Value)}</li>")) + "</ul>"),
-            "Digests hold aggregates only, never a named person, so they can go to anyone who may see that part of the organization. Each covers the period chosen up to the last complete day."));
+        if (OnTab("alerts"))
+        {
+            Panels.Add(new("Who hears about what", new HtmlString(Form("recipients",
+                string.Concat(Recipients.Select(r => Input(r.Key, r.Label, V(r.Key), 50))) + Button("Save"))),
+                "Addresses separated by semicolons; a distribution list keeps it short. Empty by default: nobody gets that alert by email. Email is set up in Admin › Email.", "half"));
 
-        var webhook = await HttpContext.RequestServices.GetRequiredService<SecretStore>().GetAsync(SecretStore.AlertWebhookUrl);
-        Panels.Add(new("Teams, ServiceNow or any webhook", new HtmlString(Form("webhook",
-            Input("url", webhook is null ? "Webhook address (https://)" : "Webhook address (stored; leave empty to keep)", null, 50, "password") +
-            Select("AlertWebhookFormat", "Format", Webhook.Formats, V("AlertWebhookFormat") is "Json" ? "Json" : "Teams") +
-            "<label><input type=\"checkbox\" name=\"clear\" value=\"1\"/> Remove the stored address</label>" + Button("Save")) +
-            Form("webhooktest", Button("Post a test alert", quiet: true))),
-            "Every alert is also posted here. Teams: a Workflows \"Post to a channel when a webhook request is received\" address (or an incoming webhook). Json: {source, kind, subject, lines, link, atUtc} for ServiceNow, Splunk or anything else. The address is stored encrypted, like the email password.", "half"));
+            Panels.Add(new("When to alert", new HtmlString(Form("thresholds",
+                string.Concat(Numbers.Select(n => Input(n.Key, n.Label, V(n.Key), 6, "number"))) +
+                Input("AlertLabelRank", "Labels at or above this order are sensitive (empty off)", V("AlertLabelRank"), 4, "number") +
+                $"<label><input type=\"checkbox\" name=\"NewAgentAlert\" value=\"1\"{(V("NewAgentAlert") != "0" ? " checked" : "")}/> Alert on agents used for the first time</label>" +
+                $"<label><input type=\"checkbox\" name=\"AiBudgetAlert\" value=\"1\"{(V("AiBudgetAlert") != "0" ? " checked" : "")}/> Alert, once a week, on an AI budget in Azure forecast to go over (to the licensing addresses)</label>" +
+                $"<label><input type=\"checkbox\" name=\"EventLogAlerts\" value=\"1\"{(V("EventLogAlerts") != "0" ? " checked" : "")}/> Also write alerts to the Windows Application log (source Copilot Insights)</label>" +
+                Button("Save"))),
+                "A security signal (jailbreak attempts, prompt injections, blocked resources, sensitive labeled content) alerts when a day's count reaches its threshold, or when the day is the spike factor times its 28-day daily average. Drops and spikes in use are those on Adoption › Drops and spikes. Label order is set in Admin › Reference data. " +
+                "Defaults: stale after 36 hours; 1 jailbreak attempt, 1 prompt injection and 25 blocked-resource interactions a day; 1 sensitive labeled interaction a day, with no label order set (off); spike factor 3; a drop at 50% below usual, a spike at 200% above; the pool at 95% assigned; the certificate 30 days before it expires; both boxes ticked.", "half"));
+        }
 
-        Panels.Add(new("Manager digests", new HtmlString(Form("digests",
-            Select("ManagerDigest", "Every manager gets their organization's digest", ["Off", "Weekly", "Monthly"], V("ManagerDigest") is "" ? "Off" : V("ManagerDigest")) +
-            Input("ManagerDigestMinPeople", "Managers with at least this many people under them", V("ManagerDigestMinPeople"), 5, "number") +
-            Select("ManagerDigestDay", "Weekly on", days, days[Math.Clamp(int.TryParse(V("ManagerDigestDay"), out var md) ? md : 1, 0, 6)]) +
-            Input("DigestHour", $"At (hour, {zone.StandardName})", V("DigestHour") is "" ? "7" : V("DigestHour"), 4, "number") + Button("Save"))),
-            "The manager digest is the Leadership digest for the manager's own organization (7 days weekly, 30 monthly), aggregates only, to the manager's email address from AD. Defaults: off; managers with 10 or more people; Monday; 7:00. " +
-            "When the dashboard is limited to levels (Admin › Access), only managers at those levels get it. Monthly digests go out on the 1st. Not sent in privacy mode.", "half"));
+        if (OnTab("digests"))
+        {
+            var subs = await Db.QueryAsync<SubRow>("SELECT * FROM dash.Subscription ORDER BY Name;");
+            var t = new Table { Zone = Zone, Headers = ["Name", "Report", "To", "When", "For", "Period", "Last sent (UTC)", "Result", ""], EmptyText = "No digests yet." };
+            foreach (var sub in subs)
+                t.Rows.Add([sub.Name, sub.Report, sub.Recipients, When(sub), sub.RootUpn ?? "Whole organization", ReportContext.ChoiceLabel(sub.Days), sub.LastSentUtc, sub.LastStatus,
+                    new HtmlString("<div class=\"acts\">" +
+                        $"<a href=\"{E(Request.Path + $"?handler=preview&report={sub.Report}&days={sub.Days}&root={Uri.EscapeDataString(sub.RootUpn ?? "")}")}\">Preview</a> " +
+                        Form("sendnow", $"<input type=\"hidden\" name=\"id\" value=\"{sub.SubscriptionId}\"/>" + Button("Send now", quiet: true)) +
+                        Form("toggle", $"<input type=\"hidden\" name=\"id\" value=\"{sub.SubscriptionId}\"/>" + Button(sub.Enabled ? "Pause" : "Resume", quiet: true)) +
+                        Form("remove", $"<input type=\"hidden\" name=\"id\" value=\"{sub.SubscriptionId}\"/>" + Button("Remove", $"Remove the digest {sub.Name}?", quiet: true)) + "</div>")]);
+            Panels.Add(new("Digests", new HtmlString(t.Render().Value + "<h3>Add a digest</h3>" + Form("add",
+                Input("name", "Name", null, 24) + Select("report", "Report", OpsReports.DigestKinds.Keys, "Leadership") + Input("recipients", "To", null, 40) +
+                Select("frequency", "How often", Schedule.Frequencies, "Weekly") + Select("dow", "Day (weekly)", days, "Monday") +
+                Input("dom", "Day of the month (monthly)", "1", 4, "number") + Input("hour", $"Hour ({zone.StandardName})", "7", 4, "number") +
+                Select("days", "Covering", ReportContext.DayChoices.Select(d => ($"{d}", ReportContext.ChoiceLabel(d))), "30") +
+                Input("root", "A manager's organization (UPN; empty for everyone)", null, 30) + Button("Add")) +
+                "<ul class=\"sub\">" + string.Concat(OpsReports.DigestKinds.Select(k => $"<li><b>{E(k.Key)}</b>: {E(k.Value)}</li>")) + "</ul>"),
+                "Digests hold aggregates only, never a named person, so they can go to anyone who may see that part of the organization. Each covers the period chosen up to the last complete day."));
+        }
 
-        /* The weekly Copilot report (3.1.3): which of the AD groups' two counts is its Number of Users Enabled. The nightly
-           AD load keeps both, so changing this changes every week of the next report, the trend's included. */
-        var groups = await Db.QueryAsync<(DateTime SnapshotDate, string Role, string GroupName, int Members, int EnabledMembers, DateTime LoadedUtc)>(@"
+        if (OnTab("alerts"))
+        {
+            var webhook = await HttpContext.RequestServices.GetRequiredService<SecretStore>().GetAsync(SecretStore.AlertWebhookUrl);
+            Panels.Add(new("Teams, ServiceNow or any webhook", new HtmlString(Form("webhook",
+                Input("url", webhook is null ? "Webhook address (https://)" : "Webhook address (stored; leave empty to keep)", null, 50, "password") +
+                Select("AlertWebhookFormat", "Format", Webhook.Formats, V("AlertWebhookFormat") is "Json" ? "Json" : "Teams") +
+                "<label><input type=\"checkbox\" name=\"clear\" value=\"1\"/> Remove the stored address</label>" + Button("Save")) +
+                Form("webhooktest", Button("Post a test alert", quiet: true))),
+                "Every alert is also posted here. Teams: a Workflows \"Post to a channel when a webhook request is received\" address (or an incoming webhook). Json: {source, kind, subject, lines, link, atUtc} for ServiceNow, Splunk or anything else. The address is stored encrypted, like the email password.", "half"));
+        }
+
+        if (OnTab("digests"))
+        {
+            Panels.Add(new("Manager digests", new HtmlString(Form("digests",
+                Select("ManagerDigest", "Every manager gets their organization's digest", ["Off", "Weekly", "Monthly"], V("ManagerDigest") is "" ? "Off" : V("ManagerDigest")) +
+                Input("ManagerDigestMinPeople", "Managers with at least this many people under them", V("ManagerDigestMinPeople"), 5, "number") +
+                Select("ManagerDigestDay", "Weekly on", days, days[Math.Clamp(int.TryParse(V("ManagerDigestDay"), out var md) ? md : 1, 0, 6)]) +
+                Input("DigestHour", $"At (hour, {zone.StandardName})", V("DigestHour") is "" ? "7" : V("DigestHour"), 4, "number") + Button("Save"))),
+                "The manager digest is the Leadership digest for the manager's own organization (7 days weekly, 30 monthly), aggregates only, to the manager's email address from AD. Defaults: off; managers with 10 or more people; Monday; 7:00. " +
+                "When the dashboard is limited to levels (Admin › Access), only managers at those levels get it. Monthly digests go out on the 1st. Not sent in privacy mode.", "half"));
+        }
+
+        if (OnTab("reports"))
+        {
+            /* The weekly Copilot report (3.1.3): which of the AD groups' two counts is its Number of Users Enabled. The nightly
+               AD load keeps both, so changing this changes every week of the next report, the trend's included. */
+            var groups = await Db.QueryAsync<(DateTime SnapshotDate, string Role, string GroupName, int Members, int EnabledMembers, DateTime LoadedUtc)>(@"
 IF OBJECT_ID(N'audit.ReportGroupDay', N'U') IS NOT NULL AND HAS_PERMS_BY_NAME(N'audit.ReportGroupDay', N'OBJECT', N'SELECT') = 1
     EXEC (N'SELECT g.SnapshotDate, g.Role, g.GroupName, g.Members, g.EnabledMembers, g.LoadedUtc FROM audit.ReportGroupDay AS g
-            WHERE g.SnapshotDate = (SELECT MAX(x.SnapshotDate) FROM audit.ReportGroupDay AS x WHERE x.Role = g.Role) ORDER BY g.Role;');");
-        var gt = new Table { Zone = Zone, Headers = ["Column", "AD group", "All members", "Enabled", "Disabled", "Counted (UTC)"],
-            EmptyText = "Not counted yet: name the two groups and the users' domain on Admin › Directory quality (or in copilot-audit.settings.psd1); the next nightly load counts them." };
-        foreach (var g in groups)
-            gt.Rows.Add([g.Role == "CopilotLicense" ? "M365 Copilot" : "Copilot Chat", g.GroupName, g.Members, g.EnabledMembers, g.Members - g.EnabledMembers, g.LoadedUtc]);
-        Panels.Add(new("Weekly Copilot report", new HtmlString(Form("weekly",
-            Select("WeeklyReportGroupCount", "Users Enabled and Active Users count", [("Enabled", "Accounts enabled today only"), ("All", "Everyone, disabled accounts and leavers included")],
-                V("WeeklyReportGroupCount") is "All" ? "All" : "Enabled") +
-            Input("StoriesPerReport", "Success stories quoted", V("StoriesPerReport") ?? "3", 3, "number") +
-            Input("StoriesReminderTo", "Remind the curators at", V("StoriesReminderTo"), 40) + Button("Save")) + gt.Render().Value),
-            "Which people the report's two people rows count. Users Enabled is the members of the two AD groups, as the nightly AD load counted them; Active Users the people who used Copilot in the week. " +
-            "Accounts enabled today only leaves out members and users whose AD account is disabled or gone; everyone includes them. It applies to the next report and to every week in its trend. " +
-            "Actions taken and security alerts count every interaction either way. Send-CopilotWeeklyReport.ps1 -IncludeDisabled counts everyone for one run. " +
-            "Success stories quoted: how many of the stories curators ticked on the Success stories page the report quotes in In their words (0 to 10; 0 leaves them out). " +
-            "Remind the curators at: addresses, separated by ;, that get one email the day before the report when stories wait for review or none is ticked (empty: no reminder).", "half"));
+                WHERE g.SnapshotDate = (SELECT MAX(x.SnapshotDate) FROM audit.ReportGroupDay AS x WHERE x.Role = g.Role) ORDER BY g.Role;');");
+            var gt = new Table { Zone = Zone, Headers = ["Column", "AD group", "All members", "Enabled", "Disabled", "Counted (UTC)"],
+                EmptyText = "Not counted yet: name the two groups and the users' domain on Admin › Directory quality (or in copilot-audit.settings.psd1); the next nightly load counts them." };
+            foreach (var g in groups)
+                gt.Rows.Add([g.Role == "CopilotLicense" ? "M365 Copilot" : "Copilot Chat", g.GroupName, g.Members, g.EnabledMembers, g.Members - g.EnabledMembers, g.LoadedUtc]);
+            Panels.Add(new("Weekly Copilot report", new HtmlString(Form("weekly",
+                Select("WeeklyReportGroupCount", "Users Enabled and Active Users count", [("Enabled", "Accounts enabled today only"), ("All", "Everyone, disabled accounts and leavers included")],
+                    V("WeeklyReportGroupCount") is "All" ? "All" : "Enabled") +
+                Input("StoriesPerReport", "Success stories quoted", V("StoriesPerReport") ?? "3", 3, "number") +
+                Input("StoriesReminderTo", "Remind the curators at", V("StoriesReminderTo"), 40) + Button("Save")) + gt.Render().Value),
+                "Which people the report's two people rows count. Users Enabled is the members of the two AD groups, as the nightly AD load counted them; Active Users the people who used Copilot in the week. " +
+                "Accounts enabled today only leaves out members and users whose AD account is disabled or gone; everyone includes them. It applies to the next report and to every week in its trend. " +
+                "Actions taken and security alerts count every interaction either way. Send-CopilotWeeklyReport.ps1 -IncludeDisabled counts everyone for one run. " +
+                "Success stories quoted: how many of the stories curators ticked on the Success stories page the report quotes in In their words (0 to 10; 0 leaves them out). " +
+                "Remind the curators at: addresses, separated by ;, that get one email the day before the report when stories wait for review or none is ticked (empty: no reminder).", "half"));
 
-        /* Report subscriptions (3.2.0): each person's own reports by email (My subscriptions). */
-        var reportSubs = await Db.QueryAsync<(int People, int Active, int Paused)>(@"
+            /* Report subscriptions (3.2.0): each person's own reports by email (My subscriptions). */
+            var reportSubs = await Db.QueryAsync<(int People, int Active, int Paused)>(@"
 IF OBJECT_ID(N'dash.ReportSubscription', N'U') IS NULL SELECT 0, 0, 0
 ELSE SELECT COUNT(DISTINCT Upn), SUM(CASE WHEN Paused = 0 THEN 1 ELSE 0 END), SUM(CASE WHEN Paused = 1 THEN 1 ELSE 0 END) FROM dash.ReportSubscription WHERE Deleted = 0;");
-        var (subPeople, subActive, subPaused) = reportSubs.FirstOrDefault();
-        Panels.Add(new("Report subscriptions", new HtmlString(Form("subscriptions",
-            Select("ReportSubscriptions", "People may subscribe to reports", [("1", "On"), ("0", "Off: nothing is sent")], V("ReportSubscriptions") is "0" ? "0" : "1") +
-            Input("SubscriptionsPerPerson", "Most per person", V("SubscriptionsPerPerson") is { Length: > 0 } pp ? pp : "20", 4, "number") +
-            Input("SubscriptionEarliest", $"Earliest time ({zone.StandardName})", V("SubscriptionEarliest") is { Length: > 0 } se ? se : "07:30", 6) +
-            Input("SubscriptionWaitUntil", "Wait for the refresh until", V("SubscriptionWaitUntil") is { Length: > 0 } sw ? sw : "12:00", 6) + Button("Save")) +
-            $"<p class=\"sub\">{subPeople:#,0} {(subPeople == 1 ? "person has" : "people have")} {subActive:#,0} active subscription{(subActive == 1 ? "" : "s")}" + (subPaused > 0 ? $" and {subPaused:#,0} paused" : "") +
-            ". A full administrator sees each one, and can pause or stop it, on <a href=\"/subscriptions\">My subscriptions</a>.</p>"),
-            "People subscribe to a report from its page (Email me this report) and choose the period, how often and when: daily on weekdays for up to 30 days, weekly or monthly for any period. " +
-            "Each email is built at its time with the person's access then, and holds the report's headline figures and charts, never its lists; it goes to their own address from the directory, through the email set on Admin › Email, logged there as Subscription. " +
-            "Earliest time: the first time people may choose, after the morning pre-cache. Wait for the refresh until: an email due before the night's refresh has ended waits for it until then, and then goes saying how old its figures are. " +
-            "Off sends nothing and keeps every subscription. Set the dashboard's address on Admin › Email so the emails link to their report.", "half"));
+            var (subPeople, subActive, subPaused) = reportSubs.FirstOrDefault();
+            Panels.Add(new("Report subscriptions", new HtmlString(Form("subscriptions",
+                Select("ReportSubscriptions", "People may subscribe to reports", [("1", "On"), ("0", "Off: nothing is sent")], V("ReportSubscriptions") is "0" ? "0" : "1") +
+                Input("SubscriptionsPerPerson", "Most per person", V("SubscriptionsPerPerson") is { Length: > 0 } pp ? pp : "20", 4, "number") +
+                Input("SubscriptionEarliest", $"Earliest time ({zone.StandardName})", V("SubscriptionEarliest") is { Length: > 0 } se ? se : "07:30", 6) +
+                Input("SubscriptionWaitUntil", "Wait for the refresh until", V("SubscriptionWaitUntil") is { Length: > 0 } sw ? sw : "12:00", 6) + Button("Save")) +
+                $"<p class=\"sub\">{subPeople:#,0} {(subPeople == 1 ? "person has" : "people have")} {subActive:#,0} active subscription{(subActive == 1 ? "" : "s")}" + (subPaused > 0 ? $" and {subPaused:#,0} paused" : "") +
+                ". A full administrator sees each one, and can pause or stop it, on <a href=\"/subscriptions\">My subscriptions</a>.</p>"),
+                "People subscribe to a report from its page (Email me this report) and choose the period, how often and when: daily on weekdays for up to 30 days, weekly or monthly for any period. " +
+                "Each email is built at its time with the person's access then, and holds the report's headline figures and charts, never its lists; it goes to their own address from the directory, through the email set on Admin › Email, logged there as Subscription. " +
+                "Earliest time: the first time people may choose, after the morning pre-cache. Wait for the refresh until: an email due before the night's refresh has ended waits for it until then, and then goes saying how old its figures are. " +
+                "Off sends nothing and keeps every subscription. Set the dashboard's address on Admin › Email so the emails link to their report.", "half"));
+        }
 
-        /* Managers who asked not to get the digest: kept by administrators, now that the dashboard has no personal pages. */
-        var optedOut = await Db.QueryAsync<(string Upn, string? DisplayName, DateTime UpdatedUtc)>(@"
+        if (OnTab("digests"))
+        {
+            /* Managers who asked not to get the digest: kept by administrators, now that the dashboard has no personal pages. */
+            var optedOut = await Db.QueryAsync<(string Upn, string? DisplayName, DateTime UpdatedUtc)>(@"
 SELECT pref.Upn, p.DisplayName, pref.UpdatedUtc FROM dash.DigestPreference AS pref LEFT JOIN dash.Person AS p ON p.Upn = pref.Upn
 WHERE pref.ManagerDigestOptOut = 1 ORDER BY ISNULL(p.DisplayName, pref.Upn);");
-        var ot = new Table { Zone = Zone, Headers = ["Manager", "Sign-in", "Since (UTC)", ""], EmptyText = "Every eligible manager gets the digest." };
-        foreach (var o in optedOut)
-            ot.Rows.Add([o.DisplayName, o.Upn, o.UpdatedUtc, new HtmlString(Form("optin", Hidden("upn", o.Upn) + Button("Send it again", quiet: true)))]);
-        Panels.Add(new("Managers who do not get the digest", new HtmlString(Form("optout", PersonBox("upn", "Manager (name or UPN)", null, 34) + Button("Stop their digest")) + ot.Render().Value),
-            "For a manager who asks not to get it. Earlier opt-outs are kept.", "half"));
+            var ot = new Table { Zone = Zone, Headers = ["Manager", "Sign-in", "Since (UTC)", ""], EmptyText = "Every eligible manager gets the digest." };
+            foreach (var o in optedOut)
+                ot.Rows.Add([o.DisplayName, o.Upn, o.UpdatedUtc, new HtmlString(Form("optin", Hidden("upn", o.Upn) + Button("Send it again", quiet: true)))]);
+            Panels.Add(new("Managers who do not get the digest", new HtmlString(Form("optout", PersonBox("upn", "Manager (name or UPN)", null, 34) + Button("Stop their digest")) + ot.Render().Value),
+                "For a manager who asks not to get it. Earlier opt-outs are kept.", "half"));
+        }
 
-        var tenants = HttpContext.RequestServices.GetRequiredService<TenantAccessor>();
-        Panels.Add(new("Run the checks now", new HtmlString(
-            Form("run", Button(tenants.Many ? $"Run the checks for {tenants.Current.Name}" : "Run the checks now")) +
-            (tenants.Many ? Form("runall", Button($"Run the checks for every tenant ({tenants.All.Count})", quiet: true)) : "")),
-            tenants.Many
-                ? "Runs one round of the alert checks and any digests that are due, for this tenant or for every tenant you are an administrator in (the background checks cover every tenant every five minutes)."
-                : "Runs one round of the alert checks and any digests that are due, instead of waiting up to five minutes.", "half"));
-        var state = await Db.QueryAsync<(string AlertKey, string? LastValue, DateTime LastFiredUtc)>("SELECT AlertKey, LastValue, LastFiredUtc FROM dash.AlertState ORDER BY AlertKey;");
-        var st = new Table { Zone = Zone, Headers = ["Check", "Last seen", "When (UTC)"], EmptyText = "The checks have not run yet." };
-        /* An alert waiting to be emailed again, and the web servers that run the checks, in words. */
-        foreach (var x in state)
-            st.Rows.Add(x.AlertKey.StartsWith("retry:", StringComparison.Ordinal) ? [$"{x.AlertKey["retry:".Length..]}: email to try again", $"{x.LastValue} of {Retry.Tries} tries failed", x.LastFiredUtc]
-                : x.AlertKey.StartsWith("server:", StringComparison.Ordinal) ? [$"Checks run on {x.AlertKey["server:".Length..]}", "last round", x.LastFiredUtc]
-                : [x.AlertKey, x.LastValue, x.LastFiredUtc]);
-        Panels.Add(new("Where the checks stand", st.Render(), "What each check last saw, so it does not repeat itself.", "half"));
+        if (OnTab("alerts"))
+        {
+            var tenants = HttpContext.RequestServices.GetRequiredService<TenantAccessor>();
+            Panels.Add(new("Run the checks now", new HtmlString(
+                Form("run", Button(tenants.Many ? $"Run the checks for {tenants.Current.Name}" : "Run the checks now")) +
+                (tenants.Many ? Form("runall", Button($"Run the checks for every tenant ({tenants.All.Count})", quiet: true)) : "")),
+                tenants.Many
+                    ? "Runs one round of the alert checks and any digests that are due, for this tenant or for every tenant you are an administrator in (the background checks cover every tenant every five minutes)."
+                    : "Runs one round of the alert checks and any digests that are due, instead of waiting up to five minutes.", "half"));
+            var state = await Db.QueryAsync<(string AlertKey, string? LastValue, DateTime LastFiredUtc)>("SELECT AlertKey, LastValue, LastFiredUtc FROM dash.AlertState ORDER BY AlertKey;");
+            var st = new Table { Zone = Zone, Headers = ["Check", "Last seen", "When (UTC)"], EmptyText = "The checks have not run yet." };
+            /* An alert waiting to be emailed again, and the web servers that run the checks, in words. */
+            foreach (var x in state)
+                st.Rows.Add(x.AlertKey.StartsWith("retry:", StringComparison.Ordinal) ? [$"{x.AlertKey["retry:".Length..]}: email to try again", $"{x.LastValue} of {Retry.Tries} tries failed", x.LastFiredUtc]
+                    : x.AlertKey.StartsWith("server:", StringComparison.Ordinal) ? [$"Checks run on {x.AlertKey["server:".Length..]}", "last round", x.LastFiredUtc]
+                    : [x.AlertKey, x.LastValue, x.LastFiredUtc]);
+            Panels.Add(new("Where the checks stand", st.Render(), "What each check last saw, so it does not repeat itself.", "half"));
+        }
     }
 
     static string When(SubRow s) => s.Frequency switch
@@ -620,13 +649,53 @@ VALUES (@name, @report, @to, @frequency, @dayIndex, @dom, @hour, @root, @days, @
 public sealed class AssumptionsModel(PageServices s) : AdminPage(s)
 {
     public override string Title => "Targets and assumptions";
-    public override string Intro => "The adoption targets progress is measured against, the minutes an interaction saves in each app and what an hour is worth, and the licensing group the license exports use.";
+    public override string Intro => "What every report counts with: the default period, the thresholds, the license price, the currency and the time zone; the adoption targets progress is measured against, " +
+        "the minutes an interaction saves in each app and what an hour is worth; and the prices, the credit estimate and the suites behind Costs and savings.";
+    public override IReadOnlyList<PageTab> Tabs => [new("general", "General"), new("adoption", "Adoption and value"), new("costs", "Costs and credits")];
+
+    /// <summary>The time zone box: the default first, then every zone this server knows, by its offset.</summary>
+    static string ZonePicker(string? chosen, string? reporting)
+    {
+        var fallback = Zones.Resolve(null, reporting);
+        var options = $"<option value=\"\"{(string.IsNullOrWhiteSpace(chosen) ? " selected" : "")}>Default: {E(fallback.DisplayName)}</option>" +
+            string.Concat(TimeZoneInfo.GetSystemTimeZones().Select(z =>
+                $"<option value=\"{E(z.Id)}\"{(string.Equals(z.Id, chosen, StringComparison.OrdinalIgnoreCase) ? " selected" : "")}>{E(z.DisplayName)}</option>"));
+        return $"<label>Time zone<select name=\"TimeZone\">{options}</select></label>";
+    }
 
     protected override async Task BuildAsync()
     {
         ShowDone();
         var set = await S.Settings.AllAsync();
         string V(string k) => set.GetValueOrDefault(k) ?? "";
+        if (OnTab("general"))
+        {
+            /* The period, the thresholds, the prices and the time zone every report uses. They were on Admin › Access,
+               which is about who sees what. */
+            var reportingZone = await S.Settings.ReportingTimeZoneAsync();
+            Panels.Add(new("General settings", new HtmlString(Form("general",
+                Select("DefaultDays", "Default period", ReportContext.DayChoices.Select(d => (d.ToString(), ReportContext.ChoiceLabel(d))), set.GetValueOrDefault("DefaultDays")) +
+                Input("InactiveDays", "Unused after (days)", set.GetValueOrDefault("InactiveDays"), 4, "number") +
+                Input("DisabledGraceDays", "Disabled accounts: reclaim after (days since last use)", set.GetValueOrDefault("DisabledGraceDays") ?? OpsData.DefaultGraceDays.ToString(), 4, "number") +
+                Input("LicenseMonthlyCost", "Copilot license cost a month, after discount", set.GetValueOrDefault("LicenseMonthlyCost"), 6) +
+                Input("LicenseCurrency", "Currency", set.GetValueOrDefault("LicenseCurrency"), 4) +
+                Input("PaygInteractionCost", $"Pay-as-you-go cost an interaction ({set.GetValueOrDefault("LicenseCurrency") ?? "USD"})", set.GetValueOrDefault("PaygInteractionCost") ?? "0.12", 6) +
+                ZonePicker(set.GetValueOrDefault(Zones.Setting), reportingZone) +
+                Button("Save settings")) +
+                Fold("What each setting does", "<ul class=\"tips sub\">" +
+                "<li><b>Default period.</b> The period every report opens with, until the viewer chooses another at the top of the page. Default 30 days.</li>" +
+                "<li><b>Unused after.</b> The days without any Copilot use after which a Copilot license counts as unused, wherever a report counts unused licenses. 7 to 180; default 30.</li>" +
+                "<li><b>Disabled accounts: reclaim after.</b> A license on a disabled account counts as reclaimable only once this many days have passed since its last Copilot use, so someone on leave or disabled by mistake keeps it meanwhile. A license never used, or on an account gone from the directory, is reclaimable at once. 0 to 365; default 90.</li>" +
+                "<li><b>License cost a month, and currency.</b> The price of one Microsoft 365 Copilot license a month, after any discount, used wherever a cost or a saving is shown. Default 30 USD.</li>" +
+                "<li><b>Pay-as-you-go cost an interaction.</b> What one agent or work-grounded chat interaction costs in Copilot Credits without a license, for Licensing &gt; Better on pay-as-you-go: 0.12 is 12 credits (a generative answer, 2, and tenant data, 10) at 0.01 each. Default 0.12.</li>" +
+                $"<li><b>Time zone.</b> Every time the dashboard shows, and the hour digests, alerts and extracts go out, is in it. It is {E(Zones.Label(Zone))} now ({E(Zones.Source(set.GetValueOrDefault(Zones.Setting), reportingZone))}). " +
+                "Left on Default, it is the zone the data's days are cut in, which a new install takes from its server. " +
+                (reportingZone is null ? "" : $"The days in the reports are cut in {E(reportingZone)}, set when the data was installed; choosing a zone here does not move them.") + "</li>" +
+                "</ul>")),
+                "A change takes effect at once, and is recorded in the audit log. The top of the organization and the minimum group size are on Admin › Access, under Rules."));
+        }
+        if (OnTab("adoption"))
+        {
         var targets = await Db.QueryAsync<(int TargetId, string? RootUpn, string Metric, decimal TargetValue, DateTime StartDate, DateTime DueDate, string? Note, string CreatedBy)>(
             "SELECT TargetId, RootUpn, Metric, TargetValue, StartDate, DueDate, Note, CreatedBy FROM dash.Target ORDER BY DueDate;");
         var t = new Table { Headers = ["For", "Target", "From", "Due", "Note", "Set by", ""], EmptyText = "No targets yet." };
@@ -657,7 +726,9 @@ public sealed class AssumptionsModel(PageServices s) : AdminPage(s)
             Input("LicenseGroupId", "Object id of the Entra group that assigns Copilot licenses (empty if licenses are assigned directly)", V("LicenseGroupId"), 38) +
             Input("ChampionsPerDepartment", "Champions to suggest per department", V("ChampionsPerDepartment"), 4, "number") +
             Input("RolloutWaveSize", "People in a rollout wave", V("RolloutWaveSize"), 6, "number") + Button("Save"))),
-            "With a group, the license exports add and remove its members; without one, they assign or remove the license itself. The license price is in Admin › Access.", "half"));
+            "With a group, the license exports add and remove its members; without one, they assign or remove the license itself. The license price is under General.", "half"));
+        }
+        if (!OnTab("costs")) return;
 
         /* What Leadership › Costs and savings prices and values with. */
         if (await Db.ScalarAsync<int>("SELECT CASE WHEN OBJECT_ID(N'dash.CostPrice', N'U') IS NULL THEN 0 ELSE 1 END;") == 1)
@@ -721,6 +792,40 @@ public sealed class AssumptionsModel(PageServices s) : AdminPage(s)
                 "set your agreement's. Off leaves a suite out of both pages. The E7 rows are Microsoft's announced part numbers' likely forms: check License pool for yours, and the license lookup's -CopilotSuiteSku with it."));
         }
     }
+
+    /// <summary>The settings every report counts with (the General tab). They were saved by Admin › Access; the checks are the same.</summary>
+    public Task<IActionResult> OnPostGeneralAsync(int DefaultDays, int InactiveDays, string? LicenseMonthlyCost, string? LicenseCurrency, string? PaygInteractionCost, string? TimeZone, int? DisabledGraceDays = null) => AdminChangeAsync(async () =>
+    {
+        TimeZone = string.IsNullOrWhiteSpace(TimeZone) ? null : TimeZone.Trim();
+        if (TimeZone is not null)
+            try { TimeZone = TimeZoneInfo.FindSystemTimeZoneById(TimeZone).Id; }
+            catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException) { throw new ArgumentException("the time zone is not one this server knows."); }
+        if (!ReportContext.DayChoices.Contains(DefaultDays)) throw new ArgumentException("the default period must be one of the periods offered.");
+        if (InactiveDays is < 7 or > 180) throw new ArgumentException("unused-after must be 7 to 180 days.");
+        if (DisabledGraceDays is < 0 or > 365) throw new ArgumentException("the grace period for disabled accounts must be 0 to 365 days.");
+        if (!decimal.TryParse(LicenseMonthlyCost, NumberStyles.Number, CultureInfo.InvariantCulture, out var cost) || cost < 0 || cost > 10000)
+            throw new ArgumentException("the license cost is a number, such as 30 or 31.50.");
+        if (!decimal.TryParse(string.IsNullOrWhiteSpace(PaygInteractionCost) ? "0.12" : PaygInteractionCost, NumberStyles.Number, CultureInfo.InvariantCulture, out var payg) || payg < 0 || payg > 100)
+            throw new ArgumentException("the pay-as-you-go cost is a number, such as 0.12.");
+        LicenseCurrency = (LicenseCurrency ?? "").Trim().ToUpperInvariant();
+        if (LicenseCurrency.Length is < 1 or > 8) throw new ArgumentException("the currency is a short code, such as USD or CAD.");
+        var values = new Dictionary<string, string?>
+        {
+            ["DefaultDays"] = DefaultDays.ToString(), ["InactiveDays"] = InactiveDays.ToString(),
+            ["DisabledGraceDays"] = (DisabledGraceDays ?? OpsData.DefaultGraceDays).ToString(),
+            ["LicenseMonthlyCost"] = cost.ToString(CultureInfo.InvariantCulture), ["LicenseCurrency"] = LicenseCurrency,
+            ["PaygInteractionCost"] = payg.ToString(CultureInfo.InvariantCulture), [Zones.Setting] = TimeZone,
+        };
+        var before = await S.Settings.AllAsync();
+        var changed = values.Where(kv => before.GetValueOrDefault(kv.Key) != kv.Value).ToList();
+        foreach (var kv in changed)
+            await Db.ExecuteAsync(@"
+UPDATE dash.Setting SET Value = @v, UpdatedBy = @by, UpdatedUtc = SYSUTCDATETIME() WHERE Name = @n;
+IF @@ROWCOUNT = 0 INSERT INTO dash.Setting (Name, Value, UpdatedBy) VALUES (@n, @v, @by);", new { n = kv.Key, v = kv.Value, by = Viewer.Upn ?? Viewer.WindowsName });
+        S.Settings.Invalidate();
+        return changed.Count == 0 ? "Settings unchanged." :
+            "Settings saved: " + string.Join("; ", changed.Select(kv => $"{kv.Key} {before.GetValueOrDefault(kv.Key) ?? "(empty)"} → {kv.Value ?? "(empty)"}")) + ".";
+    });
 
     public Task<IActionResult> OnPostCreditsAsync(string? CreditsPerAnswer, string? CreditsPerGrounding, string? CreditsPerAction, string? TokensPerTurn, string? TokensPerResource, string? TokensPerAnswer, string? Agent365MonthlyPrice) => AdminChangeAsync(async () =>
     {

@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace CopilotInsights.Pages.Licensing;
 
-/// <summary>The license price and currency, from Admin › Access.</summary>
+/// <summary>The license price and currency, from Admin › Targets and assumptions.</summary>
 public static class Price
 {
     public static async Task<(decimal Monthly, string Currency)> GetAsync(Settings s) =>
@@ -170,7 +170,7 @@ public sealed class ChargebackModel(PageServices s, Metrics metrics) : InsightsP
         CsvTable = t;
         Panels.Add(new("Unused spend by group", Chart.Bars(rows.Where(r => r.Licensed > r.ActiveLicensed).OrderByDescending(r => r.Licensed - r.ActiveLicensed).Take(15)
             .Select(r => new Bar(r.Name, (double)((r.Licensed - r.ActiveLicensed) * price), Note: $"{r.Licensed - r.ActiveLicensed:#,0} of {r.Licensed:#,0} licenses unused")).ToList(), Fmt.Count, "Unused spend by group"),
-            $"The monthly cost, in {cur}, of licenses whose holder did not use Copilot in the period, at {price:#,0.##} a license (set in Admin › Access).", "half"));
+            $"The monthly cost, in {cur}, of licenses whose holder did not use Copilot in the period, at {price:#,0.##} a license (set in Admin › Targets and assumptions).", "half"));
         Panels.Add(new("By " + Said(by).ToLowerInvariant(), new HtmlString($"<p class=\"sub\">Group by: {choices}</p>" + t.Render().Value),
             (folded > 0 ? FoldNote(folded, "group") + " " : "") + "People: accounts enabled today. Used: holds a license at the end of the period and used Copilot while licensed. Unused: holds a license and did not.",
             "full", CsvUrl()));
@@ -186,7 +186,7 @@ public sealed class LeaversModel(PageServices s, OpsData ops) : InsightsPage(s)
     public override string? RequiredRole => Roles.Licensing;
     public override bool UsesFilters => true;
     public override string Intro => "People holding a Copilot license today whose account is disabled in AD or Entra, or who have left the directory. Nobody can use these licenses: reclaim them, " +
-        "once a disabled account's grace period has passed since its last use (Admin › Access, default 90 days), so someone on leave keeps theirs meanwhile.";
+        "once a disabled account's grace period has passed since its last use (Admin › Targets and assumptions, default 90 days), so someone on leave keeps theirs meanwhile.";
 
     static readonly Dictionary<string, string> Sorts = new()
     {

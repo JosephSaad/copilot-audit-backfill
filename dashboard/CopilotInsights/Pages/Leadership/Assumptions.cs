@@ -70,7 +70,7 @@ public sealed class AssumptionRegisterModel(PageServices s, AssumptionData regis
             }
             Panels.Add(new(g.Key, t.Render(), g.Key switch
             {
-                "Prices" => "What each license or unit costs a month, in the currency set in Admin › Access. Microsoft's list prices until set to what your agreement pays.",
+                "Prices" => "What each license or unit costs a month, in the currency set in Admin › Targets and assumptions. Microsoft's list prices until set to what your agreement pays.",
                 "Suites" => "What each suite costs a user a month, for Suite fit's moves. Its inclusions are set beside the price.",
                 "Value" => "Your organization's own estimates of the time saved: from a survey or a pilot, not a measurement.",
                 "Credits and tokens" => "Microsoft's list rates for Copilot Credits, and rough token sizes: Microsoft reports neither per person.",

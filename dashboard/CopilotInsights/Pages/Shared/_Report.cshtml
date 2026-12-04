@@ -42,6 +42,11 @@
         </div>
         <p class="guide"><span><b>Helps you</b> @guide.Helps</span> <span><b>Do</b> @guide.Do</span></p>
     }
+    else if (Model.AdminOnly)
+    {
+        @* An Admin page: what it is for sits behind the title's icon, as on a report, so the page starts with its work. *@
+        <h1>@InfoTip.After(Model.Title, Model.Intro, "About this page")</h1>
+    }
     else
     {
         <h1>@Model.Title</h1>
@@ -159,9 +164,27 @@
     </form>
 }
 
-@if (Model.Notice is not null)
+@{
+    /* Each panel has an id, and what loads this page again from inside one carries it (PanelLinks). What a change did
+       is said in the panel it was made in, where the page comes back to; with no such panel, at the top as before. */
+    var shown = Model.PanelsShown();
+    var noticeInPanel = Model.Notice is not null && Model.NoticeAt is not null && shown.Any(s => s.Id == Model.NoticeAt);
+}
+@if (Model.Notice is not null && !noticeInPanel)
 {
-    <div class="notice">@Model.Notice</div>
+    <div class="notice" role="status">@Model.Notice</div>
+}
+
+@if (Model.Tabs.Count > 0)
+{
+    @* A long page, a tab at a time. Each tab is a link, so it works without script; a form sent from a tab returns to it. *@
+    <nav class="tabs" aria-label="Parts of @Model.Title">
+        @foreach (var t in Model.Tabs)
+        {
+            var on = !Model.AllTabs && t.Key == Model.Tab;
+            <a href="@Model.TabHref(t.Key)" class="@(on ? "on" : null)" aria-current="@(on ? "page" : null)">@t.Label</a>
+        }
+    </nav>
 }
 
 @if (Model.Kpis.Count > 0)
@@ -209,24 +232,38 @@
 }
 
 <div class="panels">
-    @foreach (var p in Model.Panels)
+    @foreach (var (p, id, body) in shown)
     {
-        <section class="panel @p.Size">
+        /* A panel's explanation: behind the title's icon on a report, and on an Admin page when it is a line or two.
+           A longer one on an Admin page folds under the title, to be opened by whoever wants it. */
+        var tip = guide is not null || (Model.AdminOnly && p.Sub is { Length: <= 220 });
+        <section class="panel @p.Size" id="@id">
             <div class="phead">
-                <h2>@InfoTip.After(p.Title, guide is not null ? p.Sub : null)</h2>
+                <h2>@InfoTip.After(p.Title, tip ? p.Sub : null)</h2>
                 @if (p.Csv is not null)
                 {
                     <a class="csv" href="@p.Csv">Download CSV</a>
                 }
             </div>
-            @if (p.Sub is not null && guide is null)
+            @if (Model.Notice is not null && noticeInPanel && id == Model.NoticeAt)
             {
-                <p class="sub">@p.Sub</p>
+                <div class="notice" role="status">@Model.Notice</div>
+            }
+            @if (p.Sub is not null && !tip)
+            {
+                @if (Model.AdminOnly)
+                {
+                    <details class="phelp"><summary>About this</summary><p class="sub">@p.Sub</p></details>
+                }
+                else
+                {
+                    <p class="sub">@p.Sub</p>
+                }
             }
             @* A chart in a half or third panel is drawn narrower, so its text is the size it is in a full panel. *@
-            @(p.Body is CopilotInsights.Charts.ChartSvg chart && (p.Size != "full" || narrow)
+            @(body is CopilotInsights.Charts.ChartSvg chart && (p.Size != "full" || narrow)
                 ? new Microsoft.AspNetCore.Html.HtmlString(chart.Render(narrow ? 320 : p.Size.Contains("third") ? 360 : 440))
-                : p.Body)
+                : body)
         </section>
     }
 </div>

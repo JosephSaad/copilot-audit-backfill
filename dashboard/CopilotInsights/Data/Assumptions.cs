@@ -33,14 +33,14 @@ public static class Assumptions
 
     public static readonly IReadOnlyList<AssumptionDef> Settings =
     [
-        new("LicenseMonthlyCost", "Microsoft 365 Copilot license, a month", "Prices", Access, "LicenseMonthlyCost",
+        new("LicenseMonthlyCost", "Microsoft 365 Copilot license, a month", "Prices", Targets, "LicenseMonthlyCost",
             "Costs and savings, Chargeback, Upgrade train or revoke, Better on pay-as-you-go, Swap list, Fading use, License optimization, Forecast, Board pack", "30"),
-        new("LicenseCurrency", "Currency", "Prices", Access, "LicenseCurrency", "Every amount the dashboard shows", "USD"),
-        new("PaygInteractionCost", "Pay-as-you-go cost of an interaction", "Prices", Access, "PaygInteractionCost", "Better on pay-as-you-go, Costs and savings", "0.12"),
+        new("LicenseCurrency", "Currency", "Prices", Targets, "LicenseCurrency", "Every amount the dashboard shows", "USD"),
+        new("PaygInteractionCost", "Pay-as-you-go cost of an interaction", "Prices", Targets, "PaygInteractionCost", "Better on pay-as-you-go, Costs and savings", "0.12"),
         new("ReservationRate", "Copilot reservation rate in force, a license a month", "Prices", Reservations, "rate",
             "Copilot reservations (monthly and remaining obligation), month-end snapshots", null, AssumptionKind.Rate),
-        new("InactiveDays", "Unused after", "Use and thresholds", Access, "InactiveDays", "Unused licenses, Use ranking, the license recommendations", "28", Unit: "days"),
-        new("DisabledGraceDays", "Disabled accounts: reclaim after, since last use", "Use and thresholds", Access, "DisabledGraceDays",
+        new("InactiveDays", "Unused after", "Use and thresholds", Targets, "InactiveDays", "Unused licenses, Use ranking, the license recommendations", "28", Unit: "days"),
+        new("DisabledGraceDays", "Disabled accounts: reclaim after, since last use", "Use and thresholds", Targets, "DisabledGraceDays",
             "Licenses on disabled accounts, Costs and savings, Suite fit, the daily brief, the start page, the leavers alert", "90", Unit: "days"),
         new("SpareSeatPercent", "Spare seats kept unassigned, of those bought", "Use and thresholds", Targets, "SpareSeatPercent", "Costs and savings (unassigned seats: Copilot and each license without its own share)", "10", Unit: "%"),
         new("CostIdleDays", "Idle after (seats, Power Platform licenses, AI accounts)", "Use and thresholds", Targets, "CostIdleDays", "Costs and savings, Suite fit", "30", Unit: "days"),
@@ -89,7 +89,7 @@ public static class Assumptions
     public static string SkuShown(string pattern) => pattern.Replace("[_]", "_").Replace("%", "*");
 
     /// <summary>
-    /// What disagrees: the Copilot license's price as Access sets it against the reservation rate in force and
+    /// What disagrees: the Copilot license's price as Targets and assumptions sets it against the reservation rate in force and
     /// the contracts' price on Budget and renewal. Each line says both values and where each is set. Pure, for the tests.
     /// </summary>
     public static IReadOnlyList<string> Conflicts(decimal? licensePrice, decimal? rate, DateTime? rateFrom, decimal? contractPrice, string cur)
@@ -97,10 +97,10 @@ public static class Assumptions
         var lines = new List<string>();
         static string M(decimal v) => v.ToString("#,0.##", CultureInfo.InvariantCulture);
         if (licensePrice is { } lp && rate is { } r && r != lp)
-            lines.Add($"The Microsoft 365 Copilot price is {M(lp)} {cur} a month in Admin › Access, which Costs and savings, Chargeback and the license recommendations use, " +
-                      $"and the reservation rate in force{(rateFrom is { } f ? $" since {f:d MMM yyyy}" : "")} is {M(r)} {cur} on Leadership › Copilot reservations. If {M(r)} is what is paid, set it in Access too.");
+            lines.Add($"The Microsoft 365 Copilot price is {M(lp)} {cur} a month in Admin › Targets and assumptions, which Costs and savings, Chargeback and the license recommendations use, " +
+                      $"and the reservation rate in force{(rateFrom is { } f ? $" since {f:d MMM yyyy}" : "")} is {M(r)} {cur} on Leadership › Copilot reservations. If {M(r)} is what is paid, set it there too.");
         if (licensePrice is { } lp2 && contractPrice is { } cp && cp != lp2)
-            lines.Add($"The Copilot contracts on Forecasting › Budget and renewal average {M(cp)} {cur} a seat a month, against {M(lp2)} {cur} in Admin › Access.");
+            lines.Add($"The Copilot contracts on Forecasting › Budget and renewal average {M(cp)} {cur} a seat a month, against {M(lp2)} {cur} in Admin › Targets and assumptions.");
         return lines;
     }
 }

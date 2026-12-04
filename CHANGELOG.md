@@ -4,6 +4,40 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.0] - 2026-12-04
+
+A simpler dashboard to run: a save, a search or a page of a list no longer jumps to the top of the page, and the long
+Admin pages show one group of panels at a time. Nobody's access changes.
+
+**Install over 3.8.4** (the change bundle runs from v3.8.4).
+1. Build and deploy the dashboard to every web server (docs\BUILD-FROM-SOURCE.md), as before. There is no database
+   step and nothing to run on the job server.
+
+### Changed
+- **The page stays where you were.** After a save, a search, a sort, a filter or a page of a list, the page opens at
+  the same place, on every page of the dashboard and the Workbench. The result of a save ("Saved: ...") shows in the
+  panel that was changed, not at the top of the page. With script turned off, the page opens at that panel.
+  A link that says where to open (a figure's list, *Change it* beside an assumption) still opens there.
+- **Long Admin pages are in tabs**, under the page's title: Health, Access, Directory quality, Email, Alerts and
+  digests, Targets and assumptions, Reference data, and Classifications and events. A tab is a link, so it works
+  without script, can be bookmarked, and a save returns to it.
+- **Help is one click away, not in the way.** An Admin page's introduction is behind the (i) beside its title, and a
+  panel's explanation behind its (i) or under *About this*.
+- **The general settings moved from Access to Targets and assumptions** (*General* tab): the default period,
+  unused-after days, the grace days of a disabled account, the Copilot license price and currency, the
+  pay-as-you-go cost and the time zone. Access keeps the top of the organization and the minimum group size.
+  **For an administrator limited to some Admin pages:** these settings are now changed with *Targets and
+  assumptions* ticked; *Access* alone no longer reaches them.
+
+### Fixed
+- **On Workbench pages the question before an irreversible action was asked twice**, and a box that saves on change
+  (a month, a RACI cell) sent its form twice. Each now happens once.
+- A Workbench form kept its buttons disabled after the question was answered *Cancel*.
+
+### Known limits
+- The place is kept in the browser tab for ten minutes. Opening the same page in a new tab starts at its top.
+- Workbench pages keep their place with script only; without script they open at the top, as before.
+
 ## [3.8.4] - 2026-12-04
 
 The dashboard is now **AI Insights**, with a new **Ad hoc reporting** section: Agent usage and User usage for any

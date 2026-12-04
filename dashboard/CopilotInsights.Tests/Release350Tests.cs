@@ -57,7 +57,7 @@ public class Release350Tests
     public void A_disabled_accounts_license_is_reclaimable_only_after_the_grace_period_since_its_last_use()
     {
         Assert.Equal(90, OpsData.DefaultGraceDays);
-        Assert.Contains(Assumptions.Settings, d => d.Key == "DisabledGraceDays" && d.Default == "90" && d.Page == Assumptions.Access);
+        Assert.Contains(Assumptions.Settings, d => d.Key == "DisabledGraceDays" && d.Default == "90" && d.Page == Assumptions.Targets);
         Assert.Contains("('DisabledGraceDays', N'90',", Repo("sql", "Create-CopilotDashboardSchema.sql"));
         var ops = Repo("dashboard", "CopilotInsights", "Data", "OpsData.cs");
         /* Gone from the directory or never used: no grace; otherwise the last use plus the days set. */
@@ -67,7 +67,8 @@ public class Release350Tests
         /* Every list of licenses to take back keeps them out: the unused list and Suite fit too. */
         Assert.Contains("AND NOT (du.AccountEnabled = 0 AND du.DirectoryStatus <> N'NotFound' AND x.LastKey > @graceKey)", Repo("dashboard", "CopilotInsights", "Pages", "Licensing", "Licensing.cs"));
         Assert.Contains("THEN CASE WHEN {lastUse} > DATEADD(DAY, -@grace, @today) THEN 1 ELSE 0 END", Repo("dashboard", "CopilotInsights", "Data", "SuiteData.cs"));
-        var admin = Repo("dashboard", "CopilotInsights", "Pages", "Admin", "Admin.cs");
+        /* Set with the other general settings, on Targets and assumptions. */
+        var admin = Repo("dashboard", "CopilotInsights", "Pages", "Admin", "Operations.cs");
         Assert.Contains("Input(\"DisabledGraceDays\"", admin);
         Assert.Contains("if (DisabledGraceDays is < 0 or > 365)", admin);
     }

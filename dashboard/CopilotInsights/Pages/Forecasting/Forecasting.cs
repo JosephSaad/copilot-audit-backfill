@@ -316,7 +316,7 @@ public sealed class OptimizeModel(PageServices s) : InsightsPage(s)
             + $"{target:#,0} licenses cover it: {(change >= 0 ? "a cost of " + Money(change * price) : "a saving of " + Money(-change * price))} a month against today. Budget and renewal sets the same figure against the contracts.");
         recs.Append("</div>");
         Panels.Add(new("Recommendations", new HtmlString(recs.ToString() + await ProtectedNoteAsync()),
-            $"At {Money(price)} a license a month (set in Admin › Access). Links to named lists appear for people with the role."));
+            $"At {Money(price)} a license a month (set in Admin › Targets and assumptions). Links to named lists appear for people with the role."));
 
         var shown = FoldSmall(rows, r => r.People, small => new DeptRow
         {
@@ -343,7 +343,7 @@ public sealed class OptimizeModel(PageServices s) : InsightsPage(s)
         CsvTable = t;
         Panels.Add(new("By department", t.Render(),
             "People, licenses held, licenses used, light users and heavy demand count accounts enabled today; On disabled accounts: licenses held by disabled or departed accounts, still paid for. " +
-            "Unused licenses: held at least the unused-after days (Admin › Access) by someone who has not used Copilot within them, the protected levels left out, as Licensing › Unused licenses lists them, so licenses on disabled accounts are among them. Light users: license holders who used it on 1 or 2 days in the last 30. " +
+            "Unused licenses: held at least the unused-after days (Admin › Targets and assumptions) by someone who has not used Copilot within them, the protected levels left out, as Licensing › Unused licenses lists them, so licenses on disabled accounts are among them. Light users: license holders who used it on 1 or 2 days in the last 30. " +
             "Heavy demand: people without a license who used the free Copilot Chat on 6 or more of the last 30 days. Suggested change: heavy demand less unused licenses, within the department; negative is licenses to release." +
             (folded > 0 ? " " + FoldNote(folded, "department") : ""), "full", CsvUrl()));
     }
