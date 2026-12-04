@@ -36,6 +36,7 @@ public class SeatGroupsModel(SeatQueries seats, SeatCommands commands, RegistryQ
         ["MANAGER"] = ("Managers or delegates", "Recorded for reference; no rule uses it."),
         ["STUDIO_LICENSE"] = ("Copilot Studio license", "The group that gives the Copilot Studio license. With the Copilot Studio access group, a person in both is a Copilot Studio maker on each line of business's seats page."),
         ["STUDIO_ACCESS"] = ("Copilot Studio access", "The group that lets people reach Copilot Studio (for example a web gateway policy). With the Copilot Studio license group, a person in both is a Copilot Studio maker."),
+        ["REPORTING"] = ("Microsoft group for reporting", "A Microsoft 365, Teams or Entra group whose people Ad hoc reporting can report on. The job server's nightly run reads its members from Entra with an app of its own; no seat rule uses it. Its source is Cloud."),
         ["OTHER"] = ("Other", "Recorded for reference; no rule uses it."),
     };
 
@@ -85,7 +86,7 @@ public class SeatGroupsModel(SeatQueries seats, SeatCommands commands, RegistryQ
         catch (Exception ex)
         {
             /* The rest of the page stands without the offer. */
-            ShowErrorNow(Incident.Note(Log, ex, "reading Copilot Insights' reservation register"));
+            ShowErrorNow(Incident.Note(Log, ex, "reading AI Insights' reservation register"));
         }
     }
 
@@ -119,11 +120,11 @@ public class SeatGroupsModel(SeatQueries seats, SeatCommands commands, RegistryQ
         }
         catch (Exception ex)
         {
-            FlashError = Incident.Note(Log, ex, "starting the seat reservations from Copilot Insights' register") +
+            FlashError = Incident.Note(Log, ex, "starting the seat reservations from AI Insights' register") +
                          (done.Count > 0 ? $" Recorded before it stopped: {string.Join("; ", done)}." : "");
             return RedirectToPage();
         }
-        if (done.Count > 0) Flash = $"First reservations recorded from Copilot Insights' register: {string.Join("; ", done)}. Later changes go through a seat reservation request.";
+        if (done.Count > 0) Flash = $"First reservations recorded from AI Insights' register: {string.Join("; ", done)}. Later changes go through a seat reservation request.";
         if (notDone.Count > 0) FlashError = "Not recorded: " + string.Join(" ", notDone);
         return RedirectToPage();
     }

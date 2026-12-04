@@ -243,7 +243,7 @@ public static partial class LicenseExport
         var sb = new StringBuilder();
         sb.AppendLine("#Requires -Modules Microsoft.Graph.Authentication");
         sb.AppendLine("<#");
-        sb.AppendLine($"    Copilot Insights: {(add ? "assign a Copilot license to" : "remove the Copilot license from")} {safe.Count} people.");
+        sb.AppendLine($"    AI Insights: {(add ? "assign a Copilot license to" : "remove the Copilot license from")} {safe.Count} people.");
         sb.AppendLine($"    Generated {generatedUtc:yyyy-MM-dd HH:mm} UTC by {Comment(generatedBy)}. Review the list, then run it signed in as a license administrator.");
         sb.AppendLine("    Add -WhatIf to see what it would do without changing anything.");
         if (safe.Count < upns.Count)

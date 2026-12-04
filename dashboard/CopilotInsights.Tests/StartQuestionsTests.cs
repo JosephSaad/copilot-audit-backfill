@@ -36,7 +36,7 @@ public class StartQuestionsTests
     [Fact]
     public void The_tagline_is_a_setting_with_a_default()
     {
-        Assert.Equal("The ledger of AI use, cost and control, kept in your own SQL Server", new InsightsOptions().Tagline);
+        Assert.Equal("The ledger of AI use, cost and control", new InsightsOptions().Tagline);
         Assert.Contains("class=\"tagline\"", Repo("dashboard", "CopilotInsights", "Pages", "Shared", "_Layout.cshtml"));
     }
 }

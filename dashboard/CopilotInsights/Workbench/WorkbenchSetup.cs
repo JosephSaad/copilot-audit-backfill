@@ -12,7 +12,7 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace Governance.Web.Infrastructure;
 
 /// <summary>
-/// The Governance Workbench inside Copilot Insights: its pages under /workbench, its services, and the page rules.
+/// The Governance Workbench inside AI Insights: its pages under /workbench, its services, and the page rules.
 /// It is on when ConnectionStrings:Governance names its database; without it, every /workbench address is not found
 /// and nothing else in the site changes.
 /// </summary>

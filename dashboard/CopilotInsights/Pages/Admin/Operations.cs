@@ -183,7 +183,7 @@ public sealed class EmailModel(PageServices s, Mailer mailer, SecretStore secret
     {
         var rcpt = MailConfig.Recipients(to);
         if (rcpt.Count == 0) throw new ArgumentException("give an address to send the test to.");
-        var e = new Email("Copilot Insights test message");
+        var e = new Email("AI Insights test message");
         e.Paragraph($"Sent by {Viewer.Name} from Admin › Email at {DateTime.UtcNow:yyyy-MM-dd HH:mm} UTC. If you can read this, alerts and digests will arrive.");
         e.Footer(null);
         var error = await mailer.SendAsync("Test", rcpt, e.Subject, e.Html(), e.Text());
@@ -396,7 +396,7 @@ WHERE pref.ManagerDigestOptOut = 1 ORDER BY ISNULL(p.DisplayName, pref.Upn);");
         var url = await HttpContext.RequestServices.GetRequiredService<SecretStore>().GetAsync(SecretStore.AlertWebhookUrl);
         if (url is null) throw new ArgumentException("save a webhook address first.");
         var format = await S.Settings.StringAsync("AlertWebhookFormat") is "Json" ? "Json" : "Teams";
-        var payload = Webhook.Payload(format, "Test", "Copilot Insights test alert", [$"Posted by {Viewer.Name} from Admin › Alerts and digests. Alerts will arrive here."], null, DateTime.UtcNow);
+        var payload = Webhook.Payload(format, "Test", "AI Insights test alert", [$"Posted by {Viewer.Name} from Admin › Alerts and digests. Alerts will arrive here."], null, DateTime.UtcNow);
         using var http = HttpContext.RequestServices.GetRequiredService<IHttpClientFactory>().CreateClient();
         http.Timeout = TimeSpan.FromSeconds(20);
         try

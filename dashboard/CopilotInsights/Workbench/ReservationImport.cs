@@ -14,7 +14,7 @@ public sealed record ImportOwner(Guid PublicId, string Name, string Code, bool R
 public sealed record ImportItem(Guid FundingOwner, string Name, int Seats, DateTime From, string Notes, IReadOnlyList<InsightsReservation> Rows);
 
 /// <summary>
-/// Workbench settings › Seat groups › "Start from Insights' reservations": the reservation register Copilot Insights kept
+/// Workbench settings › Seat groups › "Start from Insights' reservations": the reservation register AI Insights kept
 /// (dash.Reservation) offered once as each line of business's first reservation. Nothing is copied until an
 /// administrator chooses a funding owner for a row and confirms; a funding owner that already has a reservation is
 /// skipped, as the Workbench allows a first reservation once. The register itself is only read.
@@ -74,7 +74,7 @@ ORDER BY MAX(r.Name);");
         foreach (var (g, list) in groups)
         {
             var o = byId[g];
-            var notes = "Started from Copilot Insights' reservation register: " +
+            var notes = "Started from AI Insights' reservation register: " +
                         string.Join("; ", list.Select(r => $"{r.Name} ({r.OrgId}{(r.CostCenter is null ? "" : ", cost center " + r.CostCenter)}), {r.Reserved:#,0} from {r.From:yyyy-MM-dd}"));
             record.Add(new ImportItem(g, o.Name, list.Sum(r => r.Reserved), list.Min(r => r.From), notes.Length > 1000 ? notes[..1000] : notes, list));
         }

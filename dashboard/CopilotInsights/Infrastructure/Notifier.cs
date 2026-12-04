@@ -176,7 +176,7 @@ IF @@ROWCOUNT = 0 AND @seen IS NULL
             var email = new Email(subject);
             foreach (var l in lines) email.Paragraph(l);
             var url = await _settings.StringAsync("DashboardUrl");
-            if (url is not null && link is not null) email.Link(url.TrimEnd('/') + link, "Open it in Copilot Insights");
+            if (url is not null && link is not null) email.Link(url.TrimEnd('/') + link, "Open it in AI Insights");
             email.Footer(null);
             /* One setting, or several separated by commas: their addresses together. */
             var to = new List<string>();
@@ -241,7 +241,7 @@ IF @@ROWCOUNT = 0 AND @seen IS NULL
             var today = DateTime.UtcNow.ToString("yyyy-MM-dd");
             var seen = await StateAsync("freshness");
             if (seen == today) return;
-            await RaiseAsync("freshness", seen, today, "Freshness", "AlertAdminTo", $"Copilot Insights data is {age:0} hours old",
+            await RaiseAsync("freshness", seen, today, "Freshness", "AlertAdminTo", $"AI Insights data is {age:0} hours old",
                 [$"The dashboard's data was last refreshed {Zones.Stamp(last, await _ops.ZoneAsync())}, more than {limit} hours ago. The nightly task on the job server may not be running: check Task Scheduler and Admin › Health."], "/admin/health");
         }
 

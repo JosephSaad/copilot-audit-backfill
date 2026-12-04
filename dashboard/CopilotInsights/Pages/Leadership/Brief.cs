@@ -27,13 +27,13 @@ public sealed class BriefModel(PageServices s, Metrics metrics, OpsReports repor
         var before = OpsReports.Window(Ctx, end.AddDays(-7), 7);
         var firstTask = OpsReports.FirstDayAsync(Db);
         var nowTask = metrics.TotalsAsync(week);
-        var costTask = Viewer.OrgWide || Viewer.Has(Roles.Licensing) ? costs.BuildAsync(Ctx) : null;
-        var ledgerTask = Viewer.OrgWide || Viewer.Has(Roles.Licensing) ? SavingLedger.ReadAsync(Db) : null;
+        var costTask = WholeOrganizationView && (Viewer.OrgWide || Viewer.Has(Roles.Licensing)) ? costs.BuildAsync(Ctx) : null;
+        var ledgerTask = WholeOrganizationView && (Viewer.OrgWide || Viewer.Has(Roles.Licensing)) ? SavingLedger.ReadAsync(Db) : null;
         var leaversTask = Open("/licensing/leavers") is not null ? ops.LeaversAsync(Ctx.Root) : null;
         var countsTask = reports.ActionCountsAsync(Ctx);
         var agentsTask = Db.QueryAsync<(int New, int Before)>(@"
 SELECT COUNT(CASE WHEN FirstSeenUtc >= @w0 THEN 1 END), COUNT(CASE WHEN FirstSeenUtc >= @b0 AND FirstSeenUtc < @w0 THEN 1 END)
-FROM dash.Agent WHERE AgentSource <> N'(no agent)' AND FirstSeenUtc >= @b0 AND FirstSeenUtc < @e;", new { w0 = week.Start, b0 = before.Start, e = end.AddDays(1) });
+FROM dash.Agent WHERE AgentSource <> N'(no agent)' AND FirstSeenUtc >= @b0 AND FirstSeenUtc < @e AND (@root IS NULL OR EXISTS (SELECT 1 FROM dash.OrgClosure AS osc WHERE osc.AncestorUpn = @root AND osc.DescendantUpn = Owner));", new { w0 = week.Start, b0 = before.Start, e = end.AddDays(1), root = Ctx.Root });
         var first = await firstTask;
         var full = OpsReports.Covers(before, first);
         var beforeTask = full ? metrics.TotalsAsync(before) : null;
@@ -66,7 +66,7 @@ FROM dash.Agent WHERE AgentSource <> N'(no agent)' AND FirstSeenUtc >= @b0 AND F
         }
         if (await AiBillAsync() is { } bill) Kpis.Add(bill);
         /* A budget set in Azure that its forecast takes over: first among the things to act on. */
-        if ((Viewer.OrgWide || Viewer.Has(Roles.Licensing)) && Open("/leadership/ai-spend") is { } spendUrl && await TableHasRowsAsync("audit.AiBudget"))
+        if ((WholeOrganizationView && (Viewer.OrgWide || Viewer.Has(Roles.Licensing))) && Open("/leadership/ai-spend") is { } spendUrl && await TableHasRowsAsync("audit.AiBudget"))
             foreach (var b in await Db.QueryAsync<(string Budget, decimal Amount, decimal Forecast, string? Currency)>(
                 "SELECT TOP (3) Budget, Amount, ForecastSpend, Currency FROM audit.AiBudget WHERE Amount > 0 AND ForecastSpend > Amount ORDER BY ForecastSpend - Amount DESC;"))
                 lines.Insert(0, $"<li><b>Budget {WebUtility.HtmlEncode(b.Budget)}</b> is forecast to reach {WebUtility.HtmlEncode(StartFigures.Money(b.Forecast, b.Currency ?? "USD"))} against "
@@ -116,8 +116,8 @@ SELECT COUNT(CASE WHEN ud.DateKey = @k AND ud.Interactions > 0 THEN 1 END), ISNU
        COUNT(CASE WHEN ud.DateKey = @kw AND ud.Interactions > 0 THEN 1 END), ISNULL(SUM(CASE WHEN ud.DateKey = @kw THEN CAST(ud.Interactions AS BIGINT) END), 0),
        ISNULL(SUM(CASE WHEN ud.DateKey = @k THEN ud.Jailbreak + ud.PromptInjection END), 0)
 FROM dash.UserDay AS ud {Ctx.Scope("ud.UserKey")} WHERE ud.DateKey IN (@k, @kw);", Ctx.Args(new { k, kw = kWeek }));
-        var agentsTask = Db.QueryAsync<string>(@"SELECT TOP (5) AgentName FROM dash.Agent WHERE AgentSource <> N'(no agent)' AND FirstSeenUtc >= @d AND FirstSeenUtc < @n ORDER BY AgentName;",
-            new { d = day, n = day.AddDays(1) });
+        var agentsTask = Db.QueryAsync<string>(@"SELECT TOP (5) AgentName FROM dash.Agent WHERE AgentSource <> N'(no agent)' AND FirstSeenUtc >= @d AND FirstSeenUtc < @n AND (@root IS NULL OR EXISTS (SELECT 1 FROM dash.OrgClosure AS osc WHERE osc.AncestorUpn = @root AND osc.DescendantUpn = Owner)) ORDER BY AgentName;",
+            new { d = day, n = day.AddDays(1), root = Ctx.Root });
         await Task.WhenAll(useTask, agentsTask);
         var u = (await useTask).Single();
         var lines = new List<string>();
@@ -130,7 +130,7 @@ FROM dash.UserDay AS ud {Ctx.Scope("ud.UserKey")} WHERE ud.DateKey IN (@k, @kw);
         if (Viewer.Has(Roles.Security) && u.Risky > 0)
             lines.Add($"<li><b>{Num(u.Risky)} jailbreak or prompt injection attempts</b> that day." +
                       (Open("/security") is { } su ? $" <a href=\"{WebUtility.HtmlEncode(su)}\">Security</a>" : "") + "</li>");
-        if ((Viewer.OrgWide || Viewer.Has(Roles.Licensing)) && Open("/leadership/ai-spend") is { } spend && await TableHasRowsAsync("audit.AiCostDay"))
+        if ((WholeOrganizationView && (Viewer.OrgWide || Viewer.Has(Roles.Licensing))) && Open("/leadership/ai-spend") is { } spend && await TableHasRowsAsync("audit.AiCostDay"))
         {
             var bill = (await Db.QueryAsync<(DateTime? Last, decimal Cost, decimal Before, string? Currency)>(@"
 DECLARE @l DATE = (SELECT DATEADD(DAY, -1, MAX([Day])) FROM audit.AiCostDay WHERE CostType = 'Actual');   -- the newest whole day: Azure is still filling in the last
@@ -185,7 +185,7 @@ FROM audit.AiCostDay WHERE CostType = 'Actual' AND [Day] BETWEEN DATEADD(DAY, -7
 
     async Task<Kpi?> AiBillAsync()
     {
-        if (!(Viewer.OrgWide || Viewer.Has(Roles.Licensing)) || Open("/leadership/ai-spend") is not { } href) return null;
+        if (!(WholeOrganizationView && (Viewer.OrgWide || Viewer.Has(Roles.Licensing))) || Open("/leadership/ai-spend") is not { } href) return null;
         if (!await TableHasRowsAsync("audit.AiCostDay")) return null;
         var today = DateTime.UtcNow.Date;
         var m0 = new DateTime(today.Year, today.Month, 1);

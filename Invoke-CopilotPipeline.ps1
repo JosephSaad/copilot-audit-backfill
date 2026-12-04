@@ -352,6 +352,14 @@ function Get-PipelineStep {
             Add 'Agent actions' 'tools/Invoke-AgentActions.ps1' $aa -Optional
             Add 'Agent actions check' 'tools/Invoke-AgentActions.ps1' ($aa + @{ Check = $true }) -Optional
         }
+        # Microsoft groups for reporting (the Workbench's Seat groups), read from Entra with an app of their own
+        # (GroupMember.Read.All), for Ad hoc reporting. Optional: a refusal never fails the night.
+        if ((Has 'GroupsClientId') -and (Has 'GroupsCertificateThumbprint') -and (Has 'GovernanceDatabase')) {
+            $mg = $sql + @{ Database = $Setting.Database; GovernanceDatabase = $Setting.GovernanceDatabase; ClientId = $Setting.GroupsClientId
+                            CertificateThumbprint = $Setting.GroupsCertificateThumbprint
+                            TenantId = $(if (Has 'GroupsTenantId') { $Setting.GroupsTenantId } else { $Setting.TenantId }) }
+            Add 'Microsoft groups for reporting' 'tools/Import-MicrosoftGroups.ps1' (Drop $mg 'MicrosoftGroupMaxDropPercent') -Optional
+        }
     }
     , $steps.ToArray()
 }
@@ -385,6 +393,9 @@ function Get-PipelineSkipNote {
     }
     if (-not ((Has 'AgentActionsClientId') -and (Has 'AgentActionsCertificateThumbprint'))) {
         $notes.Add('Agent actions: skipped, not configured (an app of its own: AgentActionsClientId and AgentActionsCertificateThumbprint; and AgentActionsEnabled 1 in Admin).')
+    }
+    if (-not ((Has 'GroupsClientId') -and (Has 'GroupsCertificateThumbprint') -and (Has 'GovernanceDatabase'))) {
+        $notes.Add('Microsoft groups for reporting: skipped, not configured (an app of its own: GroupsClientId and GroupsCertificateThumbprint; and GovernanceDatabase, the Workbench database).')
     }
     if (-not (Has 'ActivityDatabase')) {
         $notes.Add('AI apps, Power BI and Power Apps activity: skipped, not configured (set ActivityDatabase in the settings file, install it with Install-CopilotAudit.ps1 -ActivityDatabase, then load its history with Invoke-CopilotPipeline.ps1 -ActivityHistory).')

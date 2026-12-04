@@ -34,7 +34,13 @@ public static class Roles
     /// <summary>The AI platforms section's lists that name people: who holds each GitHub Copilot seat.</summary>
     public const string Platforms = "Platforms";
 
-    public static readonly string[] All = [Admin, Organization, Adoption, Licensing, Security, Compliance, Agents, Enablement, Governance, GovernanceOperator, GovernanceAuditor, Sections, Preview, Stories, Platforms];
+    /// <summary>
+    /// Ad hoc reporting: its own menu section, Agent usage and User usage, which list named people for any manager's
+    /// organization, line of business or AD group the holder chooses, whatever their own place in it.
+    /// </summary>
+    public const string AdhocReporting = "AdhocReporting";
+
+    public static readonly string[] All = [Admin, Organization, Adoption, Licensing, Security, Compliance, Agents, Enablement, Governance, GovernanceOperator, GovernanceAuditor, Sections, Preview, Stories, Platforms, AdhocReporting];
 
     public static bool IsWorkbench(string role) => Workbench.Contains(role, StringComparer.OrdinalIgnoreCase);
 
@@ -53,6 +59,7 @@ public static class Roles
         Governance => "Seat management",
         GovernanceOperator => "Seat management operator",
         GovernanceAuditor => "Seat management auditor",
+        AdhocReporting => "Ad hoc reporting",
         _ => role,
     };
 
@@ -73,6 +80,7 @@ public static class Roles
         [Preview] = "Every beta report (Admin › Reports shown sets which are beta), in the sections the holder sees already, as those sections show them. Shows nothing else.",
         [Stories] = "Curates the success stories: sees every story entered, edits, approves or declines them, and ticks the ones the weekly report quotes. Shows no usage data.",
         [Platforms] = "The AI platforms section, and in it the named holders of GitHub Copilot seats, idle seats and seats held by people who have left.",
+        [AdhocReporting] = "The Ad hoc reporting section: Agent usage, User usage, Compare two teams and Person record, for any manager's organization, line of business or group, with dates of their choosing and CSV exports. It sees the whole organization.",
     };
 }
 
@@ -230,9 +238,12 @@ public static class AccessRules
         && !string.Equals(role, Roles.Sections, StringComparison.OrdinalIgnoreCase)
         && !string.Equals(role, Roles.Admin, StringComparison.OrdinalIgnoreCase) && !string.Equals(role, Roles.Organization, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Level 1 or 2 below the configured top, or granted Organization. Admin alone is not enough.</summary>
+    /// <summary>
+    /// Level 1 or 2 below the configured top, or granted Organization, or Ad hoc reporting (a role for someone who answers
+    /// questions about any part of the organization). Admin alone is not enough.
+    /// </summary>
     public static bool SeesWholeOrganization(int? level, IReadOnlySet<string> roles) =>
-        roles.Contains(Roles.Organization) || level is 1 or 2;
+        roles.Contains(Roles.Organization) || roles.Contains(Roles.AdhocReporting) || level is 1 or 2;
 
     /// <summary>
     /// The dashboard's limit: with <paramref name="maxLevel"/> 0 everyone may use it, as before;

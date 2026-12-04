@@ -4,6 +4,85 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.8.4] - 2026-12-04
+
+The dashboard is now **AI Insights**, with a new **Ad hoc reporting** section: Agent usage and User usage for any
+manager's organization, line of business, AD group or Microsoft group, between two dates. Everyone sees their own
+organization and the people under them. Whole-organization figures show only to those who see the whole
+organization. It follows a colleague's 3.8.3, which is not in this repository; this release takes over from it.
+
+**Install over 3.8.0, 3.8.1, 3.8.2 or 3.8.3** (the change bundle runs from v3.8.0).
+1. On the job server, split the bundle with Split-ChangeBundle.ps1. It updates the scripts, `tools\Import-MicrosoftGroups.ps1` (new)
+   and the SQL files.
+2. Run `.\Install-CopilotAudit.ps1 -SqlServer <server> -Dashboard` once, with `-Database` and `-TrustServerCertificate`
+   as your server needs. It widens two role checks for the new role and adds two empty tables,
+   `audit.MicrosoftGroup` and `audit.MicrosoftGroupMember`. Nothing is rebuilt.
+3. Workbench database: run `governance\src\Governance.Database\Scripts\070-seats.sql` in SSMS on the Workbench
+   database (open it, pick the database, F5). It widens the seat group purposes with *Microsoft group for reporting*.
+4. Build and deploy the dashboard to every web server (docs\BUILD-FROM-SOURCE.md), as before.
+5. To move the site to `/AIInsights` and keep `/AIDashboard` working, run `dashboard\Install-CopilotInsights.ps1`
+   with `-ApplicationPath /AIInsights -RedirectFrom /AIDashboard`, after removing the old application at
+   `/AIDashboard` in IIS (keep its folder until the new address is checked). This is optional.
+6. Optional, for Microsoft groups: see *Microsoft groups for reporting* in docs\OPERATIONS.md (an app registration of
+   its own with GroupMember.Read.All, three settings, and the nightly task's account able to read
+   `core.SeatGroup` in the Workbench database).
+
+### Added
+- **Ad hoc reporting**, a section and a role of its own (`AdhocReporting`), which sees the whole organization:
+  - **Agent usage**: the agents a group created, own or used, with owner, created, last used, people and
+    interactions.
+  - **User usage**: each person with license, days active, interactions, sessions and last used.
+  - The group box lists lines of business first (by name), then AD groups that track no line of business, then
+    Microsoft groups, each under its own heading.
+  - Any two dates can be chosen. Every headline figure opens the list behind it, and both pages export CSV.
+  - **Compare two teams** moved here from Leadership, at the same address. **Person record** is listed here too: the
+    role opens it as Compliance does.
+  - Grant the role in Admin › Access › *Grant access* › *Other roles*, or with
+    `M -Task GrantRole -Role AdhocReporting`.
+  - The pages' first addresses under `/admin/...` forward to them.
+- **Microsoft groups for reporting.** Add a Microsoft 365, Teams or Entra group on Workbench settings › Seat groups,
+  with the purpose *Microsoft group for reporting*. Each night the job server reads its members from Entra (nested
+  groups included), using an app registration of its own (`GroupsClientId`, `GroupsCertificateThumbprint`,
+  `GroupsTenantId`). The step is optional and never fails the night, and it has its own delete guard
+  (`MicrosoftGroupMaxDropPercent`). Try it first with `-CheckOnly`.
+- **Agent inventory: a Month box** beside the period, offering each calendar month with data, newest first.
+- **The installer's `-RedirectFrom`**: an old address becomes a permanent redirect to the new one, keeping the rest
+  of the address and its query.
+
+### Changed
+- **The name is AI Insights**, in the header, page titles, emails and alerts. The tagline is shorter and drops the
+  text after the dash. Addresses, databases, settings and file names are unchanged.
+- **Who sees what.** A level 1 or level 2 leader, the Organization role or the Ad hoc reporting role sees the whole
+  organization. Everyone else sees their own organization and the people under them, on every page, the Agents and
+  Leadership pages included:
+  - **Agents:** Agent inventory, Agents without an owner, Agent checks, Child agent usage and the daily brief's new
+    agents count only the agents owned by someone in the viewer's organization, or used by it.
+  - **Whole-organization pages** show only to those who see the whole organization, with no team chosen: license
+    pool, budget and renewal, credit commitment, spend limits, costs and savings, AI spend across Azure, model tokens,
+    AI apps beyond Copilot, AI resource detail, agent policies, and the Foundry and GitHub overview and posture
+    pages. The **Licensing role no longer opens them on its own.**
+  - Rollout waves' department adoption counts the viewer's organization.
+  - Models and controls' *Every agent seen* panel shows to whole-organization viewers only.
+- **Data sources** is for dashboard administrators only, in the menu and on the start page.
+- **Headline figures open their lists**: the agent inventory count, and the Ad hoc pages' figures.
+
+### Fixed
+- **User usage timed out after 120 seconds with 210,000 people.** It now reads one grouped total. The page takes
+  3.6 s the first time on 160 million interactions, under a second when cached, and 5.5 s for a month the first time.
+- **Agent usage failed with "Cannot insert the value NULL into column InventoryAgentId"** on agents the inventory
+  does not list. It now takes about a second.
+- Agent detail's *last 7 days* counted everyone's use, whatever team was chosen. It now counts the team's.
+
+### Known limits
+- The Microsoft groups loader was tested with its pure functions and the nightly plan. It was not tested against a
+  live tenant: Graph's member paging, a 429 and a refused permission were not exercised.
+- `-RedirectFrom` was not run on IIS on this PC. Check `/AIDashboard/agents?d=30` opens `/AIInsights/agents?d=30`
+  after installing.
+- The rule of who sees what was checked on a test database with a scoped viewer (46 agents to 14, 7 owners to 1).
+  It was not tested with the client's org chart.
+- The label list on Compliance › Access to labeled content still lists the names (not counts) of labels read anywhere
+  in the organization. Stories and whole-organization digests set by an administrator are unchanged.
+
 ## [3.8.2] - 2026-12-02
 
 The nightly no longer fails when its refresh steps deadlock with another session. Twice in a row, the dashboard

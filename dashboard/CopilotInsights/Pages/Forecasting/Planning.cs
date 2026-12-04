@@ -14,6 +14,8 @@ namespace CopilotInsights.Pages.Forecasting;
 /// <summary>What the Copilot contracts cost, when they renew, and how many seats to renew at.</summary>
 public sealed class BudgetModel(PageServices s, OpsData ops, Metrics metrics, OpsReports reports) : InsightsPage(s)
 {
+    /* The whole tenant's figures: only for a viewer who sees the whole organization (levels 1 and 2, the Organization or Ad hoc reporting role). */
+    public override bool NeedsWholeOrganization => true;
     public override string Title => "Budget and renewal";
     public override string Persona => "Forecasting";
     public override bool UsesFilters => false;
@@ -33,11 +35,6 @@ public sealed class BudgetModel(PageServices s, OpsData ops, Metrics metrics, Op
     protected override async Task BuildAsync()
     {
         ShowDone();
-        if (!Viewer.OrgWide && !Viewer.Has(Roles.Licensing))
-        {
-            Notice = "The budget is the whole tenant's, so it needs the whole-organization view or the Licensing role.";
-            return;
-        }
         if (!await ops.HasAsync("dash.LicenseContract")) { Notice = "Contracts cannot be recorded here yet. An administrator sets this up by running Install-CopilotAudit.ps1 -Dashboard from the current release."; return; }
         var (price, cur) = (decimal.TryParse(await S.Settings.StringAsync("LicenseMonthlyCost"), NumberStyles.Number, CultureInfo.InvariantCulture, out var p) ? p : 30m,
                             await S.Settings.StringAsync("LicenseCurrency") ?? "USD");
@@ -176,7 +173,7 @@ WITH a AS (SELECT p.UserKey, p.ActiveDays AS D, p.Interactions AS I FROM {Ctx.Pe
 lic AS (SELECT UserKey FROM bi.FactLicensedDay WHERE DateKey = @k1),
 dept AS (SELECT ISNULL(NULLIF(du.Department, N''), N'(no department)') AS Dept, COUNT(lic.UserKey) AS L,
                 COUNT(CASE WHEN lic.UserKey IS NOT NULL AND a.I > 0 THEN 1 END) AS AL
-         FROM bi.DimUser AS du LEFT JOIN lic ON lic.UserKey = du.UserKey LEFT JOIN a ON a.UserKey = du.UserKey
+         FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")} LEFT JOIN lic ON lic.UserKey = du.UserKey LEFT JOIN a ON a.UserKey = du.UserKey
          WHERE du.AccountEnabled = 1 AND du.DirectoryStatus = N'Found'
          GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no department)')),
 c AS (SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, du.JobTitle, ISNULL(a.D, 0) AS D, ISNULL(a.I, 0) AS I,

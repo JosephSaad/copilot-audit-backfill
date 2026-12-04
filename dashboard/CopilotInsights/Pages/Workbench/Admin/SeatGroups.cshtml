@@ -79,13 +79,13 @@
 {
     <form method="post" asp-page-handler="Import" class="card mt" id="start-from-insights" data-confirm="Record the rows given a funding owner as their first seat reservations? Each can then change only through a seat reservation request.">
         <idem />
-        <h2>Start from Insights' reservations <help>Copilot Insights kept its own Copilot reservations by organization leader before the Workbench's lines of business became the seat record. Its rows in effect today are offered here once, as each line of business's first reservation. Nothing is copied until you choose a funding owner for a row and confirm; Insights' register is only read and keeps its rows.</help></h2>
+        <h2>Start from Insights' reservations <help>AI Insights kept its own Copilot reservations by organization leader before the Workbench's lines of business became the seat record. Its rows in effect today are offered here once, as each line of business's first reservation. Nothing is copied until you choose a funding owner for a row and confirm; Insights' register is only read and keeps its rows.</help></h2>
         <p class="small">Choose the funding owner each row belongs to, or leave a row out. Rows given the same funding owner are added together. A funding owner that already has a seat reservation is skipped: the Workbench records a first reservation once, and later changes go through a seat reservation request.</p>
         @if (!Model.CanImport) { <div class="alert alert-info" role="note">FinOps records a line of business's first seat reservation: someone with the FinOps role confirms this. <help>The Workbench's FinOps role holds the permission to record first reservations (registry finance).</help></div> }
         <div class="table-wrap">
             <table class="stack">
                 <thead><tr>
-                    <partial name="_Th" model='("", "Organization", "The organization and its Org ID in the Copilot Insights reservation register.")' />
+                    <partial name="_Th" model='("", "Organization", "The organization and its Org ID in the AI Insights reservation register.")' />
                     <partial name="_Th" model='("", "Reserved", "Its reserved seats in effect today, as Insights recorded them.")' />
                     <partial name="_Th" model='("", "From", "The date its reservation took effect: the first reservation starts on it.")' />
                     <partial name="_Th" model='("", "Funding owner", "The line of business that takes this reservation. Leave out: not copied.")' />

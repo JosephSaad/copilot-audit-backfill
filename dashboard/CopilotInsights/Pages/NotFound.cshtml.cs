@@ -14,7 +14,7 @@ public sealed class NotFoundModel(PageServices s) : InsightsPage(s)
     public const string AskedKey = "Insights.NotFound.Asked";
 
     public override string Title => "Page not found";
-    public override string Persona => "Copilot Insights";
+    public override string Persona => "AI Insights";
     public override bool UsesFilters => false;
     public override bool OpenToAdmins => true;
 

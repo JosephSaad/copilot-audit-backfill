@@ -35,7 +35,7 @@ public static class NavText
         ["/leadership"] = ("Is Copilot being used, by how many of the people who have it, and where.", "At a glance"),
         ["/leadership/act"] = ("What the other reports say to do: each finding, how many, and where the detail is.", "At a glance"),
         ["/leadership/org"] = ("Each part of the organization one level below, side by side.", "At a glance"),
-        ["/leadership/compare"] = ("Two managers' teams side by side: adoption, use, depth and apps, over the same period.", "At a glance"),
+        ["/leadership/compare"] = ("Two managers' teams side by side: adoption, use, depth and apps, over the same period.", null),
         ["/group"] = ("Each tenant's headline figures for the period, and the group's totals.", "At a glance"),
         ["/leadership/mix"] = ("Where people use Copilot: which apps, chat or in-app, and how much through agents.", "What it is used for"),
         ["/leadership/usecases"] = ("What Copilot is used for: email, meetings, writing, analysis, research and agents.", "What it is used for"),
@@ -134,6 +134,8 @@ public static class NavText
         ["/platforms/github"] = ("GitHub Copilot's seats, their use, what they cost, and who holds both Copilots.", null),
         ["/platforms/github/seats"] = ("Every GitHub Copilot seat and its person: idle, never used, or held by a leaver.", null),
         ["/platforms/github/posture"] = ("Each organization's GitHub Copilot settings beside the recommended ones.", null),
+        ["/adhoc/agent-usage"] = ("Agents a manager's organization, a line of business or an AD group created, owns or used.", null),
+        ["/adhoc/user-usage"] = ("Each person in an organization, line of business or AD group, and their Copilot use.", null),
         ["/governance/ai-apps/resource"] = ("One AI resource: the apps that call it, its failures, models, tokens and cost.", null),
 
         ["/admin/health"] = ("Is the data fresh and complete? Pipeline runs, the directory, and a manual refresh.", null),

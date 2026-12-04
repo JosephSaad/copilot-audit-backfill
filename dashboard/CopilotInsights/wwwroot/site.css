@@ -1,4 +1,4 @@
-/* Copilot Insights. Colors are tokens; the dark theme redefines the tokens only. */
+/* AI Insights. Colors are tokens; the dark theme redefines the tokens only. */
 :root {
   color-scheme: light;
   --ground: #f4f6f5; --surface: #ffffff; --ink: #17212a; --muted: #55626d; --faint: #7b8791; --rule: #dde3e1;
@@ -755,6 +755,7 @@ body[data-section="people"], [data-grp="People"] { --sec: #b03a6c; }
 body[data-section="app-owners"], [data-grp="App owners"] { --sec: #335c99; }
 body[data-section="ai-apps-and-controls"], [data-grp="AI apps and controls"] { --sec: #6a55a0; }
 body[data-section="ai-platforms"], [data-grp="AI platforms"] { --sec: #0a6b6b; }
+body[data-section="ad-hoc-reporting"], [data-grp="Ad hoc reporting"] { --sec: #9b3d6e; }
 body[data-section="copilot-seat-management"], [data-grp="Copilot Seat Management"] { --sec: #8a5a24; }
 body[data-section="admin"], [data-grp="Admin"] { --sec: #55626d; }
 :root[data-theme="dark"] body[data-section="leadership"], :root[data-theme="dark"] [data-grp="Leadership"] { --sec: #9d8cf0; }
@@ -770,6 +771,7 @@ body[data-section="admin"], [data-grp="Admin"] { --sec: #55626d; }
 :root[data-theme="dark"] body[data-section="app-owners"], :root[data-theme="dark"] [data-grp="App owners"] { --sec: #86a9e0; }
 :root[data-theme="dark"] body[data-section="ai-apps-and-controls"], :root[data-theme="dark"] [data-grp="AI apps and controls"] { --sec: #ad9de0; }
 :root[data-theme="dark"] body[data-section="ai-platforms"], :root[data-theme="dark"] [data-grp="AI platforms"] { --sec: #5cc2bb; }
+:root[data-theme="dark"] body[data-section="ad-hoc-reporting"], :root[data-theme="dark"] [data-grp="Ad hoc reporting"] { --sec: #e08cb8; }
 :root[data-theme="dark"] body[data-section="copilot-seat-management"], :root[data-theme="dark"] [data-grp="Copilot Seat Management"] { --sec: #d9a066; }
 :root[data-theme="dark"] body[data-section="admin"], :root[data-theme="dark"] [data-grp="Admin"] { --sec: #9ba8af; }
 @media (prefers-color-scheme: dark) {
@@ -786,6 +788,7 @@ body[data-section="admin"], [data-grp="Admin"] { --sec: #55626d; }
   :root:not([data-theme="light"]) body[data-section="app-owners"], :root:not([data-theme="light"]) [data-grp="App owners"] { --sec: #86a9e0; }
   :root:not([data-theme="light"]) body[data-section="ai-apps-and-controls"], :root:not([data-theme="light"]) [data-grp="AI apps and controls"] { --sec: #ad9de0; }
   :root:not([data-theme="light"]) body[data-section="ai-platforms"], :root:not([data-theme="light"]) [data-grp="AI platforms"] { --sec: #5cc2bb; }
+  :root:not([data-theme="light"]) body[data-section="ad-hoc-reporting"], :root:not([data-theme="light"]) [data-grp="Ad hoc reporting"] { --sec: #e08cb8; }
   :root:not([data-theme="light"]) body[data-section="copilot-seat-management"], :root:not([data-theme="light"]) [data-grp="Copilot Seat Management"] { --sec: #d9a066; }
   :root:not([data-theme="light"]) body[data-section="admin"], :root:not([data-theme="light"]) [data-grp="Admin"] { --sec: #9ba8af; }
 }

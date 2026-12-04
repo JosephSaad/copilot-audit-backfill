@@ -107,7 +107,8 @@ GROUP BY a.AgentSource;", Ctx.Args());
             "Which Copilot answered, from the app each interaction names and the agent behind it: Security Copilot (where its owner turned on Purview audit), Copilot in Fabric and Power BI, Copilot in Edge and Bing, Copilot Studio's agents, other agents, and Microsoft 365 Copilot in Word, Excel, Teams, Outlook and Copilot Chat. People: accounts enabled today; interactions count all use.", "half"));
 
         var born = await bornTask;
-        Panels.Add(new("Every agent seen, by where it was built",
+        /* Every agent the tenant has: shown only to a viewer who sees the whole organization. */
+        if (Ctx.Root is null) Panels.Add(new("Every agent seen, by where it was built",
             Chart.Bars(born.OrderByDescending(b => b.N).Select(b => new Bar(b.Source, b.N, Note: $"{b.New:#,0} first used in the period")).ToList(), Fmt.Count, "Agents known"),
             "Every agent the audit log has seen, whoever used it. A growing count with few users each is agent sprawl. This panel covers the whole organization whatever you are looking at: an agent does not belong to a part of the org chart.", "half"));
     }

@@ -84,6 +84,13 @@
     that holds it (which must exist, with its own bindings and certificate, left as they are), and the app pool is
     -AppPoolName, CopilotInsights unless given. Every address the dashboard writes starts with the path.
 
+.PARAMETER RedirectFrom
+    Other addresses in the same site that forward to the dashboard, such as /AIDashboard when the dashboard is at
+    /AIInsights: each is a virtual directory whose only content is a permanent redirect, keeping the rest of the address
+    and its query (/AIDashboard/agents?d=30 opens /AIInsights/agents?d=30). Needs -ApplicationPath. One app and one
+    app pool still serve everything, so alerts and digests go out once. Installs the IIS HTTP Redirection feature
+    unless -SkipFeatureInstall.
+
 .PARAMETER AppPoolName
     The app pool, with -ApplicationPath: CopilotInsights unless given. Without -ApplicationPath, the pool is named after the site.
 
@@ -182,6 +189,7 @@ param(
     [string] $PrecacheAt = '07:00',
     [string] $PrecacheTimeZone = 'Eastern Standard Time',
     [string] $ApplicationPath,
+    [string[]] $RedirectFrom = @(),
     [string] $AppPoolName,
     [ValidateSet('Windows', 'Entra')][string] $Authentication,
     [string] $EntraTenantId,
@@ -386,6 +394,8 @@ if (-not $SkipFeatureInstall) {
     # Web-AppInit starts the site with IIS, so email alerts and digests go out with nobody signed in.
     $features = 'Web-Server', 'Web-Default-Doc', 'Web-Static-Content', 'Web-Http-Errors', 'Web-Http-Logging',
                 'Web-Filtering', 'Web-Windows-Auth', 'Web-Mgmt-Console', 'Web-AppInit'
+    # An old address that forwards here (-RedirectFrom) is a redirect IIS answers itself.
+    if ($RedirectFrom.Count -gt 0) { $features += 'Web-Http-Redirect' }
     $r = Install-WindowsFeature -Name $features
     if ($r.RestartNeeded -eq 'Yes') { Write-Warning 'Windows asks for a restart to finish installing IIS. Restart, then run this again.' }
 }
@@ -401,9 +411,20 @@ if ($ApplicationPath) {
     $appName = $ApplicationPath.Trim().Trim('/')
     if ($appName -notmatch '^[A-Za-z0-9][A-Za-z0-9._\-]*(/[A-Za-z0-9][A-Za-z0-9._\-]*)*$') { throw "-ApplicationPath '$ApplicationPath' is not a path such as /CopilotDashboard. Nothing was changed." }
     # A name the dashboard uses for its own addresses (/admin, /agents ...) could not be told from them.
-    $own = 'leadership', 'adoption', 'licensing', 'security', 'compliance', 'agents', 'enablement', 'forecasting', 'regions', 'workforce', 'apps', 'governance', 'group', 'admin', 'api', 'healthz', 'not-found', 'error', 'me', 'workbench'
+    $own = 'leadership', 'adoption', 'licensing', 'security', 'compliance', 'agents', 'enablement', 'forecasting', 'regions', 'workforce', 'apps', 'governance', 'group', 'admin', 'api', 'healthz', 'not-found', 'error', 'me', 'workbench', 'adhoc', 'sources', 'stories', 'subscriptions', 'platforms'
     if (($appName -split '/')[0] -in $own) { throw "-ApplicationPath '$ApplicationPath' has the name of one of the dashboard's own addresses (/$(($appName -split '/')[0])): choose another, such as /CopilotDashboard. Nothing was changed." }
     if (-not (Get-Website -Name $SiteName)) { throw "-ApplicationPath needs an existing site to hold it: there is no site '$SiteName'. Give the site's name with -SiteName. Nothing was changed." }
+}
+# The addresses that forward here: checked before anything changes. One already an application (the dashboard's old
+# address, say) is left for the administrator to remove: taking it away here could break what it still serves.
+$redirects = @()
+foreach ($from in $RedirectFrom) {
+    $fromName = ([string] $from).Trim().Trim('/')
+    if (-not $appName) { throw "-RedirectFrom needs -ApplicationPath: the addresses forward to the dashboard's application in the site. Nothing was changed." }
+    if ($fromName -notmatch '^[A-Za-z0-9][A-Za-z0-9._\-]*$') { throw "-RedirectFrom '$from' is not a path such as /AIDashboard. Nothing was changed." }
+    if ($fromName -ieq $appName) { throw "-RedirectFrom '$from' is the dashboard's own address. Nothing was changed." }
+    if (Get-WebApplication -Site $SiteName -Name $fromName) { throw "-RedirectFrom '$from': /$fromName is an application in site '$SiteName'. Remove it in IIS Manager first (it may be the dashboard's old address), then run this again. Nothing was changed." }
+    $redirects += $fromName
 }
 $location = if ($appName) { "$SiteName/$appName" } else { $SiteName }
 $appItem = if ($appName) { "IIS:\Sites\$SiteName\$appName" } else { "IIS:\Sites\$SiteName" }
@@ -705,6 +726,25 @@ try {
     }
     # Start the app with IIS, not at the first visit: its background sender runs the alerts and digests.
     if (-not $appName) { Set-ItemProperty "IIS:\Sites\$SiteName" -Name applicationDefaults.preloadEnabled -Value $true }
+
+    # Old addresses that forward here: a folder holding only a redirect, as a virtual directory of the site.
+    foreach ($fromName in $redirects) {
+        $fromPath = Join-Path (Split-Path $PhysicalPath -Parent) "$fromName-redirect"
+        if (-not (Test-Path $fromPath)) { New-Item -ItemType Directory -Path $fromPath | Out-Null }
+        # $S is the rest of the address after /$fromName, $Q its query string with the question mark.
+        $redirectConfig = @"
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <system.webServer>
+    <httpRedirect enabled="true" destination="/$appName`$S`$Q" exactDestination="true" httpResponseStatus="Permanent" />
+  </system.webServer>
+</configuration>
+"@
+        Set-Content -Path (Join-Path $fromPath 'web.config') -Value $redirectConfig -Encoding utf8
+        if (-not (Get-WebVirtualDirectory -Site $SiteName -Name $fromName)) { New-WebVirtualDirectory -Site $SiteName -Name $fromName -PhysicalPath $fromPath | Out-Null }
+        else { Set-ItemProperty "IIS:\Sites\$SiteName\$fromName" -Name physicalPath -Value $fromPath }
+        Write-Host "    /$fromName forwards to /$appName"
+    }
 
     # Alerts also go to the Application log under this source; creating a source needs an administrator.
     if (-not [System.Diagnostics.EventLog]::SourceExists('Copilot Insights')) {

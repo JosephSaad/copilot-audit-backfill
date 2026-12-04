@@ -474,7 +474,7 @@ public sealed class AccessModel(PageServices s) : AdminPage(s)
         var workbenchOn = HttpContext.RequestServices.GetRequiredService<global::Governance.Web.Infrastructure.WorkbenchState>().On;
         /* Sections are ticked in their own step; the roles left are Organization, Admin and the Workbench's work roles. A
            persona role granted before is kept and listed, and no longer offered: a section with named people gives it. */
-        var offered = Roles.All.Where(r => r == Roles.Organization || r == Roles.Stories || r == Roles.Preview || (r == Roles.Admin && Viewer.IsAdmin) || (workbenchOn && Roles.IsWorkbench(r))).ToList();
+        var offered = Roles.All.Where(r => r == Roles.Organization || r == Roles.Stories || r == Roles.Preview || r == Roles.AdhocReporting || (r == Roles.Admin && Viewer.IsAdmin) || (workbenchOn && Roles.IsWorkbench(r))).ToList();
         var pagePicker = !Viewer.IsAdmin || !hasPages ? "" :
             "<fieldset class=\"roles\"><legend>Admin pages (none ticked: every page)</legend>" +
             string.Concat(AdminPages.Choices.Select(ap => $"<label><input type=\"checkbox\" name=\"adminPage\" value=\"{E(ap.Path)}\"/> {E(ap.Title)}</label>")) + "</fieldset>";
@@ -660,6 +660,14 @@ SELECT Principal, MAX(PrincipalName) FROM (SELECT Principal, PrincipalName FROM 
 
             var direct = held.Where(x => x.Via == "" && x.Grant.ProfileId is null).Select(x => RoleText(x.Grant)).Distinct().ToList();
             body.Append($"<p>Roles granted to the account directly: {(direct.Count == 0 ? "none" : E(string.Join(", ", direct)))}.</p>");
+            /* Administrators the site's configuration names are not grants: say so, or an administrator through it reads "none" above. */
+            var siteOptions = HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<InsightsOptions>>().Value;
+            var boot = siteOptions.BootstrapAdmins.Where(b => !string.IsNullOrWhiteSpace(b)).Select(b => b.Trim()).ToList();
+            if (boot.Any(b => string.Equals(b, upn, StringComparison.OrdinalIgnoreCase)))
+                body.Append("<p><b>Full administrator through the site's configuration</b>: their account is named in Insights:BootstrapAdmins (appsettings.Production.json on each web server). Remove it there, on every web server, to take Admin away.</p>");
+            else if (boot.Any(b => b.Contains('\\')))
+                body.Append($"<p>The site's configuration (Insights:BootstrapAdmins) also makes administrators of these Windows accounts and the members of these groups, with Windows sign-in: {E(string.Join(", ", boot.Where(b => b.Contains('\\'))))}. " +
+                            $"Admin in their menu without an Admin grant here comes from there, or from the Entra app role {E(siteOptions.Entra.BootstrapAdminRole)}.</p>");
             var viaProfiles = held.Where(x => x.Grant.ProfileId is not null).GroupBy(x => (x.Grant.ProfileId!.Value, x.Via!)).ToList();
             if (viaProfiles.Count > 0)
                 body.Append("<p>Through access profiles:</p><ul>" + string.Concat(viaProfiles.Select(g =>

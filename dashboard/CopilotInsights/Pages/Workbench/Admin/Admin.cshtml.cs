@@ -103,7 +103,7 @@ public class RolesModel(RegistryQueries registry, AdminQueries admin, RegistryCo
     public IReadOnlyList<AdminQueries.RoleOption> CentralRoles { get; private set; } = Array.Empty<AdminQueries.RoleOption>();
     public IReadOnlyList<AdminQueries.GroupMapRow> Groups { get; private set; } = Array.Empty<AdminQueries.GroupMapRow>();
     public bool CanAssign => Principal.Can(Permissions.RoleAssignCentral) || FirstOwner;
-    /// <summary>Nobody holds Platform Owner yet and the viewer is a Copilot Insights administrator: they name the first one.</summary>
+    /// <summary>Nobody holds Platform Owner yet and the viewer is an AI Insights administrator: they name the first one.</summary>
     public bool FirstOwner { get; private set; }
 
     public async Task OnGetAsync()

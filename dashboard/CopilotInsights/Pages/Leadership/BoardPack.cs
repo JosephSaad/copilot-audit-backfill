@@ -34,7 +34,7 @@ public sealed class BoardPackModel(PageServices s, Metrics metrics, OpsReports r
         var monthsTask = reports.LicenseMonthsAsync(Ctx);
         /* The pool is the whole tenant's: for the viewers License pool shows it to, the whole-organization view or the
            Licensing role. Every viewer of the board pack had it, whatever their part of the organization. */
-        var poolTask = Viewer.OrgWide || Viewer.Has(Roles.Licensing) ? ops.PoolAsync() : null;
+        var poolTask = WholeOrganizationView && (Viewer.OrgWide || Viewer.Has(Roles.Licensing)) ? ops.PoolAsync() : null;
         var countsTask = reports.ActionCountsAsync(Ctx);
         var nonHumanTask = CopilotInsights.Data.NonHuman.AllAsync(Db, S.Settings, Ctx.Scope("ld.UserKey"), Ctx.Args());
         /* Set against the period before only where the data covers all of it (see OpsReports.Covers): the board read
@@ -75,7 +75,7 @@ public sealed class BoardPackModel(PageServices s, Metrics metrics, OpsReports r
 
         Panels.Add(new("Print", new HtmlString(
             "<button type=\"button\" class=\"btn\" data-print>Print or save as PDF</button>" +
-            $"<p class=\"print-only\">Copilot Insights board pack: {E(Ctx.ScopeLabel)}, {E(Ctx.PeriodLabel)}. Printed {DateTime.Now:d MMM yyyy HH:mm}.</p>"),
+            $"<p class=\"print-only\">AI Insights board pack: {E(Ctx.ScopeLabel)}, {E(Ctx.PeriodLabel)}. Printed {DateTime.Now:d MMM yyyy HH:mm}.</p>"),
             "The navigation, filters and buttons are left off the printout.", "half no-print"));
 
         var tr = await trTask;
@@ -196,7 +196,7 @@ public sealed class BoardPackModel(PageServices s, Metrics metrics, OpsReports r
     /// </summary>
     async Task AiBillByMonthAsync()
     {
-        if (!(Viewer.OrgWide || Viewer.Has(Roles.Licensing)) || !await TableHasRowsAsync("audit.AiCostDay")) return;
+        if (!(WholeOrganizationView && (Viewer.OrgWide || Viewer.Has(Roles.Licensing))) || !await TableHasRowsAsync("audit.AiCostDay")) return;
         var m0 = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1).AddMonths(-6);
         var rows = await Db.QueryAsync<(DateTime Month, string Service, decimal Cost, string? Currency)>(@"
 SELECT DATEFROMPARTS(YEAR([Day]), MONTH([Day]), 1), Service, SUM(Cost), MAX(Currency)

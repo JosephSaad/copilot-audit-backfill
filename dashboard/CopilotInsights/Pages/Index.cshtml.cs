@@ -13,7 +13,7 @@ public sealed class IndexModel(PageServices s, CopilotInsights.Data.CostData cos
     /// Licenses on disabled accounts count).
     /// </summary>
     public List<StartQuestion> Questions { get; } = [];
-    public override string Title => "Copilot Insights";
+    public override string Title => "AI Insights";
     public override string Persona => "Start";
     public override bool UsesFilters => false;
     /// <summary>An administrator outside the dashboard's levels still starts here, with the Admin pages listed.</summary>
@@ -48,7 +48,7 @@ SELECT (SELECT d.[Date] FROM bi.DimDate AS d WHERE d.DateKey = (SELECT MAX(ud.Da
         catch (Microsoft.Data.SqlClient.SqlException) { /* a database not built yet: the page says nothing about dates */ }
         /* The questions first: working out Costs and savings' model writes the month's savings found, which the ledger line reads. */
         if (Viewer.Admitted && !NoAccess) await QuestionsAsync();
-        if (Viewer.Admitted && (Viewer.OrgWide || Viewer.Has(Roles.Licensing)))
+        if (Viewer.Admitted && Viewer.OrgWide)
             Ledger = await CopilotInsights.Data.SavingLedger.ReadAsync(Db);
     }
 
@@ -57,7 +57,7 @@ SELECT (SELECT d.[Date] FROM bi.DimDate AS d WHERE d.DateKey = (SELECT MAX(ud.Da
         try
         {
             /* Spend and return: Costs and savings' own model (kept, built ahead each morning), for those it is for. */
-            if ((Viewer.OrgWide || Viewer.Has(Roles.Licensing)) && Open("/leadership/costs", null, keepOrg: false) is { } costsUrl)
+            if (Viewer.OrgWide && Open("/leadership/costs", null, keepOrg: false) is { } costsUrl)
             {
                 var v = await costs.BuildAsync(Ctx);
                 if (v.Areas.Count > 0)

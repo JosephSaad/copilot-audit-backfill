@@ -162,7 +162,7 @@ public static class SeatDuplicateAdvice
 }
 
 /// <summary>
-/// Why a holder is missing data: where the manager chain breaks in Copilot Insights' directory and what on-premises AD
+/// Why a holder is missing data: where the manager chain breaks in AI Insights' directory and what on-premises AD
 /// said about them. Pure, for the tests.
 /// </summary>
 public static class SeatAuditWhy
@@ -213,14 +213,14 @@ public static class SeatAuditWhy
         AdFailed => "Reading on-premises AD failed: the error is in this web server's Windows Application log.",
         AdNotFound => "No AD account has this sign-in as its userPrincipalName in the Global Catalog.",
         AdNoManager => "Their AD account has no manager: set it in AD.",
-        AdManagerMissing => "Their AD manager is not in Copilot Insights' nightly directory.",
+        AdManagerMissing => "Their AD manager is not in AI Insights' nightly directory.",
         AdManagerNotUnderTop => "Their AD manager is in the directory, but that manager's chain does not reach the top.",
         EntraUnavailable => "This web server has no Microsoft Graph connection (the Workbench's Tenant section and certificate).",
         EntraRefused => "Grant the Workbench's app the Microsoft Graph application permission User.Read.All (admin consent).",
         EntraFailed => "Reading Entra ID failed: the error is in this web server's Windows Application log.",
         EntraNotFound => "No Entra ID user has this sign-in.",
         EntraNoManager => "Their Entra ID account has no manager (it comes from on-premises AD through Entra Connect).",
-        EntraNotInDirectory => "Entra ID has a manager chain, but none of those managers is in Copilot Insights' nightly directory: the directory load misses that part of the organization.",
+        EntraNotInDirectory => "Entra ID has a manager chain, but none of those managers is in AI Insights' nightly directory: the directory load misses that part of the organization.",
         _ => "",
     };
 
@@ -232,11 +232,11 @@ public static class SeatAuditWhy
         "FAILED" => (EntraFailed, "Entra ID could not be read (the error is in this server's Application log)."),
         _ when person is null => (EntraNotFound, "Not found in Entra ID."),
         _ when person.Managers.Count == 0 => (EntraNoManager, "In Entra ID with no manager."),
-        _ => (EntraNotInDirectory, $"Entra ID's chain ({string.Join(" > ", person.Managers.AsEnumerable().Reverse().Select(m => m.DisplayName ?? m.UserPrincipalName))}) has nobody in Copilot Insights' directory."),
+        _ => (EntraNotInDirectory, $"Entra ID's chain ({string.Join(" > ", person.Managers.AsEnumerable().Reverse().Select(m => m.DisplayName ?? m.UserPrincipalName))}) has nobody in AI Insights' directory."),
     };
 
     /// <summary>
-    /// <paramref name="directory"/> is the chain Copilot Insights' directory gave (the holder first, empty when not in it),
+    /// <paramref name="directory"/> is the chain AI Insights' directory gave (the holder first, empty when not in it),
     /// <paramref name="stopManager"/> the manager of its last person when that manager is not in the directory.
     /// <paramref name="adState"/> is null when AD was not asked, else "UNAVAILABLE", "FAILED" or "READ";
     /// <paramref name="adManager"/> the AD manager's sign-in when AD found the person (empty string: found, no manager);
@@ -248,10 +248,10 @@ public static class SeatAuditWhy
         if (string.IsNullOrWhiteSpace(upn)) return (NoSignIn, null, "The seat read has no sign-in for this member, so the directory cannot be searched.");
         static string Who(SeatAuditRules.Person p) => p.Name ?? p.Upn;
         string kind, text;
-        if (directory.Count == 0) { kind = NotInDirectory; text = "Not in Copilot Insights' directory."; }
+        if (directory.Count == 0) { kind = NotInDirectory; text = "Not in AI Insights' directory."; }
         else if (directory[^1].Level is int && expectedLevel is int el) { kind = LevelGap; text = $"Their chain reaches the top, but nobody in it is at level {el}: {string.Join(" > ", directory.Reverse().Select(p => $"{Who(p)} (level {p.Level?.ToString() ?? "?"})"))}."; }
-        else if (directory.Count == 1 && stopManager is null) { kind = NoManager; text = "In Copilot Insights' directory with no manager."; }
-        else if (stopManager is not null) { kind = ManagerMissing; text = directory.Count == 1 ? $"Their manager {stopManager} is not in Copilot Insights' directory." : $"Their chain stops at {Who(directory[^1])}, whose manager {stopManager} is not in Copilot Insights' directory."; }
+        else if (directory.Count == 1 && stopManager is null) { kind = NoManager; text = "In AI Insights' directory with no manager."; }
+        else if (stopManager is not null) { kind = ManagerMissing; text = directory.Count == 1 ? $"Their manager {stopManager} is not in AI Insights' directory." : $"Their chain stops at {Who(directory[^1])}, whose manager {stopManager} is not in AI Insights' directory."; }
         else { kind = NotUnderTop; text = $"Their chain ends at {Who(directory[^1])}, who has no manager and is not the top of the organization."; }
 
         if (adState is null) return (kind, null, text);
@@ -263,7 +263,7 @@ public static class SeatAuditWhy
             default:
                 if (adManager is null) { adKind = AdNotFound; adText = "Not found in on-premises AD by this sign-in."; }
                 else if (adManager.Length == 0) { adKind = AdNoManager; adText = "In on-premises AD with no manager."; }
-                else if (adChain.Count == 0) { adKind = AdManagerMissing; adText = $"Their AD manager {adManager} is not in Copilot Insights' directory."; }
+                else if (adChain.Count == 0) { adKind = AdManagerMissing; adText = $"Their AD manager {adManager} is not in AI Insights' directory."; }
                 else if (adChain[^1].Level is int && expectedLevel is int al) { adKind = LevelGap; adText = $"Their AD manager {Who(adChain[0])}'s chain reaches the top, but nobody in it is at level {al}."; }
                 else
                 {
@@ -348,7 +348,7 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
         catch (Exception ex)
         {
             read = false;
-            Incident.Note(log, ex, "reading manager chains from Copilot Insights' directory for the hierarchy audit");
+            Incident.Note(log, ex, "reading manager chains from AI Insights' directory for the hierarchy audit");
         }
 
         async Task ReadChainsAsync(IEnumerable<string> roots)
@@ -405,20 +405,20 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
                         filled++;
                     }
                 }
-                notes.Add($"{blank.Count:N0} holders have no manager in Copilot Insights' directory. On-premises AD found {people.Count:N0} of them"
+                notes.Add($"{blank.Count:N0} holders have no manager in AI Insights' directory. On-premises AD found {people.Count:N0} of them"
                           + (byOwn > 0 ? $" ({byOwn:N0} under another sign-in, which the directory knows)" : "") + $" and gave a manager chain for {filled:N0}.");
             }
             catch (Exception ex)
             {
                 adState = "FAILED";
-                notes.Add($"{blank.Count:N0} holders have no manager in Copilot Insights' directory, and on-premises AD could not be read for them (the error is in this web server's Windows Application log).");
+                notes.Add($"{blank.Count:N0} holders have no manager in AI Insights' directory, and on-premises AD could not be read for them (the error is in this web server's Windows Application log).");
                 Incident.Note(log, ex, "reading managers from on-premises AD for the hierarchy audit");
             }
         }
         else if (blank.Count > 0)
         {
             adState = "UNAVAILABLE";
-            notes.Add($"{blank.Count:N0} holders have no manager in Copilot Insights' directory, and on-premises AD cannot be read from this server.");
+            notes.Add($"{blank.Count:N0} holders have no manager in AI Insights' directory, and on-premises AD cannot be read from this server.");
         }
 
         // Still not placed: Entra ID, whose manager chain is the one Teams shows.

@@ -99,7 +99,7 @@ public sealed class InsightsOptions
     public string? Tagline { get; set; } = DefaultTagline;
 
     /// <summary>The tagline when the configuration names none.</summary>
-    public const string DefaultTagline = "The ledger of AI use, cost and control, kept in your own SQL Server";
+    public const string DefaultTagline = "The ledger of AI use, cost and control";
 
     /// <summary>
     /// Several Microsoft 365 tenants, each with its own Copilot database: a name and a connection

@@ -15,6 +15,8 @@ namespace CopilotInsights.Pages.Forecasting;
 /// </summary>
 public sealed class CreditCommitmentModel(PageServices s, CreditChargeData data) : InsightsPage(s)
 {
+    /* The whole tenant's figures: only for a viewer who sees the whole organization (levels 1 and 2, the Organization or Ad hoc reporting role). */
+    public override bool NeedsWholeOrganization => true;
     public override string Title => "Credit commitment";
     public override string Persona => "Forecasting";
     public override string? OwnWindow => "the commitment's term";
@@ -24,11 +26,6 @@ public sealed class CreditCommitmentModel(PageServices s, CreditChargeData data)
     protected override async Task BuildAsync()
     {
         ShowDone();
-        if (!Viewer.OrgWide && !Viewer.Has(Roles.Licensing))
-        {
-            Notice = "A commitment is the whole tenant's, so this page needs the whole-organization view or the Licensing role.";
-            return;
-        }
         if (!await data.CommitmentsReadyAsync() || !await data.ReadyAsync())
         {
             Notice = await NotSetUpAsync("Commitments cannot be recorded here yet", "2.7.2", "dash.CreditCommitment", "dash.CreditRoute", "audit.PowerPlatformCreditDay");

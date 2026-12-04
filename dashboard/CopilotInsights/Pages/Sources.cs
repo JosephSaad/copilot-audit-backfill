@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Html;
 namespace CopilotInsights.Pages;
 
 /// <summary>
-/// Data sources: what the ledger is built from, for anyone the dashboard lets in. One card a source: whether it is
+/// Data sources: what the ledger is built from, for administrators. One card a source: whether it is
 /// connected, its last load, the newest day it holds, the reports it opens (those the viewer may open), and for one not
 /// connected, what it would add and what it needs. It names no person. Administrators keep Admin › Health for the
 /// detail (steps, timings, certificates), which the page links to for them.
@@ -15,6 +15,8 @@ public sealed class SourcesModel(PageServices s) : InsightsPage(s)
     public override string Title => "Data sources";
     public override string Persona => "Coverage";
     public override bool UsesFilters => false;
+    public override bool AdminsOnly => true;
+    public override bool OpenToAdmins => true;
     public override string Intro => "What these reports are built from: each source, whether it is connected and how current it is, and what it opens. A source not connected yet says what it would add and what it needs.";
 
     protected override async Task BuildAsync()
