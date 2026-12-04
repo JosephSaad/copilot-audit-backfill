@@ -261,8 +261,8 @@
                 }
             }
             @* A chart in a half or third panel is drawn narrower, so its text is the size it is in a full panel. *@
-            @(body is CopilotInsights.Charts.ChartSvg chart && (p.Size != "full" || narrow)
-                ? new Microsoft.AspNetCore.Html.HtmlString(chart.Render(narrow ? 320 : p.Size.Contains("third") ? 360 : 440))
+            @(body is CopilotInsights.Charts.ChartSvg chart
+                ? new Microsoft.AspNetCore.Html.HtmlString(Model.AnchoredAt(p.Size != "full" || narrow ? chart.Render(narrow ? 320 : p.Size.Contains("third") ? 360 : 440) : chart.Value ?? "", id))
                 : body)
         </section>
     }

@@ -306,13 +306,19 @@ public abstract class InsightsPage(PageServices s) : PageModel
     /// <summary>The address of one of this page's tabs: the page, the tab, and the tenant where there are several.</summary>
     public string TabHref(string key) => Request.Path + "?tab=" + Uri.EscapeDataString(key) + TenantQuery;
 
-    /// <summary>The panels with their ids, and their HTML carrying the id where it loads this page again (<see cref="PanelLinks"/>).</summary>
+    /// <summary>
+    /// The panels with their ids, and their HTML carrying the id where it loads this page again (<see cref="PanelLinks"/>).
+    /// A chart stays a chart: the view draws it at its panel's width first, then asks for the same (<see cref="AnchoredAt"/>).
+    /// </summary>
     public IReadOnlyList<(Panel Panel, string Id, IHtmlContent Body)> PanelsShown()
     {
         var ids = PanelLinks.Ids(Panels.Select(p => (p.Id, p.Title)));
-        return Panels.Select((p, i) => (p, ids[i], p.Body is HtmlString { Value: { } html }
-            ? new HtmlString(PanelLinks.Anchor(html, ids[i], Request.Path, Request.PathBase)) : p.Body)).ToList();
+        return Panels.Select((p, i) => (p, ids[i], p.Body is HtmlString { Value: { } html } and not Charts.ChartSvg
+            ? new HtmlString(AnchoredAt(html, ids[i])) : p.Body)).ToList();
     }
+
+    /// <summary>HTML of the panel with this id, carrying the id where it loads this page again.</summary>
+    public string AnchoredAt(string html, string id) => PanelLinks.Anchor(html, id, Request.Path, Request.PathBase);
     /// <summary>Privacy mode: pages that name people are refused (see Settings.PrivacyModeAsync).</summary>
     public bool PrivacyMode { get; private set; }
     /// <summary>Set when the data is older than the freshness limit: a banner on every page.</summary>

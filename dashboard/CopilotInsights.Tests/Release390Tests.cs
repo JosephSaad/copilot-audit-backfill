@@ -129,6 +129,11 @@ public class Release390Tests
         Assert.Contains("StartsWith(\"__\"", Read("Infrastructure", "AuditChange.cs"));
         var view = Read("Pages", "Shared", "_Report.cshtml");
         Assert.Contains("<section class=\"panel @p.Size\" id=\"@id\">", view);
+        /* A chart stays a chart on its way to the view, which draws it narrower in a half or third panel: handed over as
+           plain HTML it was drawn at full width and its text shrank with it. */
+        Assert.Contains("p.Body is HtmlString { Value: { } html } and not Charts.ChartSvg", page);
+        Assert.Contains("body is CopilotInsights.Charts.ChartSvg chart", view);
+        Assert.Contains("chart.Render(narrow ? 320 : p.Size.Contains(\"third\") ? 360 : 440)", view);
         Assert.Contains("role=\"status\"", view);
     }
 
