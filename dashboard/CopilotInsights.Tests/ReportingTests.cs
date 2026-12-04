@@ -127,11 +127,11 @@ public class ChartTests
 public class BrowserTitleTests
 {
     [Theory]
-    [InlineData("Adoption", "Adoption · Copilot Insights")]
-    [InlineData("Copilot Insights", "Copilot Insights")]   // the home page: the name once
-    [InlineData(" Copilot Insights ", "Copilot Insights")]
-    [InlineData(null, "Copilot Insights")]                  // a page that is not a report
-    [InlineData("", "Copilot Insights")]
+    [InlineData("Adoption", "Adoption · AI Insights")]
+    [InlineData("AI Insights", "AI Insights")]   // the home page: the name once
+    [InlineData(" AI Insights ", "AI Insights")]
+    [InlineData(null, "AI Insights")]                  // a page that is not a report
+    [InlineData("", "AI Insights")]
     public void The_product_name_appears_once(string? title, string expected) =>
         Assert.Equal(expected, InsightsPage.BrowserTitle(title));
 }

@@ -19,6 +19,8 @@ public sealed class SpendLimitsModel(PageServices s, SpendLimitData data) : Insi
     public override string Persona => "Forecasting";
     public override bool UsesTeam => false;
     public override bool CountsWholeOrganization => true;
+    /* The whole tenant's figures: only for a viewer who sees the whole organization (levels 1 and 2, the Organization or Ad hoc reporting role). */
+    public override bool NeedsWholeOrganization => true;
     public override string? OwnWindow => "each limit's own period";
     public override string Intro => "Each spending limit set on AI, where it is set, beside what has been spent against it: Copilot spending policies, the AI gateway's token limits, GitHub budgets, and limits entered here. " +
         "Which will be reached before their period ends, and what each should be next quarter. The dashboard never changes a limit: an administrator does, where it lives.";

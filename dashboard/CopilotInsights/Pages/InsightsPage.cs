@@ -219,7 +219,7 @@ public abstract class InsightsPage(PageServices s) : PageModel
     public abstract string Title { get; }
     public abstract string Persona { get; }
 
-    public const string Product = "Copilot Insights";
+    public const string Product = "AI Insights";
 
     /// <summary>The browser tab's title: the page, then the product, and the product once where the page is named after it.</summary>
     public static string BrowserTitle(string? title) =>
@@ -229,6 +229,8 @@ public abstract class InsightsPage(PageServices s) : PageModel
     public virtual bool AdminOnly => false;
     /// <summary>A page that shows no usage data and that an administrator outside the dashboard's levels may still open (the start page).</summary>
     public virtual bool OpenToAdmins => false;
+    /// <summary>A page for anyone with an Admin page, and no one else (not a page of the Admin section itself).</summary>
+    public virtual bool AdminsOnly => false;
     public virtual bool UsesFilters => true;
     /// <summary>
     /// A page whose figures do not follow the period filter says what window they use instead,
@@ -241,6 +243,10 @@ public abstract class InsightsPage(PageServices s) : PageModel
     /// page with a window of its own says it in <see cref="OwnWindow"/> instead.
     /// </summary>
     public virtual bool UsesPeriod => true;
+    /// <summary>A box shown beside the period box (Agent inventory's calendar month), built with the page; null for none.</summary>
+    public virtual HtmlString? BesidePeriod => null;
+    /// <summary>The address value <see cref="BesidePeriod"/>'s box sets, which the filter bar then does not also carry as a hidden value.</summary>
+    public virtual string? BesidePeriodKey => null;
     /// <summary>
     /// Whether the part of the organization chosen (Look inside a team) changes this page's figures. False for a
     /// page that is the whole tenant's whatever is picked, such as the license pool: the team box, and the links down
@@ -249,6 +255,13 @@ public abstract class InsightsPage(PageServices s) : PageModel
     public virtual bool UsesTeam => true;
     /// <summary>The page counts the whole organization whoever opens it (3.4.0): its email says so, not the viewer's part.</summary>
     public virtual bool CountsWholeOrganization => false;
+    /// <summary>
+    /// The page's figures are the whole organization's and cannot be cut to a part of it (the Azure bill, every unit's
+    /// tokens): it opens only to a viewer with organization-level access looking at the whole organization.
+    /// </summary>
+    public virtual bool NeedsWholeOrganization => false;
+    /// <summary>Whether the viewer sees the whole organization: organization-level access, and no team chosen inside it.</summary>
+    protected bool WholeOrganizationView => Ctx.Root is null;
 
     /// <summary>A role page that privacy mode still allows: it is about one person, on request (a data-subject request).</summary>
     public virtual bool AllowedInPrivacyMode => false;
@@ -445,6 +458,10 @@ END");
             Denied = "This report is not open to you. An administrator can give you a preview of it in Admin › Access.";
         else if (turnedOff) Denied = "This report is turned off. An administrator can turn it back on in Admin › Reports shown.";
         else if (!Viewer.Admitted && !(AdminOnly ? Viewer.CanAdmin(Request.Path) : OpenToAdmins && Viewer.AnyAdmin)) Denied = LimitRefusal(Viewer);
+        else if (NeedsWholeOrganization && Ctx.Root is not null)
+            Denied = Viewer.OrgWide ? "This page counts the whole organization. Choose the whole organization rather than a team inside it."
+                : "This page counts the whole organization, so it needs organization-level access. An administrator can give it in Admin › Access.";
+        else if (AdminsOnly && !Viewer.AnyAdmin) Denied = "This page is for dashboard administrators.";
         else if (AdminOnly && !Viewer.CanAdmin(Request.Path))
             Denied = Viewer.AnyAdmin ? "This Admin page is not one of those your Admin role covers. A full administrator can add it in Admin › Access." : "This page is for dashboard administrators.";
         else if (!Nav.SectionOpen(Request.Path, Viewer, HiddenReports) && Nav.SectionOf(Request.Path) is { Key: not null } g)
@@ -452,7 +469,7 @@ END");
         else if (RequiredRole is not null && PrivacyMode && !AllowedInPrivacyMode)
             Denied = "Privacy mode is on, so no page names anyone. An administrator sets it in Admin › Privacy and retention.";
         else if (RequiredRole is not null && !Viewer.Has(RequiredRole))
-            Denied = $"This page lists named people, so it needs the {RequiredRole} role. {Roles.Describe[RequiredRole]} An administrator can grant it.";
+            Denied = $"This page lists named people, so it needs the {Roles.Title(RequiredRole)} role. {Roles.Describe[RequiredRole]} An administrator can grant it.";
         Stale = await S.Freshness.BannerAsync();
         if (UsesFilters) await LoadMarkersAsync();
         /* An information icon on every field of the forms this page writes (see FieldTips). */

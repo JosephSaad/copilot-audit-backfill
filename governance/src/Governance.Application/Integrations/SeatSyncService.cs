@@ -209,12 +209,13 @@ public sealed class SeatSyncService(Db db, ISeatLicenseApi api, FindingWriter fi
     /// <summary>
     /// The seat groups' members, from Entra (Microsoft Graph) or on-premises AD as Seats.GroupMembersFrom says. With AUTO,
     /// a group read Graph refuses (no GroupMember.Read.All) is read from AD instead, for this group and the rest of the run,
-    /// when it is an on-premises group and the server can read AD.
+    /// when it is an on-premises group and the server can read AD. Microsoft groups for reporting are not seat groups:
+    /// the job server's nightly run reads them, with an app of their own.
     /// </summary>
     private async Task<int> ReadGroupsAsync(long runId, DateTime today, List<string> notes, SeatSettings settings, CancellationToken ct)
     {
         var groups = (await db.InTransactionAsync(u => u.QueryAsync<GroupRow>(
-            "SELECT SeatGroupId, EntraGroupId, AdObjectGuid, DisplayName, Purpose, Source FROM core.SeatGroup WHERE EffectiveFrom <= @today AND (EffectiveTo IS NULL OR EffectiveTo >= @today)",
+            "SELECT SeatGroupId, EntraGroupId, AdObjectGuid, DisplayName, Purpose, Source FROM core.SeatGroup WHERE EffectiveFrom <= @today AND (EffectiveTo IS NULL OR EffectiveTo >= @today) AND Purpose <> 'REPORTING'",
             new { today }), ct)).ToList();
         var mode = AdGroups.Mode(settings.GroupMembersFrom);
         var useAd = mode == AdGroups.FromAd;

@@ -32,10 +32,11 @@ public sealed class CostsModel(PageServices s, CostData costs) : InsightsPage(s)
 
     protected override async Task BuildAsync()
     {
-        /* The company's spend is not any one team's: whole-organization viewers, and the Licensing role, see it. */
-        if (!Viewer.OrgWide && !Viewer.Has(Roles.Licensing))
+        /* The company's spend is not any one team's: only a viewer looking at the whole organization sees it (organization-level access, or the Licensing role with it). */
+        if (!WholeOrganizationView || !Viewer.OrgWide && !Viewer.Has(Roles.Licensing))
         {
-            Notice = "This page shows the whole organization's spend on AI and automation, so it is for people who see the whole organization, or who hold the Licensing role. An administrator can grant either in Admin › Access.";
+            Notice = Viewer.OrgWide ? "This page shows the whole organization's spend on AI and automation. Choose the whole organization rather than a team inside it."
+                : "This page shows the whole organization's spend on AI and automation, so it needs organization-level access. An administrator can give it in Admin › Access.";
             return;
         }
         var v = await costs.BuildAsync(Ctx);

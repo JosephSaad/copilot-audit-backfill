@@ -12,14 +12,14 @@
     }
     @if (Model.SeatsOnly)
     {
-        <p>Copilot seats shows every line of business to FinOps, the Platform Owner and auditors, and one line of business to its own business owner and seat admins. Central roles are given on Workbench settings › Workbench roles; a line of business's roles on its page under Lines of business. <help>While nobody holds the Platform Owner role, a Copilot Insights administrator may name one, themselves included, on Workbench roles. The Ownership registry section (Admin › Access) is needed as well.</help></p>
+        <p>Copilot seats shows every line of business to FinOps, the Platform Owner and auditors, and one line of business to its own business owner and seat admins. Central roles are given on Workbench settings › Workbench roles; a line of business's roles on its page under Lines of business. <help>While nobody holds the Platform Owner role, an AI Insights administrator may name one, themselves included, on Workbench roles. The Ownership registry section (Admin › Access) is needed as well.</help></p>
         @if (admin)
         {
             <p><a class="btn" href="/workbench/Admin/Roles">Workbench roles</a> <a class="btn btn-ghost" href="/workbench/Registry/FundingOwners">Lines of business</a></p>
         }
         else
         {
-            <p><a class="btn" href="~/">Back to Copilot Insights</a></p>
+            <p><a class="btn" href="~/">Back to AI Insights</a></p>
         }
     }
     else
@@ -32,7 +32,7 @@
         }
         else
         {
-            <p><a class="btn" href="~/">Back to Copilot Insights</a></p>
+            <p><a class="btn" href="~/">Back to AI Insights</a></p>
         }
     }
 </div>

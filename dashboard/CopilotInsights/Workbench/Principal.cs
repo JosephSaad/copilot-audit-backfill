@@ -27,7 +27,7 @@ public static class Policies
     /// </summary>
     public const string SeatRead = "SeatRead";
 
-    /// <summary>The Copilot seat reports and the hierarchy mapping: auditors, central roles, Copilot Insights administrators and the Platform Owner.</summary>
+    /// <summary>The Copilot seat reports and the hierarchy mapping: auditors, central roles, AI Insights administrators and the Platform Owner.</summary>
     public const string SeatReports = "SeatReports";
 }
 
@@ -43,7 +43,7 @@ public sealed class WebPrincipal : ICurrentPrincipal
     public Guid PublicId { get; set; }
     public bool IsCentral { get; set; }
     public IReadOnlyList<RoleGrant> Roles { get; set; } = Array.Empty<RoleGrant>();
-    /// <summary>The Workbench page roles (AppRoles), from the person's Copilot Insights grants (<see cref="PrincipalLoader.PageRoles"/>).</summary>
+    /// <summary>The Workbench page roles (AppRoles), from the person's AI Insights grants (<see cref="PrincipalLoader.PageRoles"/>).</summary>
     public IReadOnlySet<string> AppRoles { get; set; } = new HashSet<string>();
     public IReadOnlySet<string> Permissions { get; set; } = new HashSet<string>();
     public IReadOnlyDictionary<int, IReadOnlySet<string>> ScopedPermissions { get; set; } = new Dictionary<int, IReadOnlySet<string>>();
@@ -53,14 +53,14 @@ public sealed class WebPrincipal : ICurrentPrincipal
     /// <summary>Development only: the signed-in person (not a persona) is an Insights administrator and may act as a test persona.</summary>
     public bool CanActAs { get; set; }
     public bool HasCentral(params string[] roles) => roles.Any(r => Roles.Any(g => g.RoleCode == r));
-    /// <summary>Opens the Ownership and approvals pages (the section granted in Copilot Insights, or a central role or Admin).</summary>
+    /// <summary>Opens the Ownership and approvals pages (the section granted in AI Insights, or a central role or Admin).</summary>
     public bool SeesOwnership => AppRoles.Contains(Governance.Domain.AppRoles.User) || AppRoles.Contains(Governance.Domain.AppRoles.Central) || AppRoles.Contains(Governance.Domain.AppRoles.Admin);
-    /// <summary>Opens the Ownership registry's pages (the section granted in Copilot Insights, or a central role or Admin).</summary>
+    /// <summary>Opens the Ownership registry's pages (the section granted in AI Insights, or a central role or Admin).</summary>
     public bool SeesRegistry => AppRoles.Contains(Governance.Domain.AppRoles.Registry) || AppRoles.Contains(Governance.Domain.AppRoles.Central) || AppRoles.Contains(Governance.Domain.AppRoles.Admin);
 }
 
 /// <summary>
-/// Maps the person Copilot Insights signed in (Windows or Entra ID) to sec.Person, creating it on first visit, and
+/// Maps the person AI Insights signed in (Windows or Entra ID) to sec.Person, creating it on first visit, and
 /// loads their Workbench roles. Which Workbench pages they may open comes from their Insights grants (Admin › Access);
 /// the work they may do on those pages (RACI roles, delegations, LOB seat admin) from the Workbench's own records.
 /// </summary>

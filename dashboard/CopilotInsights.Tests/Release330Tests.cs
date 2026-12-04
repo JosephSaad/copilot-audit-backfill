@@ -59,7 +59,7 @@ public class Release330Tests
         Assert.Contains("definition NOT LIKE N'%''Platforms''%'", sql);
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(sql, "'Preview', 'Stories', 'Platforms'\\)\\);").Count);
         var m = Repo("tools", "Invoke-CopilotMaintenance.ps1");
-        Assert.Contains("'Stories', 'Platforms')][string] $Role", m);
+        Assert.Contains("'Stories', 'Platforms', 'AdhocReporting')][string] $Role", m);
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(m, "'governance', 'platforms', 'wb-ownership'").Count);
     }
 

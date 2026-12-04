@@ -114,7 +114,8 @@ namespace CopilotInsights.Pages.Compliance
     {
         public override string Title => "Person record";
         public override string Persona => "Compliance";
-        public override string? RequiredRole => Roles.Compliance;
+        /* Listed under Compliance and Ad hoc reporting: either role opens it. */
+        public override string? RequiredRole => Viewer?.Has(Roles.AdhocReporting) == true && !Viewer.Has(Roles.Compliance) ? Roles.AdhocReporting : Roles.Compliance;
         public override bool AllowedInPrivacyMode => true;
         /* The box offers people with Copilot records, in the part of the organization the viewer may see. */
         public override CopilotInsights.Data.LookupKind Lookup => CopilotInsights.Data.LookupKind.People;

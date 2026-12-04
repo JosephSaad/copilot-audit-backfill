@@ -16,6 +16,8 @@ public sealed class AgentPoliciesModel(PageServices s, AgentPolicies data, OpsRe
     public override string Persona => "AI apps and controls";
     public override bool UsesTeam => false;
     public override bool CountsWholeOrganization => true;
+    /* The whole tenant's figures: only for a viewer who sees the whole organization (levels 1 and 2, the Organization or Ad hoc reporting role). */
+    public override bool NeedsWholeOrganization => true;
     public override string? OwnWindow => "today";
     public override string Intro => "Rules over the organization's Copilot Studio agents, checked every night: no owner, unused, costly for few people, shared and not certified. " +
         "Each match is a proposal an administrator approves or rejects: tell the owner, quarantine the agent, or give an orphaned agent to its former owner's manager. Nothing here deletes an agent.";

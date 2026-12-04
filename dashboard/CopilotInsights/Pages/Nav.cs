@@ -2,7 +2,8 @@ using CopilotInsights.Infrastructure;
 
 namespace CopilotInsights.Pages;
 
-public sealed record NavPage(string Title, string Path, string? Role = null, bool Admin = false, bool ManyTenants = false, bool InPrivacy = false);
+/// <summary>A page of the menu. WholeOrg: its figures are the whole organization's only, so it is offered to organization-level access alone.</summary>
+public sealed record NavPage(string Title, string Path, string? Role = null, bool Admin = false, bool ManyTenants = false, bool InPrivacy = false, bool WholeOrg = false);
 /// <summary>A section of the menu. Its Key is what a grant opens (Admin › Access); without a grant that opens it, the whole section is hidden and refused.</summary>
 public sealed record NavGroup(string Persona, string Who, IReadOnlyList<NavPage> Pages, string? Role = null, string? Key = null)
 {
@@ -55,15 +56,15 @@ public static class Nav
     public static readonly IReadOnlyList<NavGroup> Groups =
     [
         new("Leadership", "Executives and department heads", [
-            new("Daily brief", "/leadership/brief"), new("Overview", "/leadership"), new("What to act on", "/leadership/act"), new("Organization", "/leadership/org"), new("Compare two teams", "/leadership/compare"), new("Group overview", "/group", ManyTenants: true),
-            new("Apps and agents", "/leadership/mix"), new("Use cases", "/leadership/usecases"), new("Value and time saved", "/leadership/value"), new("Costs and savings", "/leadership/costs"), new("AI spend across Azure", "/leadership/ai-spend"), new("Copilot reservations", "/leadership/reservations"), new("Credit chargeback", "/leadership/credit-chargeback"), new("Model tokens by business unit", "/leadership/model-tokens"),
+            new("Daily brief", "/leadership/brief"), new("Overview", "/leadership"), new("What to act on", "/leadership/act"), new("Organization", "/leadership/org"), new("Group overview", "/group", ManyTenants: true),
+            new("Apps and agents", "/leadership/mix"), new("Use cases", "/leadership/usecases"), new("Value and time saved", "/leadership/value"), new("Costs and savings", "/leadership/costs", WholeOrg: true), new("AI spend across Azure", "/leadership/ai-spend", WholeOrg: true), new("Copilot reservations", "/leadership/reservations"), new("Credit chargeback", "/leadership/credit-chargeback"), new("Model tokens by business unit", "/leadership/model-tokens", WholeOrg: true),
             new("Board pack", "/leadership/boardpack"), new("How figures are calculated", "/leadership/assumptions")], Key: Sections.Leadership),
         new("Adoption", "Copilot program leads", [
             new("Funnel and trend", "/adoption"), new("Usage by license", "/adoption/by-license", Roles.Adoption), new("Departments", "/adoption/departments"),
             new("Retention and habit", "/adoption/retention"), new("Retention by license month", "/adoption/cohorts"), new("New joiners", "/adoption/onboarding"), new("Not started", "/adoption/not-started", Roles.Adoption),
             new("Targets", "/adoption/targets"), new("Drops and spikes", "/adoption/anomalies")], Roles.Adoption, Sections.Adoption),
         new("Licensing", "Licensing, IT asset management and FinOps", [
-            new("License inventory", "/licensing"), new("License pool", "/licensing/pool"), new("License changes", "/licensing/changes"),
+            new("License inventory", "/licensing"), new("License pool", "/licensing/pool", WholeOrg: true), new("License changes", "/licensing/changes"),
             new("Chargeback", "/licensing/chargeback"), new("Demand for licenses", "/licensing/demand"), new("Agent 365 sizing", "/licensing/agent-365"),
             new("Unused licenses", "/licensing/unused", Roles.Licensing), new("Use ranking", "/licensing/ranking", Roles.Licensing),
             new("Better on pay-as-you-go", "/licensing/payg", Roles.Licensing), new("Swap list", "/licensing/swap", Roles.Licensing),
@@ -86,7 +87,7 @@ public static class Nav
             new("Engagement", "/enablement"), new("Conversation depth", "/enablement/depth"), new("Training effect", "/enablement/training"),
             new("Champions", "/enablement/champions", Roles.Enablement), new("People by engagement", "/enablement/people", Roles.Enablement)], Roles.Enablement, Sections.Enablement),
         new("Forecasting", "Finance, licensing and program leads", [
-            new("Forecast", "/forecasting"), new("License optimization", "/forecasting/optimize"), new("Budget and renewal", "/forecasting/budget"), new("Credit commitment", "/forecasting/credit-commitment"), new("Spend limits", "/forecasting/spend-limits"),
+            new("Forecast", "/forecasting"), new("License optimization", "/forecasting/optimize"), new("Budget and renewal", "/forecasting/budget", WholeOrg: true), new("Credit commitment", "/forecasting/credit-commitment", WholeOrg: true), new("Spend limits", "/forecasting/spend-limits", WholeOrg: true),
             new("Upgrade, train or revoke", "/forecasting/actions", Roles.Licensing), new("Rollout waves", "/forecasting/waves", Roles.Licensing),
             new("License action outcomes", "/forecasting/outcomes", Roles.Licensing)], Roles.Licensing, Sections.Forecasting),
         new("Regions", "Country, office and site leads", [
@@ -96,13 +97,18 @@ public static class Nav
         new("App owners", "Microsoft 365 workload owners", [
             new("Apps", "/apps"), new("App detail", "/apps/detail")], Key: Sections.AppOwners),
         new("AI apps and controls", "Models, AI apps beyond Copilot and agent policies", [
-            new("Models and controls", "/governance"), new("AI apps beyond Copilot", "/governance/ai-apps"), new("AI resource detail", "/governance/ai-apps/resource"), new("Agent policies", "/governance/agent-policies")], Key: Sections.Governance),
+            new("Models and controls", "/governance"), new("AI apps beyond Copilot", "/governance/ai-apps", WholeOrg: true), new("AI resource detail", "/governance/ai-apps/resource", WholeOrg: true), new("Agent policies", "/governance/agent-policies", WholeOrg: true)], Key: Sections.Governance),
         /* AI platforms: the Foundry and GitHub Copilot platform teams' section. Its own grant gives them exactly these pages;
            AI apps beyond Copilot and a resource's detail are listed here too, as in AI apps and controls. */
         new("AI platforms", "Teams running Foundry and GitHub Copilot", [
-            new("Foundry overview", "/platforms/foundry"), new("Foundry deployments", "/platforms/foundry/deployments"), new("Foundry posture", "/platforms/foundry/posture"),
-            new("GitHub Copilot overview", "/platforms/github"), new("GitHub Copilot seats", "/platforms/github/seats", Roles.Platforms), new("GitHub Copilot posture", "/platforms/github/posture"),
-            new("AI apps beyond Copilot", "/governance/ai-apps"), new("AI resource detail", "/governance/ai-apps/resource")], Roles.Platforms, Sections.Platforms),
+            new("Foundry overview", "/platforms/foundry", WholeOrg: true), new("Foundry deployments", "/platforms/foundry/deployments", WholeOrg: true), new("Foundry posture", "/platforms/foundry/posture", WholeOrg: true),
+            new("GitHub Copilot overview", "/platforms/github", WholeOrg: true), new("GitHub Copilot seats", "/platforms/github/seats", Roles.Platforms), new("GitHub Copilot posture", "/platforms/github/posture", WholeOrg: true),
+            new("AI apps beyond Copilot", "/governance/ai-apps", WholeOrg: true), new("AI resource detail", "/governance/ai-apps/resource", WholeOrg: true)], Roles.Platforms, Sections.Platforms),
+        /* Ad hoc reporting: named people's use of agents and of Copilot, for an organization, line of business or AD group
+           chosen on the page. Its role opens it; a section grant ticking it with named people gives the role. */
+        new("Ad hoc reporting", "Analysts answering one-off questions", [
+            new("Agent usage", "/adhoc/agent-usage", Roles.AdhocReporting), new("User usage", "/adhoc/user-usage", Roles.AdhocReporting),
+            new("Compare two teams", "/leadership/compare"), new("Person record", "/compliance/person", Roles.AdhocReporting, InPrivacy: true)], Roles.AdhocReporting, Sections.Adhoc),
         new("Admin", "Dashboard administrators", [
             new("Health", "/admin/health", Admin: true), new("Access", "/admin/access", Admin: true), new("Access profiles", "/admin/profiles", Admin: true), new("Directory quality", "/admin/directory", Admin: true),
             new("Email", "/admin/email", Admin: true), new("Alerts and digests", "/admin/notifications", Admin: true),
@@ -120,6 +126,7 @@ public static class Nav
     /// </summary>
     public static bool Allowed(NavPage page, Viewer viewer, bool privacyMode = false) =>
         !viewer.Admitted ? page.Admin && viewer.CanAdmin(page.Path)
+        : page.WholeOrg && !viewer.OrgWide ? false
         : page.ManyTenants ? (viewer.OrgWide || viewer.InDirectory)
         : page.Admin ? viewer.CanAdmin(page.Path)
                    : (viewer.OrgWide || viewer.InDirectory) && (page.Role is null || ((!privacyMode || page.InPrivacy) && viewer.Has(page.Role)));

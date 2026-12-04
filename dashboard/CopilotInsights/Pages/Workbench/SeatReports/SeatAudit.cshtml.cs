@@ -14,7 +14,7 @@ public sealed record AuditGroupLine(string GroupName, Guid GroupPublicId, string
     public double ReviewShare => Total == 0 ? 0 : (double)Review / Total;
 }
 
-/// <summary>Who may open the seat reports and the mapping: auditors, central roles, Copilot Insights administrators and the Platform Owner (Policies.SeatReports).</summary>
+/// <summary>Who may open the seat reports and the mapping: auditors, central roles, AI Insights administrators and the Platform Owner (Policies.SeatReports).</summary>
 public static class SeatAuditAccess
 {
     public static bool CanOpen(WebPrincipal p) => SeatReportHandler.Allows(p);

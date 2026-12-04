@@ -386,7 +386,7 @@ public sealed class SeatCommands(CommandRunner run, IClock clock, OutboxWriter o
     }
 
     private static readonly HashSet<string> Purposes = new() { SeatGroupPurposes.License, SeatGroupPurposes.LobTracking, SeatGroupPurposes.Exclusion, SeatGroupPurposes.ChatOnly, SeatGroupPurposes.Manager, SeatGroupPurposes.Other,
-                                                                 SeatGroupPurposes.StudioLicense, SeatGroupPurposes.StudioAccess };
+                                                                 SeatGroupPurposes.StudioLicense, SeatGroupPurposes.StudioAccess, SeatGroupPurposes.Reporting };
 
     /// <summary>Adds a group, or changes one: the current row is ended and a new row starts today (history kept).</summary>
     public Task<string?> SaveGroupAsync(Guid idem, Guid? publicId, SeatGroupInput i)
@@ -401,6 +401,8 @@ public sealed class SeatCommands(CommandRunner run, IClock clock, OutboxWriter o
             if (i.Purpose != SeatGroupPurposes.LobTracking && i.FundingOwnerId is not null)
                 throw new DomainException("Only an LOB tracking group belongs to a line of business. Choose LOB tracking group as its purpose, or no line of business.");
             if (i.Source is not ("ON_PREM_AD" or "CLOUD")) throw new DomainException("Choose where the group comes from.");
+            if (i.Purpose == SeatGroupPurposes.Reporting && i.Source != "CLOUD")
+                throw new DomainException("A Microsoft group for reporting is read from Entra: choose Cloud as where it comes from.");
             var fo = i.Purpose == SeatGroupPurposes.LobTracking ? i.FundingOwnerId : null;
             Guid? entraId = i.EntraGroupId;
             Guid? adId = null;

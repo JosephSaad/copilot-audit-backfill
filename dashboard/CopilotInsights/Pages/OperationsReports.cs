@@ -298,6 +298,7 @@ namespace CopilotInsights.Pages.Agents
         protected override bool SharingColumns => Show == "shared";
         protected override bool ChannelColumn => Show == "production";
         protected override string DefaultSort => Show == "shared" ? "viewers" : "most";
+        protected override bool OffersMonth => true;
         protected override string? ShowParam => Show == "all" ? null : "show=" + Show;
         protected override string ShowTabs
         {
@@ -356,7 +357,7 @@ FROM dash.Agent AS a
 LEFT JOIN dash.AgentAlias AS al ON al.AgentKey = a.AgentKey
 LEFT JOIN dash.AgentUse AS au ON au.AgentKey = a.AgentKey
 LEFT JOIN #u AS u ON u.AgentKey = a.AgentKey
-WHERE a.AgentSource <> N'(no agent)'
+WHERE a.AgentSource <> N'(no agent)' AND {Workbook.InScope(Ctx, "a.Owner", "a.AgentKey")}
 ORDER BY a.FirstSeenUtc DESC;", Ctx.Args());
             Kpis.Add(new("Agents seen", Num(rows.Count), "every agent the audit log has shown in your part of the organization"));
             Kpis.Add(new("New in the period", Num(rows.Count(r => r.FirstSeenUtc >= Ctx.Start)), "first seen in the audit log in the period"));

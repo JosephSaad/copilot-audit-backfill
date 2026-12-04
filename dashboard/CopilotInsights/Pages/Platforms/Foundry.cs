@@ -17,6 +17,8 @@ public abstract class PlatformPage(PageServices s) : InsightsPage(s)
     public override string Persona => "AI platforms";
     public override bool UsesTeam => false;
     public override bool CountsWholeOrganization => true;
+    /* The whole tenant's figures: only for a viewer who sees the whole organization (levels 1 and 2, the Organization or Ad hoc reporting role). */
+    public override bool NeedsWholeOrganization => true;
 
     protected Task<bool> HasRowsAsync(string table) => TableHasRowsAsync(table);
 
@@ -132,7 +134,7 @@ WHERE c.[Day] BETWEEN @d0 AND @d1 GROUP BY {Ctx.BucketSql("d")};", Ctx.Args());
         if (ptu.Count > 0)
             Kpis.Add(new("Reserved capacity under-used", Num(ptuLow), $"of {Count(ptu.Count, "provisioned deployment")}, using under {lowPercent}% of it on average", ptuLow > 0 ? "warn" : null, Href: ptuLow > 0 ? List(PlatformRules.PtuLow) : null));
         if (outside > 0)
-            Kpis.Add(new("AI accounts not loaded", Num(outside), "in subscriptions the load does not read: their cost is not counted here", "warn", Href: Open("/sources")));
+            Kpis.Add(new("AI accounts not loaded", Num(outside), "in subscriptions the load does not read: their cost is not counted here", "warn", Href: Viewer.AnyAdmin ? Open("/sources") : null));
 
         var buckets = Buckets();
         Panels.Add(new("Spend over time", Chart.Columns(Labels(), [new Series("Azure cost", buckets.Select(b => (double?)trend.Where(x => x.Bucket == b.Key).Sum(x => x.Cost)).ToList(), 2)], Fmt.Count, $"Foundry spend ({cur})"),

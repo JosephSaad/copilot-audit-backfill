@@ -18,6 +18,8 @@ public sealed class AiAppsModel(PageServices s) : InsightsPage(s)
     public override string Title => "AI apps beyond Copilot";
     public override string Persona => "AI apps and controls";
     public override bool UsesTeam => false;
+    /* The whole tenant's figures: only for a viewer who sees the whole organization (levels 1 and 2, the Organization or Ad hoc reporting role). */
+    public override bool NeedsWholeOrganization => true;
     public override string Intro => "Calls to Azure AI Foundry and Azure OpenAI from the organization's own apps, as Microsoft Purview records them: which resources, in which line of business and environment, how many carry a person's identity, and how they move over time. The whole organization's, whatever team is chosen.";
 
     sealed class ResRow

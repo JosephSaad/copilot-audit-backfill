@@ -162,7 +162,7 @@ public class CostRulesTests
     public void The_page_is_for_the_whole_organization_or_licensing()
     {
         var page = Source.Read("Pages", "Leadership", "Costs.cs");
-        Assert.Contains("if (!Viewer.OrgWide && !Viewer.Has(Roles.Licensing))", page);
+        Assert.Contains("if (!WholeOrganizationView || !Viewer.OrgWide && !Viewer.Has(Roles.Licensing))", page);
         Assert.Contains("public override bool UsesTeam => false;", page);
     }
 }

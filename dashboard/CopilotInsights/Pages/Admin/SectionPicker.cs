@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Html;
 namespace CopilotInsights.Pages.Admin;
 
 /// <summary>
-/// The menu's sections as boxes to tick, laid out as the menu is (Copilot Insights, then the Governance Workbench), each
+/// The menu's sections as boxes to tick, laid out as the menu is (AI Insights, then the Governance Workbench), each
 /// with who it is for, how many reports it holds and an information icon naming them; then the whole organization or the
 /// holder's own part, and the lists that name people. Admin › Access and Admin › Access profiles both write it.
 /// </summary>
@@ -41,7 +41,7 @@ public static class SectionPicker
             return $"<label class=\"sec\"><input type=\"checkbox\" name=\"section\" value=\"{E(s.Key)}\"{(ticked.Contains(s.Key) ? " checked" : "")}/>" +
                    $"<span class=\"sn\"><b>{E(s.Name)}{Icon(Tip(s), s.Name)}</b><small>{E(s.Who)} · {n} report{(n == 1 ? "" : "s")}</small></span></label>";
         }
-        var html = "<p class=\"grouphead\">Copilot Insights</p><div class=\"secgrid\">" + string.Concat(Sections.All.Where(s => !s.Workbench).Select(Box)) + "</div>";
+        var html = "<p class=\"grouphead\">AI Insights</p><div class=\"secgrid\">" + string.Concat(Sections.All.Where(s => !s.Workbench).Select(Box)) + "</div>";
         if (workbenchOn)
             html += "<p class=\"grouphead\">Governance Workbench</p><div class=\"secgrid\">" + string.Concat(Sections.All.Where(s => s.Workbench).Select(Box)) + "</div>";
         return html;

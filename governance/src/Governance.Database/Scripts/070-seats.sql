@@ -36,7 +36,7 @@ CREATE TABLE core.SeatGroup
     PublicId         uniqueidentifier NOT NULL CONSTRAINT DF_SeatGroup_PublicId DEFAULT NEWSEQUENTIALID() CONSTRAINT UX_SeatGroup_PublicId UNIQUE,
     EntraGroupId     uniqueidentifier NULL,      -- null until the group is found in Entra by name
     DisplayName      nvarchar(256)  NOT NULL,
-    Purpose          varchar(20)    NOT NULL CONSTRAINT CK_SeatGroup_Purpose CHECK (Purpose IN ('LICENSE','LOB_TRACKING','EXCLUSION','CHAT_ONLY','MANAGER','OTHER','STUDIO_LICENSE','STUDIO_ACCESS')),
+    Purpose          varchar(20)    NOT NULL CONSTRAINT CK_SeatGroup_Purpose CHECK (Purpose IN ('LICENSE','LOB_TRACKING','EXCLUSION','CHAT_ONLY','MANAGER','OTHER','STUDIO_LICENSE','STUDIO_ACCESS','REPORTING')),
     FundingOwnerId   int            NULL CONSTRAINT FK_SeatGroup_FundingOwner REFERENCES core.FundingOwner(FundingOwnerId),
     OimRoleName      nvarchar(300)  NULL,        -- the OIM role that provisions membership
     Source           varchar(20)    NOT NULL CONSTRAINT DF_SeatGroup_Source DEFAULT 'ON_PREM_AD' CONSTRAINT CK_SeatGroup_Source CHECK (Source IN ('ON_PREM_AD','CLOUD')),
@@ -65,6 +65,14 @@ BEGIN
     ALTER TABLE core.SeatGroup DROP CONSTRAINT CK_SeatGroup_Purpose;
     ALTER TABLE core.SeatGroup ADD CONSTRAINT CK_SeatGroup_Purpose
         CHECK (Purpose IN ('LICENSE','LOB_TRACKING','EXCLUSION','CHAT_ONLY','MANAGER','OTHER','STUDIO_LICENSE','STUDIO_ACCESS'));
+END;
+-- Microsoft groups for reporting (read by the job server's nightly run from Entra), allowed the same way.
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_SeatGroup_Purpose' AND parent_object_id = OBJECT_ID('core.SeatGroup')
+           AND definition NOT LIKE '%REPORTING%')
+BEGIN
+    ALTER TABLE core.SeatGroup DROP CONSTRAINT CK_SeatGroup_Purpose;
+    ALTER TABLE core.SeatGroup ADD CONSTRAINT CK_SeatGroup_Purpose
+        CHECK (Purpose IN ('LICENSE','LOB_TRACKING','EXCLUSION','CHAT_ONLY','MANAGER','OTHER','STUDIO_LICENSE','STUDIO_ACCESS','REPORTING'));
 END;
 -- The hierarchy audit's mapping: the leader a tracking group's members report up to, and at which level under the top
 -- of the organization (1 = the top, 2 = reports to the top, ...), as Copilot Insights' directory counts levels.

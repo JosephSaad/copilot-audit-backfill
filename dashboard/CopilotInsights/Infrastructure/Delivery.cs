@@ -30,7 +30,7 @@ public static class Webhook
         {
             ["$schema"] = "http://adaptivecards.io/schemas/adaptive-card.json", ["type"] = "AdaptiveCard", ["version"] = "1.4", ["body"] = body,
         };
-        if (link is not null) card["actions"] = new[] { new { type = "Action.OpenUrl", title = "Open in Copilot Insights", url = link } };
+        if (link is not null) card["actions"] = new[] { new { type = "Action.OpenUrl", title = "Open in AI Insights", url = link } };
         return JsonSerializer.Serialize(new { type = "message", attachments = new[] { new { contentType = "application/vnd.microsoft.card.adaptive", contentUrl = (string?)null, content = card } } });
     }
 

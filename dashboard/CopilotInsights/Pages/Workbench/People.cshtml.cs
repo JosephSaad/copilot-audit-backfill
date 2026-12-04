@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Governance.Web.Pages;
 
 /// <summary>
-/// The person pickers' "Find someone in the directory": anyone in the directory Copilot Insights loads from AD each
+/// The person pickers' "Find someone in the directory": anyone in the directory AI Insights loads from AD each
 /// night, found by name or sign-in, and recorded in the Workbench when chosen, so they can be named to a role before
 /// they ever open the Workbench. The search and the record are only for people who name others to roles
 /// (<see cref="RegistryCommands.MayAddPeople"/>); each person recorded is in the audit trail.
@@ -60,7 +60,7 @@ public class PeopleModel(RegistryCommands commands, CopilotInsights.Infrastructu
         }
         catch (Exception ex)
         {
-            Incident.Note(Log, ex, "searching Copilot Insights' directory");
+            Incident.Note(Log, ex, "searching AI Insights' directory");
             return StatusCode(503);
         }
     }

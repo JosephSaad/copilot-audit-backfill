@@ -10,7 +10,7 @@ public static class Sections
 {
     public const string Leadership = "leadership", Adoption = "adoption", Licensing = "licensing", Forecasting = "forecasting",
         Security = "security", Compliance = "compliance", Agents = "agents", Enablement = "enablement", Regions = "regions",
-        People = "people", AppOwners = "app-owners", Governance = "governance", Platforms = "platforms",
+        People = "people", AppOwners = "app-owners", Governance = "governance", Platforms = "platforms", Adhoc = "adhoc",
         WorkbenchOwnership = "wb-ownership", WorkbenchRegistry = "wb-registry";
 
     /// <param name="Key">What a grant stores (dash.RoleGrant.Sections).</param>
@@ -36,6 +36,7 @@ public static class Sections
         new(AppOwners, "App owners", "Microsoft 365 workload owners", null),
         new(Governance, "AI apps and controls", "Models, AI apps beyond Copilot and agent policies", null),
         new(Platforms, "AI platforms", "Teams running Foundry and GitHub Copilot", Roles.Platforms),
+        new(Adhoc, "Ad hoc reporting", "Analysts answering one-off questions", Roles.AdhocReporting),
         new(WorkbenchOwnership, "Ownership and approvals", "Requests, approvals and the workloads people own", null, true),
         new(WorkbenchRegistry, "Ownership registry", "Funding owners, workloads, seats and the service catalog", null, true),
     ];
@@ -59,6 +60,7 @@ public static class Sections
         Roles.Agents => [Agents],
         Roles.Enablement => [Enablement],
         Roles.Platforms => [Platforms],
+        Roles.AdhocReporting => [Adhoc],
         _ => [],
     };
 

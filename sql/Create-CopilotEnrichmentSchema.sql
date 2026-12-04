@@ -159,6 +159,37 @@ IF DATABASE_PRINCIPAL_ID(N'CopilotInsightsApp') IS NOT NULL
     GRANT SELECT ON audit.ReportGroupDay TO CopilotInsightsApp;
 
 /*
+    Microsoft groups for reporting: the Microsoft 365, Teams and Entra groups chosen in the Workbench's Seat groups
+    (purpose "Microsoft group for reporting"), read from Entra each night on the job server by
+    tools\Import-MicrosoftGroups.ps1 with an app of their own (GroupMember.Read.All). Ad hoc reporting lists them and
+    reports on their members. A group that could not be read keeps its last membership.
+*/
+IF OBJECT_ID(N'audit.MicrosoftGroup', N'U') IS NULL
+    CREATE TABLE audit.MicrosoftGroup
+    (
+        GroupId            UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_MicrosoftGroup PRIMARY KEY,   -- the Entra object id
+        GroupName          NVARCHAR(256)    NOT NULL,
+        Members            INT              NOT NULL,   -- user members, nested groups included
+        Kind               NVARCHAR(40)     NULL,       -- Microsoft 365 (Teams), Security, Mail-enabled security, Distribution
+        Note               NVARCHAR(400)    NULL,       -- why the last read kept the previous membership
+        ReadUtc            DATETIME2(0)     NULL,       -- the last read that replaced the membership
+        LoadedUtc          DATETIME2(0)     NOT NULL CONSTRAINT DF_MicrosoftGroup_Loaded DEFAULT (SYSUTCDATETIME())
+    );
+IF OBJECT_ID(N'audit.MicrosoftGroupMember', N'U') IS NULL
+    CREATE TABLE audit.MicrosoftGroupMember
+    (
+        GroupId            UNIQUEIDENTIFIER NOT NULL,
+        UserPrincipalName  NVARCHAR(256)    NOT NULL,
+        LoadedUtc          DATETIME2(0)     NOT NULL CONSTRAINT DF_MicrosoftGroupMember_Loaded DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT PK_MicrosoftGroupMember PRIMARY KEY (GroupId, UserPrincipalName)
+    );
+IF DATABASE_PRINCIPAL_ID(N'CopilotInsightsApp') IS NOT NULL
+BEGIN
+    GRANT SELECT ON audit.MicrosoftGroup TO CopilotInsightsApp;
+    GRANT SELECT ON audit.MicrosoftGroupMember TO CopilotInsightsApp;
+END;
+
+/*
     The tenant's license pool, from /subscribedSkus (LicenseAssignment.Read.All),
     which the license tool already reads to find the Copilot SKUs: seats bought
     (prepaidUnits) and assigned (consumedUnits) per SKU. LicenseSku is the

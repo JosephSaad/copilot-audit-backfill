@@ -73,7 +73,7 @@ public class SeatLobModel(SeatQueries seats, SeatCommands commands, CopilotInsig
     public IReadOnlyList<SeatHolderRow> HolderPage { get; private set; } = Array.Empty<SeatHolderRow>();
     public int HolderTotal { get; private set; }
     public int HolderPages => Math.Max(1, (HolderTotal + HolderPageSize - 1) / HolderPageSize);
-    /// <summary>Names from Copilot Insights' nightly AD directory, by sign-in, for people the Workbench has not recorded.</summary>
+    /// <summary>Names from AI Insights' nightly AD directory, by sign-in, for people the Workbench has not recorded.</summary>
     public IReadOnlyDictionary<string, (string Name, string Upn)> DirectoryNames { get; private set; } = new Dictionary<string, (string Name, string Upn)>();
     public string NameOf(SeatHolderRow h) => SeatNames.NameOf(h, DirectoryNames);
     public string UpnOf(SeatHolderRow h) => SeatNames.UpnOf(h, DirectoryNames);
@@ -105,7 +105,7 @@ public class SeatLobModel(SeatQueries seats, SeatCommands commands, CopilotInsig
     /// <summary>The Copilot Studio period on show, in weeks (?studio=4, 13 or 26).</summary>
     [BindProperty(SupportsGet = true, Name = "studio")] public int? StudioWeeksAsked { get; set; }
     public int StudioWeeks => SeatStudio.Weeks(StudioWeeksAsked);
-    /// <summary>Copilot Studio access and building among the seat holders; null when Copilot Insights has none of its records.</summary>
+    /// <summary>Copilot Studio access and building among the seat holders; null when AI Insights has none of its records.</summary>
     public SeatStudio.Summary? Studio { get; private set; }
     /// <summary>Why the Copilot Studio figures are missing: not loaded, or a read that failed (its reference).</summary>
     public string? StudioNote { get; private set; }
@@ -175,7 +175,7 @@ public class SeatLobModel(SeatQueries seats, SeatCommands commands, CopilotInsig
 
 /// <summary>
 /// Names for seat holders the Workbench has not recorded (it keeps only people who opened it or were named to a role):
-/// read from the directory Copilot Insights loads from AD each night, by sign-in, else by directory object ID (a group
+/// read from the directory AI Insights loads from AD each night, by sign-in, else by directory object ID (a group
 /// member without a seat has no sign-in from the license read). A failure leaves the names out.
 /// </summary>
 public static class SeatNames
@@ -209,7 +209,7 @@ public static class SeatNames
         }
         catch (Exception ex)
         {
-            Incident.Note(log, ex, "reading names from Copilot Insights directory");
+            Incident.Note(log, ex, "reading names from AI Insights directory");
         }
         return map;
     }

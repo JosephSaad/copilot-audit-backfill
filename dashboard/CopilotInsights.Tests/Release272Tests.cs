@@ -140,7 +140,7 @@ public class Release272Tests
     {
         var nav = Source.Read("Pages", "Nav.cs");
         Assert.Contains("new(\"Credit chargeback\", \"/leadership/credit-chargeback\")", nav);
-        Assert.Contains("new(\"Credit commitment\", \"/forecasting/credit-commitment\")", nav);
+        Assert.Contains("new(\"Credit commitment\", \"/forecasting/credit-commitment\", WholeOrg: true)", nav);
         foreach (var f in new[] { "environment", "path", "orgId", "costCenter", "owner", "policy", "from", "to", "end", "rate" })
             Assert.True(CopilotInsights.Infrastructure.FieldTips.For("/leadership/credit-chargeback", []).ContainsKey(f), f);
         foreach (var f in new[] { "name", "amount", "currency", "draw", "start", "end", "scope" })

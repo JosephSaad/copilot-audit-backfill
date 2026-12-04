@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 namespace Governance.Web.Infrastructure;
 
 /// <summary>
-/// The lines of business as the Governance Workbench keeps them (core.FundingOwner, by code), for Copilot Insights'
+/// The lines of business as the Governance Workbench keeps them (core.FundingOwner, by code), for AI Insights'
 /// pages that charge to a line of business. With the Workbench on, a credit route's Org ID is a funding owner's code:
 /// its name, whether it is known, who sees it and whose agents are in it come from the Workbench. Off, or in another
 /// tenant: <see cref="On"/> is false and the pages keep the reservation register.
@@ -45,6 +45,44 @@ public sealed class WorkbenchLines(IServiceProvider services, WorkbenchState sta
         if (ids.Length == 0) return _visible = new(StringComparer.OrdinalIgnoreCase);
         await using var c = await Reader().OpenAsync(0, true, CancellationToken.None);
         return _visible = (await c.QueryAsync<string>("SELECT Code FROM core.FundingOwner WHERE FundingOwnerId IN @ids;", new { ids })).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The sign-ins of everyone in a line of business's tracking groups today (Ad hoc reporting's scope), by its code.
+    /// A member the Workbench has no person for is named by the sign-in the seat read recorded for their seat, where it
+    /// has one; a member with neither is left out. Someone in two lines' groups is in both.
+    /// </summary>
+    public async Task<List<string>> MembersAsync(string code)
+    {
+        await using var c = await Reader().OpenAsync(0, true, CancellationToken.None);
+        return (await c.QueryAsync<string>(
+            """
+            DECLARE @today date = CAST(SYSUTCDATETIME() AS date);
+            SELECT DISTINCT COALESCE(p.UserPrincipalName, sh.UserPrincipalName)
+            FROM intg.GroupMember AS gm
+            JOIN core.SeatGroup AS g ON gm.GroupId IN (g.EntraGroupId, g.AdObjectGuid) AND g.Purpose = 'LOB_TRACKING'
+                 AND g.EffectiveFrom <= @today AND (g.EffectiveTo IS NULL OR g.EffectiveTo >= @today)
+            JOIN core.FundingOwner AS fo ON fo.FundingOwnerId = g.FundingOwnerId AND fo.Code = @code
+            LEFT JOIN sec.Person AS p ON p.EntraObjectId = gm.MemberObjectId
+            OUTER APPLY (SELECT TOP (1) h.UserPrincipalName FROM intg.SeatHolder AS h
+                         WHERE h.MemberObjectId = gm.MemberObjectId AND h.UserPrincipalName IS NOT NULL) AS sh
+            WHERE COALESCE(p.UserPrincipalName, sh.UserPrincipalName) IS NOT NULL;
+            """, new { code })).ToList();
+    }
+
+    /// <summary>
+    /// The names of the groups that track a line of business today: Ad hoc reporting lists them under their line, not
+    /// again among the AD groups.
+    /// </summary>
+    public async Task<HashSet<string>> TrackingGroupNamesAsync()
+    {
+        await using var c = await Reader().OpenAsync(0, true, CancellationToken.None);
+        return (await c.QueryAsync<string>(
+            """
+            DECLARE @today date = CAST(SYSUTCDATETIME() AS date);
+            SELECT DisplayName FROM core.SeatGroup
+            WHERE Purpose = 'LOB_TRACKING' AND EffectiveFrom <= @today AND (EffectiveTo IS NULL OR EffectiveTo >= @today);
+            """)).ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>

@@ -52,6 +52,8 @@ public static class Price
 /// <summary>Seats bought against seats assigned against seats used: the renewal question.</summary>
 public sealed class PoolModel(PageServices s, OpsData ops, Metrics metrics) : InsightsPage(s)
 {
+    /* The whole tenant's figures: only for a viewer who sees the whole organization (levels 1 and 2, the Organization or Ad hoc reporting role). */
+    public override bool NeedsWholeOrganization => true;
     public override string Title => "License pool";
     public override string Persona => "Licensing";
     /// <summary>The tenant's seats, whatever part of the organization is picked: the use beside them is the tenant's too.</summary>
@@ -62,11 +64,6 @@ public sealed class PoolModel(PageServices s, OpsData ops, Metrics metrics) : In
 
     protected override async Task BuildAsync()
     {
-        if (!Viewer.OrgWide && !Viewer.Has(Roles.Licensing))
-        {
-            Notice = "The license pool is the whole tenant's, so it needs the whole-organization view (the top of the organization, or the Organization role) or the Licensing role.";
-            return;
-        }
         var pool = await ops.PoolAsync();
         if (pool.Count == 0)
         {

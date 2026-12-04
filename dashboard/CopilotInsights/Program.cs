@@ -189,6 +189,10 @@ app.MapGet("/leadership/scorecard", (HttpRequest r) => Moved(r, "/leadership/boa
 app.MapGet("/adoption/leaderboard", (HttpRequest r) => Moved(r, "/adoption/departments"));
 app.MapGet("/agents/shared", (HttpRequest r) => Moved(r, "/agents/inventory", "show=shared"));
 app.MapGet("/agents/production", (HttpRequest r) => Moved(r, "/agents/inventory", "show=production"));
+/* The ad hoc reports were first made as Admin pages on one server: their addresses there open them in their own section. */
+app.MapGet("/admin/agent-hierarchy", (HttpRequest r) => Moved(r, "/adhoc/agent-usage"));
+app.MapGet("/admin/agent-usage", (HttpRequest r) => Moved(r, "/adhoc/agent-usage"));
+app.MapGet("/admin/user-usage", (HttpRequest r) => Moved(r, "/adhoc/user-usage"));
 app.MapDataApi();
 /* Signed in through Entra ID, a way out: of the dashboard and of Entra ID, back to the start page. */
 if (entraSignIn) app.MapGet(EntraSignIn.SignOutPath, EntraSignIn.SignOut);

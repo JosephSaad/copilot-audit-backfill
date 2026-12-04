@@ -496,7 +496,7 @@ public sealed class Email(string subject)
     public void Footer(string? extra, bool aggregates = true)
     {
         FlushKpis();
-        var f = "From Copilot Insights." + (aggregates ? " Figures are aggregates; groups under the minimum size are not shown." : "") + (extra is null ? "" : " " + extra);
+        var f = "From AI Insights." + (aggregates ? " Figures are aggregates; groups under the minimum size are not shown." : "") + (extra is null ? "" : " " + extra);
         _h.Append($"<p style=\"font-size:11px;color:#8a94a3;margin-top:22px\">{E(f)}</p>");
         _t.AppendLine().AppendLine(f);
     }

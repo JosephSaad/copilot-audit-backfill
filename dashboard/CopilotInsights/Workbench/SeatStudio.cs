@@ -35,7 +35,7 @@ public static class SeatStudio
 
     public static string PeriodLabel(int weeks, DateTime today) => $"the {weeks} whole weeks to {LastWeekEnding(today):d MMM}";
 
-    /// <summary>One member's building and use, as Copilot Insights holds them.</summary>
+    /// <summary>One member's building and use, as AI Insights holds them.</summary>
     public sealed class Use
     {
         public Guid ObjectId { get; set; }
@@ -55,7 +55,7 @@ public static class SeatStudio
         public bool HasEnvironment { get; set; }
     }
 
-    /// <summary>How far Copilot Insights' records reach: building records, and the weekly use of agents.</summary>
+    /// <summary>How far AI Insights' records reach: building records, and the weekly use of agents.</summary>
     public sealed class Coverage
     {
         public bool Building { get; set; }
@@ -180,7 +180,7 @@ public static class SeatStudio
         _ => rows.Where(r => r.ActiveMaker),
     };
 
-    /* Each member's sign-in (from the seat read, else Copilot Insights' directory by Entra object ID), then their
+    /* Each member's sign-in (from the seat read, else AI Insights' directory by Entra object ID), then their
        building (whole weeks, by the local day bi.DimDate gives the record) and their use of Copilot Studio agents
        (dash.UserItemWeek, already summed per person, week and agent). Each part only where its tables exist. */
     const string UseSql = """

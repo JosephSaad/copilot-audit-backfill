@@ -14,7 +14,7 @@ namespace Governance.Web.Pages.Admin;
 public class SeatMappingModel(SeatQueries seats, SeatCommands commands, CopilotInsights.Infrastructure.Db insights, Microsoft.Extensions.Caching.Memory.IMemoryCache cache) : GovPage
 {
     public IReadOnlyList<SeatMappingRow> Rows { get; private set; } = Array.Empty<SeatMappingRow>();
-    /// <summary>Leaders' names and levels from Copilot Insights' directory, by sign-in.</summary>
+    /// <summary>Leaders' names and levels from AI Insights' directory, by sign-in.</summary>
     public IReadOnlyDictionary<string, (string? Name, int? Level)> Leaders { get; private set; } = new Dictionary<string, (string?, int?)>();
     public bool CanEdit => Principal.HasRole(Roles.PlatformOwner);
 
@@ -32,7 +32,7 @@ public class SeatMappingModel(SeatQueries seats, SeatCommands commands, CopilotI
                     new { upns = System.Text.Json.JsonSerializer.Serialize(upns) });
                 Leaders = found.GroupBy(f => f.Upn, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => (g.First().DisplayName, g.First().Level), StringComparer.OrdinalIgnoreCase);
             }
-            catch (Exception ex) { Incident.Note(Log, ex, "reading leaders from Copilot Insights' directory"); }
+            catch (Exception ex) { Incident.Note(Log, ex, "reading leaders from AI Insights' directory"); }
         }
         return Page();
     }

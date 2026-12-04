@@ -29,7 +29,7 @@
 <header class="top">
     @{ var tagline = Context.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<CopilotInsights.Infrastructure.InsightsOptions>>().Value.Tagline; }
     @* The name, and under it what the product is (Insights:Tagline; empty leaves it out). *@
-    <div class="brand-wrap"><a class="brand" href="/">Copilot Insights</a>@if (!string.IsNullOrWhiteSpace(tagline)) { <span class="tagline">@tagline</span> }</div>
+    <div class="brand-wrap"><a class="brand" href="/">AI Insights</a>@if (!string.IsNullOrWhiteSpace(tagline)) { <span class="tagline">@tagline</span> }</div>
     @if (viewer is not null)
     {
         <div class="who">
@@ -64,7 +64,10 @@
             <a class="home @(path == "/stories" ? "on" : "")" href="/stories">Success stories</a>
             @* My subscriptions: the reports this person gets by email (3.2.0). *@
             <a class="home @(path == "/subscriptions" ? "on" : "")" href="/subscriptions">My subscriptions</a>
-            @* Data sources: what the reports are built from; names no one, so open to everyone let in. *@
+        }
+        @* Data sources: what the reports are built from, for administrators only. *@
+        @if (viewer is not null && viewer.AnyAdmin)
+        {
             <a class="home @(path == "/sources" ? "on" : "")" href="/sources">Data sources</a>
         }
         @{

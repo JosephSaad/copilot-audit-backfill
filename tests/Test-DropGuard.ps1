@@ -5,6 +5,7 @@
       1  tools\DropGuard.ps1: the rule, the message, -AllowDrop, and where the percentage comes from
       2  Every loader that replaces a whole table counts before it deletes, with its own setting
       3  Invoke-CopilotPipeline.ps1: each step gets its own percentage from the settings file
+      4  tools\Import-MicrosoftGroups.ps1: a group's kind, its member guard, and its nightly step
 
     The guard runs end to end against a database, for the agent workbook, the user directory, the licenses held
     and GitHub's seats, in Test-SqlIntegration.ps1 (sections 8 and 22).
@@ -135,6 +136,30 @@ finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyCon
 foreach ($f in 'Import-AgentWorkbook.ps1', 'Export-UsersWithHierarchy-ToSql.ps1', 'Update-CopilotAuditEnrichment.ps1') {
     Assert-That ($src[$f] -match 'exit \$script:DropRefusedExitCode') "$f ends with it when refused"
 }
+
+# ---- 4. Microsoft groups for reporting ------------------------------------------------------------
+Write-Host "`n4. tools\Import-MicrosoftGroups.ps1" -ForegroundColor Cyan
+$mgScript = Join-Path $root 'tools' 'Import-MicrosoftGroups.ps1'
+& { . $mgScript
+    Assert-That ((Get-GroupKind ([pscustomobject]@{ groupTypes = @('Unified'); mailEnabled = $true; securityEnabled = $false })) -eq 'Microsoft 365') 'a Unified group is a Microsoft 365 group (a team''s group too)'
+    Assert-That ((Get-GroupKind ([pscustomobject]@{ groupTypes = @(); mailEnabled = $false; securityEnabled = $true })) -eq 'Security' -and
+                 (Get-GroupKind ([pscustomobject]@{ groupTypes = @(); mailEnabled = $true; securityEnabled = $true })) -eq 'Mail-enabled security' -and
+                 (Get-GroupKind ([pscustomobject]@{ groupTypes = @(); mailEnabled = $true; securityEnabled = $false })) -eq 'Distribution') 'security, mail-enabled security and distribution groups are named as such'
+    Assert-That ((Test-MemberDrop -Before 1000 -After 800 -MaxDrop 15) -and -not (Test-MemberDrop -Before 1000 -After 850 -MaxDrop 15)) 'a group 20% smaller is refused at 15%; exactly 15% is allowed'
+    Assert-That (-not (Test-MemberDrop -Before 1000 -After 0 -MaxDrop 0) -and -not (Test-MemberDrop -Before 0 -After 0 -MaxDrop 15) -and -not (Test-MemberDrop -Before 10 -After 50 -MaxDrop 15)) '0 turns the guard off; a new group and a growing one are never refused'
+}
+$mgSrc = Get-Content -Raw -LiteralPath $mgScript
+Assert-That ($mgSrc -match 'exit \$script:DropRefusedExitCode' -and $mgSrc -match 'AllowDrop' -and $mgSrc -match 'CheckOnly') 'it ends with exit code 3 when refused, and takes -AllowDrop and -CheckOnly'
+$noGroups = Get-PipelineStep -Setting $s -Today $today -Root 'R:'
+Assert-That (-not @($noGroups | Where-Object { $_.Name -like 'Microsoft groups*' })) 'with no app of its own in the settings, the nightly run has no Microsoft groups step'
+$mgSet = $s + @{ GroupsClientId = 'g'; GroupsCertificateThumbprint = 'CD'; GovernanceDatabase = 'Workbench'; MicrosoftGroupMaxDropPercent = 30 }
+$mgPlan = Get-PipelineStep -Setting $mgSet -Today $today -Root 'R:'
+$mgStep = @($mgPlan | Where-Object { $_.Name -like 'Microsoft groups*' })
+Assert-That ($mgStep.Count -eq 1 -and $mgStep[0].Arguments.ClientId -eq 'g' -and $mgStep[0].Arguments.CertificateThumbprint -eq 'CD' -and $mgStep[0].Arguments.TenantId -eq 't' -and
+             $mgStep[0].Arguments.GovernanceDatabase -eq 'Workbench' -and $mgStep[0].Arguments.MaxDropPercent -eq 30) 'with it, one step runs with that app (not the pipeline''s), the tenant, the Workbench database and its own percentage'
+$mgPlan2 = Get-PipelineStep -Setting ($mgSet + @{ GroupsTenantId = 't2' }) -Today $today -Root 'R:'
+$mgStep2 = @($mgPlan2 | Where-Object { $_.Name -like 'Microsoft groups*' })
+Assert-That ($mgStep2[0].Arguments.TenantId -eq 't2') 'GroupsTenantId, when set, is the tenant it signs in to'
 
 # ---------------------------------------------------------------------------------------------------
 Write-Host ''

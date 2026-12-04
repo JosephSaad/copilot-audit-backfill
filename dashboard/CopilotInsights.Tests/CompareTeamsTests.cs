@@ -1,3 +1,4 @@
+using CopilotInsights.Infrastructure;
 using CopilotInsights.Pages;
 using CopilotInsights.Pages.Leadership;
 using Xunit;
@@ -11,16 +12,14 @@ namespace CopilotInsights.Tests;
 public class CompareTeamsTests
 {
     [Fact]
-    public void The_page_is_in_Leadership_beside_Organization_and_needs_no_role()
+    public void The_page_is_in_Ad_hoc_reporting_under_its_role()
     {
-        var leadership = Nav.Groups.Single(g => g.Persona == "Leadership");
-        var page = leadership.Pages.Single(p => p.Path == "/leadership/compare");
+        var adhoc = Nav.Groups.Single(g => g.Persona == "Ad hoc reporting");
+        var page = adhoc.Pages.Single(p => p.Path == "/leadership/compare");
         Assert.Equal("Compare two teams", page.Title);
         Assert.Null(page.Role);
-        Assert.Null(leadership.Role);
-        var titles = leadership.Pages.Select(p => p.Title).ToList();
-        Assert.Equal(titles.IndexOf("Organization") + 1, titles.IndexOf("Compare two teams"));
-        Assert.Equal("At a glance", NavText.Heading(page));
+        Assert.Equal(Roles.AdhocReporting, adhoc.Role);
+        Assert.DoesNotContain(Nav.Groups.Single(g => g.Persona == "Leadership").Pages, p => p.Path == "/leadership/compare");
         Assert.NotNull(Guidance.For("/leadership/compare"));
     }
 

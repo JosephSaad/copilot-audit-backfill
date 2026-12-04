@@ -39,7 +39,7 @@ public sealed record SeatReadRequirement : Microsoft.AspNetCore.Authorization.IA
 
 /// <summary>
 /// <see cref="Policies.SeatRead"/>: the Operator page role as before; with seats only (decided for the request by
-/// <see cref="WorkbenchScopeMiddleware"/>), also Copilot Insights administrators and the Platform Owner.
+/// <see cref="WorkbenchScopeMiddleware"/>), also AI Insights administrators and the Platform Owner.
 /// </summary>
 public sealed class SeatReadHandler(IHttpContextAccessor http) : Microsoft.AspNetCore.Authorization.AuthorizationHandler<SeatReadRequirement>
 {
@@ -83,7 +83,7 @@ public sealed class WorkbenchScopeMiddleware(RequestDelegate next)
 
 public sealed record SeatReportRequirement : Microsoft.AspNetCore.Authorization.IAuthorizationRequirement;
 
-/// <summary><see cref="Policies.SeatReports"/>: auditors, central roles, Copilot Insights administrators and the Platform Owner.</summary>
+/// <summary><see cref="Policies.SeatReports"/>: auditors, central roles, AI Insights administrators and the Platform Owner.</summary>
 public sealed class SeatReportHandler(IHttpContextAccessor http) : Microsoft.AspNetCore.Authorization.AuthorizationHandler<SeatReportRequirement>
 {
     public static bool Allows(WebPrincipal p) => p.IsAuthenticated

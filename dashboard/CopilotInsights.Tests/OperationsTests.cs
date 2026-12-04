@@ -298,7 +298,7 @@ public class PrivacyNavigationTests
     {
         var paths = Pages.Nav.For(VS(Granted.All, Roles.All), privacyMode: true).SelectMany(g => g.Pages).ToList();
         /* The person record stays: a data-subject request is about one named person, on request. */
-        Assert.Equal(["/compliance/person"], paths.Where(p => p.Role is not null).Select(p => p.Path));
+        Assert.Equal(["/compliance/person"], paths.Where(p => p.Role is not null).Select(p => p.Path).Distinct());
         Assert.Contains(paths, p => p.Path == "/leadership");
         Assert.Contains(paths, p => p.Path == "/admin/privacy");
     }
@@ -389,7 +389,7 @@ public class PrivacyNavigationTests
         var twice = pages.GroupBy(p => p.Title).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
         /* And AI apps beyond Copilot and a resource's detail, listed in Governance and in AI platforms (3.3.0), so a platform
            team's one grant opens them. */
-        Assert.Equal(["Copilot on non-human accounts", "AI apps beyond Copilot", "AI resource detail"], twice);
+        Assert.Equal(["Copilot on non-human accounts", "Person record", "AI apps beyond Copilot", "AI resource detail"], twice);
         /* The name in the list is the title on the page: every name is some page's own title. */
         var titles = typeof(Pages.InsightsPage).Assembly.GetTypes().Where(t => !t.IsAbstract && typeof(Pages.InsightsPage).IsAssignableFrom(t))
             .Select(t => ((Pages.InsightsPage) System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(t)).Title).ToHashSet();
@@ -418,8 +418,10 @@ public class PrivacyNavigationTests
         Assert.DoesNotContain("/licensing/pool", paths);
         Assert.DoesNotContain("/compliance/sites", paths);
         var withRoles = Pages.Nav.For(V(Roles.Licensing, Roles.Compliance)).SelectMany(g => g.Pages).Select(p => p.Path).ToList();
-        Assert.Contains("/licensing/pool", withRoles);
+        Assert.Contains("/licensing/leavers", withRoles);
         Assert.Contains("/compliance/sites", withRoles);
+        /* The pool is the whole tenant's: the Licensing role alone no longer opens it, the whole-organization view does. */
+        Assert.DoesNotContain("/licensing/pool", withRoles);
 
     }
 }

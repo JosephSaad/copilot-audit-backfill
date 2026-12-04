@@ -16,6 +16,8 @@ public sealed class AiResourceModel(PageServices s) : InsightsPage(s)
     public override string Title => Resource ?? "AI resource detail";
     public override string Persona => "AI apps and controls";
     public override bool UsesTeam => false;
+    /* The whole tenant's figures: only for a viewer who sees the whole organization (levels 1 and 2, the Organization or Ad hoc reporting role). */
+    public override bool NeedsWholeOrganization => true;
     public override string Intro => "One Azure AI Foundry or Azure OpenAI resource: which apps call it, how often they fail, whether a person's identity comes with the call, and, where Azure's usage is loaded, its models, tokens and cost. The whole organization's, whatever team is chosen.";
 
     string? Resource { get; set; }

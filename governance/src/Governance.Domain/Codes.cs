@@ -386,6 +386,11 @@ public static class SeatGroupPurposes
     public const string StudioLicense = "STUDIO_LICENSE";
     /// <summary>The group that lets people reach Copilot Studio (a web gateway policy).</summary>
     public const string StudioAccess = "STUDIO_ACCESS";
+    /// <summary>
+    /// A Microsoft (Entra, Microsoft 365 or Teams) group tracked for reporting: the job server's nightly run reads its
+    /// members from Entra for Ad hoc reporting. No seat rule uses it, and the seat read leaves it out.
+    /// </summary>
+    public const string Reporting = "REPORTING";
 }
 
 public static class SeatChangeKinds

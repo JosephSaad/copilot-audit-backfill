@@ -124,6 +124,8 @@ public static class Guidance
         ["/platforms/foundry/posture"] = new("See which accounts are open to any network, allow keys, do not log, or have no owner.", "Close the network, turn keys off once apps use Entra, add logging, and tag an owner."),
         ["/platforms/github"] = new("See how many GitHub Copilot seats are used, idle or never used, and what they cost.", "Take back idle seats, and look at who uses both Copilots before renewing either."),
         ["/platforms/github/seats"] = new("See every seat and its person, and the seats held by leavers or nobody matched.", "Remove seats from leavers first, then idle ones; match the logins nobody claims."),
+        ["/adhoc/agent-usage"] = new("See which agents a group built and which they rely on, with owners and use.", "Ask owners of agents nobody uses whether to retire them; share the most used ones."),
+        ["/adhoc/user-usage"] = new("See who in a group uses Copilot, how much, and who holds a license but has not used it.", "Offer training to licensed people with no use; reclaim licenses that stay unused."),
         ["/platforms/github/posture"] = new("See each organization's Copilot settings beside GitHub's recommendation.", "Block suggestions matching public code, and settle settings that differ between organizations."),
         ["/governance/ai-apps/resource"] = new("See which apps call one AI resource, how often they fail, and what it costs.", "Ask the owner of an app that fails often, or calls with no person's identity, what changed."),
         ["/governance/agent-policies"] = new("Keep the agents owned, used and certified, by rules checked every night.", "Decide each proposal; turn on actions in Microsoft 365 only once the agent actions app is set up."),

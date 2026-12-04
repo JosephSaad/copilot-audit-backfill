@@ -106,11 +106,15 @@
         {
             <input type="hidden" name="d" value="@c.Choice" />
         }
+        @if (Model.BesidePeriod is { } beside)
+        {
+            @beside
+        }
         @if (c.Root is not null && (c.Root != c.Viewer.Upn || c.Viewer.OrgWide))
         {
             <input type="hidden" name="org" value="@c.Root" />
         }
-        @foreach (var k in Context.Request.Query.Keys.Where(k => k is not ("d" or "org" or "handler" or "p")))
+        @foreach (var k in Context.Request.Query.Keys.Where(k => k is not ("d" or "org" or "handler" or "p") && k != Model.BesidePeriodKey))
         {
             <input type="hidden" name="@k" value="@Context.Request.Query[k]" />
         }

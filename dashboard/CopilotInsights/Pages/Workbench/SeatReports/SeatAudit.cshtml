@@ -10,7 +10,7 @@
     <div>
         <div class="crumbs"><a href="/workbench/Registry/Seats">Copilot seats</a></div>
         <h1>Tracking group and manager hierarchy audit</h1>
-        <p class="lead">Executive summary · audited @Ui.Local(o.TakenUtc) · the source population is kept as it is · recommendations never change anyone's group or license. <help>Each Copilot seat holder in a tracking group is checked against their manager chain from Copilot Insights' AD directory: the person at the group's expected level should be the group's expected leader (Hierarchy mapping). Read again every five minutes at most.</help></p>
+        <p class="lead">Executive summary · audited @Ui.Local(o.TakenUtc) · the source population is kept as it is · recommendations never change anyone's group or license. <help>Each Copilot seat holder in a tracking group is checked against their manager chain from AI Insights' AD directory: the person at the group's expected level should be the group's expected leader (Hierarchy mapping). Read again every five minutes at most.</help></p>
     </div>
     <div class="page-actions">
         @if (Model.FrozenMonths.Count > 0)
@@ -35,11 +35,11 @@
 }
 @if (Model.Frozen is null && o.AdNote is not null)
 {
-    <div class="alert alert-info" role="note">@o.AdNote <help>For holders whose record in Copilot Insights' nightly directory has no manager, the audit asks on-premises AD for their manager (the chain is then the manager's, one level below), when the account was created (or the hire date, Seats.AdHireDateAttribute) and their name. A new hire is someone hired, or whose account was created, within Seats.NewHireDays.</help></div>
+    <div class="alert alert-info" role="note">@o.AdNote <help>For holders whose record in AI Insights' nightly directory has no manager, the audit asks on-premises AD for their manager (the chain is then the manager's, one level below), when the account was created (or the hire date, Seats.AdHireDateAttribute) and their name. A new hire is someone hired, or whose account was created, within Seats.NewHireDays.</help></div>
 }
 @if (!o.DirectoryRead)
 {
-    <div class="alert alert-bad" role="alert">Copilot Insights' directory could not be read, so every holder shows as missing data. The error is in this web server's Windows Application log.</div>
+    <div class="alert alert-bad" role="alert">AI Insights' directory could not be read, so every holder shows as missing data. The error is in this web server's Windows Application log.</div>
 }
 @if (unmapped > 0)
 {

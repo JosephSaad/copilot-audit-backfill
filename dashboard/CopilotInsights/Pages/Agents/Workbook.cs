@@ -21,16 +21,25 @@ static class Workbook
         ctx.Url("/agents/detail", extra: agentKey is { } k ? $"agent={k}" : $"inv={Uri.EscapeDataString(inventoryAgentId)}");
 
     /// <summary>
+    /// SQL: whether an agent belongs to the viewer's part of the organization, for a viewer without organization-level
+    /// access (@root set): its owner is in it, a disabled owner included, or someone in it used the agent in the period
+    /// (#u, from <see cref="AgentUseSql"/>). An owner who has left the directory leaves only the use. True for the whole
+    /// organization.
+    /// </summary>
+    public static string InScope(ReportContext ctx, string ownerExpr, string agentKeyExpr) => ctx.Root is null ? "1 = 1" :
+        $"(EXISTS (SELECT 1 FROM dash.OrgClosure AS osc WHERE osc.AncestorUpn = @root AND osc.DescendantUpn = {ownerExpr}) OR EXISTS (SELECT 1 FROM #u AS su WHERE su.AgentKey = {agentKeyExpr} AND su.N > 0))";
+
+    /// <summary>
     /// SQL: each agent's use in the period into #u (AgentKey, N interactions, People, WebSearches), from each person's
     /// use of each agent the refresh keeps. People are accounts enabled today; interactions everyone's. The "(none)"
     /// agent has no row, which no list of agents shows. <paramref name="only"/>, when given, is a condition on the
     /// agent's key u.Item.
     /// </summary>
-    public static string AgentUseSql(ReportContext ctx, string? only = null) => $@"
+    public static string AgentUseSql(ReportContext ctx, string? only = null, bool month = false) => $@"
 SELECT u.Item AS AgentKey, SUM(CAST(u.Interactions AS BIGINT)) AS N, COUNT(CASE WHEN {ReportContext.IsEnabled()} THEN 1 END) AS People,
        SUM(CAST(u.Web AS BIGINT)) AS WebSearches
 INTO #u
-FROM {ctx.PerItem('G')} AS u {ctx.Scope("u.UserKey")} {ReportContext.EnabledJoin("u.UserKey", left: true)}
+FROM {(month ? ctx.PerItemRange('G', "@m0", "@m1") : ctx.PerItem('G'))} AS u {ctx.Scope("u.UserKey")} {ReportContext.EnabledJoin("u.UserKey", left: true)}
 {(only is null ? "" : "WHERE " + only)}
 GROUP BY u.Item;";
 }
@@ -68,6 +77,42 @@ public abstract class AgentListPage(PageServices s) : InsightsPage(s)
     /// </summary>
     protected virtual IReadOnlyList<WorkbookFilter> Filters => [];
 
+    /// <summary>Whether the page offers a calendar month beside the rolling period (Agent inventory).</summary>
+    protected virtual bool OffersMonth => false;
+
+    /// <summary>The calendar month chosen: its first day and its last day with data, capped at the latest complete day.</summary>
+    public sealed record MonthChoice(string Value, DateTime First, DateTime Last, string Label);
+
+    /// <summary>
+    /// The month the address asks for (?month=2026-11), if it is one with data: from the first day with data to the
+    /// latest complete day. A month outside them is dropped, so the page shows the rolling period rather than nothing.
+    /// </summary>
+    public static MonthChoice? ParseMonth(string? asked, DateTime firstData, DateTime lastComplete)
+    {
+        if (string.IsNullOrWhiteSpace(asked) || !DateTime.TryParseExact(asked.Trim(), "yyyy-MM", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var m)) return null;
+        var first = new DateTime(m.Year, m.Month, 1);
+        var last = first.AddMonths(1).AddDays(-1);
+        if (first > lastComplete.Date || last < firstData.Date) return null;
+        if (last > lastComplete.Date) last = lastComplete.Date;
+        return new(first.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture), first, last,
+                   first.ToString("MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>The months to choose from, newest first: every month with data, at most 36.</summary>
+    public static IReadOnlyList<DateTime> MonthChoices(DateTime firstData, DateTime lastComplete)
+    {
+        var list = new List<DateTime>();
+        for (var m = new DateTime(lastComplete.Year, lastComplete.Month, 1); m >= new DateTime(firstData.Year, firstData.Month, 1) && list.Count < 36; m = m.AddMonths(-1))
+            list.Add(m);
+        return list;
+    }
+
+    MonthChoice? _month;
+    string _monthBox = "";
+    public override HtmlString? BesidePeriod => OffersMonth && _monthBox.Length > 0 ? new(_monthBox) : null;
+    public override string? BesidePeriodKey => OffersMonth ? "month" : null;
+
     /// <summary>A filter as this request has it: the values to choose from, and the one chosen (null: all).</summary>
     sealed record FilterState(WorkbookFilter Filter, IReadOnlyList<string> Choices, string? Value);
 
@@ -93,6 +138,7 @@ ELSE EXEC (N'SELECT DISTINCT TOP (200) LTRIM(RTRIM(CAST([{f.Column}] AS NVARCHAR
         /* The choices made stay on the page's own links: the period, the way down the organization, All and Not used. */
         var kept = states.Where(x => x.Value is not null).Select(x => $"{Uri.EscapeDataString(x.Filter.Key)}={Uri.EscapeDataString(x.Value!)}").ToList();
         if (ShowParam is { } show) kept.Insert(0, show);
+        if (_month is not null) kept.Add("month=" + _month.Value);
         if (kept.Count > 0) Ctx.Kept = (Request.Path, string.Join("&", kept));
         return states;
     }
@@ -171,12 +217,28 @@ ELSE EXEC (N'SELECT DISTINCT TOP (200) LTRIM(RTRIM(CAST([{f.Column}] AS NVARCHAR
         if (!await Workbook.HasAsync(Db)) return false;
         var pg = new Paging(Request, Sorts, DefaultSort);
         var unused = Request.Query["only"].FirstOrDefault() == "unused";
+        if (OffersMonth)
+        {
+            /* The first day with data: one seek on the key's first row. */
+            var firstKey = await Db.ScalarAsync<int?>("SELECT MIN(DateKey) FROM dash.UserDay;");
+            var firstData = firstKey is int fk ? ReportContext.Day(fk) : Ctx.Start;
+            _month = ParseMonth(Request.Query["month"].FirstOrDefault(), firstData, Ctx.End);
+            var options = string.Concat(MonthChoices(firstData, Ctx.End).Select(m =>
+            {
+                var v = m.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+                return $"<option value=\"{v}\"{(v == _month?.Value ? " selected" : "")}>{m.ToString("MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture)}</option>";
+            }));
+            _monthBox = "<label>Month <help>A calendar month instead of the rolling period: the agents' use from its first day to its last, or to the latest complete day of data for the month under way. Rolling period goes back to the period box.</help> " +
+                        $"<select name=\"month\" data-autosubmit><option value=\"\"{(_month is null ? " selected" : "")}>Rolling period</option>{options}</select></label>";
+        }
+        var inPeriod = _month is null ? "in the period" : "in " + _month.Label;
         var filters = await LoadFiltersAsync();
         var args = Ctx.Args(new { q = pg.Like, unused = unused ? 1 : 0 });
+        if (_month is not null) { args.Add("m0", ReportContext.Key(_month.First)); args.Add("m1", ReportContext.Key(_month.Last)); }
         for (var n = 0; n < filters.Count; n++)
             if (filters[n].Value is { } chosen) args.Add($"wf{n}", chosen);
         var filterNote = string.Concat(filters.Where(x => x.Value is not null).Select(x => $" Filtered to {x.Filter.Label}: {x.Value}."));
-        var (totals, rows) = await Db.QueryTwoAsync<Totals, Row>($@"{Workbook.AgentUseSql(Ctx)}
+        var (totals, rows) = await Db.QueryTwoAsync<Totals, Row>($@"{Workbook.AgentUseSql(Ctx, month: _month is not null)}
 SELECT i.InventoryAgentId, i.AgentKey,
        COALESCE(NULLIF(i.AgentName, N''), al.FriendlyName, d.AgentName, d.AgentId, i.InventoryAgentId) AS AgentName,
        COALESCE(i.OwnerUpn, al.Owner) AS Owner, i.Environment, i.Channels, i.IsShared, i.InProduction, i.IsAutonomous, i.CreatedAt, i.LastPublishedAt,
@@ -191,7 +253,7 @@ LEFT JOIN dash.AgentAlias AS al ON al.AgentKey = i.AgentKey
 LEFT JOIN dash.AgentUse AS au ON au.AgentKey = i.AgentKey
 LEFT JOIN bi.DimDate AS ld ON ld.DateKey = au.LastDateKey
 LEFT JOIN #u AS u ON u.AgentKey = i.AgentKey
-WHERE {Where}{FilterSql(filters)};
+WHERE {Where}{FilterSql(filters)} AND {Workbook.InScope(Ctx, "COALESCE(i.OwnerUpn, al.Owner)", "i.AgentKey")};
 SELECT COUNT(*) AS Agents, COUNT(CASE WHEN N > 0 THEN 1 END) AS Used, COUNT(CASE WHEN N = 0 AND IsAutonomous = 1 THEN 1 END) AS Autonomous,
        ISNULL(SUM(CAST(IsShared AS INT)), 0) AS Shared, ISNULL(SUM(CAST(InProduction AS INT)), 0) AS Production, COUNT(AgentKey) AS Matched
 FROM #x;
@@ -203,9 +265,10 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Environment LIKE @q) 
         pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
         var notUsed = t0.Agents - t0.Used - t0.Autonomous;
 
-        Kpis.Add(new("Agents in the workbook", Num(t0.Agents), $"{t0.Matched:#,0} of them seen in the audit log"));
-        Kpis.Add(new("Used in the period", Num(t0.Used), Pct(Ratio(t0.Used, t0.Agents)) + " of them"));
-        Kpis.Add(new("Not used in the period", Num(notUsed), "no interaction in the audit log, and not autonomous", notUsed > 0 ? "warn" : null, Open(Request.Path, extra: "only=unused")));
+        Kpis.Add(new(Ctx.Root is null ? "Agents in the workbook" : "Your organization's agents", Num(t0.Agents),
+            (Ctx.Root is null ? "" : "owned in it, or used by someone in it in the period; ") + $"{t0.Matched:#,0} of them seen in the audit log", Href: Open(Request.Path)));
+        Kpis.Add(new("Used " + inPeriod, Num(t0.Used), Pct(Ratio(t0.Used, t0.Agents)) + " of them", Href: Open(Request.Path, extra: "s=n")));
+        Kpis.Add(new("Not used " + inPeriod, Num(notUsed), "no interaction in the audit log, and not autonomous", notUsed > 0 ? "warn" : null, Open(Request.Path, extra: "only=unused")));
         Kpis.Add(new("Autonomous", Num(t0.Autonomous), "triggers or flows, with no interaction: they can work with nobody chatting to them"));
         Kpis.Add(new("Shared with others", Num(t0.Shared), "with viewers: users or groups", Href: ShowParam != "show=shared" && ShowTabs.Contains("show=shared", StringComparison.Ordinal) ? Ctx.Url(Request.Path, extra: "show=shared") : null));
         Kpis.Add(new("In production", Num(t0.Production), "listed as in production in the agent workbook (its AgentsInProd sheet)", Href: ShowParam != "show=production" && ShowTabs.Contains("show=production", StringComparison.Ordinal) ? Ctx.Url(Request.Path, extra: "show=production") : null));
@@ -215,16 +278,16 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Environment LIKE @q) 
         if (SharingColumns) { headers.AddRange(["Viewer users", "Viewer groups", "Editor users", "Editor groups"]); keys.AddRange(["viewers", null, null, null]); }
         headers.AddRange(["Shared", "In production"]); keys.AddRange([null, null]);
         if (ChannelColumn) { headers.Add("Channels"); keys.Add(null); }
-        headers.AddRange(["Created", "Last published", "Last used", "People in the period", "Interactions in the period", "Use in the period"]);
+        headers.AddRange(["Created", "Last published", "Last used", "People " + inPeriod, "Interactions " + inPeriod, "Use " + inPeriod]);
         keys.AddRange(["created", "published", "last", "people", "most", null]);
         var numeric = new HashSet<int>();
         for (var i = 0; i < headers.Count; i++)
-            if (headers[i] is "Viewer users" or "Viewer groups" or "Editor users" or "Editor groups" or "People in the period" or "Interactions in the period") numeric.Add(i);
+            if (headers[i] is "Viewer users" or "Viewer groups" or "Editor users" or "Editor groups" || headers[i] == "People " + inPeriod || headers[i] == "Interactions " + inPeriod) numeric.Add(i);
         var t = new Table
         {
-            Headers = headers, Numeric = numeric, EmptyText = unused ? "Every agent here was used in the period, or runs on its own." : "No agents here.",
+            Headers = headers, Numeric = numeric, EmptyText = unused ? $"Every agent here was used {inPeriod}, or runs on its own." : "No agents here.",
             Server = new(pg, Request, keys, new HashSet<int> { headers.IndexOf("Created"), headers.IndexOf("Last published"), headers.IndexOf("Last used"),
-                                                             headers.IndexOf("People in the period"), headers.IndexOf("Interactions in the period") }),
+                                                             headers.IndexOf("People " + inPeriod), headers.IndexOf("Interactions " + inPeriod) }),
         };
         var ownerName = await NamesAsync(rows.Select(r => r.Owner));   // Owners by name
         foreach (var r in rows)
@@ -239,11 +302,12 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Environment LIKE @q) 
         }
         CsvTable = t;
         var tabs = ShowTabs + $"<p class=\"sub\"><a href=\"{E(Ctx.Url(Request.Path))}\"{(unused ? "" : " class=\"on\"")}>All</a> · " +
-                   $"<a href=\"{E(Ctx.Url(Request.Path, extra: "only=unused"))}\"{(unused ? " class=\"on\"" : "")}>Not used in the period</a></p>";
+                   $"<a href=\"{E(Ctx.Url(Request.Path, extra: "only=unused"))}\"{(unused ? " class=\"on\"" : "")}>Not used {inPeriod}</a></p>";
         Panels.Add(new(listTitle, new HtmlString(tabs + FilterBoxes(filters) + pg.Controls(Request, SortLabels).Value + t.Render().Value),
             listNote + " Names and owners come from the agent workbook; where it leaves one out, from Admin › Reference data, then the audit log. Owners are shown by their name in the directory, or by sign-in where it does not have them. " +
             $"An autonomous agent (one with triggers or flows) can work with nobody chatting to it, so with no interaction it is \"Autonomous\", not \"Not used\". People are left out where fewer than {Ctx.MinGroupSize} used an agent." +
-            (PrivacyMode ? " Privacy mode is on, so owners are not shown." : "") + filterNote, "full", CsvUrl()));
+            (PrivacyMode ? " Privacy mode is on, so owners are not shown." : "") + filterNote +
+            (_month is null ? "" : $" Use is for {_month.Label}, {_month.First:d MMM yyyy} to {_month.Last:d MMM yyyy}{(_month.Last < _month.First.AddMonths(1).AddDays(-1) ? " (the latest complete day of data)" : "")}; the period box does not apply while a month is chosen."), "full", CsvUrl()));
         return true;
     }
 }
@@ -306,7 +370,8 @@ CROSS APPLY (SELECT NULLIF(LTRIM(RTRIM(COALESCE(i.OwnerUpn, al.Owner))), N'') AS
 LEFT JOIN audit.UserDirectory AS ud ON ud.UserPrincipalName = o.Owner
 LEFT JOIN dash.AgentUse AS au ON au.AgentKey = i.AgentKey
 LEFT JOIN bi.DimDate AS ld ON ld.DateKey = au.LastDateKey
-LEFT JOIN #u AS u ON u.AgentKey = i.AgentKey;
+LEFT JOIN #u AS u ON u.AgentKey = i.AgentKey
+WHERE {Workbook.InScope(Ctx, "o.Owner", "i.AgentKey")};
 SELECT * FROM #x WHERE OwnerState <> N'Active' ORDER BY N DESC, People DESC, AgentName;
 SELECT ISNULL(NULLIF(OwnerDepartment, N''), N'(owner not in the directory)') AS Department, COUNT(*) AS Agents,
        COUNT(CASE WHEN N > 0 THEN 1 END) AS Used, SUM(N) AS N, COUNT(CASE WHEN OwnerState <> N'Active' THEN 1 END) AS Ownerless
@@ -391,7 +456,8 @@ public sealed class ChecksModel(PageServices s) : InsightsPage(s)
 SELECT i.*, COALESCE(NULLIF(i.AgentName, N''), al.FriendlyName, d.AgentName, i.InventoryAgentId) AS Name,
        NULLIF(LTRIM(RTRIM(COALESCE(i.OwnerUpn, al.Owner))), N'') AS Owner1,
        {(dir ? "CASE WHEN ud.UserPrincipalName IS NULL OR ud.AccountEnabled = 0 THEN 1 ELSE 0 END" : "0")} AS OwnerGone,
-       ISNULL(u.N, 0) AS N, ISNULL(u.People, 0) AS People, ISNULL(u.WebSearches, 0) AS WebSearches, CAST(ld.[Date] AS DATETIME2(0)) AS LastUsed
+       ISNULL(u.N, 0) AS N, ISNULL(u.People, 0) AS People, ISNULL(u.WebSearches, 0) AS WebSearches, CAST(ld.[Date] AS DATETIME2(0)) AS LastUsed,
+       au.LastDateKey AS LastKey
 INTO #x
 FROM dash.AgentInventory AS i
 LEFT JOIN bi.DimAgent AS d ON d.AgentKey = i.AgentKey
@@ -399,7 +465,8 @@ LEFT JOIN dash.AgentAlias AS al ON al.AgentKey = i.AgentKey
 {(dir ? "LEFT JOIN audit.UserDirectory AS ud ON ud.UserPrincipalName = NULLIF(LTRIM(RTRIM(COALESCE(i.OwnerUpn, al.Owner))), N'')" : "")}
 LEFT JOIN dash.AgentUse AS au ON au.AgentKey = i.AgentKey
 LEFT JOIN bi.DimDate AS ld ON ld.DateKey = au.LastDateKey
-LEFT JOIN #u AS u ON u.AgentKey = i.AgentKey;
+LEFT JOIN #u AS u ON u.AgentKey = i.AgentKey
+WHERE {Workbook.InScope(Ctx, "NULLIF(LTRIM(RTRIM(COALESCE(i.OwnerUpn, al.Owner))), N'')", "i.AgentKey")};
 SELECT c.[Check], x.InventoryAgentId, x.AgentKey, x.Name AS AgentName, x.Owner1 AS Owner, x.Environment, x.N, x.People, x.WebSearches, x.LastUsed
 FROM #x AS x
 CROSS APPLY (VALUES
@@ -408,7 +475,7 @@ CROSS APPLY (VALUES
     (CASE WHEN x.N > 0 AND (x.Authentication LIKE N'%no auth%' OR x.Authentication IN (N'None', N'No authentication')) THEN N'noauth' END),
     (CASE WHEN x.OwnerGone = 1 AND x.Owner1 IS NOT NULL AND x.N > 0 THEN N'ownergone' END),
     (CASE WHEN x.EnvironmentSku IN (N'Developer', N'Trial', N'Sandbox') AND x.InProduction = 0 AND x.People >= @dev THEN N'dev' END),
-    (CASE WHEN x.InProduction = 1 AND x.N = 0 AND x.IsAutonomous = 0 THEN N'produnused' END)) AS c([Check])
+    (CASE WHEN x.InProduction = 1 AND ISNULL(x.LastKey, 0) < @k0 AND x.IsAutonomous = 0 THEN N'produnused' END)) AS c([Check])
 WHERE c.[Check] IS NOT NULL
 ORDER BY x.N DESC, x.Name;", Ctx.Args(new { dev = DevPeople }));
 
@@ -485,6 +552,7 @@ SELECT l.ChildKey, MAX(l.ChildAgentName) AS ChildAgentName, MAX(l.ChildKind) AS 
 FROM dash.AgentChildLink AS l
 LEFT JOIN bi.DimAgent AS d ON d.AgentKey = l.ParentAgentKey
 LEFT JOIN #u AS u ON u.AgentKey = l.ParentAgentKey
+WHERE {Workbook.InScope(Ctx, "(SELECT TOP (1) pi.OwnerUpn FROM dash.AgentInventory AS pi WHERE pi.InventoryAgentId = l.ParentInventoryAgentId)", "l.ParentAgentKey")}
 GROUP BY l.ChildKey, l.ParentInventoryAgentId;
 /* The people behind each child, counted once though they used several of its parents. */
 SELECT c.ChildKey, COUNT(DISTINCT u.UserKey) AS People

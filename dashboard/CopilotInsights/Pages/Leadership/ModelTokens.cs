@@ -17,6 +17,7 @@ public sealed class ModelTokensModel(PageServices s, GatewayTokens data) : Insig
     public override string Persona => "Leadership";
     public override bool UsesTeam => false;
     public override bool CountsWholeOrganization => true;
+    public override bool NeedsWholeOrganization => true;
     public override string Intro => "The model tokens each business unit used through the organization's AI gateway: its L2 and L3 executives, the prompt and completion tokens, and the models. " +
         "Counts of tokens only, as the gateway measures them; what the models cost is on AI spend across Azure.";
 

@@ -85,7 +85,7 @@ public class Release340Tests
         /* Asked in two steps: a statement naming a table not there fails as it runs. */
         Assert.DoesNotContain("IS NOT NULL AND EXISTS (SELECT 1 FROM {table})", Repo("dashboard", "CopilotInsights", "Pages", "Platforms", "Foundry.cs"));
         /* Money shows to whole-organization viewers and the Licensing role only, as on the start page. */
-        Assert.Contains("Viewer.OrgWide || Viewer.Has(Roles.Licensing) ? costs.BuildAsync(Ctx) : null", brief);
+        Assert.Contains("WholeOrganizationView && (Viewer.OrgWide || Viewer.Has(Roles.Licensing)) ? costs.BuildAsync(Ctx) : null", brief);
     }
 
     [Fact]

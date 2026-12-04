@@ -393,14 +393,24 @@ public sealed partial class ReportContext
         if (HasItems(kind) && RolledItemDays.Contains(c))
             return $@"(SELECT ip.UserKey, ip.Item, CAST(ip.ActiveDays AS INT) AS ActiveDays, ip.LastActiveKey, ip.Interactions, ip.Prompts, ip.Resources, ip.Web
     FROM dash.UserItemPeriod AS ip WHERE ip.EndKey = @k1 AND ip.Days = {c} AND ip.Kind = '{kind}')";
+        return PerItemRange(kind, fromKey, "@k1");
+    }
+
+    /// <summary>
+    /// The same over any days, <paramref name="fromKey"/> to <paramref name="toKey"/> (SQL expressions or parameters):
+    /// a calendar month, which no period the refresh builds ahead of time matches. Summed from dash.UserItemDay, or
+    /// before the totals from bi.FactInteraction.
+    /// </summary>
+    public string PerItemRange(char kind, string fromKey, string toKey)
+    {
         if (HasItems(kind))
             return $@"(SELECT ui.UserKey, ui.Item, COUNT(*) AS ActiveDays, MAX(ui.DateKey) AS LastActiveKey, SUM(ui.Interactions) AS Interactions,
         SUM(ui.Prompts) AS Prompts, SUM(ui.Resources) AS Resources, SUM(ui.Web) AS Web
-    FROM dash.UserItemDay AS ui WHERE ui.Kind = '{kind}' AND ui.DateKey BETWEEN {fromKey} AND @k1 GROUP BY ui.UserKey, ui.Item)";
+    FROM dash.UserItemDay AS ui WHERE ui.Kind = '{kind}' AND ui.DateKey BETWEEN {fromKey} AND {toKey} GROUP BY ui.UserKey, ui.Item)";
         var (from, item, only) = FactItem(kind);
         return $@"(SELECT f.UserKey, {item} AS Item, COUNT(DISTINCT f.DateKey) AS ActiveDays, MAX(f.DateKey) AS LastActiveKey, COUNT(*) AS Interactions,
         ISNULL(SUM(f.PromptCount), 0) AS Prompts, ISNULL(SUM(f.AccessedResourceCount), 0) AS Resources, ISNULL(SUM(CAST(f.UsedWebSearch AS INT)), 0) AS Web
-    FROM {from} WHERE f.DateKey BETWEEN {fromKey} AND @k1{only} GROUP BY f.UserKey, {item})";
+    FROM {from} WHERE f.DateKey BETWEEN {fromKey} AND {toKey}{only} GROUP BY f.UserKey, {item})";
     }
 
     /// <summary>
@@ -789,7 +799,7 @@ ELSE
 public sealed class AuditLogUnavailableException(Exception inner) : Exception("The audit log could not be written.", inner)
 {
     /// <summary>What the viewer is told, with the 503.</summary>
-    public const string Message503 = "Copilot Insights could not write its audit log, so nothing is shown: every page, export and API call is recorded there before it is served. " +
+    public const string Message503 = "AI Insights could not write its audit log, so nothing is shown: every page, export and API call is recorded there before it is served. " +
         "Try again in a minute. If it goes on, the database administrator should check the SQL Server: a full log or disk, a read-only database, " +
         "or the site's account losing its right to write dash.AuditLog.";
 }

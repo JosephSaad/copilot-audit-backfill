@@ -68,9 +68,13 @@ WHERE p.AgentInteractions > 0;", Ctx.Args()));
                in the period. Several workbook agents can match one audit agent, so they are counted from the workbook. */
             /* An autonomous agent (triggers or flows) with no interaction is not counted as unused, as on Agent inventory. */
             var auto = await Db.ScalarAsync<int>("SELECT CASE WHEN COL_LENGTH(N'dash.AgentInventory', N'IsAutonomous') IS NULL THEN 0 ELSE 1 END;") == 1;
-            var inv = await Db.QueryAsync<(string Id, int? AgentKey, bool Autonomous)>(
-                $"SELECT InventoryAgentId, AgentKey, {(auto ? "IsAutonomous" : "CAST(0 AS BIT)")} FROM dash.AgentInventory;");
+            /* For a viewer without organization-level access, the agents of their part of the organization: owned in it,
+               or used by someone in it in the period (as Agent inventory lists them). */
             var used = rows.Select(r => r.AgentKey).ToHashSet();
+            var inv = (await Db.QueryAsync<(string Id, int? AgentKey, bool Autonomous, bool Owned)>(
+                $@"SELECT i.InventoryAgentId, i.AgentKey, {(auto ? "i.IsAutonomous" : "CAST(0 AS BIT)")},
+       CAST(CASE WHEN @root IS NULL OR EXISTS (SELECT 1 FROM dash.OrgClosure AS osc WHERE osc.AncestorUpn = @root AND osc.DescendantUpn = i.OwnerUpn) THEN 1 ELSE 0 END AS BIT)
+FROM dash.AgentInventory AS i;", Ctx.Args())).Where(i => i.Owned || i.AgentKey is { } k && used.Contains(k)).ToList();
             var listedUsed = inv.Count(i => i.AgentKey is { } k && used.Contains(k));
             var autonomous = inv.Count(i => i.Autonomous && !(i.AgentKey is { } k && used.Contains(k)));
             var listedKeys = inv.Where(i => i.AgentKey is not null).Select(i => i.AgentKey!.Value).ToHashSet();
@@ -289,9 +293,9 @@ WHERE du.AccountEnabled = 1   -- a ranking of people: enabled accounts only (3.1
     async Task BuilderFiguresAsync(int key)
     {
         var creditsTask = creditData.TotalsAsync(Ctx);
-        var weekTask = Db.QueryAsync<(long Now, long Before)>(@"
+        var weekTask = Db.QueryAsync<(long Now, long Before)>($@"
 SELECT ISNULL(SUM(CASE WHEN f.DateKey >= @w0 THEN 1 END), 0), ISNULL(SUM(CASE WHEN f.DateKey < @w0 THEN 1 END), 0)
-FROM bi.FactInteraction AS f WHERE f.AgentKey = @agent AND f.DateKey BETWEEN @b0 AND @k1;",
+FROM bi.FactInteraction AS f {Ctx.Scope("f.UserKey")} WHERE f.AgentKey = @agent AND f.DateKey BETWEEN @b0 AND @k1;",
             Ctx.Args(new { agent = key, w0 = ReportContext.Key(Ctx.End.AddDays(-6)), b0 = ReportContext.Key(Ctx.End.AddDays(-13)) }));
         var ownerTask = Db.ScalarAsync<string?>("SELECT Owner FROM dash.Agent WHERE AgentKey = @key;", new { key });
         await Task.WhenAll(creditsTask, weekTask, ownerTask);

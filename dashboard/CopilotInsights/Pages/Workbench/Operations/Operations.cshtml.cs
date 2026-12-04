@@ -130,7 +130,7 @@ public class SyncRunModel(IServiceProvider services) : GovPage
 
     /// <summary>
     /// Who may run the seat read: the platform operator; and, with the Workbench set to Copilot seats only (where there
-    /// may be no worker and no operator), the Platform Owner and Copilot Insights administrators too. Pure, for the tests.
+    /// may be no worker and no operator), the Platform Owner and AI Insights administrators too. Pure, for the tests.
     /// </summary>
     public static bool MayReadSeats(WebPrincipal p, bool seatsOnly)
         => p.Can(Permissions.SyncRun) || (seatsOnly && (p.AppRoles.Contains(AppRoles.Admin) || p.HasCentral(Roles.PlatformOwner)));
@@ -140,7 +140,7 @@ public class SyncRunModel(IServiceProvider services) : GovPage
     {
         if (!MayReadSeats(Principal, SeatsOnly))
         {
-            FlashError = SeatsOnly ? "Running the seat read needs the platform operator role, the Platform Owner role or Copilot Insights administration."
+            FlashError = SeatsOnly ? "Running the seat read needs the platform operator role, the Platform Owner role or AI Insights administration."
                                    : "Running the seat read needs the platform operator role.";
             return Redirect("/workbench/Operations/Sync");
         }

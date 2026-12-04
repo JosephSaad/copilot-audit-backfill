@@ -14,7 +14,9 @@ namespace CopilotInsights.Pages.Leadership;
 public sealed class CompareModel(PageServices s, Metrics m) : InsightsPage(s)
 {
     public override string Title => "Compare two teams";
-    public override string Persona => "Leadership";
+    public override string Persona => "Ad hoc reporting";
+    /* Listed under Ad hoc reporting; its address stays under /leadership so links and subscriptions keep working. */
+    public override string? RequiredRole => Roles.AdhocReporting;
     public override string Intro => "Two managers' teams side by side, each manager with everyone under them, over the same period. Totals only: no one is named but the two managers.";
     /* The two teams are chosen on the page, so the way down the organization would change nothing. */
     public override bool UsesTeam => false;

@@ -339,7 +339,7 @@ public static partial class ReportEmail
         var t = new StringBuilder();
         h.Append($"<!DOCTYPE html><html><head><meta charset=\"utf-8\"/><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/></head><body style=\"margin:0;padding:0;background:#f4f6f5\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f6f5\"><tr><td align=\"center\" style=\"padding:18px 8px\">");
         h.Append($"<table role=\"presentation\" width=\"{Width}\" cellpadding=\"0\" cellspacing=\"0\" style=\"width:100%;max-width:{Width}px;background:#ffffff;border:1px solid {Rule};border-radius:8px;font-family:Segoe UI,Arial,sans-serif;color:{Ink}\"><tr><td style=\"padding:20px 22px\">");
-        h.Append($"<div style=\"font-size:12px;color:{Faint};text-transform:uppercase;letter-spacing:.04em\">Copilot Insights · {E(page.Persona)}</div>");
+        h.Append($"<div style=\"font-size:12px;color:{Faint};text-transform:uppercase;letter-spacing:.04em\">AI Insights · {E(page.Persona)}</div>");
         h.Append($"<h1 style=\"font-size:21px;margin:4px 0 2px;color:{Ink}\">{E(title)}</h1>");
         var scope = page.CountsWholeOrganization ? "Whole organization" : c.ScopeLabel;
         h.Append($"<div style=\"font-size:13px;color:{Muted}\">{E(scope)} · {E(c.PeriodLabel)}</div>");

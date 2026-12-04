@@ -1,4 +1,4 @@
-# release 3.8.2
+# release 3.8.4
 # The shape of the schema this release installs: with the dashboard, the first load's tables and a reporting account.
 # The next release must stay compatible with it; tests/SchemaCompatibility.ps1 has the rules and the columns.
 # Written by tools/dev/schema/Update-SchemaBaseline.ps1. Do not edit it by hand.
@@ -533,6 +533,16 @@ C	copilot	audit.LicenseSkuDay	U	6	Warning	int	0
 C	copilot	audit.LicenseSkuDay	U	7	Suspended	int	0	
 C	copilot	audit.LicenseSkuDay	U	8	LockedOut	int	0	
 C	copilot	audit.LicenseSkuDay	U	9	Consumed	int	0	
+C	copilot	audit.MicrosoftGroup	U	1	GroupId	uniqueidentifier	0	
+C	copilot	audit.MicrosoftGroup	U	2	GroupName	nvarchar(256)	0	
+C	copilot	audit.MicrosoftGroup	U	3	Members	int	0	
+C	copilot	audit.MicrosoftGroup	U	4	Kind	nvarchar(40)	1	
+C	copilot	audit.MicrosoftGroup	U	5	Note	nvarchar(400)	1	
+C	copilot	audit.MicrosoftGroup	U	6	ReadUtc	datetime2(0)	1	
+C	copilot	audit.MicrosoftGroup	U	7	LoadedUtc	datetime2(0)	0	D
+C	copilot	audit.MicrosoftGroupMember	U	1	GroupId	uniqueidentifier	0	
+C	copilot	audit.MicrosoftGroupMember	U	2	UserPrincipalName	nvarchar(256)	0	
+C	copilot	audit.MicrosoftGroupMember	U	3	LoadedUtc	datetime2(0)	0	D
 C	copilot	audit.PipelineCertificate	U	1	Purpose	varchar(32)	0	
 C	copilot	audit.PipelineCertificate	U	10	TenantId	nvarchar(256)	1	
 C	copilot	audit.PipelineCertificate	U	11	Host	nvarchar(128)	1	
@@ -2297,6 +2307,8 @@ G	copilot	CopilotInsightsApp	SELECT	audit.GitHubIdentity
 G	copilot	CopilotInsightsApp	SELECT	audit.GroupMember
 G	copilot	CopilotInsightsApp	SELECT	audit.LicenseSku
 G	copilot	CopilotInsightsApp	SELECT	audit.LicenseSkuDay
+G	copilot	CopilotInsightsApp	SELECT	audit.MicrosoftGroup
+G	copilot	CopilotInsightsApp	SELECT	audit.MicrosoftGroupMember
 G	copilot	CopilotInsightsApp	SELECT	audit.PipelineCertificate
 G	copilot	CopilotInsightsApp	SELECT	audit.PipelineRun
 G	copilot	CopilotInsightsApp	SELECT	audit.PipelineRunStep
@@ -2427,6 +2439,8 @@ O	copilot	audit.GitHubIdentity	U
 O	copilot	audit.GroupMember	U
 O	copilot	audit.LicenseSku	U
 O	copilot	audit.LicenseSkuDay	U
+O	copilot	audit.MicrosoftGroup	U
+O	copilot	audit.MicrosoftGroupMember	U
 O	copilot	audit.PipelineCertificate	U
 O	copilot	audit.PipelineRun	U
 O	copilot	audit.PipelineRunStep	U

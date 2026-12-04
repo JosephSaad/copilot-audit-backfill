@@ -10,7 +10,7 @@
     <div>
         <div class="crumbs"><a href="/workbench/Reports/SeatAudit">Hierarchy audit</a></div>
         <h1>@Model.Title</h1>
-        <p class="lead">@Model.Lead <help>Expected leader and level come from Hierarchy mapping; the actual name at the expected level from each holder's manager chain in Copilot Insights' AD directory. A person in two tracking groups has a row for each.</help></p>
+        <p class="lead">@Model.Lead <help>Expected leader and level come from Hierarchy mapping; the actual name at the expected level from each holder's manager chain in AI Insights' AD directory. A person in two tracking groups has a row for each.</help></p>
     </div>
     <div class="page-actions">
         <a class="btn btn-small @(Model.Status is null or "" ? "" : "btn-ghost")" href="/workbench/Reports/SeatAudit/Detail">Detailed audit</a>
@@ -37,7 +37,7 @@
     var baseHref = $"/workbench/Reports/SeatAudit/Detail?status={SeatAuditRules.MissingData}" + (Model.Group is Guid gg ? $"&group={gg}" : "") + (string.IsNullOrEmpty(Model.Search) ? "" : $"&q={Uri.EscapeDataString(Model.Search)}");
     var panels = new (string Title, string Help, string Head, IReadOnlyList<(string Kind, int Count)> Counts)[]
     {
-        ("1. Copilot Insights' directory", "The nightly directory (from the users' AD domain): why the holder's manager chain does not reach the level their tracking group expects.", "Where the chain breaks", Model.WhyCounts),
+        ("1. AI Insights' directory", "The nightly directory (from the users' AD domain): why the holder's manager chain does not reach the level their tracking group expects.", "Where the chain breaks", Model.WhyCounts),
         ("2. On-premises AD", "For holders the directory has no manager for, the audit asks on-premises AD (the Global Catalog) by sign-in, mail and proxy address.", "What AD said", Model.AdCounts),
         ("3. Entra ID", "For holders still not placed, the audit asks Entra ID for their whole manager chain (the chain Teams shows), and places them under the first manager the directory knows.", "What Entra ID said", Model.EntraCounts),
     };
