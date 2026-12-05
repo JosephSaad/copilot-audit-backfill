@@ -5,7 +5,7 @@
 }
 <div class="page-head">
     <div>
-        <div class="crumbs">@(Model.SeatsOnly ? "Copilot Seat Management" : "Ownership registry")</div>
+        <div class="crumbs">@await Model.CrumbAsync()</div>
         <h1>@ViewData["Title"]</h1>
         @if (Model.SeatsOnly)
         {

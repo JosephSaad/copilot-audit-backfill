@@ -4,6 +4,53 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.1] - 2026-12-05
+
+The menu's Admin section is for dashboard administrators only. Someone who holds the Platform Owner or Steering seat
+role and no Admin grant no longer sees an Admin heading over the setup pages that role opens. Nobody sees more or
+less than before.
+
+**Install over 3.9.0.** No database step. Build and deploy the dashboard to every web server
+(docs\BUILD-FROM-SOURCE.md), as before.
+
+### Fixed
+- **Admin in the menu of someone who is not an administrator.** 3.9.0 listed the Workbench's setup pages under the
+  menu's Admin section for everyone who could open one. With seats only the Platform Owner and Steering open three of
+  them (Seat groups, Seat management roles, Seat management settings), so their menu showed *Admin* with three
+  entries, which read as a right they do not hold. Now the Admin section shows only to someone with at least one of
+  the dashboard's own Admin pages: an Admin grant, whole or limited to pages, or an account the site's configuration
+  names. Anyone else finds those pages where they were before 3.9.0: in Copilot Seat Management, or in Workbench
+  settings with the whole Workbench turned on. For them the line above each page's title names that section, the
+  links at the foot of the page are that section's, and no strip of an Admin entry is drawn. Administrators keep the
+  six entries as in 3.9.0. Every page keeps its address and its rule.
+
+- **Check access says when you are an administrator through the site's configuration.** An account named in
+  `Insights:BootstrapAdmins`, in a group named there, or holding the Entra app role, is a full administrator with no
+  grant to show for it, so Check access listed no Admin role for a person whose menu had every Admin page. When that
+  person checks their own access, the page now says *You are a full administrator through the site's configuration*,
+  names the account they are signed in with, and says where to remove it.
+
+### Changed
+- **A seat page has one name.** With seats only, the menu, the page's heading and the browser tab now agree: **Seat
+  management roles** (the menu said Workbench roles, the page Central roles), **Seat management settings** (both said
+  Settings), **Seat groups** (the page said Copilot seat groups) and **Seat findings** (the page said Drift and
+  findings). With the whole Workbench the two setup pages are Workbench roles and Workbench settings.
+- **The line above a seat page's title is the section your own menu lists the page in.** Seat findings and Sync and
+  freshness named Governance operations, a section the menu does not have with seats only; they now name Copilot
+  Seat Management. One piece of code answers it for every page, from the menu itself.
+
+### Known limits
+- Not tested on IIS, with Kerberos, with real Windows or Entra groups, or on the client's data. The menus, the line
+  above each title and Check access were checked on local test sites as three people: a Platform Owner with no Admin
+  grant, an administrator by grant, and an administrator by the site's configuration.
+- With the whole Workbench turned on, the menu and the page names were checked by tests, not page by page on a site.
+  There, someone who is not an administrator finds the settings page in the menu as *Settings*, under the Workbench
+  settings section, while its heading reads Workbench settings.
+- Check access says *through the site's configuration* only to a configured administrator checking their own access.
+  For anyone else it reads the grants, as before, and cannot tell whether the configuration names them.
+- As in 3.9.0, a seat role is given on the Seat management roles page and the pages it needs are ticked in the access
+  editor: two places, each naming the other.
+
 ## [3.9.0] - 2026-12-04
 
 A simpler dashboard to run. A save, a search or a page of a list no longer jumps to the top of the page. The long

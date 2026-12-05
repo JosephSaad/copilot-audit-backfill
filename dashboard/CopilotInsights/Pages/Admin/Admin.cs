@@ -891,6 +891,12 @@ SELECT Principal, MAX(PrincipalName) FROM (SELECT Principal, PrincipalName FROM 
             var boot = siteOptions.BootstrapAdmins.Where(b => !string.IsNullOrWhiteSpace(b)).Select(b => b.Trim()).ToList();
             if (boot.Any(b => string.Equals(b, upn, StringComparison.OrdinalIgnoreCase)))
                 body.Append("<p><b>Full administrator through the site's configuration</b>: their account is named in Insights:BootstrapAdmins (appsettings.Production.json on each web server). Remove it there, on every web server, to take Admin away.</p>");
+            else if (Viewer.IsAdmin && (string.Equals(upn, Viewer.Upn, StringComparison.OrdinalIgnoreCase) || string.Equals(who, Viewer.WindowsName, StringComparison.OrdinalIgnoreCase))
+                     && !held.Any(x => x.Grant.Role == Roles.Admin && string.IsNullOrWhiteSpace(x.Grant.Pages)))
+                /* Their own access, and no grant makes them the administrator they are signed in as: the configuration does. */
+                body.Append($"<p><b>You are a full administrator through the site's configuration</b>, not through a grant: the account you are signed in with ({E(Viewer.WindowsName)}) is named in Insights:BootstrapAdmins " +
+                            $"(appsettings.Production.json on each web server), is in a group named there, or holds the Entra app role {E(siteOptions.Entra.BootstrapAdminRole)}. " +
+                            "That is why Admin is in your menu with no Admin grant above. Remove it there, on every web server, to take Admin away.</p>");
             else if (boot.Any(b => b.Contains('\\')))
                 body.Append($"<p>The site's configuration (Insights:BootstrapAdmins) also makes administrators of these Windows accounts and the members of these groups, with Windows sign-in: {E(string.Join(", ", boot.Where(b => b.Contains('\\'))))}. " +
                             $"Admin in their menu without an Admin grant here comes from there, or from the Entra app role {E(siteOptions.Entra.BootstrapAdminRole)}.</p>");

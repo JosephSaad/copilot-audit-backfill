@@ -11,9 +11,10 @@
     var viewer = page?.Viewer ?? (wb && Context.User.Identity?.IsAuthenticated == true
         ? await Context.RequestServices.GetRequiredService<CopilotInsights.Infrastructure.ViewerService>().GetAsync() : null);
     string Href(NavPage p) => page?.Ctx is null || p.Admin || global::Governance.Web.Infrastructure.WorkbenchSetup.IsWorkbenchPath(p.Path) ? p.Path : page.Ctx.Url(p.Path);
-    /* The menu, with Admin as its few entries: the Workbench's admin pages are pages of those entries too. */
+    /* The menu, with Admin as its few entries: for an administrator the Workbench's admin pages are pages of those entries too. */
     var menu = await SiteMenu.ForAsync(Context, page);
-    var entry = AdminMenu.EntryAt(path);
+    /* The page's Admin entry, where this person's menu has it: for anyone else it is a page of the section that lists it. */
+    var entry = AdminMenu.EntryAt(menu, path);
     var strip = AdminMenu.Strip(menu, path, page?.Tab);
     /* The link this page is reached by: its own, or its Admin entry's. */
     bool Here(NavGroup g, NavPage p) => g.Persona == AdminMenu.Persona ? entry is not null && AdminMenu.EntryOf(p) == entry : p.Path == path;

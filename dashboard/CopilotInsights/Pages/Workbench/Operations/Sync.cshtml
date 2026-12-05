@@ -5,8 +5,8 @@
 }
 <div class="page-head">
     <div>
-        <div class="crumbs">Governance operations</div>
-        <h1>Sync and freshness</h1>
+        <div class="crumbs">@await Model.CrumbAsync()</div>
+        <h1>@ViewData["Title"]</h1>
         @if (Model.SeatsOnly)
         {
             <p class="lead">Where the Copilot seat figures come from and how fresh they are. <em>Read seats now</em> reads the license holders, the tracking groups and Copilot use again. <help>With the Workbench set to Copilot seats only, the Power Platform inventory, licensing and Agent Registry reads are not used, so they are not shown.</help></p>

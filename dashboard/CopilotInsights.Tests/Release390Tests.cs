@@ -396,7 +396,7 @@ public class Release390Tests
         {
             var page = File.ReadAllText(f);
             Assert.DoesNotContain("<div class=\"crumbs\">Workbench settings</div>", page);
-            Assert.Contains("<div class=\"crumbs\">@Model.AdminCrumb</div>", page);
+            Assert.Contains("<div class=\"crumbs\">@await Model.CrumbAsync()</div>", page);
         }
         Assert.Equal("Admin › Access", CopilotInsights.Pages.AdminMenu.Crumb("/workbench/Admin/Roles"));
         Assert.Equal("Admin › Seat management setup", CopilotInsights.Pages.AdminMenu.Crumb("/workbench/Admin/SeatGroups"));

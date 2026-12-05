@@ -2,7 +2,8 @@
 
 The Governance Workbench is part of Copilot Insights. Its pages are in the same site, under `/workbench`, in
 the navigation's sections after the dashboard's: Ownership and approvals, Approval queues, Ownership registry,
-and Governance operations; its admin pages are in the menu's Admin section (3.9.0). You sign in as you do for the dashboard. [DASHBOARD.md](DASHBOARD.md#governance-workbench-pages)
+and Governance operations; for a dashboard administrator its admin pages are in the menu's Admin section (3.9.0), and for
+anyone else who may open one (the Platform Owner, Steering) in the Workbench's own section. You sign in as you do for the dashboard. [DASHBOARD.md](DASHBOARD.md#governance-workbench-pages)
 lists every page.
 
 **Copilot seats only (3.6.0).** Unless an administrator has turned the whole Workbench back on (Admin › Settings ›

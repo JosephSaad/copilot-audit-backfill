@@ -6,8 +6,8 @@
 }
 <div class="page-head">
     <div>
-        <div class="crumbs">@Model.AdminCrumb</div>
-        <h1>Copilot seat groups <help>The groups behind Copilot seats. One shared license group gives the license; each LOB's tracking group says whose seat it is. The groups live in on-premises AD and are provisioned by OIM roles through ServiceNow: the Workbench only reads them. <help>The seat read finds each group by its name in Entra, or in on-premises AD when Microsoft Graph's group permission is not granted (Seats.GroupMembersFrom, below), reads its members, and reports whether it nests other groups (group-based licensing ignores members of nested groups).</help></help></h1>
+        <div class="crumbs">@await Model.CrumbAsync()</div>
+        <h1>@ViewData["Title"] <help>The groups behind Copilot seats. One shared license group gives the license; each LOB's tracking group says whose seat it is. The groups live in on-premises AD and are provisioned by OIM roles through ServiceNow: the Workbench only reads them. <help>The seat read finds each group by its name in Entra, or in on-premises AD when Microsoft Graph's group permission is not granted (Seats.GroupMembersFrom, below), reads its members, and reports whether it nests other groups (group-based licensing ignores members of nested groups).</help></help></h1>
         <p class="lead">The groups behind Copilot seats, the Copilot Studio environments, the SKUs that count and the seat settings, a part at a time.</p>
     </div>
 </div>

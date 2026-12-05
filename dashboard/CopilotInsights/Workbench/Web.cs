@@ -156,8 +156,12 @@ public abstract class GovPage : PageModel
     /// <summary>Whether a part is the one shown. Not a handler: Razor Pages would take a public On... method for one.</summary>
     [NonHandler] public bool OnTab(string key) => Parts.Count == 0 || Tab == key;
 
-    /// <summary>Where an admin page is, for the line above its title: Admin, then its entry of the Admin menu.</summary>
-    public string AdminCrumb => CopilotInsights.Pages.AdminMenu.Crumb(Request.Path, SeatsOnly);
+    /// <summary>
+    /// Where this page is, for the line above its title: the section this person's menu lists it in, and for a setup
+    /// page in a dashboard administrator's menu, Admin and its entry. Not a handler: its name does not begin with On.
+    /// </summary>
+    public async Task<string> CrumbAsync() =>
+        CopilotInsights.Pages.AdminMenu.Crumb(await CopilotInsights.Pages.SiteMenu.ForAsync(HttpContext, null), Request.Path);
 
     /// <summary>Back to this page after a change, on the part the form was sent from, at <paramref name="fragment"/> when given.</summary>
     protected IActionResult Back(string? fragment = null, object? values = null)
