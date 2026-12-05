@@ -154,6 +154,8 @@ public static class WorkbenchSetup
             b.UseMiddleware<PrincipalMiddleware>();
             /* Copilot seats only (Workbench.Scope): the other pages are closed. */
             b.UseMiddleware<WorkbenchScopeMiddleware>();
+            /* A seat page turned off in Admin › Reports shown is closed to everyone. */
+            b.UseMiddleware<SeatPagesShownMiddleware>();
         });
         app.UseRateLimiter();
     }

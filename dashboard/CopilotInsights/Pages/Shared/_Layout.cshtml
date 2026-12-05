@@ -37,6 +37,11 @@
     @{ var tagline = Context.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<CopilotInsights.Infrastructure.InsightsOptions>>().Value.Tagline; }
     @* The name, and under it what the product is (Insights:Tagline; empty leaves it out). *@
     <div class="brand-wrap"><a class="brand" href="/">AI Insights</a>@if (!string.IsNullOrWhiteSpace(tagline)) { <span class="tagline">@tagline</span> }</div>
+    @* An administrator's own link, on every page (Admin › Targets and assumptions › General): beside the name. *@
+    @if (await CopilotInsights.Infrastructure.HeaderLink.ForAsync(Context) is { } headerLink)
+    {
+        <a class="hlink" href="@headerLink.Url" target="_blank" rel="noopener noreferrer">@headerLink.Label<span aria-hidden="true"> ↗</span><span class="sr-only"> (opens in a new tab)</span></a>
+    }
     @if (viewer is not null)
     {
         <div class="who">
