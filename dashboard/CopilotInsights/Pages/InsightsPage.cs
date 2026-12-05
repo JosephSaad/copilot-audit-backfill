@@ -584,7 +584,7 @@ END");
     protected string PersonBox(string name, string label, string? value, int size = 34, string? tip = null, string list = "people-found")
     {
         var lookup = E(Request.Path + "?handler=people" + TenantQuery);
-        var text = tip is null ? E(label) : ((HtmlString)InfoTip.After(label, tip)).Value;
+        var text = tip is null ? E(label) : Beside(label, tip);
         return $"<label>{text}<input type=\"text\" name=\"{name}\" value=\"{E(value)}\" size=\"{size}\" list=\"{list}\" autocomplete=\"off\" " +
                $"data-lookup=\"{lookup}\" data-min=\"{CopilotInsights.Data.PersonLookup.MinLetters}\" placeholder=\"3 letters of a first or last name\"/></label>" +
                (_lists.Add(list) ? $"<datalist id=\"{list}\"></datalist>" : "");
@@ -826,9 +826,16 @@ SELECT DB_NAME(), USER_NAME(), STRING_AGG(n, N'|') FROM (VALUES {names}) AS o(n)
     protected string Input(string name, string label, string? value, int size = 24, string type = "text") =>
         $"<label>{E(label)}<input type=\"{type}\" name=\"{name}\" value=\"{E(value)}\" size=\"{size}\"/>{Tip(name, label)}</label>";   // after the field: a label's clicks go to its first control
 
-    protected string Select(string name, string label, IEnumerable<string> options, string? selected) =>
-        $"<label>{E(label)}<select name=\"{name}\">" +
-        string.Concat(options.Select(o => $"<option{(o == selected ? " selected" : "")}>{E(o)}</option>")) + "</select>" + Tip(name, label) + "</label>";
+    /// <param name="tipBeside">The information icon beside the label's words, not under the box: for a row whose other boxes have theirs there, so they all stay level with the button.</param>
+    protected string Select(string name, string label, IEnumerable<string> options, string? selected, bool tipBeside = false) =>
+        $"<label>{(tipBeside && _fieldTips is { } tips && tips.TryGetValue(name, out var tip) ? Beside(label, tip) : E(label))}<select name=\"{name}\">" +
+        string.Concat(options.Select(o => $"<option{(o == selected ? " selected" : "")}>{E(o)}</option>")) + "</select>" + (tipBeside ? "" : Tip(name, label)) + "</label>";
+
+    /// <summary>
+    /// A label's words with its information icon after the last of them, as one piece of the label: left as two (the
+    /// words, then the last word with its icon), a label that stacks its parts put the last word on a line of its own.
+    /// </summary>
+    protected static string Beside(string label, string tip) => $"<span class=\"lt\">{((HtmlString)InfoTip.After(label, tip)).Value}</span>";
 
     /// <summary>A choice whose stored value is not what the reader should see: "ActiveShare" is offered as "Share of people active".</summary>
     protected string Select(string name, string label, IEnumerable<(string Value, string Label)> options, string? selected) =>

@@ -138,6 +138,9 @@ The dashboard shows the same seats: Leadership › Copilot reservations, by line
 - **You do:** own the catalog, templates and the Workbench; approve RACI and template versions together
   (two different people); open intake once setup is done. You reach Admin › Workbench setup › RACI, Intake switch,
   Workbench roles, Wording and Seat groups without the Admin role.
+- **If nobody can give the role:** an account the site's configuration makes an administrator (`Insights:BootstrapAdmins`)
+  always holds Platform Owner and can give the roles again. See [OPERATIONS.md](OPERATIONS.md), *The way back into
+  Copilot Seat Management*.
 
 ## Workbench administrator (Admin)
 

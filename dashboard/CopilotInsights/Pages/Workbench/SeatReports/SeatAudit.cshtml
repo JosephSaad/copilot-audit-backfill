@@ -24,7 +24,7 @@
                 <noscript><button class="btn btn-small" type="submit">Show</button></noscript>
             </form>
         }
-        <a class="btn" href="/workbench/Reports/SeatAudit/Exceptions">Exception report</a>
+        @if (Model.PageShown("/workbench/Reports/SeatAudit/Exceptions")) { <a class="btn" href="/workbench/Reports/SeatAudit/Exceptions">Exception report</a> }
         <a class="btn btn-ghost" href="?handler=Csv">Export CSV</a>
     </div>
 </div>

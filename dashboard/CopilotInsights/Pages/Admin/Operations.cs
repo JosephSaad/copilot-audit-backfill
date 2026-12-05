@@ -693,6 +693,11 @@ public sealed class AssumptionsModel(PageServices s) : AdminPage(s)
                 (reportingZone is null ? "" : $"The days in the reports are cut in {E(reportingZone)}, set when the data was installed; choosing a zone here does not move them.") + "</li>" +
                 "</ul>")),
                 "A change takes effect at once, and is recorded in the audit log. The top of the organization and the minimum group size are on Admin › Access, under Rules."));
+            Panels.Add(new("Header link", new HtmlString(Form("headerlink",
+                Input(HeaderLink.LabelSetting, "Label", V(HeaderLink.LabelSetting), 30) +
+                Input(HeaderLink.UrlSetting, "Address", V(HeaderLink.UrlSetting), 50) + Button("Save link"))),
+                "One link of your own in the header of every page, beside the dashboard's name, for everyone who opens the dashboard: your Copilot hub, a help page, where to ask for a license. " +
+                "It opens in a new tab. Empty both boxes to remove it. A change shows on the next page, on every web server, and is recorded in the audit log."));
         }
         if (OnTab("adoption"))
         {
@@ -825,6 +830,20 @@ IF @@ROWCOUNT = 0 INSERT INTO dash.Setting (Name, Value, UpdatedBy) VALUES (@n, 
         S.Settings.Invalidate();
         return changed.Count == 0 ? "Settings unchanged." :
             "Settings saved: " + string.Join("; ", changed.Select(kv => $"{kv.Key} {before.GetValueOrDefault(kv.Key) ?? "(empty)"} → {kv.Value ?? "(empty)"}")) + ".";
+    });
+
+    /// <summary>The link in the header of every page: its label and its address together, or neither.</summary>
+    public Task<IActionResult> OnPostHeaderLinkAsync(string? HeaderLinkLabel, string? HeaderLinkUrl) => AdminChangeAsync(async () =>
+    {
+        var label = string.IsNullOrWhiteSpace(HeaderLinkLabel) ? null : HeaderLinkLabel.Trim();
+        var url = string.IsNullOrWhiteSpace(HeaderLinkUrl) ? null : HeaderLinkUrl.Trim();
+        if (label is null != url is null) throw new ArgumentException("give both the label and the address, or empty both to remove the link.");
+        if (label is { Length: > HeaderLink.MaxLabel }) throw new ArgumentException($"the label is at most {HeaderLink.MaxLabel} characters.");
+        if (url is not null && HeaderLink.Address(url) is null) throw new ArgumentException($"the address starts with https:// or http://, and is at most {HeaderLink.MaxUrl} characters.");
+        return SettingWriter.Saved(await SettingWriter.SaveAsync(Db, S.Settings, Viewer.Upn ?? Viewer.WindowsName, new Dictionary<string, string?>
+        {
+            [HeaderLink.LabelSetting] = label, [HeaderLink.UrlSetting] = url,
+        }));
     });
 
     public Task<IActionResult> OnPostCreditsAsync(string? CreditsPerAnswer, string? CreditsPerGrounding, string? CreditsPerAction, string? TokensPerTurn, string? TokensPerResource, string? TokensPerAnswer, string? Agent365MonthlyPrice) => AdminChangeAsync(async () =>

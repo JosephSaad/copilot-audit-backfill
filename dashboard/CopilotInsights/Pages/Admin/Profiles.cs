@@ -165,7 +165,7 @@ FROM dash.AccessProfile AS p ORDER BY p.Name;");
         if (!MayPeople)
         {
             var graph = HttpContext.RequestServices.GetRequiredService<EntraGraph>();
-            var grant = PersonBox("principal", "User (name or UPN) or group (DOMAIN\\Group)", null, 34) + Select("type", "Type", ["User", "Group"], "Group") +
+            var grant = PersonBox("principal", "User (name or UPN) or group (DOMAIN\\Group)", null, 34) + Select("type", "Type", ["User", "Group"], "User") +
                 (graph.Available ? EntraGroupBox() : "") +
                 Select("profile", "Profile", profiles.Select(p => (p.ProfileId.ToString(), p.Name)), null) + Input("note", "Why (optional)", null, 30) + Button("Grant the profile");
             Panels.Add(new("Grant a profile", new HtmlString(Form("profilegrant", grant)),

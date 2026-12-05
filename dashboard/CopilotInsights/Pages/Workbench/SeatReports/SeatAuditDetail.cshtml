@@ -13,9 +13,10 @@
         <p class="lead">@Model.Lead <help>Expected leader and level come from Hierarchy mapping; the actual name at the expected level from each holder's manager chain in AI Insights' AD directory. A person in two tracking groups has a row for each.</help></p>
     </div>
     <div class="page-actions">
-        <a class="btn btn-small @(Model.Status is null or "" ? "" : "btn-ghost")" href="/workbench/Reports/SeatAudit/Detail">Detailed audit</a>
-        <a class="btn btn-small @(review ? "" : "btn-ghost")" href="/workbench/Reports/SeatAudit/Exceptions">Exception report</a>
-        <a class="btn btn-small @(Model.Status == "newhire" ? "" : "btn-ghost")" href="/workbench/Reports/SeatAudit/NewHires">New hire report</a>
+        @* One turned off in Admin › Reports shown has no button here. *@
+        @if (Model.PageShown("/workbench/Reports/SeatAudit/Detail")) { <a class="btn btn-small @(Model.Status is null or "" ? "" : "btn-ghost")" href="/workbench/Reports/SeatAudit/Detail">Detailed audit</a> }
+        @if (Model.PageShown("/workbench/Reports/SeatAudit/Exceptions")) { <a class="btn btn-small @(review ? "" : "btn-ghost")" href="/workbench/Reports/SeatAudit/Exceptions">Exception report</a> }
+        @if (Model.PageShown("/workbench/Reports/SeatAudit/NewHires")) { <a class="btn btn-small @(Model.Status == "newhire" ? "" : "btn-ghost")" href="/workbench/Reports/SeatAudit/NewHires">New hire report</a> }
     </div>
 </div>
 

@@ -54,7 +54,9 @@ public static partial class FieldTips
         /* Admin › Access. */
         ["PaygInteractionCost"] = "What one metered agent or work-grounded chat interaction costs without a license, in the currency above: 0.12 is 12 Copilot Credits at 0.01 each.",
         ["TimeZone"] = "The zone every time on the dashboard is shown in, and digests, alerts and extracts go out by. Default: the zone the data's days are cut in.",
-        ["principal"] = "A person's name or sign-in (UPN), or a group as DOMAIN\\Group: the role reaches the group's members.",
+        ["HeaderLinkLabel"] = "The words of the link in the header of every page, up to 60 characters (Copilot hub). Empty, with the address empty too: no link.",
+        ["HeaderLinkUrl"] = "Where the link goes: a web address that starts with https:// or http://, up to 400 characters. It opens in a new tab.",
+        ["principal"] ="A person's name or sign-in (UPN), or a group as DOMAIN\\Group: the role reaches the group's members.",
         ["who"] = "A person's name or sign-in (UPN): what they may see, and why.",
         ["entraGroup"] = "An Entra ID group, by its name: the grant is kept by its object ID, and reaches its members, nested groups included, checked through Microsoft Graph at sign-in.",
         ["orgWide"] = "Their own team: the ticked sections show the person and everyone under them in the directory. Whole organization: they show everyone. People at levels 1 and 2 always see the whole organization.",
