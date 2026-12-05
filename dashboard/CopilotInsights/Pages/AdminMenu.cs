@@ -18,8 +18,10 @@ public sealed record AdminEntry(string Title, string What, IReadOnlyList<AdminIt
 
 /// <summary>
 /// The Admin section of the menu: six entries in place of a page each. Every Admin page keeps its address and its rule;
-/// an entry is offered when one of its pages is open to the viewer, and lists only those. The Workbench's admin pages are
-/// entries' pages too, each open to whoever the Workbench opens it to. Pure, for the tests.
+/// an entry is offered when one of its pages is open to the viewer, and lists only those. For an administrator the
+/// Workbench's admin pages are entries' pages too, each open to whoever the Workbench opens it to. Someone with none of
+/// the dashboard's own Admin pages is no administrator and has no Admin section: the setup pages a seat role opens stay
+/// in the section the Workbench lists them in. Pure, for the tests.
 /// </summary>
 public static class AdminMenu
 {
@@ -56,18 +58,23 @@ public static class AdminMenu
 
     static readonly HashSet<string> Rights = Entries.SelectMany(e => e.Items).Select(i => i.Right).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Whether a link is to one of the dashboard's own Admin pages, which only an administrator opens, and not to a Workbench page.</summary>
+    static bool Own(AdminItem i) => !i.Right.StartsWith(W, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The menu as it is shown, and each Admin entry with the links this viewer has.</summary>
     public sealed record Arranged(IReadOnlyList<NavGroup> Groups, IReadOnlyList<(AdminEntry Entry, IReadOnlyList<AdminItem> Items)> Admin, bool SeatsOnly);
 
     /// <summary>
     /// The menu's sections with Admin as its entries. <paramref name="groups"/> holds what the viewer may open (Nav.For and
     /// the Workbench's sections), so nothing is offered here that was not offered there: a page of an entry leaves the
-    /// section it was listed in and is reached through its entry.
+    /// section it was listed in and is reached through its entry. A viewer with no Admin page of the dashboard's own
+    /// keeps the sections as they were given: the heading Admin over a seat role's setup pages read as a right they do not have.
     /// </summary>
     public static Arranged Arrange(IReadOnlyList<NavGroup> groups, bool seatsOnly = true)
     {
         var open = groups.SelectMany(g => g.Pages).Select(p => p.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var admin = Entries.Select(e => (Entry: e, Items: (IReadOnlyList<AdminItem>)e.Items.Where(i => open.Contains(i.Right)).ToList())).Where(x => x.Items.Count > 0).ToList();
+        if (!admin.Any(x => x.Items.Any(Own))) return new(groups, [], seatsOnly);
         var shown = groups.Where(g => g.Persona != Persona)
             .Select(g => g with { Pages = g.Pages.Where(p => !Rights.Contains(p.Path)).ToList() }).Where(g => g.Pages.Count > 0).ToList();
         if (admin.Count > 0)
@@ -88,6 +95,23 @@ public static class AdminMenu
 
     /// <summary>Where a page of an entry is, for the line above its title: Admin, then the entry.</summary>
     public static string Crumb(string? path, bool seatsOnly = true) => EntryAt(path) is { } e ? Persona + " \u203a " + Named(e.Title, seatsOnly) : Persona;
+
+    /// <summary>The entry a page belongs to in this viewer's menu: none where their menu has no such entry, as for someone who is no administrator.</summary>
+    public static AdminEntry? EntryAt(Arranged menu, string? path) => EntryAt(path) is { } e && menu.Admin.Any(x => x.Entry == e) ? e : null;
+
+    /// <summary>
+    /// Where a Workbench page is for this viewer, for the line above its title: Admin and its entry where their menu has
+    /// that entry, else the section their menu lists the page in. One answer for every page, read from the menu itself,
+    /// so the line never names a section the person does not have.
+    /// </summary>
+    public static string Crumb(Arranged menu, string? path)
+    {
+        if (EntryAt(menu, path) is not null) return Crumb(path, menu.SeatsOnly);
+        var at = (path ?? "").TrimEnd('/');
+        return menu.Groups.FirstOrDefault(g => g.Persona != Persona && g.Pages.Any(p => string.Equals(p.Path, at, StringComparison.OrdinalIgnoreCase) || at.StartsWith(p.Path + "/", StringComparison.OrdinalIgnoreCase)))?.Persona
+            /* Not in the menu, as when the Workbench's part of it could not be read: an administrator's setup page is still Admin's. */
+            ?? (menu.Admin.Count > 0 && EntryAt(path) is not null ? Crumb(path, menu.SeatsOnly) : Sections.WorkbenchName(menu.SeatsOnly));
+    }
 
     /// <summary>The entry a menu link stands for: a link of the arranged Admin section, not an Admin page of its own.</summary>
     public static AdminEntry? EntryOf(NavPage page) =>

@@ -127,8 +127,9 @@ public static class WorkbenchNav
         if (settings)
         {
             pages.Add(new("Seat groups", $"{P}/Admin/SeatGroups"));
-            pages.Add(new("Workbench roles", $"{P}/Admin/Roles"));
-            pages.Add(new("Settings", $"{P}/Admin/Settings"));
+            /* Named as the Admin menu names them for an administrator: one name for a page, whoever opens it. */
+            pages.Add(new("Seat management roles", $"{P}/Admin/Roles"));
+            pages.Add(new("Seat management settings", $"{P}/Admin/Settings"));
         }
         if (operations)
         {

@@ -1,13 +1,13 @@
 @page "/workbench/Admin/Roles"
 @model Governance.Web.Pages.Admin.RolesModel
 @{
-    ViewData["Title"] = "Roles";
+    ViewData["Title"] = CopilotInsights.Pages.AdminMenu.Named("Seat management roles", Model.SeatsOnly);
     var ed = Model.Editing;
 }
 <div class="page-head">
     <div>
-        <div class="crumbs">@Model.AdminCrumb</div>
-        <h1>Central roles <help>Roles that act for the whole tenant: Platform Owner, intake, operations, architecture, risk, FinOps, commercial, sourcing, steering, administrators and auditors. They can be synced from Entra security groups. LOB roles are assigned on each funding owner's page. Every assignment has an effective period and a yearly review.</help></h1>
+        <div class="crumbs">@await Model.CrumbAsync()</div>
+        <h1>@ViewData["Title"] <help>Roles that act for the whole tenant: Platform Owner, intake, operations, architecture, risk, FinOps, commercial, sourcing, steering, administrators and auditors. They can be synced from Entra security groups. LOB roles are assigned on each funding owner's page. Every assignment has an effective period and a yearly review.</help></h1>
         <p class="lead">Who acts for the whole tenant. One row a person with everything they hold; change a person's roles in one step.</p>
     </div>
 </div>
