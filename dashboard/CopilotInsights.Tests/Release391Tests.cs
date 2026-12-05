@@ -72,8 +72,13 @@ public class Release391Tests
         var page = Source.Read("Pages", "Admin", "Admin.cs");
         var check = page[page.IndexOf("async Task BuildCheckAsync()", StringComparison.Ordinal)..];
         Assert.Contains("You are a full administrator through the site's configuration", check);
-        /* Only for the person signed in, an administrator, with no whole Admin grant of their own. */
+        /* Only for the person signed in, and only when the configuration is what makes that sign-in an administrator:
+           asked of the sign-in, by the rule that gives Admin at sign-in, not worked out from the grants the page lists. */
         Assert.Contains("else if (Viewer.IsAdmin && (string.Equals(upn, Viewer.Upn, StringComparison.OrdinalIgnoreCase) || string.Equals(who, Viewer.WindowsName, StringComparison.OrdinalIgnoreCase))", check);
-        Assert.Contains("&& !held.Any(x => x.Grant.Role == Roles.Admin && string.IsNullOrWhiteSpace(x.Grant.Pages)))", check);
+        Assert.Contains("&& HttpContext.RequestServices.GetRequiredService<ViewerService>().AdminByConfiguration(User, Viewer.Upn, Viewer.WindowsName))", check);
+        Assert.DoesNotContain("not through a grant", check);
+        var viewer = Source.Read("Infrastructure", "Viewer.cs");
+        Assert.Contains("if (AdminByConfiguration(user, upn, signInName)) access.Roles.Add(Roles.Admin);", viewer);
+        Assert.Contains("IsBootstrapAdmin(upn, signInName, user) || EntraClaims.IsEntra(user) && EntraClaims.HasAppRole(user, _o.Entra.BootstrapAdminRole);", viewer);
     }
 }

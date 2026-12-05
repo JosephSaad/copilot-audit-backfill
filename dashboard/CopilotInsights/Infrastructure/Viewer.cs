@@ -387,7 +387,7 @@ public sealed class ViewerService(
         var upn = entra ? await ResolveEntraUpnAsync(user, signInName) : await ResolveUpnAsync(user, signInName);
 
         var access = await RolesForAsync(upn, signInName, user, entra);
-        if (IsBootstrapAdmin(upn, signInName, user) || entra && EntraClaims.HasAppRole(user, _o.Entra.BootstrapAdminRole)) access.Roles.Add(Roles.Admin);
+        if (AdminByConfiguration(user, upn, signInName)) access.Roles.Add(Roles.Admin);
         return await BuildAsync(signInName, upn, access, entra ? SignIn.Entra : SignIn.Windows);
     }
 
@@ -521,6 +521,13 @@ EXEC sys.sp_executesql @sql;";
         }
         catch (Microsoft.Data.SqlClient.SqlException) { return null; }
     }
+
+    /// <summary>
+    /// Whether the site's configuration, whatever is granted, makes this sign-in a full administrator: the account or one
+    /// of its Windows groups is named in Insights:BootstrapAdmins, or it holds the Entra app role.
+    /// </summary>
+    public bool AdminByConfiguration(ClaimsPrincipal user, string? upn, string signInName) =>
+        IsBootstrapAdmin(upn, signInName, user) || EntraClaims.IsEntra(user) && EntraClaims.HasAppRole(user, _o.Entra.BootstrapAdminRole);
 
     bool IsBootstrapAdmin(string? upn, string signInName, ClaimsPrincipal user) =>
         _o.BootstrapAdmins.Any(b => Same(b, upn) || Same(b, signInName) || (user.Identity is WindowsIdentity && IsInGroup(user, b)));

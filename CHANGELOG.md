@@ -28,7 +28,8 @@ less than before.
   `Insights:BootstrapAdmins`, in a group named there, or holding the Entra app role, is a full administrator with no
   grant to show for it, so Check access listed no Admin role for a person whose menu had every Admin page. When that
   person checks their own access, the page now says *You are a full administrator through the site's configuration*,
-  names the account they are signed in with, and says where to remove it.
+  names the account they are signed in with, and says where to remove it. It asks the sign-in itself, by the rule that
+  gives Admin at sign-in, so it says so only when the configuration is the reason.
 
 ### Changed
 - **A seat page has one name.** With seats only, the menu, the page's heading and the browser tab now agree: **Seat
