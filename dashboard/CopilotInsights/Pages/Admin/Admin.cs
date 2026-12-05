@@ -300,7 +300,8 @@ public sealed class ReportsModel(PageServices s) : AdminPage(s)
 {
     public override string Title => "Reports shown";
     public override string Intro => "Turn a report off and it is gone for everyone, administrators too: from the navigation, from the start page, and at its address. " +
-        "Mark one Beta and it is shown only to administrators and to the people given a preview of it in Admin › Access. Change either here at any time. Nothing is deleted.";
+        "Mark one Beta and it is shown only to administrators and to the people given a preview of it in Admin › Access. Change either here at any time. Nothing is deleted. " +
+        "Where Copilot Seat Management is set up, its pages are listed last and are turned off the same way.";
 
     protected override async Task BuildAsync()
     {
@@ -309,6 +310,8 @@ public sealed class ReportsModel(PageServices s) : AdminPage(s)
         var hidden = await CopilotInsights.Pages.HiddenReports.GetAsync(S.Settings);
         var beta = BetaReports;
         var all = CopilotInsights.Pages.HiddenReports.Choices.ToList();
+        var seat = await SeatChoicesAsync();
+        if (seat is not null) all.Add(seat);
         var total = all.Sum(g => g.Pages.Count);
         var off = all.Sum(g => g.Pages.Count(p => CopilotInsights.Pages.HiddenReports.Is(hidden, p.Path)));
         var inBeta = all.Sum(g => g.Pages.Count(p => !CopilotInsights.Pages.HiddenReports.Is(hidden, p.Path) && CopilotInsights.Pages.HiddenReports.Is(beta, p.Path)));
@@ -322,8 +325,10 @@ public sealed class ReportsModel(PageServices s) : AdminPage(s)
             string.Concat(g.Pages.Select(p =>
                 $"<li><label><input type=\"checkbox\" name=\"show\" value=\"{E(p.Path)}\"{(CopilotInsights.Pages.HiddenReports.Is(hidden, p.Path) ? "" : " checked")}/> {E(p.Title)}" +
                 (p.Role is null ? "" : $" <span class=\"sub\">{E(p.Role)} role</span>") + "</label>" +
+                /* A seat page is shown or turned off: it has no beta. */
+                (ReferenceEquals(g, seat) ? "" :
                 $" <label class=\"sub\" title=\"{E($"Beta: {p.Title} is shown only to administrators and to the people given a preview of it")}\"><input type=\"checkbox\" name=\"beta\" value=\"{E(p.Path)}\"" +
-                $"{(CopilotInsights.Pages.HiddenReports.Is(beta, p.Path) ? " checked" : "")}/> Beta</label></li>")) +
+                $"{(CopilotInsights.Pages.HiddenReports.Is(beta, p.Path) ? " checked" : "")}/> Beta</label>") + "</li>")) +
             "</ul></div>"));
         Panels.Add(new("Reports", new HtmlString(
             "<p class=\"sub\">A ticked report is shown to the people who may open it; its roles and levels still apply. Untick a report to turn it off for everyone. " +
@@ -332,7 +337,21 @@ public sealed class ReportsModel(PageServices s) : AdminPage(s)
             "A report that is turned off is not found at its address, and its exports and forms are refused. Links to it from other reports stop working, so turn off a detail page (Agent detail, App detail, Person record) together with the lists that open it. " +
             "A beta report is the same for anyone not given a preview of it, and shows a Beta badge to those who are: their sections, scope, named lists, minimum group size and privacy mode still apply. " +
             "The morning pre-cache leaves beta reports out. Untick Beta to show the report to everyone with its section; the previews granted for it then do nothing. " +
-            "Scheduled digests, extracts, the board pack and the data API are set on their own pages and are not changed here. Admin pages cannot be turned off.", "full"));
+            "Scheduled digests, extracts, the board pack and the data API are set on their own pages and are not changed here. Admin pages cannot be turned off." +
+            (seat is null ? "" : " The Copilot seat pages are turned off the same way, with no beta: Copilot seats itself and the pages the seats are set up on (Lines of business, Seat groups, Seat management roles and settings) stay. " +
+                                 "Detailed audit keeps its filters when Exception report or New hire report is turned off, and the figures on Hierarchy audit open Detailed audit, so turn those off together."), "full"));
+    }
+
+    /// <summary>
+    /// The Copilot seat pages that can be turned off (<see cref="global::Governance.Web.Infrastructure.SeatPagesShown"/>), where the
+    /// Workbench is set up in this tenant: a card like a section's, named as the menu names the Workbench's pages.
+    /// </summary>
+    async Task<NavGroup?> SeatChoicesAsync()
+    {
+        var tenants = HttpContext.RequestServices.GetRequiredService<TenantAccessor>();
+        if (!HttpContext.RequestServices.GetRequiredService<global::Governance.Web.Infrastructure.WorkbenchState>().OnFor(tenants)) return null;
+        var choices = global::Governance.Web.Infrastructure.SeatPagesShown.Choices;
+        return await global::Governance.Web.Infrastructure.WorkbenchMode.SeatsOnlyAsync(HttpContext) ? choices : choices with { Persona = "Governance Workbench: Copilot seat pages" };
     }
 
     public Task<IActionResult> OnPostSaveAsync(string[] show, string[]? beta) => AdminChangeAsync(async () =>
@@ -353,7 +372,9 @@ IF @@ROWCOUNT = 0 INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
             else
                 await Db.ExecuteAsync("DELETE FROM dash.Setting WHERE Name = @name;", new { name });
         }
-        foreach (var p in pages)
+        /* The Copilot seat pages after the reports: turned off the same way, never beta. */
+        var seatPages = (await SeatChoicesAsync())?.Pages ?? [];
+        foreach (var (p, mayBeBeta) in pages.Select(p => (p, true)).Concat(seatPages.Select(p => (p, false))))
         {
             var hide = !shown.Contains(p.Path);
             if (hide != CopilotInsights.Pages.HiddenReports.Is(before, p.Path))
@@ -361,6 +382,7 @@ IF @@ROWCOUNT = 0 INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
                 (hide ? off : on).Add(p.Title);
                 await SetAsync(CopilotInsights.Pages.HiddenReports.Prefix + p.Path, hide, "This report is turned off (Admin › Reports shown).");
             }
+            if (!mayBeBeta) continue;
             var isBeta = betaNow.Contains(p.Path);
             if (isBeta != CopilotInsights.Pages.HiddenReports.Is(betaBefore, p.Path))
             {
@@ -589,8 +611,8 @@ public sealed partial class AccessModel(PageServices s) : AdminPage(s)
 
         Panels.Add(new("Add or change access", new HtmlString(
             $"<form class=\"admin\" method=\"get\" action=\"{E(Request.Path)}#{EditorId}\">{Hidden("tab", "people")}{(preset is null ? "" : Hidden("section", preset.Key))}" +
-            PersonBox("edit", "Person (name or UPN) or group (DOMAIN\\Group)", null, 34, FieldTips.Fixed["principal"]) + Select("type", "Type", ["User", "Group"], "Group") +
-            (entraGroups ? EntraGroupBox() : "") + Button("Open") + "</form>" +
+            PersonBox("edit", "Person (name or UPN) or group (DOMAIN\\Group)", null, 34, FieldTips.Fixed["principal"]) + Select("type", "Type", ["User", "Group"], "User", tipBeside: true) +
+            (entraGroups ? EntraGroupBox(tipBeside: true) : "") + Button("Open") + "</form>" +
             (preset is null ? "" : $"<p class=\"sub\"><b>{E(preset.Name)}</b> will be ticked for whoever you open. <a href=\"{E(TabHref("people"))}#{WhoId}\">Not this time</a></p>")),
             "Name a person or a group to see everything they hold and change it in one step. Someone new holds nothing yet: tick what they should have and save. " +
             "A group grant follows AD membership at sign-in, so it is the easiest to run at scale." +
@@ -1247,9 +1269,10 @@ WHERE GrantId = @id;", new { sections, orgWide, named, why, by, id = before.Gran
     }
 
     /// <summary>The box for an Entra group: its name, searched in Graph from the second letter.</summary>
-    string EntraGroupBox() =>
-        $"<label>Or an Entra group<input type=\"text\" name=\"entraGroup\" size=\"34\" list=\"entra-groups\" autocomplete=\"off\" " +
-        $"data-lookup=\"{E(Request.Path + "?handler=groups" + TenantQuery)}\" data-min=\"2\" placeholder=\"2 letters of the group's name\"/>{FieldTip("entraGroup", "Or an Entra group")}</label>" +
+    /// <param name="tipBeside">The information icon beside the label's words, as the boxes beside it in the row have theirs.</param>
+    string EntraGroupBox(bool tipBeside = false) =>
+        $"<label>{(tipBeside ? Beside("Or an Entra group", FieldTips.Fixed["entraGroup"]) : "Or an Entra group")}<input type=\"text\" name=\"entraGroup\" size=\"34\" list=\"entra-groups\" autocomplete=\"off\" " +
+        $"data-lookup=\"{E(Request.Path + "?handler=groups" + TenantQuery)}\" data-min=\"2\" placeholder=\"2 letters of the group's name\"/>{(tipBeside ? "" : FieldTip("entraGroup", "Or an Entra group"))}</label>" +
         "<datalist id=\"entra-groups\"></datalist>";
 
     /// <summary>Everything one person or group holds.</summary>

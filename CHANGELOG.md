@@ -4,6 +4,66 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.2] - 2026-12-05
+
+A way back into Copilot Seat Management when nobody can give a role, and three small things administrators asked for: a
+link of your own in the header, single seat pages turned off in Reports shown, and a tidier access form. Apart from the
+first, which is an exception made on purpose, nobody sees more or less than before.
+
+**Install over 3.9.1.** No database step. Build and deploy the dashboard to every web server
+(docs\BUILD-FROM-SOURCE.md), as before. A server that took the *fixes on 3.9.1* bundle has the same code: 3.9.2 adds
+this entry and the documents.
+
+### Added
+- **The way back into Copilot Seat Management.** Seat roles are given by the Platform Owner, and a person is known to
+  the Workbench by the user principal name or object ID the directory records. So a Platform Owner who ended their own
+  role, on a site whose administrator accounts the directory has no person for, left nobody able to give it back: every
+  seat page answered *This page is not available to you*. Now an account the site's configuration makes an
+  administrator (named in `Insights:BootstrapAdmins`, in a group named there, or holding the Entra app role) is let
+  into the Workbench whatever the directory knows of it, and holds Platform Owner. The role is recorded at that
+  account's first visit to a Workbench page, as a role like any other (the seat commands read roles from the database),
+  with its row in the Workbench's audit log. Ended on the roles page, it is given again at the account's next visit; to
+  take it away for good, remove the account from the configuration on every web server, recycle the app pool, then end
+  the role on the roles page, which says so above its list. An account the directory has no person for is listed under
+  its sign-in name, with no mail address. An account the configuration does not name is refused as before.
+
+  **On a server still on 3.9.1**, the way back without this release: map the administrator account to its own user
+  principal name in `Insights:IdentityMap` (appsettings.Production.json, every web server), recycle the app pool, and
+  name the Platform Owner on Seat management roles, which offers that while nobody holds the role.
+- **A link of your own in the header.** Admin › Targets and assumptions › General › *Header link*: a label (up to 60
+  characters) and an address starting with https:// or http://. It shows beside the dashboard's name on every page, for
+  everyone, and opens in a new tab. Empty both boxes and save to remove it. Kept in `dash.Setting`
+  (`HeaderLinkLabel`, `HeaderLinkUrl`), made at the first save, and each change is in the audit log.
+- **Single seat pages turned off.** Admin › Reports shown has a *Copilot Seat Management* card where the Workbench is set
+  up, with a box for each of nine pages: Reservation summary, Hierarchy audit, Exception report, New hire report,
+  Detailed audit, Duplicate review, Hierarchy mapping, Seat findings, Sync and freshness. A page turned off leaves
+  everyone's menu, the buttons between the audit's pages no longer offer it, and its address says *turned off* and who
+  can turn it back on; a form posted to it is refused. Each is turned off alone: Hierarchy audit off leaves the pages
+  listed under it. Copilot seats and the setup pages (Lines of business, Seat groups, Seat management roles and
+  settings) cannot be turned off, and a seat page cannot be marked Beta.
+
+### Changed
+- **Admin › Access › Add or change access opens on a user.** Type showed Group first; it now shows User, on the
+  Profiles tab's form as well. The Person box, Type, the Entra group box and the Open button sit level: each label's
+  info icon is beside its words, where a long label used to push its last word to a second line.
+
+### Known limits
+- Not tested on IIS, with Kerberos, with real Windows or Entra groups, or on the client's data. The way back in was
+  checked on a local test site as an account the directory has no person for: named in the configuration it opened the
+  seat pages and the roles page, with one role row and one audit row, six requests at once included; not named, it was
+  refused. A seat action as that account (setting a reservation, certifying a month) was not run on a site.
+- The Platform Owner role the configuration gives is recorded when the account first opens a Workbench page, not when
+  it is added to the configuration, and stays recorded after the account is removed from the configuration until
+  someone ends it on the roles page. With the whole Workbench turned on, the role carries everything a Platform Owner
+  may do there.
+- A person recorded under a sign-in name becomes a second person if the directory later matches that account to a user
+  principal name. Both hold the role while the configuration names the account; end the older one on the roles page.
+- A seat page turned off still shows to nobody, administrators included, and New hires can still be listed as a filter
+  of Detailed audit unless that page is turned off too.
+- Ending the last Platform Owner's role is still not refused: the configured administrators are the way back.
+- The audit log keeps a very long form value (Reports shown's list of ticked pages) cut short, ending in an ellipsis,
+  as before: *What changed* shows the start of the list, and Reports shown itself shows what is on.
+
 ## [3.9.1] - 2026-12-05
 
 The menu's Admin section is for dashboard administrators only. Someone who holds the Platform Owner or Steering seat

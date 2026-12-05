@@ -3,6 +3,18 @@
 @{
     ViewData["Title"] = "Not available to you";
     var admin = Model.Principal.AppRoles.Contains(Governance.Domain.AppRoles.Admin) || Model.Principal.HasCentral(Roles.PlatformOwner, Roles.Steering);
+    /* A page turned off for everyone (Admin › Reports shown): said as that, not as something this person lacks. */
+    var off = HttpContext.Items[Governance.Web.Infrastructure.SeatPagesShownMiddleware.OffKey] as string;
+    if (off is not null) { ViewData["Title"] = "Turned off"; }
+}
+@if (off is not null)
+{
+    <div class="card">
+        <h1>@off is turned off</h1>
+        <p>An administrator turned this page off for everyone, and can turn it back on in Admin › Reports shown. Nothing was deleted.</p>
+        <p><a class="btn" href="/workbench/Registry/Seats">Copilot seats</a> <a class="btn btn-ghost" href="~/">Back to AI Insights</a></p>
+    </div>
+    return;
 }
 <div class="card">
     <h1>This page is not available to you</h1>

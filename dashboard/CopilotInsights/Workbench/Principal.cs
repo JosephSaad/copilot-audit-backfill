@@ -63,6 +63,8 @@ public sealed class WebPrincipal : ICurrentPrincipal
 /// Maps the person AI Insights signed in (Windows or Entra ID) to sec.Person, creating it on first visit, and
 /// loads their Workbench roles. Which Workbench pages they may open comes from their Insights grants (Admin › Access);
 /// the work they may do on those pages (RACI roles, delegations, LOB seat admin) from the Workbench's own records.
+/// An account the site's configuration names as an administrator is the exception: it is let in whatever the directory
+/// knows of it, and holds the Platform Owner role (<see cref="ConfiguredOwnerSql"/>).
 /// </summary>
 public sealed class PrincipalLoader(Db db, ViewerService viewers, TestingOptions testing, ILogger<PrincipalLoader> log)
 {
@@ -96,18 +98,31 @@ public sealed class PrincipalLoader(Db db, ViewerService viewers, TestingOptions
            has not matched yet has neither: it gets no Workbench person (one made from the sign-in name would hold a
            DOMAIN\name as its address, and split from the real person once the directory matches them). */
         var upn = viewer.Upn;
+        /* The way back in when nobody else can give a role: an administrator through the site's configuration. */
+        var configured = viewers.AdminByConfiguration(http.User, viewer.Upn, viewer.WindowsName);
         Guid? oid = CopilotInsights.Infrastructure.EntraClaims.IsEntra(http.User) ? CopilotInsights.Infrastructure.EntraClaims.ObjectId(http.User)
                   : upn is null ? null : await viewers.ObjectIdOfAsync(upn);
         if (oid is null && string.IsNullOrWhiteSpace(upn))
         {
-            log.LogInformation("{Name} is not in the directory yet (no UPN or object ID): no Workbench person.", viewer.Name);
-            return;
+            if (!configured || string.IsNullOrWhiteSpace(viewer.WindowsName))
+            {
+                log.LogInformation("{Name} is not in the directory yet (no UPN or object ID): no Workbench person.", viewer.Name);
+                return;
+            }
+            /* The configuration names this account, so the account itself is the person. */
+            upn = viewer.WindowsName.Trim();
         }
 
         await using var c = await db.OpenAsync(0, true, http.RequestAborted);
         var person = await FindOrCreateAsync(c, oid, upn, viewer.Name, create, log);
         if (person is null) return;
         if (!person.AccountEnabled) { log.LogWarning("Disabled account {PersonId} signed in", person.PersonId); return; }
+        var today = DateTime.UtcNow.Date;
+        /* Recorded as a role like any other, since the seat commands read the role from the database. Not on an Insights
+           page's menu, which only reads. */
+        if (configured && create
+            && await c.ExecuteScalarAsync<int>(ConfiguredOwnerSql, new { person.PersonId, today, role = Governance.Domain.Roles.PlatformOwner, scope = ScopeTypes.Tenant, review = today.AddYears(1), detail = ConfiguredOwnerDetail }) > 0)
+            log.LogWarning("Person {PersonId} is an administrator through the site's configuration and held no Platform Owner role: given.", person.PersonId);
 
         var real = person;
         var realAppRoles = PageRoles(viewer.Roles, viewer.SectionKeys);
@@ -126,7 +141,6 @@ public sealed class PrincipalLoader(Db db, ViewerService viewers, TestingOptions
             }
         }
 
-        var today = DateTime.UtcNow.Date;
         var roles = (await c.QueryAsync<(string RoleCode, string ScopeType, int? ScopeId, bool IsCentral, string Name, string? ScopeName)>(
             """
             SELECT ra.RoleCode, ra.ScopeType, ra.ScopeId, rd.IsCentral, rd.Name, fo.Name
@@ -176,6 +190,37 @@ public sealed class PrincipalLoader(Db db, ViewerService viewers, TestingOptions
             : realAppRoles;
     }
 
+    /// <summary>What the Workbench's audit log says of a Platform Owner role the site's configuration gave.</summary>
+    public const string ConfiguredOwnerDetail = "PLATFORM_OWNER TENANT: an administrator through the site's configuration (Insights:BootstrapAdmins)";
+
+    /// <summary>
+    /// Gives the Platform Owner role to an administrator through the site's configuration who does not hold it today,
+    /// with its audit row, once even when two requests race; answers 1 when it was given. Ended on the roles page, it is
+    /// given again at the account's next visit for as long as the configuration names the account.
+    /// </summary>
+    public const string ConfiguredOwnerSql =
+        """
+        DECLARE @given int = 0;
+        IF NOT EXISTS (SELECT 1 FROM sec.RoleAssignment WHERE PersonId = @PersonId AND RoleCode = @role AND ScopeType = @scope
+                       AND EffectiveFrom <= @today AND (EffectiveTo IS NULL OR EffectiveTo >= @today))
+        BEGIN
+            SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;
+            BEGIN TRANSACTION;
+            IF NOT EXISTS (SELECT 1 FROM sec.RoleAssignment WITH (UPDLOCK, HOLDLOCK) WHERE PersonId = @PersonId AND RoleCode = @role AND ScopeType = @scope
+                           AND EffectiveFrom <= @today AND (EffectiveTo IS NULL OR EffectiveTo >= @today))
+            BEGIN
+                INSERT sec.RoleAssignment (PersonId, RoleCode, ScopeType, ScopeId, EffectiveFrom, Source, ReviewDueOn, GrantedByPersonId)
+                VALUES (@PersonId, @role, @scope, NULL, @today, 'WORKBENCH', @review, @PersonId);
+                INSERT aud.AuditLog (Utc, PersonId, Action, EntityType, EntityId, Detail, Outcome)
+                VALUES (SYSUTCDATETIME(), @PersonId, 'role.assign', 'Person', CAST(@PersonId AS nvarchar(20)), @detail, 'OK');
+                SET @given = 1;
+            END
+            COMMIT;
+            SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+        END
+        SELECT @given;
+        """;
+
     /// <summary>A test persona's page roles, from its Workbench roles (Development "act as" only).</summary>
     public static HashSet<string> DeriveAppRoles(IReadOnlySet<string> sqlRoles)
     {
@@ -215,7 +260,7 @@ public sealed class PrincipalLoader(Db db, ViewerService viewers, TestingOptions
                 BEGIN TRANSACTION;
                 IF NOT EXISTS (SELECT 1 FROM sec.Person WITH (UPDLOCK, HOLDLOCK)
                                WHERE (@objectId IS NOT NULL AND EntraObjectId = @objectId) OR (@objectId IS NULL AND UserPrincipalName = @upn))
-                    INSERT sec.Person (EntraObjectId, UserPrincipalName, DisplayName, Mail, AccountEnabled) VALUES (@objectId, @upn, @name, @upn, 1);
+                    INSERT sec.Person (EntraObjectId, UserPrincipalName, DisplayName, Mail, AccountEnabled) VALUES (@objectId, @upn, @name, CASE WHEN @upn LIKE N'%@%' THEN @upn END, 1);
                 COMMIT;
                 SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
                 """, new { objectId, upn, name });

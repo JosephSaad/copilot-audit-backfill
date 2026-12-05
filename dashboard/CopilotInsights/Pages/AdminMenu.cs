@@ -184,6 +184,9 @@ public static class SiteMenu
         /* The Workbench's sections come before Admin, which stays last. */
         var adminAt = groups.FindIndex(g => g.Persona == AdminMenu.Persona);
         var workbench = await global::Governance.Web.Infrastructure.WorkbenchNav.ForAsync(ctx, me, state.On);
+        /* Without the seat pages turned off in Admin › Reports shown: read for each page, so a change shows on the next one. */
+        if (workbench.Count > 0)
+            workbench = global::Governance.Web.Infrastructure.SeatPagesShown.Shown(workbench, await HiddenReports.GetAsync(ctx.RequestServices.GetRequiredService<Settings>()));
         groups.InsertRange(adminAt < 0 ? groups.Count : adminAt, workbench);
         var seats = workbench.Count == 0 || await ctx.RequestServices.GetRequiredService<global::Governance.Web.Infrastructure.WorkbenchMode>().SeatsOnlyAsync();
         var menu = AdminMenu.Arrange(groups, seats);
