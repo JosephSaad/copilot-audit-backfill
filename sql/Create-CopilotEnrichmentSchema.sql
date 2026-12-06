@@ -306,6 +306,11 @@ IF OBJECT_ID(N'audit.UserDirectory', N'U') IS NOT NULL AND COL_LENGTH(N'audit.Us
 IF OBJECT_ID(N'audit.UserDirectory', N'U') IS NOT NULL AND COL_LENGTH(N'audit.UserDirectory', N'AccountExpiresUtc') IS NULL
     ALTER TABLE audit.UserDirectory ADD AccountExpiresUtc DATETIME2(0) NULL;
 
+/* AD's whenCreated, the day the account was created. The hierarchy audit takes it for a seat holder Entra ID has no
+   hire date for: an account newer than the new-hire days is a new hire. NULL until the next directory load. */
+IF OBJECT_ID(N'audit.UserDirectory', N'U') IS NOT NULL AND COL_LENGTH(N'audit.UserDirectory', N'AccountCreatedUtc') IS NULL
+    ALTER TABLE audit.UserDirectory ADD AccountCreatedUtc DATETIME2(0) NULL;
+
 /* Department holds 200 characters, as bi.DimUser and dash.Person do. It held 64, AD's limit for department,
    and a custom attribute named by -DepartmentAttribute can be longer. COL_LENGTH is in bytes: 400 is nvarchar(200). */
 IF OBJECT_ID(N'audit.UserDirectory', N'U') IS NOT NULL AND COL_LENGTH(N'audit.UserDirectory', N'Department') < 400

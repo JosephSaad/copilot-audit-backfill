@@ -101,6 +101,8 @@ public sealed class SeatAuditRow
     public string? PotentialGroup { get; init; }
     public string? PotentialLeaderName { get; init; }
     public DateTime? HireDate { get; init; }
+    /// <summary>Where <see cref="HireDate"/> came from (a <see cref="SeatHireDates"/> source); null on a row frozen before sources were kept.</summary>
+    public string? HireDateFrom { get; init; }
     /// <summary>The manager chain from the top down, as names.</summary>
     public string? Chain { get; init; }
     /// <summary>For missing data: what is missing (a SeatAuditWhy kind) and, in words, where the chain breaks.</summary>
@@ -278,6 +280,38 @@ public static class SeatAuditWhy
     }
 }
 
+/// <summary>
+/// The date a seat holder counts as hired from, and where it came from. The best source known wins: Entra ID's hire
+/// date, then the hire-date attribute named for on-premises AD (Seats.AdHireDateAttribute), then the day the AD account
+/// was created. Pure, for the tests.
+/// </summary>
+public static class SeatHireDates
+{
+    public const string Entra = "ENTRA", AdHireAttribute = "AD_HIRE", AdCreated = "AD_CREATED";
+
+    static int Rank(string? from) => from switch { Entra => 3, AdHireAttribute => 2, AdCreated => 1, _ => 0 };
+
+    /// <summary>Records a date for a holder unless a better source already gave one. An empty sign-in is left out.</summary>
+    public static void Take(IDictionary<string, (DateTime Date, string From)> dates, string? upn, DateTime? date, string from)
+    {
+        if (string.IsNullOrWhiteSpace(upn) || date is not DateTime d) return;
+        var key = upn.Trim();
+        if (!dates.TryGetValue(key, out var known) || Rank(from) > Rank(known.From)) dates[key] = (d, from);
+    }
+
+    /// <summary>How a row names the date under a holder: only Entra ID and the AD attribute hold a hire date.</summary>
+    public static string Word(string? from) => from == AdCreated ? "AD account created" : "hired";
+
+    /// <summary>The source in words, for the export.</summary>
+    public static string? Label(string? from) => from switch
+    {
+        Entra => "Entra ID hire date",
+        AdHireAttribute => "AD hire date attribute",
+        AdCreated => "AD account created",
+        _ => null,
+    };
+}
+
 /// <summary>The audit of every seat holder, read when asked and kept five minutes on each web server.</summary>
 public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.Db insights, IMemoryCache cache, ILogger<SeatAudit> log, Governance.Application.Integrations.IAdUserApi? ad = null, Governance.Application.Integrations.IEntraPeopleApi? entra = null)
 {
@@ -330,7 +364,7 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
         var upns = members.Select(m => m.UserPrincipalName).Concat(maps.Select(m => m.LeaderUpn))
             .Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var chains = new Dictionary<string, List<SeatAuditRules.Person>>(StringComparer.OrdinalIgnoreCase);
-        var hired = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        var hired = new Dictionary<string, (DateTime Date, string From)>(StringComparer.OrdinalIgnoreCase);
         var stops = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var read = true;
         try
@@ -343,12 +377,26 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
                 stops[r.Root] = string.Equals(r.ManagerUpn, r.Upn, StringComparison.OrdinalIgnoreCase) ? null : r.ManagerUpn;   // the last row's manager: set when the chain breaks on someone not in the directory
             }
             foreach (var r in await insights.QueryAsync<(string Upn, DateTime? Hired)>(HireSql, new { upns = json }, 600))
-                if (r.Hired is DateTime h) hired[r.Upn] = h;
+                SeatHireDates.Take(hired, r.Upn, r.Hired, SeatHireDates.Entra);
         }
         catch (Exception ex)
         {
             read = false;
             Incident.Note(log, ex, "reading manager chains from AI Insights' directory for the hierarchy audit");
+        }
+        // Entra ID has no hire date for many organizations: the day the AD account was created stands in, for every holder.
+        // A read of its own: without it the chains still stand, and only the account dates are missing.
+        if (read)
+        {
+            try
+            {
+                foreach (var r in await insights.QueryAsync<(string Upn, DateTime? Created)>(CreatedSql, new { upns = System.Text.Json.JsonSerializer.Serialize(upns) }, 600))
+                    SeatHireDates.Take(hired, r.Upn, r.Created, SeatHireDates.AdCreated);
+            }
+            catch (Exception ex)
+            {
+                Incident.Note(log, ex, "reading the days AD accounts were created from AI Insights' directory for the hierarchy audit");
+            }
         }
 
         async Task ReadChainsAsync(IEnumerable<string> roots)
@@ -393,7 +441,8 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
                 foreach (var p in people)
                 {
                     if (!string.IsNullOrWhiteSpace(p.DisplayName)) adNames[p.UserPrincipalName] = p.DisplayName!;
-                    if ((p.HireDate ?? p.Created) is DateTime since && !hired.ContainsKey(p.UserPrincipalName)) hired[p.UserPrincipalName] = since;
+                    SeatHireDates.Take(hired, p.UserPrincipalName, p.HireDate, SeatHireDates.AdHireAttribute);
+                    SeatHireDates.Take(hired, p.UserPrincipalName, p.Created, SeatHireDates.AdCreated);
                     if (p.OnPremisesUpn is { } own && chains.TryGetValue(own, out var oc) && !Blank(oc))
                     {
                         chains[p.UserPrincipalName] = oc;
@@ -450,7 +499,7 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
                 {
                     if (p is null) continue;
                     if (!string.IsNullOrWhiteSpace(p.DisplayName)) adNames.TryAdd(u, p.DisplayName!);
-                    if (p.HireDate is DateTime h && !hired.ContainsKey(u)) hired[u] = h;
+                    SeatHireDates.Take(hired, u, p.HireDate, SeatHireDates.Entra);
                     if (ChainFromEntra(u, p.DisplayName, p.Managers, chains) is { Count: > 0 } fromEntra)
                     {
                         chains[u] = fromEntra;
@@ -479,7 +528,8 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
         {
             var group = maps.FirstOrDefault(x => x.Group == m.GroupPublicId) ?? new(m.GroupPublicId, m.GroupName, m.LobName, m.ExpectedLeaderUpn, m.ExpectedLevel);
             var chain = m.UserPrincipalName is { } u && chains.TryGetValue(u, out var c) ? c : [];
-            DateTime? hire = m.UserPrincipalName is { } hu && hired.TryGetValue(hu, out var hd) ? hd : null;
+            (DateTime Date, string From)? since = m.UserPrincipalName is { } hu && hired.TryGetValue(hu.Trim(), out var hd) ? hd : null;
+            DateTime? hire = since?.Date;
             var r = SeatAuditRules.Evaluate(group, chain, hire, today, newHireDays, maps);
             (string Kind, string? AdKind, string Text)? why = null;
             (string Kind, string Text)? entraWhy = null;
@@ -503,7 +553,7 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
                 ExpectedLeaderUpn = group.LeaderUpn, ExpectedLeaderName = NameOf(group.LeaderUpn) ?? group.LeaderUpn, ExpectedLevel = group.Level,
                 ActualAtLevelName = r.AtLevel?.Name ?? r.AtLevel?.Upn, ActualAtLevelUpn = r.AtLevel?.Upn,
                 Status = r.Status, PotentialGroup = r.Potential?.GroupName, PotentialLeaderName = r.Potential is null ? null : NameOf(r.Potential.LeaderUpn) ?? r.Potential.LeaderUpn,
-                HireDate = hire,
+                HireDate = hire, HireDateFrom = since?.From,
                 Chain = chain.Count == 0 ? null : string.Join(" > ", chain.AsEnumerable().Reverse().Select(p => p.Name ?? p.Upn)),
                 WhyKind = why?.Kind, AdKind = why?.AdKind, EntraKind = entraWhy?.Kind,
                 AdDomain = why is not null && m.UserPrincipalName is { } fu && adFacts.TryGetValue(fu.Trim(), out var fact) ? fact.Domain : null,
@@ -538,6 +588,17 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
             SELECT l.UserPrincipalName AS Upn, CAST(l.EmployeeHireDate AS datetime2) AS Hired
             FROM audit.CopilotLicense AS l
             WHERE l.EmployeeHireDate IS NOT NULL AND l.UserPrincipalName IN (SELECT j.value FROM OPENJSON(@upns) AS j)',
+            N'@upns nvarchar(max)', @upns = @upns;
+        """;
+
+    /// <summary>The day each AD account was created, from the nightly directory load, where it records them.</summary>
+    const string CreatedSql = """
+        IF COL_LENGTH(N'audit.UserDirectory', N'AccountCreatedUtc') IS NULL
+            SELECT CAST(NULL AS nvarchar(256)) AS Upn, CAST(NULL AS datetime2) AS Created WHERE 1 = 0;
+        ELSE EXEC sp_executesql N'
+            SELECT d.UserPrincipalName AS Upn, CAST(d.AccountCreatedUtc AS datetime2) AS Created
+            FROM audit.UserDirectory AS d
+            WHERE d.AccountCreatedUtc IS NOT NULL AND d.UserPrincipalName IN (SELECT j.value FROM OPENJSON(@upns) AS j)',
             N'@upns nvarchar(max)', @upns = @upns;
         """;
 }
