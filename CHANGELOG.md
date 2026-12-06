@@ -4,6 +4,51 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.3] - 2026-12-06
+
+New hire report filled in where Entra ID holds no hire dates: the day each on-premises AD account was created now
+counts as the hire date, for every seat holder. Nobody sees more or less than before.
+
+**Install over 3.9.2** (the change bundle runs from v3.9.2): the bundle updates the job server's script and SQL file
+(`tools\Export-UsersWithHierarchy-ToSql.ps1`, `sql\Create-CopilotEnrichmentSchema.sql`) where it is split; build and
+deploy the dashboard to every web server (docs\BUILD-FROM-SOURCE.md). No database step by hand: the nightly directory
+load adds one empty column, `audit.UserDirectory.AccountCreatedUtc`, at its next run and fills it in the same run.
+Nothing changes in the Workbench database. New hire report fills after that run; until then it says no date is known.
+Not to wait for the night: Admin › Directory quality › Load the directory now, which the job server starts within 15
+minutes.
+
+### Fixed
+- **New hire report was empty.** A seat holder is a new hire when hired within the new-hire days (Seats.NewHireDays,
+  90). The hire date came from Entra ID (employeeHireDate, which the license load records); on-premises AD was asked
+  only about holders the nightly directory has no manager for. So where Entra ID holds no hire dates, a new joiner who
+  already had a manager had no date at all, was checked like anyone else, and the report stayed empty. The nightly
+  directory load now records the day each AD account was created (AD's whenCreated, in
+  `audit.UserDirectory.AccountCreatedUtc`), and the hierarchy audit takes it for any holder Entra ID has no hire date
+  for. Seats.AdHireDateAttribute is as it was: an AD attribute holding the hire date, read for holders with no manager
+  in the directory. *Created* there is not an AD attribute name (AD's is whenCreated) and does nothing; leave it empty.
+
+### Changed
+- **The best date known wins, and each row says which it is.** Entra ID's hire date first, then the AD attribute named
+  in Seats.AdHireDateAttribute, then the day the AD account was created. Detailed audit and New hire report read
+  *hired* under a name for a hire date and *AD account created* for the account's day, and their CSV has a last
+  column, HireDateSource. New hire report says where its dates come from, and, when no holder has any date, says so
+  and why in place of an empty list. For a holder with no manager in the directory, Entra ID's hire date now wins over
+  the day AD gives; before, whichever was read first was kept.
+
+### Known limits
+- Not run against a real Active Directory: the load's reading of whenCreated is tested on values shaped like a
+  directory search's (a date, and AD's own text form), and the audit on a local site with test dates. Not tested on
+  IIS or on the client's data.
+- The day an account was created stands in for a hire date. A rehire, or a contractor who becomes staff, keeps an old
+  account and is not counted as new; an account made ahead of the start date counts from the day it was made. Where a
+  true hire date matters, fill in employeeHireDate in Entra ID: it wins.
+- An account made again counts as new, and is exempt from the hierarchy rule for the new-hire days: after a move
+  between domains, after an account is deleted and made again, or for a person loaded from another users' domain,
+  whose date is that account's own. Before this release only holders the directory could not place were dated from AD.
+- whenCreated is read as UTC, and a day counts by its UTC date, so a holder can enter or leave the report some hours
+  from midnight local time.
+- A month certified before this release keeps its frozen audit as it was: its rows carry no source for their dates.
+
 ## [3.9.2] - 2026-12-05
 
 A way back into Copilot Seat Management when nobody can give a role, and three small things administrators asked for: a

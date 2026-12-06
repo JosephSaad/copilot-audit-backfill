@@ -1,4 +1,4 @@
-# release 3.9.2
+# release 3.9.3
 # The shape of the schema this release installs: with the dashboard, the first load's tables and a reporting account.
 # The next release must stay compatible with it; tests/SchemaCompatibility.ps1 has the rules and the columns.
 # Written by tools/dev/schema/Update-SchemaBaseline.ps1. Do not edit it by hand.
@@ -751,6 +751,7 @@ C	copilot	audit.UserDirectory	U	31	Mgr15	nvarchar(256)	1
 C	copilot	audit.UserDirectory	U	32	LoadedUtc	datetime2(0)	0	D
 C	copilot	audit.UserDirectory	U	33	Sid	varchar(184)	1	
 C	copilot	audit.UserDirectory	U	34	AccountExpiresUtc	datetime2(0)	1	
+C	copilot	audit.UserDirectory	U	35	AccountCreatedUtc	datetime2(0)	1	
 C	copilot	audit.UserDirectory	U	4	EmployeeType	nvarchar(32)	1	
 C	copilot	audit.UserDirectory	U	5	IsManager	bit	0	
 C	copilot	audit.UserDirectory	U	6	AccountEnabled	bit	0	

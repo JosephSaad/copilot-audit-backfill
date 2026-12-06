@@ -117,6 +117,8 @@ public class SeatAuditDetailModel(SeatAudit audit) : GovPage
     /// <summary>Missing data not in the directory but found in on-premises AD: how many, by AD domain and employee type.</summary>
     public IReadOnlyList<(string Domain, string EmployeeType, int Count)> AdPlaces { get; private set; } = Array.Empty<(string, string, int)>();
     public bool MissingView => Status == SeatAuditRules.MissingData;
+    /// <summary>New hire report with nobody on it because no holder has a date at all: the page says why, not only that the list is empty.</summary>
+    public bool NoDates => Status == "newhire" && Outcome is { Rows.Count: > 0, DirectoryRead: true } o && !o.Rows.Any(r => r.HireDate is not null);
     public IReadOnlyList<SeatAuditRow> Rows { get; private set; } = Array.Empty<SeatAuditRow>();
     public int Total { get; private set; }
     public int Pages => Math.Max(1, (Total + Size - 1) / Size);
@@ -136,7 +138,7 @@ public class SeatAuditDetailModel(SeatAudit audit) : GovPage
     public string Lead => Status switch
     {
         "review" => "REVIEW records only: investigation required. PASS and NEW HIRE records are left out. A potential group is a recommendation to investigate, not a change to anyone's group or license.",
-        "newhire" => "Seat holders hired recently: their hierarchy check is deferred, as their manager may not be set yet.",
+        "newhire" => "Seat holders hired recently: their hierarchy check is deferred, as their manager may not be set yet. The date is Entra ID's hire date; where it has none, the day their AD account was created.",
         _ => "Every seat holder in a tracking group with the result of the hierarchy check: the leader expected at the group's level, who is actually at that level in their manager chain, and the status.",
     };
 
@@ -217,6 +219,7 @@ public class SeatAuditDetailModel(SeatAudit audit) : GovPage
             ExpectedLevel = r.ExpectedLevel is int l ? $"Level {l}" : null, ActualNameAtExpectedLevel = r.ActualAtLevelName, PrimaryAuditStatus = SeatAuditRules.Label(r.Status),
             PotentialCorrectTrackingGroup = r.PotentialGroup, PotentialCorrectLeader = r.PotentialLeaderName, HireDate = r.HireDate?.ToString("yyyy-MM-dd"), ManagerChain = r.Chain,
             WhyMissing = r.WhyKind is null ? null : SeatAuditWhy.Label(r.WhyKind), WhatAdSaid = r.AdKind is null ? null : SeatAuditWhy.Label(r.AdKind), WhatEntraIdSaid = r.EntraKind is null ? null : SeatAuditWhy.Label(r.EntraKind), AdDomain = r.AdDomain, AdEmployeeType = r.AdEmployeeType, AdSignIn = r.AdSignIn, Details = r.Why,
+            HireDateSource = SeatHireDates.Label(r.HireDateFrom),
         }), name);
     }
 }

@@ -22,6 +22,7 @@ function New-Entry {
         uac = $(if ($Disabled) { 514 } else { 512 })
         sid = $(if ($Cn -eq 'ic') { 'S-1-5-21-1111-2222-3333-1001' })
         expires = $(if ($Cn -eq 'ic2') { ConvertFrom-AccountExpiry ([DateTime]::new(2026, 12, 31, 0, 0, 0, [DateTimeKind]::Utc).ToFileTimeUtc().ToString()) })
+        created = $(if ($Cn -eq 'ic2') { [DateTime]::new(2026, 11, 3, 14, 30, 0, [DateTimeKind]::Utc) })
     }
 }
 
@@ -72,6 +73,13 @@ Assert-That ($rows['ic2@contoso.com'].AccountExpiresUtc -eq [DateTime]::new(2026
 Assert-That ($null -eq (ConvertFrom-AccountExpiry '0') -and $null -eq (ConvertFrom-AccountExpiry '9223372036854775807') -and $null -eq (ConvertFrom-AccountExpiry '') -and $null -eq (ConvertFrom-AccountExpiry 'x')) `
     'accountExpires of 0, the largest Int64, empty or not a number all mean never'
 Assert-That ((ConvertFrom-AccountExpiry '134116992000000000') -eq [DateTime]::new(2026, 1, 1)) 'a FILETIME converts to its UTC date (134116992000000000 is 2026-01-01)'
+Assert-That ($rows['ic2@contoso.com'].AccountCreatedUtc -eq [DateTime]::new(2026, 11, 3, 14, 30, 0) -and $ic.AccountCreatedUtc -is [DBNull]) `
+    'the day the AD account was created is carried, and left empty where the directory gave none'
+$asDate = Get-DirectoryDate @{ whencreated = @([DateTime]::new(2026, 11, 3, 14, 30, 0)) } 'whenCreated'
+Assert-That ($asDate -eq [DateTime]::new(2026, 11, 3, 14, 30, 0) -and $asDate.Kind -eq [DateTimeKind]::Utc) 'whenCreated as a date is taken as it is, in UTC'
+Assert-That ((Get-DirectoryDate @{ whencreated = @('20261103143000.0Z') } 'whenCreated') -eq [DateTime]::new(2026, 11, 3, 14, 30, 0)) 'whenCreated in AD''s own text form is read'
+Assert-That ($null -eq (Get-DirectoryDate @{ whencreated = @('') } 'whenCreated') -and $null -eq (Get-DirectoryDate @{ whencreated = @('soon') } 'whenCreated') -and $null -eq (Get-DirectoryDate @{ mail = @('x') } 'whenCreated')) `
+    'an empty, unreadable or missing whenCreated is nothing, not a failed load'
 
 $s = $r.Skipped
 Assert-That ($s.OtherType -eq 2 -and $s.NoUpn -eq 1 -and $s.DuplicateUpn -eq 1) `
@@ -169,6 +177,8 @@ Assert-That ($null -eq (ConvertFrom-CountryCode '') -and $null -eq (ConvertFrom-
 $e = Get-Entry @{ extensionattribute8 = 'Applied Research'; c = 'CA'; mail = 'pl1@mail.contoso.com' } 'extensionAttribute8'
 Assert-That ($e.upn -eq 'pl1@contoso.com' -and $e.disp -eq 'Pat Lee' -and $e.title -eq 'Architect' -and $e.div -eq 'Shared Services' -and $e.etype -eq 'NONW' -and
              $e.uac -eq 512 -and $null -eq $e.expires -and $null -eq $e.sid -and $e.mail -eq 'pl1@mail.contoso.com') 'the other attributes read as before'
+Assert-That ($null -eq $e.created -and (Get-Entry @{ whencreated = [DateTime]::new(2026, 11, 3, 14, 30, 0) }).created -eq [DateTime]::new(2026, 11, 3, 14, 30, 0)) `
+    'whenCreated is read into the entry, and is nothing where AD gave none'
 $row = (ConvertTo-UserDirectoryTable -Entries @($e) -EmployeeTypeMap $map -EmployeeTypes @('EMP', 'NONW')).Table.Rows[0]
 Assert-That ($row.Department -eq 'Applied Research' -and $row.Country -eq 'Canada' -and $row.EmployeeType -eq 'CONTRACTOR') 'the row has the custom department, the country name and the mapped type'
 

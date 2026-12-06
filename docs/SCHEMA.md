@@ -846,6 +846,7 @@ Indexes and constraints:
 | 32 | `LoadedUtc` | datetime2(0) | **no** | `sysutcdatetime` |  |
 | 33 | `Sid` | varchar(184) | yes |  |  |
 | 34 | `AccountExpiresUtc` | datetime2(0) | yes |  | AD's accountExpires; NULL when the account never expires (2.4.3) |
+| 35 | `AccountCreatedUtc` | datetime2(0) | yes |  | AD's whenCreated, the day the account was created: the hierarchy audit's hire date for a seat holder Entra ID has none for; NULL until the next directory load |
 
 Indexes and constraints:
 

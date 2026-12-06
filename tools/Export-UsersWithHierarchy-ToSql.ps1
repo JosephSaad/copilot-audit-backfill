@@ -17,6 +17,10 @@
     which: the audit data covers months, and a user who has since left still
     has interactions to attribute.
 
+    The day each account was created (whenCreated) is loaded as
+    AccountCreatedUtc. Copilot Seat Management's hierarchy audit takes it as
+    the hire date of a seat holder Entra ID has no hire date for.
+
     Department is read from -DepartmentAttribute (default: department), and
     Country from co, else the English name of the two-letter code in c, so a
     directory that sets only c reads like one that sets co (2.5.0). A country
@@ -199,7 +203,7 @@ function Get-DirectoryEntry {
     $load = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($a in @('userPrincipalName', 'mail', 'displayName', 'title', 'division', 'sAMAccountName', 'cn',
                      'physicalDeliveryOfficeName', 'l', 'co', 'c', 'company', 'employeeType', 'manager',
-                     'distinguishedName', 'userAccountControl', 'objectSid', 'accountExpires') + @($DepartmentAttribute)) {
+                     'distinguishedName', 'userAccountControl', 'objectSid', 'accountExpires', 'whenCreated') + @($DepartmentAttribute)) {
         if ($load.Add($a)) { [void] $searcher.PropertiesToLoad.Add($a) }
     }
 
@@ -220,6 +224,25 @@ function Get-DirectoryValue($p, $n) {
     <# The first value of a search result's attribute, as text, or $null. A result keys its attributes in lower case. #>
     $k = $n.ToLowerInvariant()
     if ($p.Contains($k)) { [string] $p[$k][0] } else { $null }
+}
+
+function Get-DirectoryDate($p, $n) {
+    <#
+        A search result's date attribute (whenCreated) as a UTC date and time, or $null. A directory search gives
+        it as a DateTime in UTC; text in AD's own form (20260115143000.0Z) is read too. Not through
+        Get-DirectoryValue: a DateTime turned into text takes the server's regional format.
+    #>
+    $k = $n.ToLowerInvariant()
+    if (-not $p.Contains($k)) { return $null }
+    $values = @($p[$k])
+    if ($values.Count -eq 0) { return $null }
+    $v = $values[0]
+    if ($v -is [datetime]) { return [DateTime]::SpecifyKind($v, [DateTimeKind]::Utc) }
+    $s = "$v".Trim()
+    $d = [DateTime]::MinValue
+    $styles = [System.Globalization.DateTimeStyles]::AssumeUniversal -bor [System.Globalization.DateTimeStyles]::AdjustToUniversal
+    if ($s.Length -ge 14 -and [DateTime]::TryParseExact($s.Substring(0, 14), 'yyyyMMddHHmmss', [cultureinfo]::InvariantCulture, $styles, [ref] $d)) { return $d }
+    $null
 }
 
 function Get-DirectorySid($p) {
@@ -360,6 +383,7 @@ function ConvertTo-DirectoryEntry {
         uac     = [int] (Get-DirectoryValue $p 'useraccountcontrol')
         sid     = Get-DirectorySid $p
         expires = ConvertFrom-AccountExpiry (Get-DirectoryValue $p 'accountexpires')
+        created = Get-DirectoryDate $p 'whencreated'
     }
 }
 
@@ -596,6 +620,7 @@ function ConvertTo-UserDirectoryTable {
     }
     [void] $dt.Columns.Add('OrgDepth', [byte])
     [void] $dt.Columns.Add('AccountExpiresUtc', [datetime])
+    [void] $dt.Columns.Add('AccountCreatedUtc', [datetime])
     for ($i = 1; $i -le $script:ChainColumns; $i++) { [void] $dt.Columns.Add("Mgr$i", [string]) }
 
     $wantTypes = [System.Collections.Generic.HashSet[string]]::new([string[]] @($EmployeeTypes), [StringComparer]::OrdinalIgnoreCase)
@@ -642,6 +667,7 @@ function ConvertTo-UserDirectoryTable {
         $row = $dt.NewRow()
         $row['UserPrincipalName'] = $u.upn
         $row['AccountExpiresUtc'] = if ($u.PSObject.Properties['expires'] -and $u.expires) { [datetime] $u.expires } else { [DBNull]::Value }
+        $row['AccountCreatedUtc'] = if ($u.PSObject.Properties['created'] -and $u.created) { [datetime] $u.created } else { [DBNull]::Value }
         $row['Mail']              = NZ $u.mail
         $row['FullName']          = NZ $u.disp
         $row['EmployeeType']      = NZ $et

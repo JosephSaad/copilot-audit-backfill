@@ -33,6 +33,10 @@
     <button class="btn btn-small" type="submit">Show</button>
 </form>
 
+@if (Model.NoDates)
+{
+    <div class="alert alert-info mt" role="note">No seat holder has a hire date or an account date yet, so nobody can be counted as a new hire. Entra ID gave no hire date, and the nightly directory load has not recorded when the AD accounts were created. This list fills after the next directory load. <help>A new hire is a seat holder hired, or whose AD account was created, within the new-hire days (Seats.NewHireDays). The hire date is Entra ID's (employeeHireDate); where Entra ID has none, the day the on-premises AD account was created is used, which the nightly directory load records.</help></div>
+}
 @if (Model.MissingView && (Model.WhyCounts.Count > 0 || Model.AdCounts.Count > 0 || Model.EntraCounts.Count > 0))
 {
     var baseHref = $"/workbench/Reports/SeatAudit/Detail?status={SeatAuditRules.MissingData}" + (Model.Group is Guid gg ? $"&group={gg}" : "") + (string.IsNullOrEmpty(Model.Search) ? "" : $"&q={Uri.EscapeDataString(Model.Search)}");
@@ -87,7 +91,7 @@
             {
                 var isReview = SeatAuditRules.IsReview(r.Status);
                 <tr>
-                    <td data-label="Employee name">@r.Name<div class="small muted">@(r.Upn ?? r.MemberObjectId.ToString("D"))</div>@if (r.HireDate is DateTime h) { <div class="small muted">hired @Ui.Date(h)</div> }@if (r.AdDomain is not null) { <div class="small muted">AD: @r.AdDomain · @r.AdEmployeeType@(r.AdSignIn is null ? "" : " · signs in on premises as " + r.AdSignIn)</div> }</td>
+                    <td data-label="Employee name">@r.Name<div class="small muted">@(r.Upn ?? r.MemberObjectId.ToString("D"))</div>@if (r.HireDate is DateTime h) { <div class="small muted">@SeatHireDates.Word(r.HireDateFrom) @Ui.Date(h)</div> }@if (r.AdDomain is not null) { <div class="small muted">AD: @r.AdDomain · @r.AdEmployeeType@(r.AdSignIn is null ? "" : " · signs in on premises as " + r.AdSignIn)</div> }</td>
                     <td data-label="Current tracking group">@r.GroupName@if (r.LobName is not null) { <div class="small muted">@r.LobName</div> }</td>
                     <td data-label="Expected leader">@(r.ExpectedLeaderName ?? "")</td>
                     <td data-label="Expected level">@(r.ExpectedLevel is int l ? $"Level {l}" : "")</td>
