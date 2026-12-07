@@ -627,6 +627,35 @@ END");
         return Back(await AuditedAsync("Admin", transactional, change));
     }
 
+    /// <summary>Work that follows an admin change, and what the person is told is left undone if it fails.</summary>
+    protected sealed record Follow(Func<Task<string>> Work, string IfItFails);
+
+    /// <summary>
+    /// An admin change, then work that cannot run inside its transaction: a rebuild of the dashboard's tables, whose
+    /// procedure commits as it goes and fails in a caller's transaction. The change and its audit row commit first.
+    /// Only if they did, the work <paramref name="then"/> names runs (null: there is none), with an audit entry of its
+    /// own. If it fails, the change stays saved and the person is told what was left undone, with a reference.
+    /// </summary>
+    protected async Task<IActionResult> AdminChangeThenAsync(Func<Task<string>> change, Func<Follow?> then)
+    {
+        if (!await PrepareAsync()) return Page();
+        if (!MayChangeAdmin)
+        {
+            await S.Audit.WriteAsync(Viewer, "Denied", Request.Path, null, "admin change refused");
+            return StatusCode(403);
+        }
+        var done = await AuditedAsync("Admin", true, change);
+        if (_notChanged || then() is not { } follow) return Back(done);
+        string said;
+        try { said = await follow.Work(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { said = Failure(ex, follow.IfItFails); }
+        await S.Audit.WriteAsync(Viewer, "Admin", Request.Path, null, said);
+        return Back(done + " " + said);
+    }
+
+    /* The change in hand was refused or failed, and nothing of it is saved: what follows a change does not run. */
+    bool _notChanged;
+
     /// <summary>
     /// Back to the page after a change, with what it did: the same address without the handler, at the panel the form
     /// was sent from (its hidden <see cref="PanelLinks.Field"/>), where the message is then shown. Without the field,
@@ -671,6 +700,7 @@ END");
         {
             /* Outside a transaction, part of it may already be done: said so, not "Not changed". */
             var refused = (transactional ? "Not changed: " : "Stopped: ") + ex.Message;
+            _notChanged = true;
             await S.Audit.WriteAsync(Viewer, kind, Request.Path, null, refused, AuditChange.Json(submitted, null, null));
             return refused;
         }
@@ -678,6 +708,7 @@ END");
         {
             /* Any failure: a database error, a transaction that could not commit, or one that would have reached a second
                server (NotSupportedException): audited, with a reference to the log. */
+            _notChanged = true;
             var failed = Incident.Note(HttpContext.RequestServices.GetRequiredService<ILogger<InsightsPage>>(), ex,
                 transactional ? "Not changed: it failed" : "It stopped with an error, and part of it may be done");
             await S.Audit.WriteAsync(Viewer, kind, Request.Path, null, failed, AuditChange.Json(submitted, null, null));

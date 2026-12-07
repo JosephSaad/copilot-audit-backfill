@@ -160,7 +160,7 @@ M -Task SetOrgTop -Upn 'ceo@contoso.com'
 M -Task SetOrgTop -Clear
 ```
 
-A new top takes effect at once: the org chart is rebuilt as it is saved.
+A new top takes effect at once: on the page, the setting is saved and the org chart is rebuilt straight after. If that rebuild fails, the page says so with a reference and the setting stays saved; the nightly refresh rebuilds the org chart, and so does Admin › Health › *Refresh the last 7 days*.
 
 **The line under the name.** The header shows *The ledger of AI use, cost and control* under *AI Insights* (the dashboard's name in the header since 3.8.3; Copilot Insights before). Change it with `Insights:Tagline` in `appsettings.Production.json`, or set it to an empty string to leave it out; restart the site to apply.
 
