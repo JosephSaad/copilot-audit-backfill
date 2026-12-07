@@ -74,6 +74,49 @@ public sealed class AgentUsageModel(PageServices s) : AdhocPage(s)
     /// <summary>The workbook sheet's column naming who created an agent, the first of these it has; none, no creator.</summary>
     static readonly string[] CreatorColumns = ["CreatedByUPN", "CreatedByUpn", "CreatorUPN", "CreatedBy", "Creator"];
 
+    /// <summary>
+    /// SQL that fills #wb: the workbook's agents once, each with its creator where the sheet names one and its owner,
+    /// indexed by id, owner, creator and audit-log key. The sheet (dbo.AgentInventory, every column as text) is read
+    /// once for all the agents: its ids trimmed as the workbook load trims them, one row for an id (a sheet can hold an
+    /// id twice; the row that names a creator, and of those the first by name). Reading the sheet again for each agent
+    /// took minutes on a workbook of some thousands of agents.
+    /// </summary>
+    public static string WorkbookSql(bool inventory, string? creatorCol)
+    {
+        if (!inventory) return "CREATE TABLE #wb (InventoryAgentId NVARCHAR(100) COLLATE DATABASE_DEFAULT PRIMARY KEY, AgentKey INT NULL, Creator NVARCHAR(256) COLLATE DATABASE_DEFAULT NULL, Owner NVARCHAR(256) COLLATE DATABASE_DEFAULT NULL);";
+        const string id = "LEFT(LTRIM(RTRIM(CAST(s.AgentId AS NVARCHAR(4000)))), 100)";
+        var creator = creatorCol is null ? null : "LEFT(NULLIF(LTRIM(RTRIM(CAST(s.[" + creatorCol + "] AS NVARCHAR(4000)))), N''), 256)";
+        var sheet = creator is null ? "" : $@"
+SELECT x.Id, x.Creator INTO #cr
+FROM (SELECT {id} AS Id, {creator} AS Creator,
+             ROW_NUMBER() OVER (PARTITION BY {id} ORDER BY CASE WHEN {creator} IS NULL THEN 1 ELSE 0 END, {creator}) AS rn
+      FROM dbo.AgentInventory AS s) AS x
+WHERE x.rn = 1 AND x.Id IS NOT NULL;
+CREATE UNIQUE CLUSTERED INDEX IX_cr ON #cr (Id);";
+        return $@"{sheet}
+SELECT i.InventoryAgentId, i.AgentKey, {(creator is null ? "CAST(NULL AS NVARCHAR(256))" : "c.Creator")} AS Creator,
+       NULLIF(LTRIM(RTRIM(COALESCE(i.OwnerUpn, al.Owner))), N'') AS Owner
+INTO #wb
+FROM dash.AgentInventory AS i
+LEFT JOIN dash.AgentAlias AS al ON al.AgentKey = i.AgentKey
+{(creator is null ? "" : "LEFT JOIN #cr AS c ON c.Id = i.InventoryAgentId")};
+CREATE CLUSTERED INDEX IX_wb ON #wb (InventoryAgentId);
+CREATE INDEX IX_wb_Owner ON #wb (Owner);
+CREATE INDEX IX_wb_Creator ON #wb (Creator);
+CREATE INDEX IX_wb_Key ON #wb (AgentKey) INCLUDE (InventoryAgentId);";
+    }
+
+    /// <summary>
+    /// SQL that adds to #a the agents the scope used and does not own, each with the workbook's id for its audit-log
+    /// key where the workbook has one (the first by id, when it has several): found in one pass over #wb, not by
+    /// searching #wb for each agent used.
+    /// </summary>
+    public const string UsedOnlySql = @"INSERT INTO #a (InventoryAgentId, AgentKey, Owned)
+SELECT m.InventoryAgentId, u.AgentKey, 0
+FROM #use AS u
+LEFT JOIN (SELECT w.AgentKey, MIN(w.InventoryAgentId) AS InventoryAgentId FROM #wb AS w WHERE w.AgentKey IS NOT NULL GROUP BY w.AgentKey) AS m ON m.AgentKey = u.AgentKey
+WHERE NOT EXISTS (SELECT 1 FROM #own AS o WHERE o.AgentKey = u.AgentKey);";
+
     protected override async Task BuildAsync()
     {
         if (await ScopeAsync() is not { } scope) return;
@@ -87,18 +130,7 @@ public sealed class AgentUsageModel(PageServices s) : AdhocPage(s)
         scope.Args.Add("q", pg.Like);
         scope.Args.Add("rel", Rel);
         scope.Args.Add("type", Types.First(t => t.Key == TypeKey).Name);
-        /* The workbook's agents once, with their creator where the sheet names one, in an indexed table: the agents the
-           scope created or owned are found there, not by reading the sheet for each agent. */
-        var wb = !inventory ? "CREATE TABLE #wb (InventoryAgentId NVARCHAR(100) COLLATE DATABASE_DEFAULT PRIMARY KEY, AgentKey INT NULL, Creator NVARCHAR(256) COLLATE DATABASE_DEFAULT NULL, Owner NVARCHAR(256) COLLATE DATABASE_DEFAULT NULL);" : $@"
-SELECT i.InventoryAgentId, i.AgentKey, {(creatorCol is null ? "CAST(NULL AS NVARCHAR(256))" : "LEFT(NULLIF(LTRIM(RTRIM(CAST(w.[" + creatorCol + "] AS NVARCHAR(4000)))), N''), 256)")} AS Creator,
-       NULLIF(LTRIM(RTRIM(COALESCE(i.OwnerUpn, al.Owner))), N'') AS Owner
-INTO #wb
-FROM dash.AgentInventory AS i
-LEFT JOIN dash.AgentAlias AS al ON al.AgentKey = i.AgentKey
-{(creatorCol is null ? "" : @"OUTER APPLY (SELECT TOP (1) s.* FROM dbo.AgentInventory AS s WHERE LEFT(LTRIM(RTRIM(CAST(s.AgentId AS NVARCHAR(4000)))), 100) = i.InventoryAgentId) AS w")};
-CREATE CLUSTERED INDEX IX_wb ON #wb (InventoryAgentId);
-CREATE INDEX IX_wb_Owner ON #wb (Owner);
-CREATE INDEX IX_wb_Creator ON #wb (Creator);";
+        var wb = WorkbookSql(inventory, creatorCol);
         /* The scope's use of each agent between the dates: the per-agent daily totals' columnstore, joined to the scope's people. */
         var use = Ctx.Rollups
             ? @"SELECT ui.Item AS AgentKey, COUNT(DISTINCT ui.UserKey) AS Users, SUM(CAST(ui.Interactions AS BIGINT)) AS N, MIN(ui.DateKey) AS FirstKey, MAX(ui.DateKey) AS LastKey
@@ -119,9 +151,7 @@ DELETE FROM #use WHERE AgentKey IN (SELECT AgentKey FROM bi.DimAgent WHERE Agent
 SELECT w.InventoryAgentId, w.AgentKey INTO #own FROM #wb AS w WHERE w.Owner IN (SELECT Upn FROM #people) OR w.Creator IN (SELECT Upn FROM #people);
 CREATE TABLE #a (InventoryAgentId NVARCHAR(100) COLLATE DATABASE_DEFAULT NULL, AgentKey INT NULL, Owned BIT NOT NULL);
 INSERT INTO #a (InventoryAgentId, AgentKey, Owned) SELECT o.InventoryAgentId, o.AgentKey, 1 FROM #own AS o;
-INSERT INTO #a (InventoryAgentId, AgentKey, Owned)
-SELECT (SELECT TOP (1) w.InventoryAgentId FROM #wb AS w WHERE w.AgentKey = u.AgentKey ORDER BY w.InventoryAgentId), u.AgentKey, 0
-FROM #use AS u WHERE NOT EXISTS (SELECT 1 FROM #own AS o WHERE o.AgentKey = u.AgentKey);
+{UsedOnlySql}
 SELECT COALESCE(a.InventoryAgentId, CAST(a.AgentKey AS NVARCHAR(20))) AS Id, a.AgentKey, a.InventoryAgentId,
        COALESCE(NULLIF(i.AgentName, N''), al.FriendlyName, d.AgentName, d.AgentId, a.InventoryAgentId) AS AgentName,
        {TypeSql} AS AgentType, w.Creator, COALESCE(w.Owner, al.Owner) AS Owner, i.Environment, i.CreatedAt, a.Owned,

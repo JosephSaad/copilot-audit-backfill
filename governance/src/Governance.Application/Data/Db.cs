@@ -23,7 +23,19 @@ public sealed class Db(IOptions<DbOptions> options, ICurrentPrincipal principal)
 {
     private readonly DbOptions _options = options.Value;
 
+    private string? _standalone;
+
     public int CommandTimeout => _options.CommandTimeoutSeconds;
+
+    /// <summary>
+    /// The connection string, never joining a caller's ambient transaction (System.Transactions). The Workbench's own
+    /// changes use a transaction of their own on one connection (<see cref="InTransactionAsync{T}"/>). AI Insights
+    /// runs its admin changes in an ambient one on its own database: a Workbench connection opened inside it would
+    /// make that a distributed transaction, which is not allowed, and the failure ended the caller's transaction, so
+    /// the change being made was lost even where the Workbench read was allowed to fail.
+    /// </summary>
+    public static string Standalone(string connectionString) =>
+        new SqlConnectionStringBuilder(connectionString) { Enlist = false }.ConnectionString;
 
     public Task<SqlConnection> OpenUserAsync(CancellationToken ct = default)
         => OpenAsync(principal.PersonId, principal.IsCentral, ct);
@@ -35,7 +47,7 @@ public sealed class Db(IOptions<DbOptions> options, ICurrentPrincipal principal)
     {
         if (string.IsNullOrWhiteSpace(_options.ConnectionString))
             throw new InvalidOperationException("ConnectionStrings:Governance is not configured.");
-        var conn = new SqlConnection(_options.ConnectionString);
+        var conn = new SqlConnection(_standalone ??= Standalone(_options.ConnectionString));
         try
         {
             await conn.OpenAsync(ct);

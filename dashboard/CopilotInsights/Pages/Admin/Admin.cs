@@ -1067,27 +1067,35 @@ SELECT CONCAT((SELECT COUNT(*) FROM dash.RoleGrant), '|', (SELECT CHECKSUM_AGG(C
     }
 
     /// <summary>The two settings that decide who sees what. The others this form once held are saved by Targets and assumptions.</summary>
-    public Task<IActionResult> OnPostSettingsAsync(string? OrgTopUpn, int MinGroupSize) => AdminChangeAsync(async () =>
+    public Task<IActionResult> OnPostSettingsAsync(string? OrgTopUpn, int MinGroupSize)
     {
-        OrgTopUpn = string.IsNullOrWhiteSpace(OrgTopUpn) ? null : OrgTopUpn.Trim();
-        if (OrgTopUpn is not null && await Db.ScalarAsync<int>("SELECT COUNT(*) FROM dash.Person WHERE Upn = @OrgTopUpn", new { OrgTopUpn }) == 0)
-            throw new ArgumentException($"{OrgTopUpn} is not in the directory.");
-        if (MinGroupSize is < 1 or > 50) throw new ArgumentException("the minimum group size must be 1 to 50.");
-        var values = new Dictionary<string, string?> { ["OrgTopUpn"] = OrgTopUpn, ["MinGroupSize"] = MinGroupSize.ToString() };
-        var before = await S.Settings.AllAsync();
-        var changed = values.Where(kv => before.GetValueOrDefault(kv.Key) != kv.Value).ToList();
-        foreach (var kv in changed)
-            await Db.ExecuteAsync(@"
+        var newTop = false;
+        return AdminChangeThenAsync(async () =>
+        {
+            OrgTopUpn = string.IsNullOrWhiteSpace(OrgTopUpn) ? null : OrgTopUpn.Trim();
+            if (OrgTopUpn is not null && await Db.ScalarAsync<int>("SELECT COUNT(*) FROM dash.Person WHERE Upn = @OrgTopUpn", new { OrgTopUpn }) == 0)
+                throw new ArgumentException($"{OrgTopUpn} is not in the directory.");
+            if (MinGroupSize is < 1 or > 50) throw new ArgumentException("the minimum group size must be 1 to 50.");
+            var values = new Dictionary<string, string?> { ["OrgTopUpn"] = OrgTopUpn, ["MinGroupSize"] = MinGroupSize.ToString() };
+            var before = await S.Settings.AllAsync();
+            var changed = values.Where(kv => before.GetValueOrDefault(kv.Key) != kv.Value).ToList();
+            foreach (var kv in changed)
+                await Db.ExecuteAsync(@"
 UPDATE dash.Setting SET Value = @v, UpdatedBy = @by, UpdatedUtc = SYSUTCDATETIME() WHERE Name = @n;
 IF @@ROWCOUNT = 0 INSERT INTO dash.Setting (Name, Value, UpdatedBy) VALUES (@n, @v, @by);", new { n = kv.Key, v = kv.Value, by = Viewer.Upn ?? Viewer.WindowsName });
-        /* A new top moves everyone's level: rebuild the org chart now (and only today's rollups). */
-        if (changed.Any(kv => kv.Key == "OrgTopUpn"))
+            newTop = changed.Any(kv => kv.Key == "OrgTopUpn");
+            S.Settings.Invalidate();
+            return changed.Count == 0 ? "Settings unchanged." :
+                "Settings saved: " + string.Join("; ", changed.Select(kv => $"{kv.Key} {before.GetValueOrDefault(kv.Key) ?? "(empty)"} → {kv.Value ?? "(empty)"}")) + ".";
+        },
+        /* A new top moves everyone's level: rebuild the org chart now (and only today's rollups). Once the setting is
+           saved, not with it: the refresh commits as it goes, and fails inside the change's transaction. */
+        () => !newTop ? null : new Follow(async () =>
+        {
             await Db.ExecuteAsync("EXEC dash.usp_RefreshDashboard @SinceUtc = @today;", new { today = DateTime.UtcNow.Date }, timeout: 3600);
-        S.Settings.Invalidate();
-        return changed.Count == 0 ? "Settings unchanged." :
-            "Settings saved: " + string.Join("; ", changed.Select(kv => $"{kv.Key} {before.GetValueOrDefault(kv.Key) ?? "(empty)"} → {kv.Value ?? "(empty)"}")) +
-            (changed.Any(kv => kv.Key == "OrgTopUpn") ? ". The org chart was rebuilt for the new top." : ".");
-    });
+            return "The org chart was rebuilt for the new top.";
+        }, "The new top is saved, but the org chart was not rebuilt for it. The nightly refresh rebuilds it, and so does Admin › Health › Refresh the last 7 days"));
+    }
 
     public Task<IActionResult> OnPostLimitAsync(int MaxViewerLevel) => AdminChangeAsync(async () =>
     {

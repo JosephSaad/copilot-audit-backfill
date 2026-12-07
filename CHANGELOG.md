@@ -4,6 +4,58 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.4] - 2026-12-07
+
+Three fixes. Saving on Admin › Reports shown and Admin › Access no longer fails with a reference when the page has
+been open for a while; a new top of the organization can be saved on Access; and Ad hoc reporting's Agent usage
+answers in about a second on a workbook of thousands of agents. Nobody sees more or less than before.
+
+**Install over 3.9.3** (the change bundle runs from v3.9.3): build and deploy the dashboard to every web server
+(docs\BUILD-FROM-SOURCE.md). Nothing changes in either database or on the job server, and the Workbench's worker need
+not be built again. A server that took the 3.9.3 fixes bundle already has the Agent usage change; this bundle carries
+the same file again.
+
+### Fixed
+- **"Not changed: it failed. Reference ..." on saving Reports shown or Access.** Where Copilot Seat Management (the
+  Workbench) is set up. An admin change runs in one transaction on AI Insights' database, with its audit row. Some
+  changes ask, inside it, what the Workbench is used for (Copilot seats only, or all of it): Reports shown's Save, and
+  on Access the editor's Save, Remove all and Remove everything from the selected. Each web server keeps that answer
+  for 30 seconds and then reads it again from the Workbench's database. When it had run out (the page open for more than
+  half a minute, and no other page asked of that server meanwhile), the read opened a connection to the second
+  database inside the transaction, which may not span two. The read's failure was let go, as it is meant to be, but
+  it had already ended the transaction, and the change failed at its next statement. A quick save worked; one made
+  after reading the page did not, and with few people using the site that was most of them. A connection to the
+  Workbench's database now never joins a caller's transaction, so nothing an AI Insights change reads from the
+  Workbench can end it. The Workbench's own changes keep the transaction of their own they always had. Until a server
+  is upgraded: load the page again and save within half a minute.
+- **A new top of the organization could not be saved.** Access › Rules, the top of the organization (OrgTopUpn): the
+  save answered "Not changed: it failed" with a reference, every time on a test database, with or without the
+  Workbench. A new top moves everyone's level, so the save rebuilt the org chart at once, inside the change's transaction; the
+  refresh procedure commits as it goes and does not run inside a caller's transaction. The setting and its audit row
+  are now saved first, and the rebuild runs straight after, with an audit entry of its own. If the rebuild fails, the
+  setting stays saved and the page says so, with a reference: the nightly refresh rebuilds the org chart, and so does
+  Admin › Health › Refresh the last 7 days. The minimum group size on the same form was never affected on its own.
+  Until a server is upgraded, the maintenance task sets a new top (docs\OPERATIONS.md, `-Task SetOrgTop`).
+- **Ad hoc reporting › Agent usage took minutes, or stopped with "Something went wrong".** To show who created each
+  agent, the page read the agent workbook's whole sheet again for every agent the workbook lists. On a test workbook
+  of 19,000 agents that one step took 49 of the query's 53 seconds on a test server, and past the page's two minutes on
+  a busier one. The sheet is now read once for all agents, into an indexed table, and the agents the group used but
+  does not own find their workbook row in one pass. The same query took under a second, with the same rows: 6,159
+  before and after on a 200-million-row test database. The figures, the filters, the CSV and who may open the page
+  are unchanged. Where the sheet lists one agent id twice with two creators, the page now always shows the same one
+  (the first by name); before, it could show either.
+
+### Known limits
+- Not run on IIS, behind a load balancer or on the client's data. Both failed saves were reproduced on a local site
+  (on Reports shown, a save 35 seconds after the page was loaded failed every time and a quick one worked; a new top
+  of the organization failed every time) and the same saves pass after the fix: Reports shown, Access's Save and
+  Remove all, and a new top with its rebuild.
+- Every other admin change was read for the same two faults (a second database, or work that cannot run in a
+  transaction, inside the change) and none was found; they were not each run.
+- A new top's rebuild is no longer undone with the setting: if it fails, the setting is saved and the org chart is
+  rebuilt by the next refresh, as the page then says.
+- Agent usage was measured on a synthetic workbook of 19,000 agents; a real sheet's rows may be wider.
+
 ## [3.9.3] - 2026-12-06
 
 New hire report filled in where Entra ID holds no hire dates: the day each on-premises AD account was created now
