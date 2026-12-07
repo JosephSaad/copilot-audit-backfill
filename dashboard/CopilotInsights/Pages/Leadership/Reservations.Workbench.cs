@@ -45,7 +45,7 @@ public sealed partial class ReservationsModel
                 return;
             }
             v = await _seats.ReadAsync(_seats.Queries(whole)!, whole);
-            links = WorkbenchSeats.Links(person, whole);
+            links = WorkbenchSeats.Links(person, whole, HiddenReports);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

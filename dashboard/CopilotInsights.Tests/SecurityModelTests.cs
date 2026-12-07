@@ -255,9 +255,14 @@ public class NavigationTests
     public void Every_page_is_listed_for_someone_holding_every_role()
     {
         var pages = CopilotInsights.Pages.Nav.Groups.SelectMany(g => g.Pages).ToList();
-        Assert.Equal(pages.Count(p => !p.ManyTenants), Paths(VS(1, Granted.All, Roles.All)).Count);
+        /* Every role, and every section granted with its lists that name people. */
+        var everything = new Viewer { WindowsName = @"CONTOSO\me", Upn = "me@contoso.com", Level = 1, InDirectory = true, Roles = new HashSet<string>(Roles.All, StringComparer.OrdinalIgnoreCase),
+                                      SectionKeys = Granted.Sections(Roles.All, Granted.All), NamedSectionKeys = new HashSet<string>(Granted.All, StringComparer.OrdinalIgnoreCase) };
+        Assert.Equal(pages.Count(p => !p.ManyTenants), Paths(everything).Count);
         /* With several tenants, the group overview too. */
-        Assert.Equal(pages.Count, CopilotInsights.Pages.Nav.For(VS(1, Granted.All, Roles.All), manyTenants: true).SelectMany(g => g.Pages).Count());
+        Assert.Equal(pages.Count, CopilotInsights.Pages.Nav.For(everything, manyTenants: true).SelectMany(g => g.Pages).Count());
+        /* Every role without that tick: all but the lists that name people and have no role of their own. */
+        Assert.Equal(pages.Count(p => !p.ManyTenants && !p.Named), Paths(VS(1, Granted.All, Roles.All)).Count);
     }
 }
 

@@ -64,7 +64,8 @@ public class SeatPagesShownTests
         Assert.NotNull(SeatPagesShown.Off(audit, $"{P}/Reports/SeatAudit"));
         Assert.Null(SeatPagesShown.Off(audit, $"{P}/Reports/SeatAudit/NewHires"));
         /* A row for a page that cannot be turned off turns nothing off. */
-        Assert.Null(SeatPagesShown.Off(Hidden($"{P}/Registry/Seats", $"{P}/Admin/Roles"), $"{P}/Registry/Seats"));
+        Assert.Null(SeatPagesShown.Off(SeatPagesShown.ClosedTo(Hidden($"{P}/Registry/Seats", $"{P}/Admin/Roles"), null, null), $"{P}/Registry/Seats"));
+        Assert.Null(SeatPagesShown.Off(Hidden($"{P}/Registry/Seats", $"{P}/Admin/Roles"), $"{P}/Admin/Roles"));
         Assert.Null(SeatPagesShown.Off(null, $"{P}/Reports/SeatAudit"));
         Assert.Null(SeatPagesShown.Off(Hidden(), $"{P}/Reports/SeatAudit"));
     }
@@ -120,14 +121,13 @@ public class SeatPagesShownTests
     }
 
     [Fact]
-    public void Reports_shown_lists_them_where_the_workbench_is_set_up_and_saves_them_without_beta()
+    public void Reports_shown_lists_them_where_the_workbench_is_set_up_and_saves_them()
     {
         var page = Source.Read("Pages", "Admin", "Admin.cs");
-        Assert.Contains("var seat = await SeatChoicesAsync();", page);
+        Assert.Contains("var seat = await SeatChoicesAsync() is { } sc ?", page);
         Assert.Contains("WorkbenchState>().OnFor(tenants)) return null;", page);
-        Assert.Contains("(ReferenceEquals(g, seat) ? \"\" :", page);
-        Assert.Contains("pages.Select(p => (p, true)).Concat(seatPages.Select(p => (p, false)))", page);
-        Assert.Contains("if (!mayBeBeta) continue;", page);
+        /* Each may be marked Beta; Copilot seats only that (SeatPagesBetaTests). */
+        Assert.Contains("pages.Select(p => (p, true)).Concat(seatPages.Select(p => (p, p.Path != seats.Path)))", page);
         /* The reports of AI Insights are offered as before: no seat page among them. */
         Assert.DoesNotContain(HiddenReports.Choices.SelectMany(g => g.Pages), p => p.Path.StartsWith(P, StringComparison.OrdinalIgnoreCase));
     }

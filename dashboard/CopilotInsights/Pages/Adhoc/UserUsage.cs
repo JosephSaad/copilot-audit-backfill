@@ -8,7 +8,7 @@ namespace CopilotInsights.Pages.Adhoc;
 /// sessions, sessions of several turns, days active, first and last use. From each person's daily totals the refresh
 /// keeps (dash.UserDay), a seek a person on its user index.
 /// </summary>
-public sealed class UserUsageModel(PageServices s) : AdhocPage(s)
+public class UserUsageModel(PageServices s) : AdhocPage(s)
 {
     public override string Title => "User usage";
     public override string Intro => "Everyone in a manager's organization, a line of business or an AD group, with their Copilot use between two dates: interactions, those in Copilot Chat, premium interactions, sessions and sessions of several turns, days active, and first and last use. Show those who used Copilot or those who did not, and those who hold a Copilot license today or not.";
@@ -126,7 +126,7 @@ WHERE (@q IS NULL OR Name LIKE @q OR Upn LIKE @q OR Department LIKE @q)
         CsvTable = t;
         Panels.Add(new($"Each person: {scope.Label}", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["n"] = "Most interactions", ["name"] = "Name", ["last"] = "Last used" }).Value + t.Render().Value),
             $"Use {Scope.Dates}, from each person's daily totals (the reporting time zone's days). Copilot Chat interactions are those in Copilot Chat's apps; premium interactions are those made with a Microsoft 365 Copilot license that needed it. " +
-            "A session of several turns had more than one prompt. Licensed today: holding a Microsoft 365 Copilot license on the latest day loaded. Everyone in the scope is listed, with no use too, and people who have left are shown as not in the directory.",
+            $"A session of several turns had more than one prompt. Licensed today: holding a Microsoft 365 Copilot license on the latest day loaded. Everyone in {Who} is listed, with no use too, and people who have left are shown as not in the directory.",
             "full", CsvUrl()));
     }
 }

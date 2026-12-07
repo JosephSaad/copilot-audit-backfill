@@ -13,7 +13,7 @@ public static class NavText
 
     /// <summary>The hover text of a link: what the page answers, and the role it needs.</summary>
     public static string? Tip(NavPage page) =>
-        What(page) is { } w ? w + (page.Role is null ? "" : $" Needs the {page.Role} role.") : null;
+        What(page) is { } w ? w + (page.Role is null ? page.Named ? " Names your own people." : "" : $" Needs the {page.Role} role.") : null;
 
     /// <summary>A section's pages under their headings, in the section's own order; one group with no heading where it has none.</summary>
     public static IEnumerable<(string? Heading, List<NavPage> Pages)> Sub(IEnumerable<NavPage> pages)
@@ -36,6 +36,8 @@ public static class NavText
         ["/leadership"] = ("Is Copilot being used, by how many of the people who have it, and where.", "At a glance"),
         ["/leadership/act"] = ("What the other reports say to do: each finding, how many, and where the detail is.", "At a glance"),
         ["/leadership/org"] = ("Each part of the organization one level below, side by side.", "At a glance"),
+        ["/leadership/my-people"] = ("Everyone who reports to you, at any depth: their Copilot use and whether they hold a license.", "My people"),
+        ["/leadership/my-agents"] = ("The agents your people created, own or used, and how much they used them.", "My people"),
         ["/leadership/compare"] = ("Two managers' teams side by side: adoption, use, depth and apps, over the same period.", null),
         ["/group"] = ("Each tenant's headline figures for the period, and the group's totals.", "At a glance"),
         ["/leadership/mix"] = ("Where people use Copilot: which apps, chat or in-app, and how much through agents.", "What it is used for"),

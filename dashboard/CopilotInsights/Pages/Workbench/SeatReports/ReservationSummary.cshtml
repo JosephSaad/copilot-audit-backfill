@@ -8,10 +8,12 @@
     var rate = monthly ? v!.Rate : Model.Settings.RatePerSeatMonth;
     string Money(decimal x) => x.ToString("N0") + " " + cur;
     string Signed(int x) => x < 0 ? $"({Math.Abs(x):N0})" : x == 0 ? "–" : x.ToString("N0");
+    /* Copilot seats in beta and not open to this person: its links are left out. */
+    var seatsOpen = Model.PageShown("/workbench/Registry/Seats");
 }
 <div class="page-head">
     <div>
-        <div class="crumbs"><a href="/workbench/Registry/Seats">Copilot seats</a></div>
+        <div class="crumbs">@if (seatsOpen) { <a href="/workbench/Registry/Seats">Copilot seats</a> } else { <text>Copilot Seat Management</text> }</div>
         <h1>Reservation summary</h1>
         <p class="lead">Each line of business's Copilot reservation against the seats its people hold, and what it costs at @rate.ToString("N2") @cur per seat a month. <help>A line of business pays the larger of its peak seats in the month and its reservation; the overage is the peak above the reservation, and the cumulative overage adds the months since the last reset (Seats.CumulativeResetDate). Seats are read every day at Seats.DailyReadTime; a month is built from its days. The rate is Seats.RatePerSeatMonth.</help></p>
     </div>
@@ -61,7 +63,7 @@
                 @foreach (var l in pv.Lines)
                 {
                     <tr class="@(l.IsNoLob ? "row-warn sort-last" : "")">
-                        <td data-label="Line of business">@if (l.PublicId is Guid g) { <a href="/workbench/Registry/Seats/@g">@l.Name</a> } else { @l.Name }@if (l.IsCentralCost) { <span class="pill">Central cost</span> }</td>
+                        <td data-label="Line of business">@if (l.PublicId is Guid g && seatsOpen) { <a href="/workbench/Registry/Seats/@g">@l.Name</a> } else { @l.Name }@if (l.IsCentralCost) { <span class="pill">Central cost</span> }</td>
                         <td data-label="Months" class="num">@l.Months</td>
                         <td data-label="Highest peak" class="num">@Ui.Num(l.PeakSeats)</td>
                         <td data-label="Charged" class="num">@if (l.Charged) { <strong>@PMoney(l.Charge)</strong> } else { <span class="small muted">@(l.IsNoLob ? "charged to nobody" : "central cost") · @PMoney(l.Cost)</span> }</td>
@@ -105,7 +107,7 @@ else if (!monthly)
                 @foreach (var l in lines)
                 {
                     <tr>
-                        <td data-label="Line of business">@if (l.PublicId is Guid g) { <a href="/workbench/Registry/Seats/@g">@l.Name</a> } else { @l.Name }</td>
+                        <td data-label="Line of business">@if (l.PublicId is Guid g && seatsOpen) { <a href="/workbench/Registry/Seats/@g">@l.Name</a> } else { @l.Name }</td>
                         <td data-label="Reserved licenses" class="num">@Ui.Num(l.Reserved)</td>
                         <td data-label="Allocated licenses" class="num">@Ui.Num(l.Allocated)</td>
                         <td data-label="Remaining licenses" class="num @(l.Remaining < 0 ? "text-bad" : "")">@Signed(l.Remaining)</td>
@@ -203,7 +205,7 @@ else
                 {
                     var state = !l.Charged ? "" : l.PeakSeats > l.Reserved ? "cost-over" : l.PeakSeats < l.Reserved ? "cost-under" : "cost-even";
                     <tr class="@(l.IsNoLob ? "row-warn sort-last" : "")">
-                        <td data-label="Line of business">@if (l.PublicId is Guid g) { <a href="/workbench/Registry/Seats/@g">@l.Name</a> } else if (l.IsNoLob) { <a href="/workbench/Registry/Seats?show=nolob#nolob">No LOB</a> } else { @l.Name }
+                        <td data-label="Line of business">@if (l.PublicId is Guid g && seatsOpen) { <a href="/workbench/Registry/Seats/@g">@l.Name</a> } else if (l.IsNoLob && seatsOpen) { <a href="/workbench/Registry/Seats?show=nolob#nolob">No LOB</a> } else if (l.IsNoLob) { <text>No LOB</text> } else { @l.Name }
                             @if (l.IsCentralCost) { <span class="pill">Central cost</span> }
                             @if (l.TrackingGroup is not null) { <div class="small muted mono">@l.TrackingGroup</div> }</td>
                         <td data-label="Reserved" class="num">@(l.IsNoLob ? "" : Ui.Num(l.Reserved))</td>

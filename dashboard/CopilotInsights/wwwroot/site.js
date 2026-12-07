@@ -116,15 +116,16 @@
   document.querySelectorAll('form[data-subscribe]').forEach(function (f) {
     var days = f.querySelector('select[name=days]'), freq = f.querySelector('select[name=frequency]');
     var dow = f.querySelector('select[name=dayOfWeek]'), dom = f.querySelector('select[name=dayOfMonth]');
-    if (!days || !freq) return;
+    if (!freq) return;
+    // A list (a seat report) has no period to choose: it may come daily.
     function sync() {
-      var d = parseInt(days.value, 10), daily = d > 0 && d <= 30;
+      var d = days ? parseInt(days.value, 10) : 30, daily = d > 0 && d <= 30;
       var opt = freq.querySelector('option[value=Daily]');
       if (opt) { opt.disabled = !daily; if (!daily && freq.value === 'Daily') freq.value = 'Weekly'; }
       if (dow && dow.closest('label')) dow.closest('label').hidden = freq.value !== 'Weekly';
       if (dom && dom.closest('label')) dom.closest('label').hidden = freq.value !== 'Monthly';
     }
-    days.addEventListener('change', sync);
+    if (days) days.addEventListener('change', sync);
     freq.addEventListener('change', sync);
     sync();
   });

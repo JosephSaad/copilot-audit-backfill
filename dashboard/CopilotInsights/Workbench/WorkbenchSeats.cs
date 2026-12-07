@@ -69,19 +69,24 @@ public sealed class WorkbenchSeats(IServiceProvider services, WorkbenchState sta
         return new SeatPosition(summary, lobs, settings.Currency, settings.RatePerSeatMonth, months) { Settings = settings };
     }
 
-    /// <summary>Where a figure opens in the Workbench, for this viewer: null where the Workbench page would refuse them or show another number.</summary>
-    public static SeatLinks Links(WebPrincipal? p, bool whole)
+    /// <summary>
+    /// Where a figure opens in the Workbench, for this viewer: null where the Workbench page would refuse them or show
+    /// another number, or where Copilot seats is closed to them (<paramref name="closed"/>: the page's own reports
+    /// closed to the viewer, which hold the seat pages in beta not open to them).
+    /// </summary>
+    public static SeatLinks Links(WebPrincipal? p, bool whole, IReadOnlySet<string>? closed = null)
     {
         if (p is null) return SeatLinks.None;
         var all = SeatAccess.SeesAll(p);
         var reports = p.AppRoles.Contains(AppRoles.Auditor) || p.AppRoles.Contains(AppRoles.Central);
+        var seats = SeatPagesShown.Off(closed, SeatPagesShown.Seats.Path) is null;
         /* A figure for every line of business opens a page that shows every one; a viewer's own lines open their own. */
-        var list = whole ? all : Governance.Web.Pages.Registry.SeatsModel.CanOpen(p);
+        var list = seats && (whole ? all : Governance.Web.Pages.Registry.SeatsModel.CanOpen(p));
         return new SeatLinks(
             list ? "/workbench/Registry/Seats" : null,
-            all && p.SeesRegistry ? "/workbench/Registry/Seats?show=nolob#nolob" : null,
+            seats && all && p.SeesRegistry ? "/workbench/Registry/Seats?show=nolob#nolob" : null,
             reports && (all || !whole) ? "/workbench/Reports/SeatChargeback" : null,
-            fo => p.SeesRegistry && SeatAccess.CanView(p, fo));
+            fo => seats && p.SeesRegistry && SeatAccess.CanView(p, fo));
     }
 }
 

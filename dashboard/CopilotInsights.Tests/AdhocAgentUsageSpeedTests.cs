@@ -103,7 +103,7 @@ public class AdhocAgentUsageSpeedTests
     public void Who_may_open_the_page_is_as_it_was()
     {
         var page = Repo("dashboard", "CopilotInsights", "Pages", "Adhoc", "AgentUsage.cs");
-        Assert.Contains("public sealed class AgentUsageModel(PageServices s) : AdhocPage(s)", page);
+        Assert.Contains("public class AgentUsageModel(PageServices s) : AdhocPage(s)", page);
         Assert.DoesNotContain("RequiredRole", page);
         var adhoc = Repo("dashboard", "CopilotInsights", "Pages", "Adhoc", "Adhoc.cs");
         Assert.Contains("public override string? RequiredRole => Roles.AdhocReporting;", adhoc);

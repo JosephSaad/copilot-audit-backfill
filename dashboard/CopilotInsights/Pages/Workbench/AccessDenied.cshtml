@@ -6,13 +6,26 @@
     /* A page turned off for everyone (Admin › Reports shown): said as that, not as something this person lacks. */
     var off = HttpContext.Items[Governance.Web.Infrastructure.SeatPagesShownMiddleware.OffKey] as string;
     if (off is not null) { ViewData["Title"] = "Turned off"; }
+    /* The administrator's own message for people without access (Admin › Access › Rules), under the reason; nothing where none is set. */
+    var own = off is null ? CopilotInsights.Infrastructure.NoAccessMessage.Block(await CopilotInsights.Infrastructure.NoAccessMessage.ForAsync(HttpContext)) : Microsoft.AspNetCore.Html.HtmlString.Empty;
 }
 @if (off is not null)
 {
+    var beta = HttpContext.Items[Governance.Web.Infrastructure.SeatPagesShownMiddleware.BetaKey] is true;
+    var seats = Model.PageShown("/workbench/Registry/Seats");
+    if (beta) { ViewData["Title"] = "In beta"; }
     <div class="card">
-        <h1>@off is turned off</h1>
-        <p>An administrator turned this page off for everyone, and can turn it back on in Admin › Reports shown. Nothing was deleted.</p>
-        <p><a class="btn" href="/workbench/Registry/Seats">Copilot seats</a> <a class="btn btn-ghost" href="~/">Back to AI Insights</a></p>
+        @if (beta)
+        {
+            <h1>@off is in beta</h1>
+            <p>An administrator is trying this page with a few people first, and it is open only to them for now. When it leaves beta (Admin › Reports shown), it opens to everyone it is meant for. Nothing was deleted.</p>
+        }
+        else
+        {
+            <h1>@off is turned off</h1>
+            <p>An administrator turned this page off for everyone, and can turn it back on in Admin › Reports shown. Nothing was deleted.</p>
+        }
+        <p>@if (seats) { <a class="btn" href="/workbench/Registry/Seats">Copilot seats</a> } <a class="btn @(seats ? "btn-ghost" : "")" href="~/">Back to AI Insights</a></p>
     </div>
     return;
 }
@@ -25,6 +38,7 @@
     @if (Model.SeatsOnly)
     {
         <p>Copilot seats shows every line of business to FinOps, the Platform Owner and auditors, and one line of business to its own business owner and seat admins. Central roles are given on Admin › Access › Seat management roles; a line of business's roles on its page under Lines of business. <help>While nobody holds the Platform Owner role, an AI Insights administrator may name one, themselves included, on Workbench roles. Copilot seats also needs Copilot Seat Management opened for the person in Admin › Access: its section, or the Seat management or Seat management operator role.</help></p>
+        @own
         @if (admin)
         {
             <p><a class="btn" href="/workbench/Admin/Roles">Workbench roles</a> <a class="btn btn-ghost" href="/workbench/Registry/FundingOwners">Lines of business</a></p>
@@ -37,6 +51,7 @@
     else
     {
         <p>Your access does not include this part of the Workbench. Ownership and approvals and the Ownership registry are sections an administrator grants in Admin › Access, as every section of the dashboard is; the central pages need the Workbench, Workbench operator or Workbench auditor role, and the settings pages the Admin role. Work for a line of business (approvals, seat admin) is given by its business owner or the Platform Owner, and needs Ownership and approvals granted as well.</p>
+        @own
         @if (Model.Principal.SeesOwnership)
         {
             <p><a href="/workbench/Me">See the roles you hold.</a></p>

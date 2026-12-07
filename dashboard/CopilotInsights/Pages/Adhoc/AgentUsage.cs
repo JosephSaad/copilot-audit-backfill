@@ -7,7 +7,7 @@ namespace CopilotInsights.Pages.Adhoc;
 /// The agents the people in the scope chosen created or own (the agent workbook) and the agents they used between the
 /// dates (the audit log), with each agent's type, creator, owner, environment and the scope's use of it.
 /// </summary>
-public sealed class AgentUsageModel(PageServices s) : AdhocPage(s)
+public class AgentUsageModel(PageServices s) : AdhocPage(s)
 {
     public override string Title => "Agent usage";
     public override string Intro => "The agents that people in a manager's organization, a line of business or an AD group created or own, and the agents they used between two dates: each agent's type, creator, owner, environment and created date, and how many of those people used it, how often, first and last. Choose created or owned, used, either or both, and the type of agent.";
@@ -176,29 +176,31 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Creator LIKE @q OR En
         pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
         string Open(string extra) => Link(extra, "rel");
         Kpis.Add(new("Agents", Num(t0.Agents), $"created, owned or used by {scope.Label}", Href: Link(null, "rel", "s")));
-        Kpis.Add(new("Created or owned", Num(t0.Owned), inventory ? "by someone in the scope, as the agent workbook names them" : "no agent workbook is loaded", Href: Open("rel=owned")));
-        Kpis.Add(new("Used", Num(t0.Used), $"by someone in the scope, {Scope.Dates}", Href: Open("rel=used")));
-        Kpis.Add(new("Created or owned, and used", Num(t0.Both), "the scope's own agents that it used", Href: Open("rel=both")));
-        Kpis.Add(new("Created or owned, not used", Num(t0.Owned - t0.Both), $"the scope's own agents nobody in it used {Scope.Dates}", t0.Owned > t0.Both ? "warn" : null, Open("rel=idle")));
-        Kpis.Add(new("Interactions", Num(t0.N), $"the scope's, with these agents, {Scope.Dates}", Href: Link("rel=used&s=n", "rel", "s")));
+        Kpis.Add(new("Created or owned", Num(t0.Owned), inventory ? $"by someone in {Who}, as the agent workbook names them" : "no agent workbook is loaded", Href: Open("rel=owned")));
+        Kpis.Add(new("Used", Num(t0.Used), $"by someone in {Who}, {Scope.Dates}", Href: Open("rel=used")));
+        Kpis.Add(new("Created or owned, and used", Num(t0.Both), $"{Whose} own agents that it used", Href: Open("rel=both")));
+        Kpis.Add(new("Created or owned, not used", Num(t0.Owned - t0.Both), $"{Whose} own agents nobody in it used {Scope.Dates}", t0.Owned > t0.Both ? "warn" : null, Open("rel=idle")));
+        Kpis.Add(new("Interactions", Num(t0.N), $"{Whose}, with these agents, {Scope.Dates}", Href: Link("rel=used&s=n", "rel", "s")));
 
         var owners = await NamesAsync(rows.SelectMany(r => new[] { r.Owner, r.Creator }));
         var t = new Table
         {
-            Headers = ["Agent", "Type", "Creator", "Owner", "Environment", "Created", "Created or owned in the scope", "Users in the scope", "Interactions", "First use", "Last use"],
+            Headers = ["Agent", "Type", "Creator", "Owner", "Environment", "Created", $"Created or owned in {Who}", $"Users in {Who}", "Interactions", "First use", "Last use"],
             Numeric = new HashSet<int> { 7, 8 },
             EmptyText = "No agent here matches.",
             Server = new(pg, Request, ["name", "type", null, "owner", "env", "created", null, "users", "n", "first", "last"], new HashSet<int> { 5, 7, 8, 10 }),
         };
+        /* An agent's own page is in the Agents section: linked for those who have it. */
+        var detail = !OwnOrganization || Viewer.Sees(Sections.Agents);
         foreach (var r in rows)
-            t.Rows.Add([new Link(r.AgentName, Agents.Workbook.DetailUrl(Ctx, r.AgentKey, r.InventoryAgentId ?? "")), r.AgentType,
+            t.Rows.Add([detail ? new Link(r.AgentName, Agents.Workbook.DetailUrl(Ctx, r.AgentKey, r.InventoryAgentId ?? "")) : r.AgentName, r.AgentType,
                         r.Creator is null ? null : owners(r.Creator), r.Owner is null ? null : owners(r.Owner), r.Environment, r.CreatedAt?.Date,
                         r.Owned ? "Yes" : "No", r.Users, r.N, Day(r.FirstKey), Day(r.LastKey)]);
         CsvTable = t;
         Panels.Add(new($"Each agent: {scope.Label}", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["n"] = "Most interactions", ["name"] = "Name", ["last"] = "Last used" }).Value + t.Render().Value),
-            $"Use {Scope.Dates}, from the audit log's interactions of the people in the scope. Creator, owner, environment and created date come from the agent workbook" +
+            $"Use {Scope.Dates}, from the audit log's interactions of the people in {Who}. Creator, owner, environment and created date come from the agent workbook" +
             (creatorCol is null ? " (its sheet names no creator, so the creator is left blank)" : "") + "; an agent the workbook does not list shows only its use. " +
             "Type: SharePoint agents and Copilot Studio Lite agents (made in Microsoft 365 Copilot) by their id, then Microsoft's own and Copilot Studio's by the audit log's source. " +
-            "Users counts everyone in the scope who used the agent, whatever their account today.", "full", CsvUrl()));
+            $"Users counts everyone in {Who} who used the agent, whatever their account today.", "full", CsvUrl()));
     }
 }

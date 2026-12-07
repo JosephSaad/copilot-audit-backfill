@@ -4,6 +4,109 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.5] - 2026-12-07
+
+Lists by email, two lists for managers, and three smaller things. The Copilot Seat Management reports can be
+subscribed to, and come with their list as a file. Leadership has two new reports, a manager's own people with their
+Copilot use and license, and the agents those people created, own or used; both can be emailed with their list. The
+message people without access see can be written by an administrator. The Copilot Seat Management pages can be marked
+Beta. And the Manager box of Ad hoc reporting offers names again.
+
+**Install over 3.9.3 or 3.9.4** (the change bundle runs from v3.9.3, so it serves both): build and deploy the
+dashboard to every web server (docs\BUILD-FROM-SOURCE.md). Nothing changes in either database or on the job server,
+and the Workbench's worker need not be built again. **After the upgrade nobody sees the two new Leadership lists until
+a grant gives them Leadership with *Show the lists that name people* ticked** (Admin › Access, on a grant or a
+profile); someone whose grant already has both sees them at once. To try them with a few people first, mark them Beta
+in Admin › Reports shown.
+
+### Added
+- **Copilot Seat Management reports by email, with the list.** **Email me this report** is now above Copilot seats, a
+  line of business's seats and its Copilot Studio, Reservation summary, Seat chargeback, Hierarchy audit, Exception
+  report, New hire report, Detailed audit and Duplicate review. It opens *My subscriptions* with the report and its
+  filters ready; the person chooses every weekday, weekly or monthly, and the time. The email holds the headline
+  figures, the first 50 records in up to seven columns, and the whole list, with every column, as a CSV file attached:
+  zipped when over 1 MB, and left out, with a link to the report, when even zipped it is over 7 MB. A seat report has
+  no period: it is the list as it stands at each send (a certified month chosen on Seat chargeback is not kept). It is
+  built for the person through the checks its page makes, in the same order: Copilot Seat Management on, the person
+  recorded in it and not disabled, the page open in the Workbench's mode, not turned off, not in beta for them, and
+  the seat roles the page asks for. That is checked when they subscribe and again at every send; a refusal sends
+  nothing and pauses the subscription saying why, and each list sent is in the audit log (*Email*). It goes only to
+  the person's own address. The seat pages for setup and operations (Hierarchy mapping, Seat findings, Sync, Lines of
+  business, Seat groups, roles and settings) cannot be subscribed to.
+- **Leadership › My people's usage.** Everyone who reports to the person, at any depth, by name: interactions, those
+  in Copilot Chat, premium interactions, sessions, days active, first and last use, and whether they hold a Copilot
+  license today, with headline figures that open the list behind them, filters for who used Copilot and who is
+  licensed, search, sorting and CSV. It is Ad hoc reporting's User usage with whose people fixed: always the viewer's
+  own reporting line as the directory has it today. No manager, line of business or group can be chosen, and one put
+  in the address is ignored.
+- **Leadership › My people's agents.** The agents those people created or own, and the agents they used: type,
+  creator, owner, environment, created, how many of them used each and how often, and last use; filters for created
+  or owned, used, both or not used, and for the type. Ad hoc reporting's Agent usage, with whose people fixed the same
+  way. An agent's own page is linked only for someone who has the Agents section.
+- **A time range on both.** A period of the last 7, 14, 30, 90, 180, 365 or 730 days, or all the data, ending on the
+  latest day loaded; or From and To dates of the person's own, both days included, which are used in place of the
+  period until cleared.
+- **Both by email, with the list.** They can be subscribed to as any report, and the email carries the list as the
+  seat reports' does. It covers the period chosen, as it stands at each send, and keeps the filters; dates of the
+  person's own are not kept.
+- **Who sees the two lists.** They name people, so they are shown only to someone granted Leadership with *Show the
+  lists that name people* ticked; Leadership without the tick shows the section and neither list, and an administrator
+  needs the tick as anyone does. *Whole organization* does not widen them. Privacy mode closes both. Either can be
+  turned off or marked Beta in Admin › Reports shown, and Admin › Access › *Check access* shows *Named people* for
+  Leadership. The Ad hoc reporting pages still need their role.
+- **Your own message for people without access.** Admin › Access › *Rules* › *Message for people without access*: a
+  heading (up to 100 characters), a message (up to 2,000) and whether the administrators are named with it. On the
+  start page it replaces the standard wording for someone signed in with nothing granted; on a report, an Admin page
+  or a Copilot Seat Management page that refuses someone, it follows the reason the page gives, which stays. It is
+  plain text: each line is a paragraph, web addresses (https and http) and email addresses become links, and anything
+  else typed, HTML included, is shown as typed. Left empty, the standard wording is used as before. The form shows
+  the message as people will see it.
+- **Copilot Seat Management pages in beta.** Admin › Reports shown lists the seat pages last, each with **Beta**
+  beside it as a report has. A seat page in beta is shown only to full administrators and to the people holding
+  Preview, with a *Beta* badge, and only where their seat roles open it already: Preview gives no seat access. For
+  everyone else it is out of the menu and answers that it is in beta. Each seat report has its own mark. **Copilot
+  seats** can be marked Beta but not turned off; in beta it closes Copilot seats and the pages of each line of
+  business beneath it, not the reports. A page turned off stays off for everyone, beta or not. A subscription to a
+  seat report that goes into beta pauses for someone it is no longer open to. The daily brief's link to Reservation
+  summary is left out for someone it is closed to. A Preview grant made before 3.2.0 that names some reports opens
+  those only, and no seat page.
+
+### Fixed
+- **The Manager box of Ad hoc reporting offered no names.** On Agent usage and User usage, typing three letters of a
+  name did nothing. A box that takes a person asks its page for names, and each page says whose names it may offer;
+  these two drew the box without saying, so every search was answered "not found" and nothing was offered. The page
+  still took a manager typed in full. They now offer anyone in the directory with people reporting to them, each with the
+  size of their organization, which is whom the page takes: the Ad hoc reporting role opens any manager's
+  organization. A test now fails for any page that draws a name box without saying whose names it offers.
+
+### Changed
+- **A report's own From and To dates are not kept with a subscription.** Only the two new Leadership lists have them.
+  An email on a schedule covers its period, which moves.
+- **69 of the 96 report pages can be subscribed to** (docs\DASHBOARD.md and docs\OPERATIONS.md said 54 of 77, a count
+  from 3.2.0).
+
+### Known limits
+- Not run on IIS, behind a load balancer, with Entra sign-in or on the client's data. Tried on a local site: the
+  five kinds of email (New hire report, Exception report, Duplicate review, My people's usage, My people's agents)
+  were subscribed to, sent with *Send me one now* to a local mail catcher and read, with their attachment; the
+  Leadership lists were opened by an administrator and by a manager, with and without the tick, with every kind of
+  time range, and with another manager put in the address (the list did not change); the message for people without
+  access was saved and read as a person with nothing granted; a seat page was marked Beta and opened by an
+  administrator and by someone else. No email was sent through Exchange Online or a real relay, and no mail client
+  showed one.
+- Privacy mode closing the two Leadership lists, a seat subscription pausing when its page goes into beta or its seat
+  role is taken away, and an attachment zipped or left out for its size are covered by tests and were not tried on a
+  running site.
+- Speed was measured on a synthetic database of 210,000 people: for a manager of 69,999, My people's usage took 1.0
+  to 1.5 seconds uncached and My people's agents 0.9 to 3.9 seconds; the CSV of all 69,999 took 1.9 seconds (9 MB,
+  which an email sends zipped). A list email is built fresh for the person at each send, not from the page cache.
+- An email shows the first 50 records; the rest are in the file. A list whose file is over 7 MB zipped is not
+  attached, and the email says so.
+- A seat page's subscription is checked with the person's access as the sender finds it without their sign-in, as
+  every subscription is. Someone whose seat access comes only while they are signed in is refused when subscribing.
+- On Copilot Seat Management pages the menu still lists AI Insights reports that are turned off or in beta for the
+  person; opening one is refused as before. That was so before this release and is not changed by it.
+
 ## [3.9.4] - 2026-12-07
 
 Three fixes. Saving on Admin › Reports shown and Admin › Access no longer fails with a reference when the page has

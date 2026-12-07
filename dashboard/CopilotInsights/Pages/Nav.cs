@@ -3,7 +3,8 @@ using CopilotInsights.Infrastructure;
 namespace CopilotInsights.Pages;
 
 /// <summary>A page of the menu. WholeOrg: its figures are the whole organization's only, so it is offered to organization-level access alone.</summary>
-public sealed record NavPage(string Title, string Path, string? Role = null, bool Admin = false, bool ManyTenants = false, bool InPrivacy = false, bool WholeOrg = false);
+/// <param name="Named">A list that names people and needs no role: a manager's own people (the Leadership lists). Privacy mode closes it, as it closes the lists a role opens.</param>
+public sealed record NavPage(string Title, string Path, string? Role = null, bool Admin = false, bool ManyTenants = false, bool InPrivacy = false, bool WholeOrg = false, bool Named = false);
 /// <summary>A section of the menu. Its Key is what a grant opens (Admin › Access); without a grant that opens it, the whole section is hidden and refused.</summary>
 public sealed record NavGroup(string Persona, string Who, IReadOnlyList<NavPage> Pages, string? Role = null, string? Key = null)
 {
@@ -57,6 +58,7 @@ public static class Nav
     [
         new("Leadership", "Executives and department heads", [
             new("Daily brief", "/leadership/brief"), new("Overview", "/leadership"), new("What to act on", "/leadership/act"), new("Organization", "/leadership/org"), new("Group overview", "/group", ManyTenants: true),
+            new("My people's usage", "/leadership/my-people", Named: true), new("My people's agents", "/leadership/my-agents", Named: true),
             new("Apps and agents", "/leadership/mix"), new("Use cases", "/leadership/usecases"), new("Value and time saved", "/leadership/value"), new("Costs and savings", "/leadership/costs", WholeOrg: true), new("AI spend across Azure", "/leadership/ai-spend", WholeOrg: true), new("Copilot reservations", "/leadership/reservations"), new("Credit chargeback", "/leadership/credit-chargeback"), new("Model tokens by business unit", "/leadership/model-tokens", WholeOrg: true),
             new("Board pack", "/leadership/boardpack"), new("How figures are calculated", "/leadership/assumptions")], Key: Sections.Leadership),
         new("Adoption", "Copilot program leads", [
@@ -129,7 +131,13 @@ public static class Nav
         : page.WholeOrg && !viewer.OrgWide ? false
         : page.ManyTenants ? (viewer.OrgWide || viewer.InDirectory)
         : page.Admin ? viewer.CanAdmin(page.Path)
-                   : (viewer.OrgWide || viewer.InDirectory) && (page.Role is null || ((!privacyMode || page.InPrivacy) && viewer.Has(page.Role)));
+                   : (viewer.OrgWide || viewer.InDirectory) && (page.Role is null ? !page.Named || (!privacyMode && viewer.NamesIn(SectionOf(page.Path)?.Key)) : (!privacyMode || page.InPrivacy) && viewer.Has(page.Role));
+
+    /// <summary>
+    /// Whether a section has a list that names people and needs no role of its own (<see cref="NavPage.Named"/>): it is
+    /// shown to those granted the section with the lists that name people (<see cref="Viewer.NamesIn"/>).
+    /// </summary>
+    public static bool NamesWithoutRole(string? section) => section is not null && Groups.Any(g => g.Key == section && g.Pages.Any(p => p.Named));
 
     /// <summary>The groups and pages this viewer may open; a group with none is left out.</summary>
     public static IReadOnlyList<NavGroup> For(Viewer? viewer, bool privacyMode = false, bool manyTenants = false, IReadOnlySet<string>? hidden = null) =>
@@ -252,18 +260,25 @@ public static class HiddenReports
         string.IsNullOrWhiteSpace(stored) ? []
         : [.. stored.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(k => k.Length > 1 ? k.TrimEnd('/') : k).Distinct(StringComparer.OrdinalIgnoreCase)];
 
+    /// <summary>
+    /// Every page that can be marked Beta, in the menu's order: the reports (<see cref="Choices"/>), then the Copilot seat
+    /// pages (<see cref="global::Governance.Web.Infrastructure.SeatPagesShown.BetaPages"/>).
+    /// </summary>
+    public static IEnumerable<NavPage> BetaChoices =>
+        Choices.SelectMany(g => g.Pages).Concat(global::Governance.Web.Infrastructure.SeatPagesShown.BetaPages);
+
     /// <summary>What a Preview grant stores: the reports ticked that are beta now, in the menu's order; null when none.</summary>
     public static string? FormatKeys(IEnumerable<string?>? ticked, IReadOnlySet<string> beta)
     {
         var want = new HashSet<string>((ticked ?? []).OfType<string>().Select(t => t.Trim()), StringComparer.OrdinalIgnoreCase);
-        var keys = Choices.SelectMany(g => g.Pages).Select(p => p.Path).Where(p => want.Contains(p) && beta.Contains(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var keys = BetaChoices.Select(p => p.Path).Where(p => want.Contains(p) && beta.Contains(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         return keys.Count == 0 ? null : string.Join(",", keys);
     }
 
-    /// <summary>The titles of stored report keys, for messages and lists.</summary>
+    /// <summary>The titles of stored report keys, for messages and lists: a seat page's by the name the menu gives it.</summary>
     public static string Titles(string? stored)
     {
-        var all = Choices.SelectMany(g => g.Pages).GroupBy(p => p.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Title, StringComparer.OrdinalIgnoreCase);
+        var all = BetaChoices.GroupBy(p => p.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Title, StringComparer.OrdinalIgnoreCase);
         return string.Join(", ", ParseKeys(stored).Select(k => all.GetValueOrDefault(k, k)));
     }
 }

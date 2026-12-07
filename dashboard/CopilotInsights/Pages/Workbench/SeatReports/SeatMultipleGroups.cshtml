@@ -6,7 +6,7 @@
 }
 <div class="page-head">
     <div>
-        <div class="crumbs"><a href="/workbench/Registry/Seats">Copilot seats</a></div>
+        <div class="crumbs">@if (Model.PageShown("/workbench/Registry/Seats")) { <a href="/workbench/Registry/Seats">Copilot seats</a> } else { <text>Copilot Seat Management</text> }</div>
         <h1>Duplicate review</h1>
         @if (Model.Frozen is DateTime fm) { <p class="small"><strong>As certified with @fm.ToString("MMMM yyyy").</strong> <a href="?">Show the live list</a>.</p> }
         @if (Model.FrozenMonths.Count > 0)

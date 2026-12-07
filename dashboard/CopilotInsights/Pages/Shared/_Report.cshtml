@@ -64,9 +64,12 @@
 
 @if (Model.Denied is not null)
 {
-    @* What was refused and why, who to ask, and a way on (it stopped at the reason). *@
+    @* What was refused and why, the administrator's own message (Admin › Access › Rules) where there is one, who to
+       ask, and a way on (it stopped at the reason). *@
+    var own = await NoAccessMessage.ForAsync(Context);
     <div class="denied"><b>Not available to you.</b> @Model.Denied
-        @if (Model.Administrators.Count > 0)
+        @NoAccessMessage.Block(own)
+        @if (own.ShowAdministrators && Model.Administrators.Count > 0)
         {
             <p>The dashboard's administrators: @string.Join(", ", Model.Administrators).</p>
         }

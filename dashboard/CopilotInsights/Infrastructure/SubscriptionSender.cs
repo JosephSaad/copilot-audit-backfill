@@ -20,7 +20,8 @@ namespace CopilotInsights.Infrastructure;
 /// minutes, those whose time has come. Each is built as its report page is built for the person, under their access as
 /// it is at that moment (<see cref="ViewerService.WithoutSignInAsync"/>, <see cref="InsightsPage.BuildForEmailAsync"/>):
 /// a report they can no longer open is not sent, and the subscription pauses saying why. The email carries the page's
-/// headline figures and its charts as images (<see cref="ChartImage"/>), never its lists, and a link to the page. A send
+/// headline figures and its charts as images (<see cref="ChartImage"/>), and a link to the page; not its lists, but for
+/// the reports that are one (a Copilot Seat Management report, a manager's own people), which come with the list as a file. A send
 /// is claimed first (a row of dash.ReportSubscriptionSend), so with several web servers it goes once. It waits for the
 /// night's refresh until SubscriptionWaitUntil, then goes with a note; one more than 12 hours late is not sent.
 /// </summary>
@@ -181,6 +182,7 @@ WHERE SubscriptionId = @id AND (@recordLast = 1 OR @status IN ('Sent', 'Paused')
         var settings = sp.GetRequiredService<Settings>();
         try
         {
+            if (Governance.Web.Infrastructure.SeatReports.Match(s.Path) is not null) return await SendSeatAsync(sp, db, settings, s, ct);
             if (Subscriptions.Report(s.Path) is not { } report)
                 return new("Paused", "Paused: this report can no longer be sent by email.", 0, 0);
             /* One made before a report had to have its choice made first (two managers, an agent, an app) would be empty. */
@@ -203,10 +205,21 @@ WHERE SubscriptionId = @id AND (@recordLast = 1 OR @status IN ('Sent', 'Paused')
             viewers.Use(viewer);
             var model = (InsightsPage)ActivatorUtilities.CreateInstance(sp, page.ModelTypeInfo!.AsType());
             model.PageContext = new PageContext(new ActionContext(http, new RouteData(), page));
+            /* A report that is its list is built with every row, as its export is. */
+            if (model.EmailsList) http.Request.QueryString = new QueryString(http.Request.QueryString.Value + "&handler=csv");
             if (await model.BuildForEmailAsync() is { } denied)
-                return new("Paused", "Paused: " + Plain(denied) + " Resume it on My subscriptions once you can open the report again; your access is checked at each send.", 0, 0);
+                return new("Paused", "Paused: " + Plain(denied) + Resume, 0, 0);
 
             var url = (await settings.StringAsync("DashboardUrl"))?.TrimEnd('/');
+            if (model.EmailsList)
+            {
+                var (view, file) = ListFor(model);
+                var filters = s.Query is null ? "" : " · " + Uri.UnescapeDataString(s.Query.Replace("&", ", ").Replace("=", " "));
+                var said = new[] { lateDataUtc is null ? null : $"The night's refresh had not ended by {Subscriptions.TimeText(waitUntil)}, so this list is from the data as it was, to {model.Ctx.End:d MMM yyyy}.", model.Stale, model.Notice }.OfType<string>().ToList();
+                return await DeliverListAsync(sp, db, s, model.Persona, report.Title, $"{Cap(Subscriptions.Period(s.Days))}: {model.Ctx.PeriodLabel}{filters}", said, view,
+                    model.Title.ToLowerInvariant().Replace(' ', '-').Replace("'", "") + $"-{model.Ctx.End:yyyyMMdd}.csv", file,
+                    url is null ? null : url + Subscriptions.Address(s.Path, s.Days, s.Query), url, ct);
+            }
             var mail = ReportEmail.Compose(model, report.Title, s.Days, s.Frequency, s.DayOfWeek, s.DayOfMonth, s.SendTime,
                 url is null ? null : url + Subscriptions.Address(s.Path, s.Days, s.Query), url is null ? null : url + "/subscriptions",
                 lateDataUtc is null ? null : $"The night's refresh had not ended by {Subscriptions.TimeText(waitUntil)}, so these figures are from the data as it was, to {model.Ctx.End:d MMM yyyy}.");
@@ -226,6 +239,110 @@ WHERE SubscriptionId = @id AND (@recordLast = 1 OR @status IN ('Sent', 'Paused')
     }
 
     static string Plain(string s) => s.TrimEnd() is var t && t.EndsWith('.') ? t : s.TrimEnd() + ".";
+
+    static string Cap(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
+
+    const string Resume = " Resume it on My subscriptions once you can open the report again; your access is checked at each send.";
+
+    /// <summary>
+    /// A Copilot Seat Management report: the list its page exports, built for the person under the page's own access as
+    /// it is now (<see cref="Governance.Web.Infrastructure.SeatReportMail"/>). The email shows the headline figures and
+    /// the list's first rows; the whole list goes with it as the CSV file the page's export gives.
+    /// </summary>
+    async Task<Outcome> SendSeatAsync(IServiceProvider sp, Db db, Settings settings, Sub s, CancellationToken ct)
+    {
+        var person = (await db.QueryAsync<(string? DisplayName, bool? Enabled)>("SELECT DisplayName, AccountEnabled FROM dash.Person WHERE Upn = @upn;", new { upn = s.Upn })).FirstOrDefault();
+        if (person == default || person.Enabled == false)
+            return new("Paused", "Paused: the account is disabled or no longer in the people directory.", 0, 0);
+        if (sp.GetService<Governance.Web.Infrastructure.SeatReportMail>() is not { } seats)
+            return new("Paused", "Paused: Copilot Seat Management is not set up on this site.", 0, 0);
+        var viewer = await sp.GetRequiredService<ViewerService>().WithoutSignInAsync(s.Upn, s.SignInName, s.SignedInWith, ct);
+        var built = await seats.BuildAsync(viewer, s.Path, s.Query, record: true, ct);
+        if (built.Denied is { } denied) return new("Paused", "Paused: " + Plain(Cap(denied)) + Resume, 0, 0);
+
+        var list = ListFor(built.Report!, built.Csv!);
+        var zone = await settings.ZoneAsync();
+        var url = (await settings.StringAsync("DashboardUrl"))?.TrimEnd('/');
+        var sub = $"The list as it was on {TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zone):ddd d MMM yyyy, HH:mm} ({zone.StandardName})" +
+                  (s.Query is null ? "" : " · " + Uri.UnescapeDataString(s.Query.Replace("&", ", ").Replace("=", " ")));
+        return await DeliverListAsync(sp, db, s, "Copilot Seat Management", built.Title, sub, [], list, built.FileName, built.Csv!,
+            url is null ? null : url + Governance.Web.Infrastructure.SeatReports.Address(s.Path, s.Query), url, ct);
+    }
+
+    /// <summary>
+    /// A list's email, to the person's own address: the headline figures and the list's first rows in the body, and the
+    /// whole list as a file (<see cref="ReportEmail.ListFile"/>: the CSV, zipped when it is large), unless it is empty or
+    /// too large for a mail server to take.
+    /// </summary>
+    async Task<Outcome> DeliverListAsync(IServiceProvider sp, Db db, Sub s, string section, string title, string sub, IReadOnlyList<string> notes, ListView list,
+        string fileName, byte[] csv, string? reportUrl, string? siteUrl, CancellationToken ct)
+    {
+        var file = list.Total > 0 ? ReportEmail.ListFile(fileName, csv) : null;
+        if (list.Total > 0 && file is null) notes = [.. notes, "The list is too large to send as a file: export it from the report."];
+        var mail = ReportEmail.ComposeList(section, title, sub, notes, list.Figures, list.Headers, list.Rows, list.Total, file?.Name, list.Subject, reportUrl,
+            siteUrl is null ? null : siteUrl + "/subscriptions", Subscriptions.When(s.Frequency, s.DayOfWeek, s.DayOfMonth, s.SendTime));
+        var address = await AddressAsync(db, s.Upn);
+        if (address is null) return new("Failed", "Not sent: the directory has no email address for you.", mail.Figures, 0);
+        var (status, error) = await sp.GetRequiredService<Mailer>().DeliverAsync("Subscription", MailConfig.Recipients(address), mail.Subject, mail.Html, mail.Text, null,
+            file is null ? null : [file.Value], ct);
+        var what = list.Total == 0 ? "the list is empty today"
+            : $"{list.Total:#,0} record{(list.Total == 1 ? "" : "s")}, {(mail.RowsShown < list.Total ? $"the first {mail.RowsShown:#,0}" : "all")} in the email" +
+              (file is null ? "; the file was too large to send" : $" and the whole list in the file {file.Value.Name}");
+        return status == "Sent"
+            ? new("Sent", $"Sent to {address}: {what}.", mail.Figures, 0)
+            : new("Failed", $"Not sent ({error}). The next one goes at its time.", mail.Figures, 0);
+    }
+
+    /// <summary>
+    /// What a list's email shows of a report of AI Insights that is its list (<see cref="InsightsPage.EmailsList"/>): the
+    /// page's headline figures, and the first rows of the list its export gives, in the columns the page names; and
+    /// that export, the whole list, as CSV.
+    /// </summary>
+    public static (ListView View, byte[] Csv) ListFor(InsightsPage page)
+    {
+        byte[] csv = page.ListForEmail is { } table ? [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(table.ToCsv())] : [];
+        var (headers, rows) = CsvText.Parse(csv);
+        var named = page.EmailColumns.Select(c => headers.ToList().FindIndex(h => string.Equals(h, c, StringComparison.OrdinalIgnoreCase))).Where(i => i >= 0).ToList();
+        int[] shown = [.. (named.Count > 0 ? named : Enumerable.Range(0, headers.Count)).Take(ReportEmail.ListColumns)];
+        return (new([.. page.Kpis.Take(6).Select(k => (k.Label, k.Value))], [.. shown.Select(i => headers[i])],
+            [.. rows.Take(ReportEmail.ListRows).Select(r => (IReadOnlyList<string>)[.. shown.Select(i => r[i])])], rows.Count, null), csv);
+    }
+
+    /// <summary>What a list's email shows of a seat report's export: its figures, and its first rows in the report's chosen columns.</summary>
+    public sealed record ListView(IReadOnlyList<(string Label, string Value)> Figures, IReadOnlyList<string> Headers, IReadOnlyList<IReadOnlyList<string>> Rows, int Total, string? Subject);
+
+    public static ListView ListFor(Governance.Web.Infrastructure.SeatReport report, byte[] csv)
+    {
+        var (headers, rows) = CsvText.Parse(csv);
+        var shown = Governance.Web.Infrastructure.SeatReports.Shown(report, headers);
+        return new(Governance.Web.Infrastructure.SeatReports.Figures(report, headers, rows),
+            [.. shown.Select(i => Governance.Web.Infrastructure.SeatReports.Words(headers[i]))],
+            [.. rows.Take(ReportEmail.ListRows).Select(r => (IReadOnlyList<string>)[.. shown.Select(i => r[i])])],
+            rows.Count, report.Metrics ? report.Title : null);   // a list of figures: the count of its rows says nothing
+    }
+
+    /// <summary>
+    /// Whether a Copilot Seat Management report could be sent to a person now, for My subscriptions before it saves one:
+    /// built as a send builds it, without their sign-in, and nothing sent. Returns why not, or the report's title. Apart
+    /// from the request that asked, as <see cref="SendNowAsync"/> is.
+    /// </summary>
+    public async Task<(string? Denied, string Title)> CheckSeatAsync(string upn, string signIn, string with, string path, string? query, CancellationToken ct = default)
+    {
+        var tenant = tenantAccessor.Current;
+        Task<(string? Denied, string Title)> work;
+        using (ExecutionContext.SuppressFlow())
+            work = Task.Run(async () =>
+            {
+                tenantAccessor.Use(tenant);
+                using var scope = scopes.CreateScope();
+                var sp = scope.ServiceProvider;
+                if (sp.GetService<Governance.Web.Infrastructure.SeatReportMail>() is not { } seats) return ((string?)"Copilot Seat Management is not set up on this site.", "");
+                var viewer = await sp.GetRequiredService<ViewerService>().WithoutSignInAsync(upn, signIn, with, ct);
+                var built = await seats.BuildAsync(viewer, path, query, record: false, ct);
+                return (built.Denied, built.Title);
+            }, CancellationToken.None);
+        return await work;
+    }
 
     /// <summary>The person's email address: the directory's mail, else the UPN where it is an address.</summary>
     static async Task<string?> AddressAsync(Db db, string upn)
