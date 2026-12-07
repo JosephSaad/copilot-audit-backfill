@@ -26,7 +26,7 @@ public static class Roles
     public const string Sections = "Sections";
 
     /// <summary>
-    /// Preview opens every beta report (Admin › Reports shown) inside the sections the holder sees already; a grant made
+    /// Preview opens every beta report and beta Copilot seat page (Admin › Reports shown) inside what the holder sees already; a grant made
     /// before 3.2.0 that names some reports (dash.RoleGrant.Pages) opens those only. Stories curates the success stories. Neither shows usage data, so neither lets anyone past the level limit.
     /// </summary>
     public const string Preview = "Preview", Stories = "Stories";
@@ -84,7 +84,7 @@ public static class Roles
         [GovernanceOperator] = "Everything Seat management opens, and the operator pages: sync and freshness, and reading the seats on demand. (Stored as GovernanceOperator.)",
         [GovernanceAuditor] = "The seat reports and the audit trail, read only, with exports. Copilot seats itself needs the Copilot Seat Management section ticked as well. (Stored as GovernanceAuditor.)",
         [Sections] = "The menu sections ticked on the grant, for the holder's own part of the organization or the whole of it, with or without the lists that name people.",
-        [Preview] = "Every beta report (Admin › Reports shown sets which are beta), in the sections the holder sees already, as those sections show them. Shows nothing else.",
+        [Preview] = "Every beta report and beta Copilot seat page (Admin › Reports shown sets which are beta), in the sections and seat pages the holder sees already, as those show them. Shows nothing else.",
         [Stories] = "Curates the success stories: sees every story entered, edits, approves or declines them, and ticks the ones the weekly report quotes. Shows no usage data.",
         [Platforms] = "The AI platforms section, and in it the named holders of GitHub Copilot seats, idle seats and seats held by people who have left.",
         [AdhocReporting] = "The Ad hoc reporting section: Agent usage, User usage, Compare two teams and Person record, for any manager's organization, line of business or group, with dates of their choosing and CSV exports. It sees the whole organization.",
@@ -157,6 +157,16 @@ public sealed class Viewer
     /// <summary>Whether a grant opens this section for them.</summary>
     public bool Sees(string? section) => section is not null && SectionKeys.Contains(section);
 
+    /// <summary>
+    /// The sections a grant gives them with the lists that name people (a Sections grant with that box ticked), by key.
+    /// Most sections' named lists go by a role the same tick gives; a list that names people and has no role of its own
+    /// (Leadership's lists of a manager's own people) goes by this.
+    /// </summary>
+    public IReadOnlySet<string> NamedSectionKeys { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether a grant gives them this section with its lists that name people.</summary>
+    public bool NamesIn(string? section) => section is not null && NamedSectionKeys.Contains(section);
+
     /// <summary>Whether they see any section at all; with none, the start page says they have no access yet.</summary>
     public bool SeesAny => SectionKeys.Count > 0;
 
@@ -185,6 +195,9 @@ public sealed record GrantedAccess(HashSet<string> Roles, HashSet<string> Paths,
 {
     /// <summary>The beta reports their Preview grants name (grants made before 3.2.0).</summary>
     public HashSet<string> Preview { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The sections granted with the lists that name people (<see cref="Viewer.NamedSectionKeys"/>).</summary>
+    public HashSet<string> NamedSections { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Whether a Preview grant opens every beta report: one that names none, as Preview is granted from 3.2.0.</summary>
     public bool PreviewAll { get; set; }
@@ -215,7 +228,11 @@ public static class AccessRules
                 a.Roles.Add(Roles.Sections);
                 a.Sections.UnionWith(keys);
                 if (g.OrgWide) a.OrgWideSections.UnionWith(keys);
-                if (g.NamedPeople) a.Roles.UnionWith(Sections.NamedRoles(keys));
+                if (g.NamedPeople)
+                {
+                    a.Roles.UnionWith(Sections.NamedRoles(keys));
+                    a.NamedSections.UnionWith(keys);
+                }
                 continue;
             }
             else if (string.Equals(g.Role, Roles.Preview, StringComparison.OrdinalIgnoreCase))
@@ -432,6 +449,7 @@ public sealed class ViewerService(
             AdminPaths = roles.Contains(Roles.Admin) ? new HashSet<string>() : paths,
             OrgWideRoles = access.OrgWideRoles, SignedInWith = signedInWith,
             SectionKeys = access.Sections, OrgWideSections = access.OrgWideSections, PreviewPaths = access.Preview, PreviewsAll = access.PreviewAll,
+            NamedSectionKeys = access.NamedSections,
         };
     }
 

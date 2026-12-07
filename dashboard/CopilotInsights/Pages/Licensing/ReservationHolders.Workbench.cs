@@ -30,7 +30,7 @@ public sealed partial class ReservationHoldersModel
         {
             /* Every line of business: the page is for the Licensing role. */
             var q = _seats.Queries(true)!;
-            var links = WorkbenchSeats.Links(await _seats.PersonAsync(HttpContext), true);
+            var links = WorkbenchSeats.Links(await _seats.PersonAsync(HttpContext), true, HiddenReports);
             if (res == NoLob)
             {
                 name = "No line of business";

@@ -8,7 +8,7 @@
 }
 <div class="page-head">
     <div>
-        <div class="crumbs"><a href="/workbench/Registry/Seats">Copilot seats</a></div>
+        <div class="crumbs">@if (Model.PageShown("/workbench/Registry/Seats")) { <a href="/workbench/Registry/Seats">Copilot seats</a> } else { <text>Copilot Seat Management</text> }</div>
         <h1>Tracking group and manager hierarchy audit</h1>
         <p class="lead">Executive summary · audited @Ui.Local(o.TakenUtc) · the source population is kept as it is · recommendations never change anyone's group or license. <help>Each Copilot seat holder in a tracking group is checked against their manager chain from AI Insights' AD directory: the person at the group's expected level should be the group's expected leader (Hierarchy mapping). Read again every five minutes at most.</help></p>
     </div>

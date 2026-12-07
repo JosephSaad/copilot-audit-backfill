@@ -132,6 +132,7 @@ public static class WorkbenchSetup
         services.AddScoped<ReservationImport>();
         services.AddScoped<WorkbenchMode>();
         services.AddScoped<SeatAudit>();
+        services.AddScoped<SeatReportMail>();
         /* The daily seat read (Seats.DailyReadTime), on whichever web server takes its lock first. */
         services.AddHostedService<SeatDailyRead>();
         services.AddSingleton<HelpText>();

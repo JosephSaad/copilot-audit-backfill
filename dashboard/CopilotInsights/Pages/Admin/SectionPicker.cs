@@ -28,8 +28,7 @@ public static class SectionPicker
     public static string Tip(Sections.Section s, bool seatsOnly = false)
     {
         if (s.Workbench) return WorkbenchTip(s, seatsOnly);
-        var named = s.NamedRole is null ? []
-            : Nav.Groups.FirstOrDefault(g => g.Key == s.Key)?.Pages.Where(p => p.Role is not null).Select(p => p.Title).ToList() ?? [];
+        var named = Nav.Groups.FirstOrDefault(g => g.Key == s.Key)?.Pages.Where(p => p.Named || (s.NamedRole is not null && p.Role is not null)).Select(p => p.Title).ToList() ?? [];
         return $"{s.Name} ({s.Who}): {string.Join(", ", Reports(s.Key))}." +
                (named.Count > 0 ? $" Lists that name people, shown with Named people ticked: {string.Join(", ", named)}." : " It has no list that names people.") +
                (GivenAsRole(s.Key) ? $" It is given as the role {s.Name}, under Other roles: this box is here only because it was ticked before." : "");
@@ -117,5 +116,5 @@ public static class SectionPicker
     public const string Help =
         "Each section box is a header in the menu. Ticked, the header and its reports appear; not ticked, the header is gone and its reports are refused, whatever the person's level. " +
         "Their own team is themselves and everyone under them in the directory; people at levels 1 and 2 always see the whole organization in the sections they have. " +
-        "Named people adds the lists that name people (who has not started, unused licenses, flagged interactions) in the ticked sections that have them; privacy mode and the minimum group size still apply.";
+        "Named people adds the lists that name people (who has not started, unused licenses, flagged interactions, and in Leadership a manager's own people and their agents) in the ticked sections that have them; privacy mode and the minimum group size still apply.";
 }

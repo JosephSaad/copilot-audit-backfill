@@ -277,3 +277,10 @@
 .wb .row-form .field:first-of-type { flex: 2 1 16rem; }
 .wb .row-form .btn-row { flex: 0 0 auto; margin: 0; }
 .wb input[type=month] { font: inherit; padding: .45rem .6rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); min-height: 2.4rem; box-sizing: border-box; width: 100%; }
+
+/* A seat report's "Email me this report", above its heading (the link a report of AI Insights has in its own). */
+.wb p.wb-subscribe { text-align: right; margin: 0 0 6px; }
+.wb p.wb-subscribe a.subscribe { display: inline-block; padding: 3px 10px; font-size: 13px; font-weight: 600; color: var(--accent); background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 6px; text-decoration: none; white-space: nowrap; }
+.wb p.wb-subscribe a.subscribe:hover { border-color: var(--accent); background: var(--accent-soft); }
+@media print { .wb p.wb-subscribe { display: none; } }

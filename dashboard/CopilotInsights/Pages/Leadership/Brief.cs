@@ -174,7 +174,9 @@ FROM audit.AiCostDay WHERE CostType = 'Actual' AND [Day] BETWEEN DATEADD(DAY, -7
             var note = $"{v.Month:MMMM} so far: {(over.Count == 0 ? "no line of business over its reservation" : $"{over.Count} over their reservation, {StartFigures.Money(over.Sum(l => l.Overage), v.Currency)} overage")}"
                        + $"; {v.DaysMeasured} of {v.DaysExpected} days measured";
             return new($"Copilot seats charged ({v.Currency})", StartFigures.Money(v.ChargedToLobs, v.Currency), note,
-                over.Count > 0 || v.DaysMeasured < v.DaysExpected ? "warn" : "good", Href: "/workbench/Reports/ReservationSummary");
+                over.Count > 0 || v.DaysMeasured < v.DaysExpected ? "warn" : "good",
+                /* No link where Reservation summary is turned off, or in beta and not open to this person. */
+                Href: global::Governance.Web.Infrastructure.SeatPagesShown.Off(HiddenReports, "/workbench/Reports/ReservationSummary") is null ? "/workbench/Reports/ReservationSummary" : null);
         }
         catch (Exception ex)
         {

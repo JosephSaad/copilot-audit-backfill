@@ -141,6 +141,7 @@ public class SeatLobModel(SeatQueries seats, SeatCommands commands, CopilotInsig
     {
         var d = await seats.LobAsync(Id);
         if (d is null) return NotFound();
+        D = d;
         var days = (await seats.SettingsAsync()).InactiveDays;
         var list = ListSort.By(Filter(d.Holders, HolderFilter, days, DateTime.UtcNow.Date), Sort, Desc, HolderKeys).ToList();
         DirectoryNames = await NamesAsync(list);

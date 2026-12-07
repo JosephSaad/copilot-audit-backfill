@@ -179,8 +179,16 @@ public sealed class Mailer(Db db, Settings settings, SecretStore secrets, IHttpC
     /// The same, with images the HTML shows inline (cid:<i>id</i>), as a report subscription's charts: carried in the
     /// message, so a mail app shows them without fetching anything.
     /// </summary>
+    public Task<(string Status, string? Error)> DeliverAsync(string kind, IReadOnlyList<MailboxAddress> to, string subject, string html, string text,
+        IReadOnlyList<(string Id, byte[] Png)>? images, CancellationToken ct = default) =>
+        DeliverAsync(kind, to, subject, html, text, images, null, ct);
+
+    /// <summary>
+    /// The same, with files sent along with the message, as the whole list of a report that is one: a CSV file under
+    /// the name the report's own export gives it, or a zip holding it.
+    /// </summary>
     public async Task<(string Status, string? Error)> DeliverAsync(string kind, IReadOnlyList<MailboxAddress> to, string subject, string html, string text,
-        IReadOnlyList<(string Id, byte[] Png)>? images, CancellationToken ct = default)
+        IReadOnlyList<(string Id, byte[] Png)>? images, IReadOnlyList<(string Name, byte[] Data)>? files, CancellationToken ct = default)
     {
         string? error;
         string status;
@@ -198,7 +206,7 @@ public sealed class Mailer(Db db, Settings settings, SecretStore secrets, IHttpC
                 using var said = new MemoryStream();
                 try
                 {
-                    await SendCoreAsync(cfg, to, subject, html, text, images, ct, said); status = "Sent"; error = null;
+                    await SendCoreAsync(cfg, to, subject, html, text, images, files, ct, said); status = "Sent"; error = null;
                     if (kind == "Test") detail = SmtpTranscript.Compose(cfg, Said(said), null);
                 }
                 /* A timeout is an OperationCanceledException as well: it is a failed send, not the site stopping. */
@@ -227,7 +235,8 @@ public sealed class Mailer(Db db, Settings settings, SecretStore secrets, IHttpC
     /// <summary>The protocol log so far, as text; empty when nothing was said (the server was never reached).</summary>
     static string Said(MemoryStream said) => System.Text.Encoding.UTF8.GetString(said.GetBuffer(), 0, (int)said.Length);
 
-    async Task SendCoreAsync(MailConfig cfg, IReadOnlyList<MailboxAddress> to, string subject, string html, string text, IReadOnlyList<(string Id, byte[] Png)>? images, CancellationToken ct, Stream said)
+    async Task SendCoreAsync(MailConfig cfg, IReadOnlyList<MailboxAddress> to, string subject, string html, string text, IReadOnlyList<(string Id, byte[] Png)>? images,
+        IReadOnlyList<(string Name, byte[] Data)>? files, CancellationToken ct, Stream said)
     {
         var msg = new MimeMessage();
         msg.From.Add(MailboxAddress.Parse(cfg.From!));
@@ -240,6 +249,8 @@ public sealed class Mailer(Db db, Settings settings, SecretStore secrets, IHttpC
             var part = body.LinkedResources.Add(id + ".png", png, new ContentType("image", "png"));
             part.ContentId = id;
         }
+        foreach (var (name, data) in files ?? [])
+            body.Attachments.Add(name, data, name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? new ContentType("application", "zip") : new ContentType("text", "csv"));
         msg.Body = body.ToMessageBody();
 
         /* The library writes each line of the conversation to the stream, with what it knows to be a secret already hidden. */

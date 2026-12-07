@@ -88,8 +88,28 @@ public abstract class AdhocPage(PageServices s) : InsightsPage(s)
     public override bool UsesFilters => false;
     public override bool UsesPeriod => false;
     public override bool UsesTeam => false;
+    /// <summary>The Manager box offers anyone with people reporting to them: the role opens every manager's organization.</summary>
+    public override CopilotInsights.Data.LookupKind Lookup => CopilotInsights.Data.LookupKind.AnyManager;
 
     protected AdhocScope Scope { get; private set; } = new("", null, false, null, null, null, null);
+
+    /// <summary>
+    /// The list is of the viewer's own organization (everyone who reports to them, at any depth, in the directory as it
+    /// stands today), and nothing about whose use is chosen on the page: no manager, no line of business, no group. The
+    /// time is one of the report periods, or two dates of the viewer's own. The Leadership section's lists of a manager's
+    /// own people, which run the same queries as the ad hoc reports.
+    /// </summary>
+    protected virtual bool OwnOrganization => false;
+
+    /// <summary>The report period, for a page of the viewer's own organization (which follows it): its first and last day, both blank for all the data.</summary>
+    protected virtual (DateTime? From, DateTime? To) Period => (null, null);
+
+    /// <summary>Whose use the list is of, in the page's words.</summary>
+    protected string Who => OwnOrganization ? "your organization" : "the scope";
+    protected string Whose => OwnOrganization ? "your organization's" : "the scope's";
+
+    /// <summary>Whether the viewer's own dates are in force, in place of the period (their own organization only).</summary>
+    bool _ownDates;
 
     /// <summary>The page's own filters, as query keys, which its scope form carries and its links keep.</summary>
     protected virtual IReadOnlyList<string> OwnKeys => [];
@@ -100,7 +120,7 @@ public abstract class AdhocPage(PageServices s) : InsightsPage(s)
     /// <summary>A link to this page with the scope and the page's own filters, and <paramref name="extra"/>.</summary>
     protected string Link(string? extra = null, params string[] drop)
     {
-        var q = new List<string> { Scope.Query() };
+        var q = new List<string> { OwnOrganization ? OwnQuery(!drop.Contains("from")) : Scope.Query() };
         foreach (var k in OwnKeys.Where(k => !drop.Contains(k)))
             if (Request.Query[k].FirstOrDefault() is { Length: > 0 } v) q.Add(k + "=" + Uri.EscapeDataString(v));
         if (extra is not null) q.Add(extra);
@@ -110,6 +130,7 @@ public abstract class AdhocPage(PageServices s) : InsightsPage(s)
     /// <summary>The scope form, then the scope's people as #people (Upn, UserKey) in the SQL the page runs after it, and their parameters.</summary>
     protected async Task<(string Sql, Dapper.DynamicParameters Args, string Label)?> ScopeAsync()
     {
+        if (OwnOrganization) return await OwnScopeAsync();
         Scope = AdhocScope.Parse(Request.Query);
         var lines = HttpContext.RequestServices.GetService<global::Governance.Web.Infrastructure.WorkbenchLines>();
         var lobs = lines is { On: true } ? await lines.NamesAsync() : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -160,17 +181,68 @@ UNION SELECT UserPrincipalName FROM audit.ReportGroupMember WHERE GroupName = @g
                 if (name is null) { Notice = $"{Scope.Manager} is not in the directory. Choose a manager from the names offered."; return null; }
                 args.Add("mgr", Scope.Manager);
                 args.Add("self", Scope.WithManager ? 1 : 0);
-                fill = "INSERT INTO #people (Upn, UserKey) SELECT c.DescendantUpn, c.DescendantKey FROM dash.OrgClosure AS c WHERE c.AncestorUpn = @mgr AND (@self = 1 OR c.Depth > 0);";
+                fill = ManagerFill;
                 label = $"{name}'s organization{(Scope.WithManager ? ", with them" : "")}";
                 break;
         }
-        /* Each person once, with their key in the data where they have one (the closure carries it; others by the sign-in's unique index). */
-        var sql = $@"
+        return (PeopleSql(fill), args, label);
+    }
+
+    /// <summary>A manager's organization from the closure the refresh keeps: one seek on the manager, whatever its size.</summary>
+    const string ManagerFill = "INSERT INTO #people (Upn, UserKey) SELECT c.DescendantUpn, c.DescendantKey FROM dash.OrgClosure AS c WHERE c.AncestorUpn = @mgr AND (@self = 1 OR c.Depth > 0);";
+
+    /// <summary>Each person once, with their key in the data where they have one (the closure carries it; others by the sign-in's unique index).</summary>
+    static string PeopleSql(string fill) => $@"
 CREATE TABLE #people (Upn NVARCHAR(256) COLLATE DATABASE_DEFAULT NOT NULL PRIMARY KEY, UserKey INT NULL);
 {fill}
 UPDATE p SET UserKey = u.UserKey FROM #people AS p JOIN bi.DimUser AS u ON u.UserPrincipalName = p.Upn WHERE p.UserKey IS NULL;
 CREATE INDEX IX_people_Key ON #people (UserKey);";
-        return (sql, args, label);
+
+    /// <summary>
+    /// The viewer's own organization as the scope: the people under them in the closure, and the time range, which is
+    /// the report period chosen (the last 7 to 730 days, or all the data) unless they gave dates of their own. Nobody
+    /// else's organization can be asked for: the manager is the viewer, never a value from the address.
+    /// </summary>
+    async Task<(string Sql, Dapper.DynamicParameters Args, string Label)?> OwnScopeAsync()
+    {
+        if (Viewer.Upn is not { } me)
+        {
+            Notice = "Your account is not in the people directory yet, so the dashboard does not know who reports to you. An administrator can check it in Admin › Access.";
+            return null;
+        }
+        if (await Db.ScalarAsync<int>("SELECT COUNT(*) FROM dash.OrgClosure WHERE AncestorUpn = @me AND Depth > 0;", new { me }) == 0)
+        {
+            Notice = "Nobody reports to you in the directory as it stands today, so there is nobody to list. This report is always of your own organization: everyone who reports to you, at any depth.";
+            return null;
+        }
+        DateTime? from = AdhocScope.Date(Request.Query["from"].FirstOrDefault()), to = AdhocScope.Date(Request.Query["to"].FirstOrDefault());
+        _ownDates = from is not null || to is not null;
+        Scope = new AdhocScope(AdhocScope.ByManager, me, false, null, null, _ownDates ? from : Period.From, _ownDates ? to : Period.To);
+        Panels.Add(new("Time range", new HtmlString(OwnForm()),
+            "The list is always of your own organization: everyone who reports to you, at any depth, in the directory as it stands today. " +
+            "Choose a period (the last 7, 14, 30, 90, 180, 365 or 730 days, or all the data), which ends on the latest day loaded; or give dates of your own, both days included, which are then used in place of the period. " +
+            "By email (Email me this report) the list covers the period, as it stands at each send; dates of your own are not kept."));
+        var (k0, k1) = Scope.Keys();
+        return (PeopleSql(ManagerFill), new Dapper.DynamicParameters(new { a0 = k0, a1 = k1, endKey = Ctx.EndKey, mgr = me, self = 0 }), "your organization");
+    }
+
+    /// <summary>The query values a link of the page keeps for the viewer's own organization: the period, and their own dates where given.</summary>
+    string OwnQuery(bool dates) => "d=" + Ctx.Choice.ToString(CultureInfo.InvariantCulture) +
+        (dates && _ownDates && Scope.From is { } f ? "&from=" + f.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "") +
+        (dates && _ownDates && Scope.To is { } t ? "&to=" + t.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "");
+
+    /// <summary>The time range and the page's own filters, for the viewer's own organization: no box says whose.</summary>
+    string OwnForm()
+    {
+        var periods = ReportContext.DayChoices.Select(d => (d.ToString(CultureInfo.InvariantCulture), ReportContext.ChoiceLabel(d)));
+        return $"<form class=\"admin\" method=\"get\" action=\"{E(Ctx.PathBase + Request.Path)}\">" +
+            Select("d", "Period", periods, Ctx.Choice.ToString(CultureInfo.InvariantCulture)) +
+            Input("from", "From", _ownDates ? Scope.From?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null, 10, "date") +
+            Input("to", "To", _ownDates ? Scope.To?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null, 10, "date") +
+            OwnBoxes() + "<button class=\"btn\" type=\"submit\">Show</button></form>" +
+            (_ownDates
+                ? $"<p class=\"sub\">Showing your own dates, {E(Scope.Dates)}, in place of the period. <a href=\"{E(Link(null, "from", "to"))}\">Clear the dates and use the period</a></p>"
+                : $"<p class=\"sub\">Showing {E(Scope.Dates)}.</p>");
     }
 
     string Form(Dictionary<string, string> lobs, IReadOnlyList<string> groups, IReadOnlyList<(string Id, string Name)> microsoft)
@@ -210,9 +282,9 @@ CREATE INDEX IX_people_Key ON #people (UserKey);";
         return sb.ToString();
     }
 
-    protected static string Sel(string name, string label, string? cur, params (string Value, string Text)[] options) =>
+    protected string Sel(string name, string label, string? cur, params (string Value, string Text)[] options) =>
         $"<label>{E(label)} <select name=\"{E(name)}\">" +
-        string.Concat(options.Select(o => $"<option value=\"{E(o.Value)}\"{(o.Value == (cur ?? options[0].Value) ? " selected" : "")}>{E(o.Text)}</option>")) + "</select></label>";
+        string.Concat(options.Select(o => $"<option value=\"{E(o.Value)}\"{(o.Value == (cur ?? options[0].Value) ? " selected" : "")}>{E(o.Text)}</option>")) + "</select>" + FieldTip(name, label) + "</label>";
 
     protected static DateTime? Day(int? key) => key is int k and > 0 ? ReportContext.Day(k) : null;
 }

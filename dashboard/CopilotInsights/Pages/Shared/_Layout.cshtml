@@ -123,7 +123,7 @@
                     @foreach (var p in g.Pages)
                     {
                         var href = Href(p);
-                        <a class="@(Here(g, p) ? "on" : "")" href="@href" data-what="@NavText.Tip(p)" aria-description="@NavText.Tip(p)">@p.Title@if (CopilotInsights.Pages.HiddenReports.Is(page?.BetaReports, CopilotInsights.Pages.Nav.Key(g, p))) { <span class="beta">Beta</span> }</a>
+                        <a class="@(Here(g, p) ? "on" : "")" href="@href" data-what="@NavText.Tip(p)" aria-description="@NavText.Tip(p)">@p.Title@if (CopilotInsights.Pages.HiddenReports.Is(page?.BetaReports ?? Context.Items[global::Governance.Web.Infrastructure.SeatPagesShownMiddleware.BetaSetKey] as IReadOnlySet<string>, CopilotInsights.Pages.Nav.Key(g, p))) { <span class="beta">Beta</span> }</a>
                     }
                     <button type="button" class="gabout" aria-haspopup="dialog" aria-expanded="false" aria-controls="@(id)-panel">About these reports</button>
                 </div>
@@ -136,7 +136,7 @@
                             @foreach (var p in sub.Pages)
                             {
                                 var href = Href(p);
-                                <li><a class="@(Here(g, p) ? "on" : "")" href="@href"><span class="rt"><b>@p.Title</b><small>@NavText.What(p)</small>@if (p.Role is not null) { <em>names people</em> }</span></a></li>
+                                <li><a class="@(Here(g, p) ? "on" : "")" href="@href"><span class="rt"><b>@p.Title</b><small>@NavText.What(p)</small>@if (p.Role is not null || p.Named) { <em>names people</em> }</span></a></li>
                             }
                         </ul>
                     }
@@ -180,6 +180,12 @@
                 @if (TempData["FlashError"] is string err)
                 {
                     <div class="alert alert-bad" role="alert"><strong>Not done.</strong> @err</div>
+                }
+                @* A seat report can come by email: My subscriptions, with this report and its filters ready to subscribe. *@
+                @if (global::Governance.Web.Infrastructure.SeatReports.Match(path) is { } seatReport && WorkbenchMe.IsAuthenticated && viewer?.Upn is not null && Context.Response.StatusCode == 200)
+                {
+                    var seatKeep = global::Governance.Web.Infrastructure.SeatReports.KeepQuery(seatReport.Report, Context.Request.Query.Select(q => new KeyValuePair<string, string>(q.Key, q.Value.ToString())));
+                    <p class="wb-subscribe"><a class="subscribe" href="@($"/subscriptions?add={Uri.EscapeDataString(seatReport.Path)}{(seatKeep is null ? "" : "&" + seatKeep)}")" title="Get this list by email, every weekday, weekly or monthly, at the time you choose: its headline figures, its first records, and the whole list as a file">Email me this report</a></p>
                 }
                 @RenderBody()
             </div>

@@ -124,7 +124,7 @@ public abstract class GovPage : PageModel
     /// <summary>The Workbench is set to Copilot seats per line of business only (Workbench.Scope): links to closed pages are left out.</summary>
     public bool SeatsOnly => HttpContext.Items[WorkbenchScopeMiddleware.ItemKey] is true;
 
-    /// <summary>Whether a seat page is shown (Admin › Reports shown): a button to one turned off is left out.</summary>
+    /// <summary>Whether a seat page is shown to this person (Admin › Reports shown): a button to one turned off, or in beta and not open to them, is left out.</summary>
     public bool PageShown(string path) => SeatPagesShown.Off(HttpContext.Items[SeatPagesShownMiddleware.HiddenKey] as IReadOnlySet<string>, path) is null;
 
     [BindProperty(Name = "__idem")] public Guid Idem { get; set; }

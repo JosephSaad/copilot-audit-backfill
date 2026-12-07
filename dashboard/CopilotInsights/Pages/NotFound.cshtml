@@ -22,8 +22,10 @@
 
 @if (Model.Denied is not null)
 {
+    var own = await NoAccessMessage.ForAsync(HttpContext);
     <div class="denied"><b>Not available to you.</b> @Model.Denied
-        @if (Model.Administrators.Count > 0)
+        @NoAccessMessage.Block(own)
+        @if (own.ShowAdministrators && Model.Administrators.Count > 0)
         {
             <p>The dashboard's administrators: @string.Join(", ", Model.Administrators).</p>
         }

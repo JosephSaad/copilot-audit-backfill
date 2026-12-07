@@ -301,17 +301,20 @@ public sealed class ReportsModel(PageServices s) : AdminPage(s)
     public override string Title => "Reports shown";
     public override string Intro => "Turn a report off and it is gone for everyone, administrators too: from the navigation, from the start page, and at its address. " +
         "Mark one Beta and it is shown only to administrators and to the people given a preview of it in Admin › Access. Change either here at any time. Nothing is deleted. " +
-        "Where Copilot Seat Management is set up, its pages are listed last and are turned off the same way.";
+        "Where Copilot Seat Management is set up, its pages are listed last and are turned off or marked Beta the same way.";
 
     protected override async Task BuildAsync()
     {
         ShowDone();
-        /* The page's own HiddenReports leaves out the beta reports for a viewer without a preview; this page shows the settings. */
-        var hidden = await CopilotInsights.Pages.HiddenReports.GetAsync(S.Settings);
+        /* The page's own HiddenReports leaves out the beta reports for a viewer without a preview; this page shows the settings.
+           Copilot seats is never turned off: a row for it written by hand is read as not there. */
+        var hidden = global::Governance.Web.Infrastructure.SeatPagesShown.TurnedOff(await CopilotInsights.Pages.HiddenReports.GetAsync(S.Settings))!;
         var beta = BetaReports;
         var all = CopilotInsights.Pages.HiddenReports.Choices.ToList();
-        var seat = await SeatChoicesAsync();
+        /* The seat pages with Copilot seats first: it can be marked Beta, not turned off. */
+        var seat = await SeatChoicesAsync() is { } sc ? sc with { Pages = global::Governance.Web.Infrastructure.SeatPagesShown.BetaPages } : null;
         if (seat is not null) all.Add(seat);
+        static bool Fixed(NavPage p) => p.Path == global::Governance.Web.Infrastructure.SeatPagesShown.Seats.Path;
         var total = all.Sum(g => g.Pages.Count);
         var off = all.Sum(g => g.Pages.Count(p => CopilotInsights.Pages.HiddenReports.Is(hidden, p.Path)));
         var inBeta = all.Sum(g => g.Pages.Count(p => !CopilotInsights.Pages.HiddenReports.Is(hidden, p.Path) && CopilotInsights.Pages.HiddenReports.Is(beta, p.Path)));
@@ -323,12 +326,13 @@ public sealed class ReportsModel(PageServices s) : AdminPage(s)
             $"<div class=\"card pick\"><h3 class=\"cat\">{E(g.Persona)}</h3><p>{E(g.Who)}</p>" +
             $"<label class=\"all\"><input type=\"checkbox\" data-all{(g.Pages.All(p => !CopilotInsights.Pages.HiddenReports.Is(hidden, p.Path)) ? " checked" : "")}/> All of {E(g.Persona)}</label><ul>" +
             string.Concat(g.Pages.Select(p =>
-                $"<li><label><input type=\"checkbox\" name=\"show\" value=\"{E(p.Path)}\"{(CopilotInsights.Pages.HiddenReports.Is(hidden, p.Path) ? "" : " checked")}/> {E(p.Title)}" +
-                (p.Role is null ? "" : $" <span class=\"sub\">{E(p.Role)} role</span>") + "</label>" +
-                /* A seat page is shown or turned off: it has no beta. */
-                (ReferenceEquals(g, seat) ? "" :
+                /* Copilot seats is always shown: its box is ticked and cannot be changed, and is not sent. */
+                (ReferenceEquals(g, seat) && Fixed(p)
+                    ? $"<li><label title=\"{E($"{p.Title} and its line-of-business pages cannot be turned off: a closed seat page sends people there")}\"><input type=\"checkbox\" checked disabled/> {E(p.Title)} <span class=\"sub\">always shown</span></label>"
+                    : $"<li><label><input type=\"checkbox\" name=\"show\" value=\"{E(p.Path)}\"{(CopilotInsights.Pages.HiddenReports.Is(hidden, p.Path) ? "" : " checked")}/> {E(p.Title)}" +
+                      (p.Role is null ? "" : $" <span class=\"sub\">{E(p.Role)} role</span>") + "</label>") +
                 $" <label class=\"sub\" title=\"{E($"Beta: {p.Title} is shown only to administrators and to the people given a preview of it")}\"><input type=\"checkbox\" name=\"beta\" value=\"{E(p.Path)}\"" +
-                $"{(CopilotInsights.Pages.HiddenReports.Is(beta, p.Path) ? " checked" : "")}/> Beta</label>") + "</li>")) +
+                $"{(CopilotInsights.Pages.HiddenReports.Is(beta, p.Path) ? " checked" : "")}/> Beta</label></li>")) +
             "</ul></div>"));
         Panels.Add(new("Reports", new HtmlString(
             "<p class=\"sub\">A ticked report is shown to the people who may open it; its roles and levels still apply. Untick a report to turn it off for everyone. " +
@@ -338,7 +342,9 @@ public sealed class ReportsModel(PageServices s) : AdminPage(s)
             "A beta report is the same for anyone not given a preview of it, and shows a Beta badge to those who are: their sections, scope, named lists, minimum group size and privacy mode still apply. " +
             "The morning pre-cache leaves beta reports out. Untick Beta to show the report to everyone with its section; the previews granted for it then do nothing. " +
             "Scheduled digests, extracts, the board pack and the data API are set on their own pages and are not changed here. Admin pages cannot be turned off." +
-            (seat is null ? "" : " The Copilot seat pages are turned off the same way, with no beta: Copilot seats itself and the pages the seats are set up on (Lines of business, Seat groups, Seat management roles and settings) stay. " +
+            (seat is null ? "" : " The Copilot seat pages are turned off or marked Beta the same way. A seat page in beta is shown only to administrators and to the people given a preview, and to them only where the seat roles open it already: a preview never opens a seat page on its own. " +
+                                 "Copilot seats (with its line-of-business pages) cannot be turned off, but it can be marked Beta: to try Copilot Seat Management with a few people first, mark it and the seat pages Beta. Anyone else who opens it is told it is in beta. " +
+                                 "The pages the seats are set up on (Lines of business, Seat groups, Seat management roles and settings) always stay. " +
                                  "Detailed audit keeps its filters when Exception report or New hire report is turned off, and the figures on Hierarchy audit open Detailed audit, so turn those off together."), "full"));
     }
 
@@ -372,17 +378,17 @@ IF @@ROWCOUNT = 0 INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
             else
                 await Db.ExecuteAsync("DELETE FROM dash.Setting WHERE Name = @name;", new { name });
         }
-        /* The Copilot seat pages after the reports: turned off the same way, never beta. */
-        var seatPages = (await SeatChoicesAsync())?.Pages ?? [];
-        foreach (var (p, mayBeBeta) in pages.Select(p => (p, true)).Concat(seatPages.Select(p => (p, false))))
+        /* The Copilot seat pages after the reports: turned off and marked Beta the same way; Copilot seats marked Beta only. */
+        var seatPages = await SeatChoicesAsync() is null ? [] : global::Governance.Web.Infrastructure.SeatPagesShown.BetaPages;
+        var seats = global::Governance.Web.Infrastructure.SeatPagesShown.Seats;
+        foreach (var (p, mayTurnOff) in pages.Select(p => (p, true)).Concat(seatPages.Select(p => (p, p.Path != seats.Path))))
         {
             var hide = !shown.Contains(p.Path);
-            if (hide != CopilotInsights.Pages.HiddenReports.Is(before, p.Path))
+            if (mayTurnOff && hide != CopilotInsights.Pages.HiddenReports.Is(before, p.Path))
             {
                 (hide ? off : on).Add(p.Title);
                 await SetAsync(CopilotInsights.Pages.HiddenReports.Prefix + p.Path, hide, "This report is turned off (Admin › Reports shown).");
             }
-            if (!mayBeBeta) continue;
             var isBeta = betaNow.Contains(p.Path);
             if (isBeta != CopilotInsights.Pages.HiddenReports.Is(betaBefore, p.Path))
             {
@@ -518,6 +524,9 @@ public sealed partial class AccessModel(PageServices s) : AdminPage(s)
             $"{Grants("User"):#,0} people and {Grants("Group"):#,0} groups today. Administrators outside the levels keep the Admin pages (one limited to some pages, those), so a wrong choice can be put right here. " +
             "Managers below the levels stop getting the manager digest. People with no level (not under the top) are left out by any limit." +
             (max > 0 ? $" Now: levels 1 to {max}." : " Now: everyone.") + " Default: everyone."));
+
+        /* What a person without access reads, in the administrator's own words (NoAccess.cs). */
+        await BuildNoAccessAsync(set);
 
         /* Levels never on a revoke, reclaim or training list, with each choice's head count. */
         var keep = await CopilotInsights.Data.ProtectedLevels.LevelsAsync(S.Settings);
@@ -900,7 +909,7 @@ SELECT Principal, MAX(PrincipalName) FROM (SELECT Principal, PrincipalName FROM 
                 st.Rows.Add([Sections.Shown(s, _seatsOnly).Name, sees ? "Yes" : "No",
                     !sees ? null : s.Workbench ? (!_seatsOnly ? "As their Workbench roles allow" : s.Key == Sections.WorkbenchOwnership ? "Nothing in the menu with Copilot seats only"
                                                   : everyLine ? "Every line of business" : "The lines of business their seat roles cover") : org || gives.OrgWideSections.Contains(s.Key) ? "Whole organization" : "Their own part",
-                    !sees || s.NamedRole is null ? null : gives.Roles.Contains(s.NamedRole) && !PrivacyMode ? "Yes" : "No",
+                    !sees || (s.NamedRole is null && !Nav.NamesWithoutRole(s.Key)) ? null : (s.NamedRole is null ? gives.NamedSections.Contains(s.Key) : gives.Roles.Contains(s.NamedRole)) && !PrivacyMode ? "Yes" : "No",
                     by.Count == 0 ? "No grant opens it" : string.Join("; ", by.Distinct())]);
             }
             body.Append("<h3>Sections they see</h3>" + st.Render().Value +

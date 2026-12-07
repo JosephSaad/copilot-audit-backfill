@@ -237,6 +237,20 @@ public abstract class InsightsPage(PageServices s) : PageModel
         string.IsNullOrWhiteSpace(title) || title.Trim() == Product ? Product : $"{title.Trim()} · {Product}";
     public virtual string? Intro => null;
     public virtual string? RequiredRole => null;
+    /// <summary>
+    /// A list that names people though it needs no role: a manager's own people, by the reporting line. Privacy mode
+    /// closes it, as it closes every list a role opens.
+    /// </summary>
+    public virtual bool NamesPeople => false;
+    /// <summary>
+    /// The report is its list: a subscription's email shows the headline figures and the list's first rows, and carries
+    /// the whole list as a file (<see cref="ListForEmail"/>), where other reports send their figures and charts only.
+    /// </summary>
+    public virtual bool EmailsList => false;
+    /// <summary>The list an email carries, once the page is built for it: the one its CSV export gives.</summary>
+    internal Table? ListForEmail => EmailsList ? CsvTable : null;
+    /// <summary>The columns of the list an email's body shows, by heading (the file has them all); none named, the first ones.</summary>
+    public virtual IReadOnlyList<string> EmailColumns => [];
     public virtual bool AdminOnly => false;
 
     /// <summary>Whether the viewer may open this Admin page: a full administrator, or one whose Admin grant names its address. A page that holds the parts of two addresses says so itself.</summary>
@@ -352,7 +366,7 @@ public abstract class InsightsPage(PageServices s) : PageModel
         Ctx = await S.Contexts.CreateAsync(viewer, days, null);
         PrivacyMode = await S.Settings.PrivacyModeAsync();
         Zone = await S.Settings.ZoneAsync();
-        if (RequiredRole is not null && PrivacyMode && !AllowedInPrivacyMode) return;
+        if ((RequiredRole is not null || NamesPeople) && PrivacyMode && !AllowedInPrivacyMode) return;
         /* A beta report is not warmed: the warm-up's viewer is given no preview. */
         BetaReports = await Pages.HiddenReports.BetaAsync(S.Settings);
         HiddenReports = Pages.HiddenReports.ForViewer(await Pages.HiddenReports.GetAsync(S.Settings), BetaReports, viewer);
@@ -379,7 +393,8 @@ public abstract class InsightsPage(PageServices s) : PageModel
     {
         ForEmail = true;
         if (!await PrepareAsync()) return Denied;
-        await BuildCachedAsync();
+        /* A list is built whole, as its export is, and not kept: one person's list of some tens of thousands of rows is no use to the next request. */
+        if (EmailsList) await BuildAsync(); else await BuildCachedAsync();
         await S.Audit.WriteAsync(Viewer, "Email", Request.Path, Ctx.ScopeLabel, $"days={Ctx.Days}{Request.QueryString}");
         return null;
     }
@@ -454,13 +469,14 @@ EXEC sys.sp_executesql @sql;");
     /// </summary>
     public IReadOnlyList<(string Name, string Url)> RequestAccess { get; private set; } = [];
 
-    async Task<IReadOnlyList<(string Name, string Url)>> RequestLinksAsync(string? role, string? section = null)
+    async Task<IReadOnlyList<(string Name, string Url)>> RequestLinksAsync(string? role, string? section = null, bool named = false)
     {
         if (role is null && section is null) return [];
         try
         {
             /* A profile gives the page when it holds the role, or a Sections row that opens the section (with named
-               people, where the page names people). */
+               people, where the page names people: by the role its section's named lists need, or, for a list that
+               has no role of its own, by the tick alone). */
             var rows = await Db.QueryAsync<(string Name, string Url, string Role, string? Pages, string? Sections, bool NamedPeople)>(@"
 IF OBJECT_ID(N'dash.AccessProfile', N'U') IS NOT NULL
 BEGIN
@@ -472,7 +488,7 @@ BEGIN
 END");
             bool Gives((string Name, string Url, string Role, string? Pages, string? Sections, bool NamedPeople) r) =>
                 string.Equals(r.Role, Roles.Sections, StringComparison.OrdinalIgnoreCase)
-                    ? section is not null && Sections.Parse(r.Sections).Contains(section) && (role is null || (r.NamedPeople && Sections.Find(section)?.NamedRole == role))
+                    ? section is not null && Sections.Parse(r.Sections).Contains(section) && (role is null ? !named || r.NamedPeople : r.NamedPeople && Sections.Find(section)?.NamedRole == role)
                 : string.Equals(r.Role, role, StringComparison.OrdinalIgnoreCase)
                     ? role != Roles.Admin || !CopilotInsights.Data.AdminPages.Limits(r.Pages) || CopilotInsights.Data.AdminPages.Parse(r.Pages).Contains(CopilotInsights.Data.AdminPages.Normalize(Request.Path))
                 : role is null && section is not null && Sections.OfRole(r.Role).Contains(section);
@@ -521,8 +537,10 @@ END");
             Denied = Viewer.AnyAdmin ? "This Admin page is not one of those your Admin role covers. A full administrator can add it in Admin › Access." : "This page is for dashboard administrators.";
         else if (!Nav.SectionOpen(Request.Path, Viewer, HiddenReports) && Nav.SectionOf(Request.Path) is { Key: not null } g)
             Denied = $"The {g.Persona} section is not among those granted to you. An administrator can grant it in Admin › Access.";
-        else if (RequiredRole is not null && PrivacyMode && !AllowedInPrivacyMode)
+        else if ((RequiredRole is not null || NamesPeople) && PrivacyMode && !AllowedInPrivacyMode)
             Denied = "Privacy mode is on, so no page names anyone. An administrator sets it in Admin › Privacy and retention.";
+        else if (NamesPeople && RequiredRole is null && !Viewer.NamesIn(Nav.SectionOf(Request.Path)?.Key))
+            Denied = $"This page lists named people, so it needs the {Nav.SectionOf(Request.Path)?.Persona} section granted with the lists that name people. An administrator can tick that for you in Admin › Access.";
         else if (RequiredRole is not null && !Viewer.Has(RequiredRole))
             Denied = $"This page lists named people, so it needs the {Roles.Title(RequiredRole)} role. {Roles.Describe[RequiredRole]} An administrator can grant it.";
         Stale = await S.Freshness.BannerAsync();
@@ -533,7 +551,7 @@ END");
         if (Denied is not null)
         {
             Administrators = await AdministratorsAsync();
-            if (!turnedOff) RequestAccess = await RequestLinksAsync(AdminOnly ? Roles.Admin : RequiredRole, AdminOnly ? null : Nav.SectionOf(Request.Path)?.Key);
+            if (!turnedOff) RequestAccess = await RequestLinksAsync(AdminOnly ? Roles.Admin : RequiredRole, AdminOnly ? null : Nav.SectionOf(Request.Path)?.Key, NamesPeople && RequiredRole is null);
             await S.Audit.WriteAsync(Viewer, "Denied", Request.Path, Ctx.ScopeLabel, Denied);
             Response.StatusCode = turnedOff ? 404 : 403;
             return false;
@@ -573,7 +591,7 @@ END");
         if (CopilotInsights.Data.PersonLookup.Term(q) is { } term)
             await S.Audit.WriteAsync(Viewer, "Lookup", Request.Path, AdminOnly ? null : Ctx.ScopeLabel, $"\"{term}\": {found.Count} offered");
         Response.Headers.CacheControl = "no-store";
-        return new JsonResult(found.Select(p => new { value = p.Upn, label = CopilotInsights.Data.PersonLookup.Label(p, Lookup == CopilotInsights.Data.LookupKind.Managers) }));
+        return new JsonResult(found.Select(p => new { value = p.Upn, label = CopilotInsights.Data.PersonLookup.Label(p, CopilotInsights.Data.PersonLookup.OffersManagers(Lookup)) }));
     }
 
     /// <summary>

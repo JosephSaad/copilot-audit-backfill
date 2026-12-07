@@ -13,6 +13,11 @@ public enum LookupKind
     People,
     /// <summary>Everyone in the directory: for the Admin pages, where an administrator names a person to grant or check.</summary>
     Directory,
+    /// <summary>
+    /// Anyone in the directory with people reporting to them, whatever the viewer's own place: for Ad hoc reporting,
+    /// whose role opens any manager's organization, so the box offers whom the page takes when typed in full.
+    /// </summary>
+    AnyManager,
 }
 
 public sealed record PersonMatch(string Upn, string? Name, string? Department, int PeopleBelow);
@@ -57,6 +62,9 @@ public static class PersonLookup
         (p.Name ?? p.Upn) + (string.IsNullOrWhiteSpace(p.Department) ? "" : ", " + p.Department) +
         (team ? $" ({p.PeopleBelow:#,0} {(p.PeopleBelow == 1 ? "person" : "people")})" : "");
 
+    /// <summary>Whether a kind offers managers, so each is offered with the size of their team.</summary>
+    public static bool OffersManagers(LookupKind kind) => kind is LookupKind.Managers or LookupKind.AnyManager;
+
     public static async Task<List<PersonMatch>> FindAsync(Db db, ReportContext c, LookupKind kind, string? typed)
     {
         if (kind == LookupKind.None || Term(typed) is not { } term) return [];
@@ -74,6 +82,11 @@ ORDER BY du.DisplayName, du.UserPrincipalName;", args),
 SELECT TOP ({Most}) p.Upn, p.DisplayName AS Name, p.Department, p.PeopleBelow
 FROM dash.Person AS p {c.PersonScope("p.Upn")}
 WHERE p.PeopleBelow > 0 AND p.PeopleBelow + 1 >= @minGroup AND {string.Format(Named, "p.DisplayName", "p.Upn")}
+ORDER BY p.DisplayName, p.Upn;", args),
+            LookupKind.AnyManager => await db.QueryAsync<PersonMatch>($@"
+SELECT TOP ({Most}) p.Upn, p.DisplayName AS Name, p.Department, p.PeopleBelow
+FROM dash.Person AS p
+WHERE p.PeopleBelow > 0 AND {string.Format(Named, "p.DisplayName", "p.Upn")}
 ORDER BY p.DisplayName, p.Upn;", args),
             _ => await db.QueryAsync<PersonMatch>($@"
 SELECT TOP ({Most}) p.Upn, p.DisplayName AS Name, p.Department, p.PeopleBelow
