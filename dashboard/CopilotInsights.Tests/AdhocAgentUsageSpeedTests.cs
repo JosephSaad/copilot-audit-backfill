@@ -91,7 +91,7 @@ public class AdhocAgentUsageSpeedTests
     {
         var page = Repo("dashboard", "CopilotInsights", "Pages", "Adhoc", "AgentUsage.cs");
         Assert.Contains("var wb = WorkbookSql(inventory, creatorCol);", page);
-        Assert.Contains("{UsedOnlySql}", page);
+        Assert.Contains("{(OwnedOnly ? \"\" : UsedOnlySql)}", page);
         Assert.Equal(1, Count(page, "dbo.AgentInventory AS s"));
         // The tiles count every agent of the scope whatever the list is narrowed to, so use is still worked out for all of them.
         Assert.Contains("FROM dash.UserItemDay AS ui JOIN #people AS p ON p.UserKey = ui.UserKey", page);

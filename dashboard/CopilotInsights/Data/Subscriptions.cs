@@ -15,15 +15,20 @@ public static class Subscriptions
 
     /// <summary>
     /// The report a subscription may be to: a report in the menu, not an Admin page, not a list that names people (a page
-    /// that needs a role), and not the group overview of several tenants. Null for any other address.
+    /// that needs a role), not the group overview of several tenants, and not one of <see cref="NotSent"/>. Null for any
+    /// other address.
     /// </summary>
     public static Pages.NavPage? Report(string? path)
     {
         if (string.IsNullOrEmpty(path)) return null;
         var bare = path.Length > 1 ? path.TrimEnd('/') : path;
+        if (NotSent.Contains(bare)) return null;
         return Pages.Nav.Groups.Where(g => g.Persona != "Admin").SelectMany(g => g.Pages)
             .FirstOrDefault(p => string.Equals(p.Path, bare, StringComparison.OrdinalIgnoreCase) && !p.Admin && p.Role is null && !p.ManyTenants);
     }
+
+    /// <summary>Reports that need no role and are still not sent by email: Leadership's Person details, one named person's use.</summary>
+    public static readonly IReadOnlySet<string> NotSent = new HashSet<string>(["/leadership/person"], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// What a report needs chosen on it before it means anything, so before it may be subscribed to: in short (for the

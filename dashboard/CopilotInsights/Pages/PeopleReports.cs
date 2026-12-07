@@ -108,9 +108,11 @@ namespace CopilotInsights.Pages.Compliance
     /// Everything recorded about one person's Copilot use, for a data-subject access request or an
     /// investigation: their directory and license record, and each interaction, downloadable. Needs
     /// the Compliance role; works in privacy mode (it is a request about one named person); every
-    /// look and download is in the audit log with the person it was about.
+    /// look and download is in the audit log with the person it was about (the sign-in is in the address each
+    /// View and Export row keeps). Leadership's Person details is built on it (<see cref="ComplianceItems"/> and the
+    /// hooks below), for a manager's own people.
     /// </summary>
-    public sealed class PersonModel(PageServices s) : InsightsPage(s)
+    public class PersonModel(PageServices s) : InsightsPage(s)
     {
         public override string Title => "Person record";
         public override string Persona => "Compliance";
@@ -122,6 +124,32 @@ namespace CopilotInsights.Pages.Compliance
         /// <summary>The scope here only decides who can be looked up; the team box would drop the person chosen.</summary>
         public override bool UsesTeam => false;
         public override string Intro => "Everything recorded about one person's Copilot use, for a data-subject access request or an investigation. Each look and download is in the audit log, with whose record it was. Copilot's audit records hold no prompt or response text: for the content itself, use Purview eDiscovery with the record ids below.";
+
+        /// <summary>
+        /// The items for the Compliance and Ad hoc reporting roles: the card of interactions with a security signal, and
+        /// the columns Security signals, Touched labeled content, Resources read and Record id, with their sorts.
+        /// </summary>
+        protected virtual bool ComplianceItems => true;
+
+        /// <summary>The panel that chooses whose record, or null for a page that takes the person only from its link.</summary>
+        protected virtual Panel? WhoseRecord(string? upn)
+        {
+            var form = $"<form class=\"admin\" method=\"get\" action=\"{E(Request.Path)}\"><input type=\"hidden\" name=\"d\" value=\"{Ctx.Choice}\"/>" +
+                       PersonBox("upn", "Person", upn, 36, "Type three letters of the person's first or last name and choose them from the names offered, or type their sign-in (name@domain). Only people with Copilot records, in the part of the organization you may see, are offered.") +
+                       "<button class=\"btn\" type=\"submit\">Look up</button></form>";
+            return new("Whose record", new HtmlString(form), "Names are offered from three letters on, by first or last name. The period at the top of the page sets how far back the interactions go; choose All data for everything the dashboard holds.", "half");
+        }
+
+        /// <summary>
+        /// The person's row in bi.DimUser AS du, the FROM and WHERE of it with @upn, and their parameters: anyone with
+        /// Copilot records in the part of the organization the viewer may see. Null when nobody can be shown.
+        /// </summary>
+        protected virtual (string FromWhere, object Args)? WhoQuery(string upn) =>
+            ($"FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")} WHERE du.UserPrincipalName = @upn", new { upn });
+
+        /// <summary>What is said when the person is not found by <see cref="WhoQuery"/>.</summary>
+        protected virtual Task<string> NotFoundAsync(string upn) =>
+            Task.FromResult($"No Copilot records for {upn} among the people you can see. Check the sign-in; someone outside your part of the organization is not shown.");
 
         sealed class Who
         {
@@ -157,17 +185,15 @@ namespace CopilotInsights.Pages.Compliance
         protected override async Task BuildAsync()
         {
             var upn = Request.Query["upn"].FirstOrDefault()?.Trim();
-            var form = $"<form class=\"admin\" method=\"get\" action=\"{E(Request.Path)}\"><input type=\"hidden\" name=\"d\" value=\"{Ctx.Choice}\"/>" +
-                       PersonBox("upn", "Person", upn, 36, "Type three letters of the person's first or last name and choose them from the names offered, or type their sign-in (name@domain). Only people with Copilot records, in the part of the organization you may see, are offered.") +
-                       "<button class=\"btn\" type=\"submit\">Look up</button></form>";
-            Panels.Add(new("Whose record", new HtmlString(form), "Names are offered from three letters on, by first or last name. The period at the top of the page sets how far back the interactions go; choose All data for everything the dashboard holds.", "half"));
+            if (WhoseRecord(upn) is { } whose) Panels.Add(whose);
             if (string.IsNullOrEmpty(upn)) return;
 
-            var who = (await Db.QueryAsync<Who>($@"
+            var query = WhoQuery(upn);
+            var who = query is not { } q ? null : (await Db.QueryAsync<Who>($@"
 SELECT du.UserKey, du.UserPrincipalName, du.DisplayName, du.Department, du.JobTitle, du.ManagerName, du.CompanyName, du.Country, du.DirectoryStatus,
        du.AccountEnabled, du.LicensedSinceUtc, du.FirstSeenUtc
-FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")} WHERE du.UserPrincipalName = @upn;", Ctx.Args(new { upn }))).FirstOrDefault();
-            if (who is null) { Notice = $"No Copilot records for {upn} among the people you can see. Check the sign-in; someone outside your part of the organization is not shown."; return; }
+{q.FromWhere};", Ctx.Args(q.Args))).FirstOrDefault();
+            if (who is null) { Notice = await NotFoundAsync(upn); return; }
 
             var d = new Table { Headers = ["Field", "Value"], Sortable = false };
             d.Rows.Add(["Name", who.DisplayName]); d.Rows.Add(["Sign-in", who.UserPrincipalName]); d.Rows.Add(["Department", who.Department]);
@@ -200,15 +226,20 @@ GROUP BY {Ctx.BucketSql("dd")};", Ctx.Args(new { key = who.UserKey }));
                 ], Fmt.Count, $"{who.DisplayName ?? who.UserPrincipalName}: interactions and sessions", stacked: false))),
                 $"Interactions (a prompt and its answer) and sessions (a conversation) for this person, in every app and agent. {TrendNote}", "full"));
 
-            var pg = new Paging(Request, new Dictionary<string, string>
+            var sorts = new Dictionary<string, string>
             {
                 ["new"] = "f.CreatedUtc DESC, f.RecordId", ["old"] = "f.CreatedUtc, f.RecordId", ["app"] = "a.App, f.CreatedUtc DESC, f.RecordId",
                 ["agent"] = "CASE WHEN ag.AgentSource = N'(no agent)' THEN NULL ELSE ag.AgentName END, f.CreatedUtc DESC, f.RecordId",
                 ["web"] = "f.UsedWebSearch DESC, f.CreatedUtc DESC, f.RecordId",
-                ["signals"] = "CAST(f.JailbreakDetected AS INT) + CAST(f.PromptInjectionDetected AS INT) + CAST(f.HasBlockedResource AS INT) DESC, f.CreatedUtc DESC, f.RecordId",
-                ["labeled"] = "f.HasSensitivityLabel DESC, f.CreatedUtc DESC, f.RecordId", ["resources"] = "f.AccessedResourceCount DESC, f.CreatedUtc DESC, f.RecordId",
-                ["record"] = "f.RecordId",
-            }, "new");
+            };
+            if (ComplianceItems)
+            {
+                sorts["signals"] = "CAST(f.JailbreakDetected AS INT) + CAST(f.PromptInjectionDetected AS INT) + CAST(f.HasBlockedResource AS INT) DESC, f.CreatedUtc DESC, f.RecordId";
+                sorts["labeled"] = "f.HasSensitivityLabel DESC, f.CreatedUtc DESC, f.RecordId";
+                sorts["resources"] = "f.AccessedResourceCount DESC, f.CreatedUtc DESC, f.RecordId";
+                sorts["record"] = "f.RecordId";
+            }
+            var pg = new Paging(Request, sorts, "new");
             var recs = await Db.QueryAsync<Rec>($@"
 SELECT f.CreatedUtc, COALESCE(vn.Name, a.App) AS App, CASE WHEN ag.AgentSource = N'(no agent)' THEN NULL ELSE ag.AgentName END AS Agent, f.UsedWebSearch, f.JailbreakDetected, f.PromptInjectionDetected,
        f.HasBlockedResource, f.HasSensitivityLabel, f.AccessedResourceCount, f.RecordId, COUNT(*) OVER () AS TotalRows
@@ -220,21 +251,30 @@ WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1
 {pg.OrderAndPage()};", Ctx.Args(new { key = who.UserKey }), timeout: 300);
             pg.Total = recs.FirstOrDefault()?.TotalRows ?? 0;
             Kpis.Add(new("Interactions in the period", Num(pg.Total), "each one a prompt from this person and Copilot's answer"));
-            Kpis.Add(new("With a security signal", Num(recs.Count(r => r.JailbreakDetected || r.PromptInjectionDetected || r.HasBlockedResource)), pg.ForExport || pg.Total <= Paging.PageSize ? null : "on this page"));
-            var t = new Table
-            {
-                Zone = Zone, Headers = ["When (UTC)", "App", "Agent", "Searched the web", "Security signals", "Touched labeled content", "Resources read", "Record id"],
-                Numeric = new HashSet<int> { 6 }, EmptyText = "No interactions in the period.",
-                Server = new(pg, Request, ["new", "app", "agent", "web", "signals", "labeled", "resources", "record"], new HashSet<int> { 0, 3, 4, 5, 6 }),
-            };
+            if (ComplianceItems)
+                Kpis.Add(new("With a security signal", Num(recs.Count(r => r.JailbreakDetected || r.PromptInjectionDetected || r.HasBlockedResource)), pg.ForExport || pg.Total <= Paging.PageSize ? null : "on this page"));
+            var t = ComplianceItems
+                ? new Table
+                {
+                    Zone = Zone, Headers = ["When (UTC)", "App", "Agent", "Searched the web", "Security signals", "Touched labeled content", "Resources read", "Record id"],
+                    Numeric = new HashSet<int> { 6 }, EmptyText = "No interactions in the period.",
+                    Server = new(pg, Request, ["new", "app", "agent", "web", "signals", "labeled", "resources", "record"], new HashSet<int> { 0, 3, 4, 5, 6 }),
+                }
+                : new Table
+                {
+                    Zone = Zone, Headers = ["When (UTC)", "App", "Agent", "Searched the web"], EmptyText = "No interactions in the period.",
+                    Server = new(pg, Request, ["new", "app", "agent", "web"], new HashSet<int> { 0, 3 }),
+                };
             foreach (var r in recs)
             {
                 var flags = string.Join(", ", new[] { r.JailbreakDetected ? "Jailbreak" : null, r.PromptInjectionDetected ? "Injection" : null, r.HasBlockedResource ? "Blocked" : null }.Where(x => x is not null));
-                t.Rows.Add([r.CreatedUtc, r.App, r.Agent, r.UsedWebSearch ? "Yes" : "", flags, r.HasSensitivityLabel ? "Yes" : "", r.AccessedResourceCount, r.RecordId]);
+                t.Rows.Add(ComplianceItems
+                    ? [r.CreatedUtc, r.App, r.Agent, r.UsedWebSearch ? "Yes" : "", flags, r.HasSensitivityLabel ? "Yes" : "", r.AccessedResourceCount, r.RecordId]
+                    : [r.CreatedUtc, r.App, r.Agent, r.UsedWebSearch ? "Yes" : ""]);
             }
             CsvTable = t;
             Panels.Add(new("Interactions", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["new"] = "Newest", ["old"] = "Oldest" }).Value + t.Render().Value),
-                "The download holds every interaction in the period, not only this page. Record ids find each one in Purview Audit and eDiscovery.", "full", CsvUrl()));
+                "The download holds every interaction in the period, not only this page." + (ComplianceItems ? " Record ids find each one in Purview Audit and eDiscovery." : ""), "full", CsvUrl()));
         }
     }
 }

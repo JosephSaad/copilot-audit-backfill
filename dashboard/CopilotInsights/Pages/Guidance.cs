@@ -86,6 +86,9 @@ public static class Guidance
         ["/agents/detail"] = new("Understand one agent's reach and trend.", "Share the agent more widely, or retire it."),
         ["/agents/handoffs"] = new("See how agents chain together.", "Check that the agents called are owned and supported."),
         ["/agents/credits"] = new("See what each agent costs in Copilot Credits.", "Restrict or retire costly agents with few users, or license their heavy users."),
+        ["/agents/registry"] = new("See every onboarded agent with its owners, stage, value and reviews.", "Follow up the rows Not found, with No owner, or past their review."),
+        ["/agents/tracker"] = new("Find where the onboarding tracker and the tenant disagree.", "Fix each row on the list, and paste the agent IDs in so rows link by ID."),
+        ["/agents/coe"] = new("Report the center of excellence's program measures.", "Open a measure's rows to see what is behind it; fill the fields Not recorded yet."),
 
         // Enablement
         ["/enablement"] = new("Aim training where use stays shallow.", "Plan sessions for the groups with the most one-off use."),
@@ -125,7 +128,8 @@ public static class Guidance
         ["/platforms/github"] = new("See how many GitHub Copilot seats are used, idle or never used, and what they cost.", "Take back idle seats, and look at who uses both Copilots before renewing either."),
         ["/platforms/github/seats"] = new("See every seat and its person, and the seats held by leavers or nobody matched.", "Remove seats from leavers first, then idle ones; match the logins nobody claims."),
         ["/leadership/my-people"] = new("See who among your own people uses Copilot, how much, and who holds a license but has not used it.", "Talk to licensed people with no use; ask for a license for those who use Copilot Chat a lot without one."),
-        ["/leadership/my-agents"] = new("See which agents your own people built and which they rely on, with owners and use.", "Ask owners of agents nobody uses whether to retire them; share the most used ones across your teams."),
+        ["/leadership/my-agents"] = new("See which agents your own people built or own, with owners and how much your people use them.", "Ask owners of agents nobody uses whether to retire them; share the most used ones across your teams."),
+        ["/leadership/person"] = new("See how one of your own people uses Copilot: when, in which apps and with which agents.", "Offer help or training where use is low; ask a frequent user to share what works."),
         ["/adhoc/agent-usage"] = new("See which agents a group built and which they rely on, with owners and use.", "Ask owners of agents nobody uses whether to retire them; share the most used ones."),
         ["/adhoc/user-usage"] = new("See who in a group uses Copilot, how much, and who holds a license but has not used it.", "Offer training to licensed people with no use; reclaim licenses that stay unused."),
         ["/platforms/github/posture"] = new("See each organization's Copilot settings beside GitHub's recommendation.", "Block suggestions matching public code, and settle settings that differ between organizations."),

@@ -129,6 +129,16 @@
     freq.addEventListener('change', sync);
     sync();
   });
+  // A period or two dates of one's own, not both (a manager's own lists): giving both dates empties the Period box,
+  // choosing a period clears the dates. Without script the dates are used in place of the period when given.
+  document.querySelectorAll('form[data-period-or]').forEach(function (f) {
+    var d = f.querySelector('select[name=d]'), from = f.querySelector('input[name=from]'), to = f.querySelector('input[name=to]');
+    if (!d || !from || !to) return;
+    function dates() { if (from.value && to.value) d.value = ''; }
+    from.addEventListener('change', dates);
+    to.addEventListener('change', dates);
+    d.addEventListener('change', function () { if (d.value) { from.value = ''; to.value = ''; } });
+  });
   // A box that takes a person (PersonBox): nothing is asked until three letters are typed, then, a quarter of a second
   // after the typing stops, the names whose first or last name begins with them are offered. Choosing one fills in the
   // sign-in. A sign-in typed in full needs no search.

@@ -300,6 +300,18 @@ function Get-PipelineStep {
                             CertificateThumbprint = FirstSet 'StudioEnvironmentCertificateThumbprint' 'AgentWorkbookCertificateThumbprint' }
             Add 'Copilot Studio personal environments' 'tools/Import-StudioEnvironments.ps1' (Drop $se 'StudioEnvironmentMaxDropPercent') -Optional
         }
+        # The agent onboarding tracker (a SharePoint list the center of excellence keeps), where the settings name it:
+        # after the agent workbook, whose inventory its rows are linked to; as the workbook's app unless it has its own.
+        # Optional: a failure is recorded and the run goes on.
+        if ((Has 'AgentTrackerSiteUrl') -and (Has 'AgentTrackerList')) {
+            function FirstSet { foreach ($k in $args) { if (Has $k) { return $Setting[$k] } } }
+            $at = $sql + @{ Database = $Setting.Database; SiteUrl = $Setting.AgentTrackerSiteUrl; List = $Setting.AgentTrackerList
+                            TenantId = FirstSet 'AgentTrackerTenantId' 'AgentWorkbookTenantId' 'TenantId'
+                            ClientId = FirstSet 'AgentTrackerClientId' 'AgentWorkbookClientId'
+                            CertificateThumbprint = FirstSet 'AgentTrackerCertificateThumbprint' 'AgentWorkbookCertificateThumbprint' }
+            if (Has 'AgentTrackerAssetList') { $at.AssetList = $Setting.AgentTrackerAssetList }
+            Add 'Agent onboarding tracker' 'tools/Import-AgentTracker.ps1' (Drop $at 'AgentTrackerMaxDropPercent') -Optional
+        }
         if ($lic) { Add 'License events' 'Invoke-CopilotAuditBackfill.ps1' ($sql + $app + @{ Database = $lic; Incremental = $true; Operations = $script:LicenseOperations }) }
         $inter = $sql + $app + @{ Database = $Setting.Database; Incremental = $true }
         if ($null -ne $ReloadFromUtc) { $inter.ReloadFromUtc = [datetime] $ReloadFromUtc }

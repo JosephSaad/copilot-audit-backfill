@@ -5194,6 +5194,105 @@ Assert-That ([int] (Invoke-SqlText -As Scalar -Sql $convAudit) -eq $audit0 + 1) 
 Invoke-SqlText -Sql "DELETE FROM dash.RoleGrant WHERE Principal LIKE N'it-conv-%' OR Principal = N'CONTOSO\it-conv'; DELETE FROM dash.AccessProfile WHERE Name LIKE N'it-conv-%'; DELETE FROM dash.RoleConversion;"
 
 # ---------------------------------------------------------------------------
+# 32. The agent onboarding tracker (tools/Import-AgentTracker.ps1): the list's CSV export loaded with -Path, each row
+#     linked to every copy of its agent in dash.AgentInventory (by ID, else by name in each environment), the review
+#     columns, the load recorded; a second load replaces the list whole, and the delete guard refuses a list cut short.
+# ---------------------------------------------------------------------------
+Write-Host "`n32. The agent onboarding tracker (tools/Import-AgentTracker.ps1)" -ForegroundColor Cyan
+$trTool = Join-Path $root 'tools' 'Import-AgentTracker.ps1'
+$trDir = Join-Path ([System.IO.Path]::GetTempPath()) "it-tracker-$PID"
+$null = New-Item -ItemType Directory -Force -Path $trDir
+$trCs = New-ConnString $script:ITDatabase
+$trSettings = Join-Path $trDir 'none.settings.psd1'   # no settings file
+$trOldProd = Invoke-SqlText -As Scalar -Sql "SELECT Value FROM dash.Setting WHERE Name = N'AgentTrackerProductionEnvironments';"
+Invoke-SqlText -Sql @"
+DELETE FROM dash.AgentTrackerAgent; DELETE FROM dash.AgentTrackerControl; DELETE FROM dash.AgentTracker; DELETE FROM dash.AgentReuseAsset;
+DELETE FROM dash.AgentInventory WHERE InventoryAgentId LIKE N'it-trk-%';
+INSERT INTO dash.AgentInventory (InventoryAgentId, AgentName, OwnerUpn, Environment, InProduction, LastPublishedAt) VALUES
+ (N'it-trk-dev', N'IT Tracker Invoice', N'avery.morgan@contoso.com', N'IT Personal', 0, '2026-09-01'),
+ (N'it-trk-test', N'IT Tracker Invoice', N'avery.morgan@contoso.com', N'IT Development', 0, '2026-10-01'),
+ (N'it-trk-prod', N'IT Tracker Invoice', N'coe.service@contoso.com', N'IT CoE', 1, '2026-11-01'),
+ (N'it-trk-hr1', N'IT Tracker HR', N'jordan.lee@contoso.com', N'IT Development', 0, NULL),
+ (N'it-trk-hr2', N'IT Tracker HR', N'casey.kim@contoso.com', N'IT Development', 0, NULL);
+DELETE FROM dash.AgentTrackerControlColumn WHERE ColumnName IN (N'Security Review', N'Privacy Review');
+INSERT INTO dash.AgentTrackerControlColumn (ColumnName, UpdatedBy) VALUES (N'Security Review', N'it'), (N'Privacy Review', N'it');
+UPDATE dash.Setting SET Value = N'' WHERE Name = N'AgentTrackerProductionEnvironments';
+"@
+$trCsv = Join-Path $trDir 'tracker.csv'; $trAssets = Join-Path $trDir 'catalog.csv'
+Set-Content -LiteralPath $trCsv -Encoding utf8 -Value @'
+ID,Title,AgentId,Environment,Technical Owner,Category,Expected Value,Production Date,Exception Approved,Security Review,Privacy Review,Created,Modified
+11,IT Tracker Invoice,it-trk-dev,IT Personal,Avery.Morgan@contoso.com,Finance,"1,200",2026-11-02,No,Yes,Approved,2026-10-01 08:00,2026-11-03 09:30
+12,IT Tracker HR,,IT Development,someone@contoso.com,People,,,,No,,2026-10-02 08:00,2026-10-02 08:00
+13,IT Tracker Unknown,,,,,,,,,,2026-10-03 08:00,2026-10-03 08:00
+14,,"it-trk-test; it-trk-prod",,,,,,,,,2026-10-04 08:00,2026-10-04 08:00
+15,,,,,,,,,,,2026-10-05 08:00,2026-10-05 08:00
+'@
+Set-Content -LiteralPath $trAssets -Encoding utf8 -Value @'
+ID,Title,Category,Status
+1,Invoice template agent,Finance,Approved
+2,HR answers starter,People,Draft
+'@
+$trLoad = { (Invoke-SqlText -As Table -Sql 'SELECT TOP (1) Source, FileName, RowsRead, RowsSkipped, MatchedById, MatchedByName, Ambiguous, Unmatched, Copies, ISNULL(Assets, -1) AS Assets, ISNULL(ColumnsMissing, N'''') AS ColumnsMissing FROM dash.AgentTrackerLoad ORDER BY LoadId DESC;').Rows[0] }
+$trLinks = { ((Invoke-SqlText -As Table -Sql 'SELECT CONCAT(ItemId, N'':'', InventoryAgentId, N'':'', MatchKind, N'':'', CAST(IsProduction AS INT)) AS L FROM dash.AgentTrackerAgent ORDER BY ItemId, InventoryAgentId;').Rows | ForEach-Object { [string] $_.L }) -join ',' }
+$trRows = { ((Invoke-SqlText -As Table -Sql 'SELECT CONCAT(ItemId, N'':'', MatchKind, N'':'', ISNULL(InventoryAgentId, N''-'')) AS R FROM dash.AgentTracker ORDER BY ItemId;').Rows | ForEach-Object { [string] $_.R }) -join ',' }
+try {
+    $trOut = & $trTool -Path $trCsv -AssetPath $trAssets -ConnectionString $trCs -SettingsPath $trSettings 6>&1 3>&1 | Out-String
+    Assert-That ((& $trRows) -eq '11:Id:it-trk-prod,12:Ambiguous:-,13:None:-,14:Id:it-trk-prod') `
+        "the list's rows are loaded and matched: by ID, a name two agents share in one environment, no match; the row with no name and no ID is left out ($(& $trRows))"
+    Assert-That ((& $trLinks) -eq '11:it-trk-dev:Id:0,11:it-trk-prod:Name:1,11:it-trk-test:NameOwner:0,14:it-trk-prod:Id:1,14:it-trk-test:Id:0') `
+        "a row links every copy of its agent: the one its ID names, the others by name in their environments; a row with two IDs links both ($(& $trLinks))"
+    $tr11 = (Invoke-SqlText -As Table -Sql 'SELECT AgentName, TrackerAgentId, TechnicalOwner, Category, ExpectedHours, ProductionDate, ExceptionApproved, ItemCreatedUtc FROM dash.AgentTracker WHERE ItemId = 11;').Rows[0]
+    Assert-That ([string] $tr11.AgentName -eq 'IT Tracker Invoice' -and [string] $tr11.TechnicalOwner -eq 'avery.morgan@contoso.com' -and [decimal] $tr11.ExpectedHours -eq 1200 -and
+                 [datetime] $tr11.ProductionDate -eq [datetime] '2026-11-02' -and [bool] $tr11.ExceptionApproved -eq $false -and $tr11.ItemCreatedUtc -isnot [DBNull]) `
+        'the values are stored as the columns want them: the owner lowercased, 1,200 as a number, a date, a yes/no'
+    $trCtl = ((Invoke-SqlText -As Table -Sql "SELECT CONCAT(ItemId, N':', ControlName, N'=', ISNULL(Value, N'(empty)')) AS C FROM dash.AgentTrackerControl WHERE ItemId IN (11, 12) ORDER BY ItemId, ControlName;").Rows | ForEach-Object { [string] $_.C }) -join ','
+    Assert-That ($trCtl -eq '11:Privacy Review=Approved,11:Security Review=Yes,12:Privacy Review=(empty),12:Security Review=No' -and
+                 [int] (Invoke-SqlText -As Scalar -Sql 'SELECT COUNT(*) FROM dash.AgentTrackerControl;') -eq 8) "each row's answer to each review column ($trCtl)"
+    $l1 = & $trLoad
+    Assert-That ($l1.Source -eq 'File' -and $l1.FileName -eq 'tracker.csv' -and [int] $l1.RowsRead -eq 4 -and [int] $l1.RowsSkipped -eq 1 -and [int] $l1.MatchedById -eq 2 -and [int] $l1.MatchedByName -eq 0 -and
+                 [int] $l1.Ambiguous -eq 1 -and [int] $l1.Unmatched -eq 1 -and [int] $l1.Copies -eq 5 -and [int] $l1.Assets -eq 2 -and
+                 "$($l1.ColumnsMissing)" -like '*Business Owner*' -and "$($l1.ColumnsMissing)" -notlike '*Title*') `
+        "the load is recorded: from a file, 4 rows, 1 left out, 2 by ID, 1 ambiguous, 1 unmatched, 5 copies, 2 catalog assets, and the mapped columns the file does not have ($($l1.ColumnsMissing))"
+    Assert-That ([int] (Invoke-SqlText -As Scalar -Sql "SELECT COUNT(*) FROM dash.AgentReuseAsset WHERE Name = N'Invoice template agent' AND Status = N'Approved';") -eq 1 -and $trOut -like '*4 agents, 2 matched by ID*') 'the reuse catalog is loaded, and the run says what it read'
+
+    # Again, with other rows and the production environments named: the list is replaced whole; the catalog, not read, is kept.
+    Invoke-SqlText -Sql "UPDATE dash.Setting SET Value = N'IT Development' WHERE Name = N'AgentTrackerProductionEnvironments';"
+    Set-Content -LiteralPath $trCsv -Encoding utf8 -Value @'
+ID,Title,AgentId,Technical Owner,Security Review
+11,IT Tracker Invoice,it-trk-dev,avery.morgan@contoso.com,Yes
+21,IT Tracker Invoice,,avery.morgan@contoso.com,No
+22,IT Tracker HR,,Jordan.Lee@contoso.com,Yes
+23,IT Tracker Unknown,,,
+'@
+    $null = & $trTool -Path $trCsv -ConnectionString $trCs -SettingsPath $trSettings 6>&1 3>&1 | Out-String
+    Assert-That ((& $trRows) -eq '11:Id:it-trk-test,21:NameOwner:it-trk-test,22:NameOwner:it-trk-hr1,23:None:-') `
+        "a second load replaces the list whole, and with production environments set, the copy there counts ($(& $trRows))"
+    Assert-That ([int] (Invoke-SqlText -As Scalar -Sql 'SELECT COUNT(*) FROM dash.AgentTrackerAgent WHERE ItemId IN (12, 13, 14);') -eq 0 -and
+                 [int] (Invoke-SqlText -As Scalar -Sql 'SELECT COUNT(*) FROM dash.AgentTrackerControl WHERE ItemId IN (12, 13, 14) OR ControlName = N''Privacy Review'';') -eq 0 -and
+                 [int] (Invoke-SqlText -As Scalar -Sql 'SELECT COUNT(*) FROM dash.AgentTrackerAgent WHERE ItemId = 21;') -eq 3) 'the links and answers of the rows gone are gone; a row by name links three copies'
+    $l2 = & $trLoad
+    Assert-That ([int] $l2.MatchedByName -eq 2 -and [int] $l2.MatchedById -eq 1 -and [int] $l2.Assets -eq -1 -and [int] (Invoke-SqlText -As Scalar -Sql 'SELECT COUNT(*) FROM dash.AgentReuseAsset;') -eq 2 -and
+                 [int] (Invoke-SqlText -As Scalar -Sql 'SELECT COUNT(*) FROM dash.AgentTrackerLoad;') -ge 2) 'each load is kept; a load without the catalog leaves it as it was'
+
+    # A list cut short: refused by the delete guard (exit code 3), and the tables keep the last load.
+    Set-Content -LiteralPath $trCsv -Encoding utf8 -Value "ID,Title`n11,IT Tracker Invoice"
+    $global:LASTEXITCODE = 0
+    $trSaid = & $trTool -Path $trCsv -ConnectionString $trCs -SettingsPath $trSettings 6>&1 3>&1 2>&1 | Out-String
+    $trCode = $LASTEXITCODE
+    Assert-That ($trCode -eq 3 -and [int] (Invoke-SqlText -As Scalar -Sql 'SELECT COUNT(*) FROM dash.AgentTracker;') -eq 4 -and $trSaid -like '*AgentTrackerMaxDropPercent*') `
+        "a list with far fewer rows is refused, the tables keep the last load, and it ends with exit code 3 ($trCode)"
+}
+finally {
+    Invoke-SqlText -Sql @"
+DELETE FROM dash.AgentTrackerAgent; DELETE FROM dash.AgentTrackerControl; DELETE FROM dash.AgentTracker; DELETE FROM dash.AgentReuseAsset; DELETE FROM dash.AgentTrackerLoad;
+DELETE FROM dash.AgentInventory WHERE InventoryAgentId LIKE N'it-trk-%';
+DELETE FROM dash.AgentTrackerControlColumn WHERE ColumnName IN (N'Security Review', N'Privacy Review');
+"@
+    Invoke-SqlText -Sql 'UPDATE dash.Setting SET Value = @v WHERE Name = N''AgentTrackerProductionEnvironments'';' -Parameters @{ '@v' = $(if ($null -eq $trOldProd -or $trOldProd -is [DBNull]) { '' } else { [string] $trOldProd }) }
+    Remove-Item -LiteralPath $trDir -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+# ---------------------------------------------------------------------------
 Write-Host ''
 if ($script:Failures.Count) {
     Write-Host "$($script:Failures.Count) assertion(s) failed." -ForegroundColor Red

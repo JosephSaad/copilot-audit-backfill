@@ -62,8 +62,9 @@ Assert-That ((Resolve-MaxDropPercent -What 'GitHub Copilot seats' -Given 15 -Was
 $bad = $null
 try { $null = Resolve-MaxDropPercent -What 'Foundry deployments' -Given 15 -WasGiven $false -Settings @{ FoundryDeploymentMaxDropPercent = '150' } } catch { $bad = "$_" }
 Assert-That ($bad -like 'FoundryDeploymentMaxDropPercent in the settings file is ''150''*from 0 to 100*') "a setting that is not a percentage stops the load, saying so ($bad)"
-Assert-That (@($script:DropGuardSetting.Values) -join ',' -eq 'AgentWorkbookMaxDropPercent,UserDirectoryMaxDropPercent,LicenseMaxDropPercent,GitHubSeatMaxDropPercent,FoundryDeploymentMaxDropPercent,CostImportMaxDropPercent,GatewayLimitMaxDropPercent,SpendLimitMaxDropPercent,StudioEnvironmentMaxDropPercent') `
-    'each of the five loaders, the cost import (2.6.6), the gateway and spending limits loaders, and the personal environments list, has a setting of its own'
+Assert-That (@($script:DropGuardSetting.Values) -join ',' -eq 'AgentWorkbookMaxDropPercent,UserDirectoryMaxDropPercent,LicenseMaxDropPercent,GitHubSeatMaxDropPercent,FoundryDeploymentMaxDropPercent,CostImportMaxDropPercent,GatewayLimitMaxDropPercent,SpendLimitMaxDropPercent,StudioEnvironmentMaxDropPercent,AgentTrackerMaxDropPercent') `
+    'each of the five loaders, the cost import (2.6.6), the gateway and spending limits loaders, the personal environments list and the agent onboarding tracker, has a setting of its own'
+Assert-That ((Resolve-MaxDropPercent -What 'Agent tracker' -Given 15 -WasGiven $false -Settings @{ AgentTrackerMaxDropPercent = 25 }) -eq 25) 'the agent onboarding tracker reads AgentTrackerMaxDropPercent'
 
 # ---- 2. The loaders -------------------------------------------------------------------------------
 Write-Host "`n2. The loaders that replace a whole table" -ForegroundColor Cyan
@@ -92,6 +93,13 @@ Assert-That ($src['Import-GitHubCopilotUsage.ps1'] -match "-Setting 'GitHubSeatM
 Assert-That ($src['Import-FoundryUsage.ps1'] -match 'if \(-not \(Test-DropRefusal \$_\)\) \{ continue \}') 'a refusal of Foundry''s deployments still loads that subscription''s usage and cost'
 $common = $src['ExternalUsage.Common.ps1']
 Assert-That ($common.IndexOf('Assert-DropGuard') -gt 0 -and $common.IndexOf('Assert-DropGuard') -lt $common.IndexOf('BeginTransaction')) 'the shared writer counts before it deletes'
+$tr = Get-Content -Raw -LiteralPath (Join-Path $root 'tools' 'Import-AgentTracker.ps1')
+$trAst = [System.Management.Automation.Language.Parser]::ParseInput($tr, [ref] $null, [ref] $null)
+$trMax = $trAst.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'MaxDropPercent' }
+Assert-That ("$($trMax.DefaultValue)" -eq '15' -and @($trAst.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'AllowDrop' }).Count -eq 1 -and
+             $tr.IndexOf("-Setting 'AgentTrackerMaxDropPercent'") -gt 0 -and $tr.IndexOf("-Setting 'AgentTrackerMaxDropPercent'") -lt $tr.IndexOf('BeginTransaction') -and
+             $tr -match 'exit \$script:DropRefusedExitCode') `
+    'the agent onboarding tracker takes -MaxDropPercent (15) and -AllowDrop, counts before it deletes, and ends with exit code 3 when refused'
 
 # ---- 3. The nightly run ---------------------------------------------------------------------------
 Write-Host "`n3. Invoke-CopilotPipeline.ps1" -ForegroundColor Cyan

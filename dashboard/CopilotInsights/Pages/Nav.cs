@@ -58,7 +58,7 @@ public static class Nav
     [
         new("Leadership", "Executives and department heads", [
             new("Daily brief", "/leadership/brief"), new("Overview", "/leadership"), new("What to act on", "/leadership/act"), new("Organization", "/leadership/org"), new("Group overview", "/group", ManyTenants: true),
-            new("My people's usage", "/leadership/my-people", Named: true), new("My people's agents", "/leadership/my-agents", Named: true),
+            new("My people's usage", "/leadership/my-people", Named: true), new("My people's agents", "/leadership/my-agents", Named: true), new("Person details", "/leadership/person", Named: true),
             new("Apps and agents", "/leadership/mix"), new("Use cases", "/leadership/usecases"), new("Value and time saved", "/leadership/value"), new("Costs and savings", "/leadership/costs", WholeOrg: true), new("AI spend across Azure", "/leadership/ai-spend", WholeOrg: true), new("Copilot reservations", "/leadership/reservations"), new("Credit chargeback", "/leadership/credit-chargeback"), new("Model tokens by business unit", "/leadership/model-tokens", WholeOrg: true),
             new("Board pack", "/leadership/boardpack"), new("How figures are calculated", "/leadership/assumptions")], Key: Sections.Leadership),
         new("Adoption", "Copilot program leads", [
@@ -84,7 +84,8 @@ public static class Nav
         new("Agents", "Copilot Studio makers and the center of excellence", [
             new("My agents", "/agents/mine"), new("Agents in use", "/agents"), new("Agent inventory", "/agents/inventory"), new("Agents without an owner", "/agents/owners"), new("Agent checks", "/agents/checks"),
             new("Build and publish", "/agents/build"), new("Agent detail", "/agents/detail"), new("Agent hand-offs", "/agents/handoffs"), new("Child agent usage", "/agents/children"),
-            new("Agents costing credits", "/agents/credits")], Roles.Agents, Sections.Agents),
+            new("Agents costing credits", "/agents/credits"), new("Agent registry", "/agents/registry"), new("Onboarding tracker check", "/agents/tracker"),
+            new("CoE measures", "/agents/coe")], Roles.Agents, Sections.Agents),
         new("Enablement", "Training leads and champions", [
             new("Engagement", "/enablement"), new("Conversation depth", "/enablement/depth"), new("Training effect", "/enablement/training"),
             new("Champions", "/enablement/champions", Roles.Enablement), new("People by engagement", "/enablement/people", Roles.Enablement)], Roles.Enablement, Sections.Enablement),
@@ -115,6 +116,7 @@ public static class Nav
             new("Health", "/admin/health", Admin: true), new("Access", "/admin/access", Admin: true), new("Access profiles", "/admin/profiles", Admin: true), new("Directory quality", "/admin/directory", Admin: true),
             new("Email", "/admin/email", Admin: true), new("Alerts and digests", "/admin/notifications", Admin: true),
             new("Targets and assumptions", "/admin/assumptions", Admin: true), new("Privacy and retention", "/admin/privacy", Admin: true),
+            new("Agent tracker", "/admin/agent-tracker", Admin: true),
             new("Reference data", "/admin/reference", Admin: true), new("Value names", "/admin/values", Admin: true),
             new("Classifications and events", "/admin/classifications", Admin: true), new("Reports shown", "/admin/reports", Admin: true), new("Scheduled extracts", "/admin/extracts", Admin: true),
             new("Training records", "/admin/training", Admin: true), new("Audit log", "/admin/audit", Admin: true)]),

@@ -208,7 +208,7 @@ public class MyPeopleReportsTests
         var adhoc = Source("Pages", "Adhoc", "Adhoc.cs");
         var form = adhoc[adhoc.IndexOf("string OwnForm()", StringComparison.Ordinal)..adhoc.IndexOf("string Form(Dictionary<string, string> lobs", StringComparison.Ordinal)];
         Assert.Contains("ReportContext.DayChoices.Select(d => (d.ToString(CultureInfo.InvariantCulture), ReportContext.ChoiceLabel(d)))", form);
-        Assert.Contains("Select(\"d\", \"Period\", periods, Ctx.Choice.ToString(CultureInfo.InvariantCulture))", form);
+        Assert.Contains("Select(\"d\", \"Period\", periods, _ownDates ? \"\" : Ctx.Choice.ToString(CultureInfo.InvariantCulture))", form);
         Assert.Contains("Input(\"from\", \"From\",", form);
         Assert.Contains("Input(\"to\", \"To\",", form);
         Assert.Contains("Clear the dates and use the period", form);
@@ -221,7 +221,7 @@ public class MyPeopleReportsTests
         /* Each box has its help. */
         var tips = Source("Infrastructure", "FieldTips.cs");
         foreach (var key in new[] { "/leadership/my-people|d", "/leadership/my-people|from", "/leadership/my-people|to", "/leadership/my-people|usage", "/leadership/my-people|license",
-                                    "/leadership/my-agents|d", "/leadership/my-agents|from", "/leadership/my-agents|to", "/leadership/my-agents|rel", "/leadership/my-agents|type" })
+                                    "/leadership/my-agents|d", "/leadership/my-agents|from", "/leadership/my-agents|to", "/leadership/my-agents|type" })
             Assert.Contains($"[\"{key}\"]", tips);
     }
 

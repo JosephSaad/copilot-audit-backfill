@@ -12,7 +12,13 @@ public class AgentUsageModel(PageServices s) : AdhocPage(s)
     public override string Title => "Agent usage";
     public override string Intro => "The agents that people in a manager's organization, a line of business or an AD group created or own, and the agents they used between two dates: each agent's type, creator, owner, environment and created date, and how many of those people used it, how often, first and last. Choose created or owned, used, either or both, and the type of agent.";
 
-    protected override IReadOnlyList<string> OwnKeys => ["rel", "type", "q", "s"];
+    /// <summary>
+    /// Only the agents the people created or own, with their use of them: no relationship to choose (no "rel" box, and
+    /// a "rel" in the address is not read), no agent they only used, and no column saying created or owned (every row is).
+    /// </summary>
+    protected virtual bool OwnedOnly => false;
+
+    protected override IReadOnlyList<string> OwnKeys => OwnedOnly ? ["type", "q", "s"] : ["rel", "type", "q", "s"];
 
     /// <summary>The kinds of agent offered, as the agent's id and the audit log's source say.</summary>
     public static readonly (string Key, string Name)[] Types =
@@ -29,11 +35,11 @@ public class AgentUsageModel(PageServices s) : AdhocPage(s)
             WHEN d.AgentKey IS NULL OR d.AgentSource = N'Copilot Studio' THEN N'Copilot Studio'
             ELSE ISNULL(d.AgentSource, N'Other') END";
 
-    string Rel => Request.Query["rel"].FirstOrDefault() is "owned" or "used" or "both" or "idle" ? Request.Query["rel"].First()! : "either";
+    string Rel => OwnedOnly ? "owned" : Request.Query["rel"].FirstOrDefault() is "owned" or "used" or "both" or "idle" ? Request.Query["rel"].First()! : "either";
     string TypeKey => Types.Any(t => t.Key == Request.Query["type"].FirstOrDefault()) ? Request.Query["type"].First()! : "all";
 
     protected override string OwnBoxes() =>
-        Sel("rel", "Agents", Rel, ("either", "Created, owned or used"), ("owned", "Created or owned"), ("used", "Used"), ("both", "Created or owned, and used"), ("idle", "Created or owned, not used")) +
+        (OwnedOnly ? "" : Sel("rel", "Agents", Rel, ("either", "Created, owned or used"), ("owned", "Created or owned"), ("used", "Used"), ("both", "Created or owned, and used"), ("idle", "Created or owned, not used"))) +
         Sel("type", "Type", TypeKey, Types);
 
     static readonly Dictionary<string, string> Sorts = new()
@@ -151,7 +157,7 @@ DELETE FROM #use WHERE AgentKey IN (SELECT AgentKey FROM bi.DimAgent WHERE Agent
 SELECT w.InventoryAgentId, w.AgentKey INTO #own FROM #wb AS w WHERE w.Owner IN (SELECT Upn FROM #people) OR w.Creator IN (SELECT Upn FROM #people);
 CREATE TABLE #a (InventoryAgentId NVARCHAR(100) COLLATE DATABASE_DEFAULT NULL, AgentKey INT NULL, Owned BIT NOT NULL);
 INSERT INTO #a (InventoryAgentId, AgentKey, Owned) SELECT o.InventoryAgentId, o.AgentKey, 1 FROM #own AS o;
-{UsedOnlySql}
+{(OwnedOnly ? "" : UsedOnlySql)}
 SELECT COALESCE(a.InventoryAgentId, CAST(a.AgentKey AS NVARCHAR(20))) AS Id, a.AgentKey, a.InventoryAgentId,
        COALESCE(NULLIF(i.AgentName, N''), al.FriendlyName, d.AgentName, d.AgentId, a.InventoryAgentId) AS AgentName,
        {TypeSql} AS AgentType, w.Creator, COALESCE(w.Owner, al.Owner) AS Owner, i.Environment, i.CreatedAt, a.Owned,
@@ -175,31 +181,53 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Creator LIKE @q OR En
         var t0 = totals.Single();
         pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
         string Open(string extra) => Link(extra, "rel");
-        Kpis.Add(new("Agents", Num(t0.Agents), $"created, owned or used by {scope.Label}", Href: Link(null, "rel", "s")));
-        Kpis.Add(new("Created or owned", Num(t0.Owned), inventory ? $"by someone in {Who}, as the agent workbook names them" : "no agent workbook is loaded", Href: Open("rel=owned")));
-        Kpis.Add(new("Used", Num(t0.Used), $"by someone in {Who}, {Scope.Dates}", Href: Open("rel=used")));
-        Kpis.Add(new("Created or owned, and used", Num(t0.Both), $"{Whose} own agents that it used", Href: Open("rel=both")));
-        Kpis.Add(new("Created or owned, not used", Num(t0.Owned - t0.Both), $"{Whose} own agents nobody in it used {Scope.Dates}", t0.Owned > t0.Both ? "warn" : null, Open("rel=idle")));
-        Kpis.Add(new("Interactions", Num(t0.N), $"{Whose}, with these agents, {Scope.Dates}", Href: Link("rel=used&s=n", "rel", "s")));
+        if (OwnedOnly)
+        {
+            Kpis.Add(new("Agents", Num(t0.Agents), inventory ? $"created or owned by {scope.Label}, as the agent workbook names them" : "no agent workbook is loaded", Href: Link(null, "s")));
+            Kpis.Add(new("Interactions", Num(t0.N), $"{Whose}, with these agents, {Scope.Dates}", Href: Link("s=n", "s")));
+        }
+        else
+        {
+            Kpis.Add(new("Agents", Num(t0.Agents), $"created, owned or used by {scope.Label}", Href: Link(null, "rel", "s")));
+            Kpis.Add(new("Created or owned", Num(t0.Owned), inventory ? $"by someone in {Who}, as the agent workbook names them" : "no agent workbook is loaded", Href: Open("rel=owned")));
+            Kpis.Add(new("Used", Num(t0.Used), $"by someone in {Who}, {Scope.Dates}", Href: Open("rel=used")));
+            Kpis.Add(new("Created or owned, and used", Num(t0.Both), $"{Whose} own agents that it used", Href: Open("rel=both")));
+            Kpis.Add(new("Created or owned, not used", Num(t0.Owned - t0.Both), $"{Whose} own agents nobody in it used {Scope.Dates}", t0.Owned > t0.Both ? "warn" : null, Open("rel=idle")));
+            Kpis.Add(new("Interactions", Num(t0.N), $"{Whose}, with these agents, {Scope.Dates}", Href: Link("rel=used&s=n", "rel", "s")));
+        }
 
         var owners = await NamesAsync(rows.SelectMany(r => new[] { r.Owner, r.Creator }));
-        var t = new Table
-        {
-            Headers = ["Agent", "Type", "Creator", "Owner", "Environment", "Created", $"Created or owned in {Who}", $"Users in {Who}", "Interactions", "First use", "Last use"],
-            Numeric = new HashSet<int> { 7, 8 },
-            EmptyText = "No agent here matches.",
-            Server = new(pg, Request, ["name", "type", null, "owner", "env", "created", null, "users", "n", "first", "last"], new HashSet<int> { 5, 7, 8, 10 }),
-        };
+        /* Created or owned in the scope: left out where every row is. */
+        var t = OwnedOnly
+            ? new Table
+            {
+                Headers = ["Agent", "Type", "Creator", "Owner", "Environment", "Created", $"Users in {Who}", "Interactions", "First use", "Last use"],
+                Numeric = new HashSet<int> { 6, 7 },
+                EmptyText = "No agent here matches.",
+                Server = new(pg, Request, ["name", "type", null, "owner", "env", "created", "users", "n", "first", "last"], new HashSet<int> { 5, 6, 7, 9 }),
+            }
+            : new Table
+            {
+                Headers = ["Agent", "Type", "Creator", "Owner", "Environment", "Created", $"Created or owned in {Who}", $"Users in {Who}", "Interactions", "First use", "Last use"],
+                Numeric = new HashSet<int> { 7, 8 },
+                EmptyText = "No agent here matches.",
+                Server = new(pg, Request, ["name", "type", null, "owner", "env", "created", null, "users", "n", "first", "last"], new HashSet<int> { 5, 7, 8, 10 }),
+            };
         /* An agent's own page is in the Agents section: linked for those who have it. */
         var detail = !OwnOrganization || Viewer.Sees(Sections.Agents);
         foreach (var r in rows)
-            t.Rows.Add([detail ? new Link(r.AgentName, Agents.Workbook.DetailUrl(Ctx, r.AgentKey, r.InventoryAgentId ?? "")) : r.AgentName, r.AgentType,
+        {
+            List<object?> cells = [detail ? new Link(r.AgentName, Agents.Workbook.DetailUrl(Ctx, r.AgentKey, r.InventoryAgentId ?? "")) : r.AgentName, r.AgentType,
                         r.Creator is null ? null : owners(r.Creator), r.Owner is null ? null : owners(r.Owner), r.Environment, r.CreatedAt?.Date,
-                        r.Owned ? "Yes" : "No", r.Users, r.N, Day(r.FirstKey), Day(r.LastKey)]);
+                        r.Owned ? "Yes" : "No", r.Users, r.N, Day(r.FirstKey), Day(r.LastKey)];
+            if (OwnedOnly) cells.RemoveAt(6);
+            t.Rows.Add([.. cells]);
+        }
         CsvTable = t;
         Panels.Add(new($"Each agent: {scope.Label}", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["n"] = "Most interactions", ["name"] = "Name", ["last"] = "Last used" }).Value + t.Render().Value),
+            (OwnedOnly ? $"The agents someone in {Who} created or owns, as the agent workbook names them, with {Whose} use of each {Scope.Dates}. " : "") +
             $"Use {Scope.Dates}, from the audit log's interactions of the people in {Who}. Creator, owner, environment and created date come from the agent workbook" +
-            (creatorCol is null ? " (its sheet names no creator, so the creator is left blank)" : "") + "; an agent the workbook does not list shows only its use. " +
+            (creatorCol is null ? " (its sheet names no creator, so the creator is left blank)" : "") + (OwnedOnly ? ". " : "; an agent the workbook does not list shows only its use. ") +
             "Type: SharePoint agents and Copilot Studio Lite agents (made in Microsoft 365 Copilot) by their id, then Microsoft's own and Copilot Studio's by the audit log's source. " +
             $"Users counts everyone in {Who} who used the agent, whatever their account today.", "full", CsvUrl()));
     }

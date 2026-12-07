@@ -268,6 +268,106 @@ $ana = @($conv.Rows | Where-Object Upn -eq 'ana@contoso.com')
 Assert-That ($conv.Rows.Count -eq 2 -and $conv.Skipped -eq 2 -and $ana.Count -eq 1 -and $ana[0].EnvironmentId -eq 'env-1' -and $ana[0].Attested -eq $true -and
              @($conv.Rows | Where-Object Upn -eq 'ben@contoso.com')[0].Attested -eq $false) `
     "personal environments: one row per person, the one with an environment wins, rows with no sign-in skipped ($($conv.Rows.Count) rows, $($conv.Skipped) skipped)"
+# The agent onboarding tracker (a SharePoint list): an optional step where both settings name it, after the agent
+# workbook (its rows are linked to the inventory the workbook loads), as the workbook's app unless it has its own.
+$trS = $s + @{ AgentWorkbookSiteUrl = 'https://contoso.sharepoint.com/sites/AI'; AgentWorkbookClientId = 'w'; AgentWorkbookCertificateThumbprint = 'AB'
+               AgentTrackerSiteUrl = 'https://contoso.sharepoint.com/sites/CoE'; AgentTrackerList = 'Agent Onboarding Tracker'; AgentTrackerAssetList = 'Reuse Catalog'
+               AgentTrackerMaxDropPercent = 20 }
+$trSteps = Get-PipelineStep -Setting $trS -Today $today -Root 'R:'
+$trNames = @($trSteps | ForEach-Object Name)
+$trStep = @($trSteps | Where-Object Name -eq 'Agent onboarding tracker')[0]
+Assert-That ($trStep -and $trStep.Optional -and $trStep.Script -eq [System.IO.Path]::Combine('R:', 'tools/Import-AgentTracker.ps1') -and $trStep.Arguments.List -eq 'Agent Onboarding Tracker' -and
+             $trStep.Arguments.SiteUrl -eq 'https://contoso.sharepoint.com/sites/CoE' -and $trStep.Arguments.AssetList -eq 'Reuse Catalog' -and $trStep.Arguments.ClientId -eq 'w' -and
+             $trStep.Arguments.CertificateThumbprint -eq 'AB' -and $trStep.Arguments.TenantId -eq 't' -and $trStep.Arguments.MaxDropPercent -eq 20) `
+    'the agent onboarding tracker is an optional step where the site and the list are set, as the workbook''s app, with its reuse catalog and its delete guard setting'
+Assert-That ([array]::IndexOf($trNames, 'Agent workbook from Excel') -ge 0 -and [array]::IndexOf($trNames, 'Agent workbook from Excel') -lt [array]::IndexOf($trNames, 'Agent onboarding tracker')) `
+    "and it comes after the agent workbook step, whose inventory it links to ($($trNames -join ' | '))"
+$trOwn = @((Get-PipelineStep -Setting ($trS + @{ AgentTrackerClientId = 'own'; AgentTrackerCertificateThumbprint = 'CD'; AgentTrackerTenantId = 'fabrikam.onmicrosoft.com' }) -Today $today -Root 'R:') | Where-Object Name -eq 'Agent onboarding tracker')[0]
+Assert-That ($trOwn.Arguments.ClientId -eq 'own' -and $trOwn.Arguments.CertificateThumbprint -eq 'CD' -and $trOwn.Arguments.TenantId -eq 'fabrikam.onmicrosoft.com') 'an app of its own, where the settings name one'
+$trNone = @((Get-PipelineStep -Setting ($s + @{ AgentTrackerSiteUrl = 'https://contoso.sharepoint.com/sites/CoE' }) -Today $today -Root 'R:') | Where-Object Name -eq 'Agent onboarding tracker')
+$trNoAsset = @((Get-PipelineStep -Setting ($s + @{ AgentTrackerSiteUrl = 'https://x'; AgentTrackerList = 'L' }) -Today $today -Root 'R:') | Where-Object Name -eq 'Agent onboarding tracker')[0]
+Assert-That ($trNone.Count -eq 0 -and -not $trNoAsset.Arguments.ContainsKey('AssetList') -and -not $trNoAsset.Arguments.ContainsKey('MaxDropPercent')) 'none without the list; no reuse catalog or percentage unless the settings name them'
+
+# Its rows: values as the list gives them, the review columns, a row with no name and no ID skipped.
+. (Join-Path $root 'tools' 'Import-AgentTracker.ps1')
+$trSql = [System.IO.File]::ReadAllText((Join-Path $root 'sql' 'Create-CopilotDashboardSchema.sql'))
+$trDef = [regex]::Match($trSql, '(?s)CREATE TABLE dash\.AgentTracker\s*\((.+?)\n    \);').Groups[1].Value
+$trLen = @{}; foreach ($m in [regex]::Matches($trDef, '(?m)^\s+(\w+)\s+NVARCHAR\((\d+)\)')) { if ($m.Groups[1].Value -ne 'InventoryAgentId') { $trLen[$m.Groups[1].Value] = [int] $m.Groups[2].Value } }
+$trDiff = @($trLen.Keys | Where-Object { $script:TrackerTextLength[$_] -ne $trLen[$_] }) + @($script:TrackerTextLength.Keys | Where-Object { -not $trLen.ContainsKey($_) })
+Assert-That ($trLen.Count -eq 20 -and $trDiff.Count -eq 0) "the loader cuts each text read from the list to its column's length in dash.AgentTracker ($($trLen.Count) text columns; differ: $($trDiff -join ', '))"
+$trMap = [ordered]@{ AgentName = 'Title'; AgentId = 'AgentId'; Environment = 'Environment'; TechnicalOwner = 'Technical Owner'; BusinessOwner = 'Business Owner'
+                     BusinessArea = 'Business Area'; UseCase = 'Use Case'; Category = 'Category'; Wave = 'Onboarding Wave'; AssignedTo = 'Assigned to'
+                     SharedUsers = 'Number of Users Shared'; QualifiedIntakeDate = 'Qualified Intake Date'; ProductionDate = 'Production Date'
+                     ExpectedHours = 'Expected Value'; ValidatedHours = 'Validated Value'; ValidatedAmount = 'Validated Financial Value'; ExceptionApproved = 'Exception Approved' }
+$trControls = 'Security Review', 'Privacy Review', 'DLP Review'
+$avery = [pscustomobject]@{ Email = 'Avery.Morgan@Contoso.com'; LookupValue = 'Avery Morgan' }
+$casey = [pscustomobject]@{ Email = ''; LookupValue = 'Casey Kim' }
+$trItems = @(
+    @{ ID = 1; Title = ' Invoice Helper '; AgentId = 'agent-dev-1'; 'Technical Owner' = $avery; 'Business Owner' = @($avery, $casey); 'Business Area' = [pscustomobject]@{ LookupValue = 'Finance' }
+       Category = @('Sales', 'Service'); 'Use Case' = ('x' * 2500); 'Assigned to' = $casey; 'Number of Users Shared' = '35'; 'Qualified Intake Date' = '2026-10-05'
+       'Production Date' = [datetime] '2026-11-02'; 'Expected Value' = '1,200'; 'Validated Value' = 1200.5; 'Validated Financial Value' = 'n/a'; 'Exception Approved' = 'Yes'
+       'Security Review' = $true; 'Privacy Review' = ' Approved '; Created = [datetime]::new(2026, 10, 1, 8, 0, 0, [DateTimeKind]::Utc) },
+    @{ ID = 2; Title = 'Travel Planner'; 'Technical Owner' = 'Jordan.Lee@Contoso.com'; 'Expected Value' = '1200.5'; 'Qualified Intake Date' = 'not a date'; 'Exception Approved' = 'No'
+       'Security Review' = $false; 'Privacy Review' = '' },
+    @{ ID = 3; Title = 'HR Assistant'; 'Technical Owner' = 'someone@contoso.com' },
+    @{ ID = 4; Title = ''; AgentId = '  ' },
+    @{ ID = 5; Title = ''; AgentId = "agent-id-only; agent-unknown`nAGENT-ID-ONLY,agent-other" },
+    @{ ID = 6; Title = 'Nobody Knows' },
+    @{ ID = 7; Title = 'Invoice Helper'; AgentId = 'agent-dev-1, agent-test-1;agent-prod-1' },
+    @{ ID = 8; Title = 'invoice helper'; 'Technical Owner' = 'avery.morgan@contoso.com' },
+    @{ Title = 'No item ID' })
+$trConv = ConvertTo-AgentTrackerRow -Item $trItems -ColumnMap $trMap -ControlName $trControls
+$r1 = @($trConv.Rows | Where-Object ItemId -eq 1)[0]; $r2 = @($trConv.Rows | Where-Object ItemId -eq 2)[0]; $r5 = @($trConv.Rows | Where-Object ItemId -eq 5)[0]
+Assert-That ($trConv.Rows.Count -eq 7 -and $trConv.Skipped -eq 2 -and -not @($trConv.Rows | Where-Object ItemId -eq 4)) "a row with no agent name and no agent ID, and one with no item ID, are skipped and counted ($($trConv.Rows.Count) rows, $($trConv.Skipped) skipped)"
+Assert-That ($r1.AgentName -eq 'Invoice Helper' -and $r1.TechnicalOwner -eq 'avery.morgan@contoso.com' -and $r1.BusinessOwner -eq 'avery.morgan@contoso.com' -and
+             $r1.AssignedTo -eq 'Casey Kim' -and $r2.TechnicalOwner -eq 'jordan.lee@contoso.com') `
+    'a person is their e-mail, lowercased (the first of several people), else their name; e-mail text is lowercased too'
+Assert-That ($r1.BusinessArea -eq 'Finance' -and $r1.Category -eq 'Sales; Service' -and $r1.UseCase.Length -eq 2000) 'a lookup is its value, several choices are joined, a long text is cut to its column'
+Assert-That ($r1.ExpectedHours -eq 1200 -and $r2.ExpectedHours -eq 1200.5 -and $r1.ValidatedHours -eq 1200.5 -and $null -eq $r1.ValidatedAmount -and $r1.SharedUsers -eq 35 -and $r1.SharedUsers -is [int]) `
+    'numbers from numbers and from text such as 1,200 and 1200.5; text that is not a number is empty; the users shared as a whole number'
+Assert-That ($r1.QualifiedIntakeDate -eq [datetime] '2026-10-05' -and $r1.ProductionDate -eq [datetime] '2026-11-02' -and $null -eq $r2.QualifiedIntakeDate -and
+             $r1.ItemCreatedUtc -eq [datetime]::new(2026, 10, 1, 8, 0, 0, [DateTimeKind]::Utc)) 'dates from dates and from text; text that is not a date is empty'
+Assert-That ($r1.ExceptionApproved -eq $true -and $r2.ExceptionApproved -eq $false -and $null -eq $r1.Wave) 'an exception approved is yes or no; a mapped column the list does not have stays empty'
+Assert-That ((@($r5.AgentIds) -join '|') -eq 'agent-id-only|agent-unknown|agent-other' -and $r5.TrackerAgentId -like "agent-id-only; agent-unknown*") `
+    "several agent IDs, split on semicolons, commas, spaces and new lines, once each; the column's text is kept ($(@($r5.AgentIds) -join '|'))"
+$c1 = @($trConv.Controls | Where-Object ItemId -eq 1); $c2 = @($trConv.Controls | Where-Object ItemId -eq 2)
+Assert-That ((@($c1 | ForEach-Object { "$($_.ControlName)=$($_.Value)" }) -join ',') -eq 'Security Review=Yes,Privacy Review=Approved' -and
+             (@($c2 | ForEach-Object { "$($_.ControlName)=$($_.Value)" }) -join ',') -eq 'Security Review=No,Privacy Review=' -and $null -eq $c2[1].Value -and
+             @($trConv.Controls | Where-Object ControlName -eq 'DLP Review').Count -eq 0) `
+    'the review columns: Yes or No, else the text, empty when empty; a review column the list does not have gives no answers'
+$trSetup = [pscustomobject]@{ ColumnMap = $trMap; Controls = $trControls }
+$trMissing = @(Get-MissingColumn -Setup $trSetup -Columns @('ID', 'Title', 'AgentId', 'Technical Owner', 'Security Review') -ListName 'L')
+$trNoName = try { [void] (Get-MissingColumn -Setup $trSetup -Columns @('ID', 'Name') -ListName 'The list L'); '' } catch { "$_" }
+Assert-That ($trMissing -contains 'Onboarding Wave' -and $trMissing -contains 'DLP Review' -and $trMissing -notcontains 'Title' -and $trNoName -like "*no column 'Title'*Its columns: ID, Name.") `
+    "a mapped column the list does not have is recorded, not an error; only the agent's name is required ($trNoName)"
+
+# The links: every copy of the agent, by ID and by name in each environment; the copy that counts.
+$inv = @(
+    [pscustomobject]@{ InventoryAgentId = 'agent-dev-1'; AgentName = 'Invoice Helper'; OwnerUpn = 'avery.morgan@contoso.com'; Environment = 'Avery Morgan (default)'; InProduction = $false; LastPublishedAt = [datetime] '2026-09-01' },
+    [pscustomobject]@{ InventoryAgentId = 'agent-test-1'; AgentName = 'Invoice Helper'; OwnerUpn = 'Avery.Morgan@contoso.com'; Environment = 'CoE Development'; InProduction = $false; LastPublishedAt = [datetime] '2026-10-01' },
+    [pscustomobject]@{ InventoryAgentId = 'agent-prod-1'; AgentName = 'Invoice Helper'; OwnerUpn = 'coe.service@contoso.com'; Environment = 'CoE'; InProduction = $true; LastPublishedAt = [datetime] '2026-11-01' },
+    [pscustomobject]@{ InventoryAgentId = 'agent-hr-1'; AgentName = 'HR Assistant'; OwnerUpn = 'jordan.lee@contoso.com'; Environment = 'CoE Development'; InProduction = $false; LastPublishedAt = $null },
+    [pscustomobject]@{ InventoryAgentId = 'agent-hr-2'; AgentName = 'HR Assistant'; OwnerUpn = 'casey.kim@contoso.com'; Environment = 'coe development'; InProduction = $false; LastPublishedAt = $null },
+    [pscustomobject]@{ InventoryAgentId = 'agent-travel-1'; AgentName = 'Travel Planner'; OwnerUpn = 'jordan.lee@contoso.com'; Environment = 'CoE'; InProduction = $true; LastPublishedAt = $null },
+    [pscustomobject]@{ InventoryAgentId = 'agent-travel-2'; AgentName = 'Travel Planner'; OwnerUpn = 'riley.chen@contoso.com'; Environment = 'CoE'; InProduction = $true; LastPublishedAt = $null },
+    [pscustomobject]@{ InventoryAgentId = 'agent-id-only'; AgentName = 'Something Else'; OwnerUpn = $null; Environment = $null; InProduction = $false; LastPublishedAt = $null })
+$lk = @{}; foreach ($l in @(Get-AgentTrackerLink -Row $trConv.Rows -Inventory $inv -ProductionEnvironment @())) { $lk[$l.ItemId] = $l }
+$linkText = { param($l) (@($l.Links | Sort-Object InventoryAgentId | ForEach-Object { "$($_.InventoryAgentId):$($_.MatchKind):$([int] $_.IsProduction)" }) -join ',') }
+Assert-That ((& $linkText $lk[1]) -eq 'agent-dev-1:Id:0,agent-prod-1:Name:1,agent-test-1:NameOwner:0' -and $lk[1].MatchKind -eq 'Id' -and $lk[1].InventoryAgentId -eq 'agent-prod-1') `
+    "a row with one ID links that copy by its ID, and the copies in the other environments by name (with the owner where it is the row's); the copy in production counts ($(& $linkText $lk[1]))"
+Assert-That ((& $linkText $lk[8]) -eq 'agent-dev-1:NameOwner:0,agent-prod-1:Name:1,agent-test-1:NameOwner:0' -and $lk[8].MatchKind -eq 'NameOwner' -and $lk[8].InventoryAgentId -eq 'agent-prod-1') `
+    "a row with no ID links the agent's copies in three environments by its name ($(& $linkText $lk[8]))"
+Assert-That ((& $linkText $lk[7]) -eq 'agent-dev-1:Id:0,agent-prod-1:Id:1,agent-test-1:Id:0' -and $lk[7].MatchKind -eq 'Id' -and $lk[1].Links.Count -eq 3) `
+    'a row that gives the three IDs links the three copies by ID; the same agent may link to two rows'
+Assert-That ((& $linkText $lk[2]) -eq 'agent-travel-1:NameOwner:1' -and $lk[2].MatchKind -eq 'NameOwner' -and $lk[2].InventoryAgentId -eq 'agent-travel-1') `
+    'two agents with the name in one environment: the one with the row''s owner links (NameOwner)'
+Assert-That ($lk[3].Links.Count -eq 0 -and $lk[3].MatchKind -eq 'Ambiguous' -and $null -eq $lk[3].InventoryAgentId) 'two agents with the name in one environment and neither the row''s owner: none links, Ambiguous'
+Assert-That ((& $linkText $lk[5]) -eq 'agent-id-only:Id:0' -and $lk[5].MatchKind -eq 'Id' -and $lk[6].MatchKind -eq 'None' -and $lk[6].Links.Count -eq 0) 'an ID not in the inventory links nothing; a row with no match is None'
+$lkDev = @{}; foreach ($l in @(Get-AgentTrackerLink -Row $trConv.Rows -Inventory $inv -ProductionEnvironment @(' coe development '))) { $lkDev[$l.ItemId] = $l }
+$lkNone = @{}; foreach ($l in @(Get-AgentTrackerLink -Row $trConv.Rows -Inventory $inv -ProductionEnvironment @('Elsewhere'))) { $lkNone[$l.ItemId] = $l }
+Assert-That ($lkDev[1].InventoryAgentId -eq 'agent-test-1' -and (& $linkText $lkDev[1]) -eq 'agent-dev-1:Id:0,agent-prod-1:Name:0,agent-test-1:NameOwner:1' -and
+             $lkNone[1].InventoryAgentId -eq 'agent-dev-1' -and $lkNone[8].InventoryAgentId -eq 'agent-test-1') `
+    'with production environments set, the copy in one of them counts, whatever the workbook says; with none of the copies there, an ID link first, then the owner''s, then the latest published'
 $dn = Get-PipelineStep -Setting ($s + @{ DepartmentAttribute = @('extensionAttribute8', 'department') }) -Today $today -Root 'R:'
 Assert-That ((@($dn[0].Arguments.DepartmentAttribute) -join ',') -eq 'extensionAttribute8,department') 'DepartmentAttribute in the settings reaches the directory step, in order'
 $dn1 = Get-PipelineStep -Setting ($s + @{ DepartmentAttribute = 'extensionAttribute8' }) -Today $today -Root 'R:'
@@ -725,6 +825,40 @@ foreach ($guide in (Join-Path $root 'docs' 'OPERATIONS.md'), (Join-Path $root 'd
 }
 }
 finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+
+# The script that adds the tracker's columns to the SharePoint list: what it would add, without a list to add them to.
+. (Join-Path $root 'tools' 'Add-AgentTrackerColumns.ps1')
+$tcAll = @(Get-AgentTrackerColumnDefinition)
+$tcSql = Get-Content -LiteralPath (Join-Path $root 'sql' 'Create-CopilotDashboardSchema.sql') -Raw
+$tcDefault = @([regex]::Matches($tcSql, "\(\d+, '\w+', N'([^']+)'\)") | ForEach-Object { $_.Groups[1].Value })
+Assert-That ($tcAll.Count -eq 23 -and @(Get-AgentTrackerColumnDefinition -Priority 1).Count -eq 4 -and @(Get-AgentTrackerColumnDefinition -Priority 2).Count -eq 13) `
+    "Add-AgentTrackerColumns defines 23 columns: 4 at priority 1, 13 up to priority 2 ($($tcAll.Count))"
+Assert-That ($tcDefault.Count -eq 34 -and @($tcAll.DisplayName | Where-Object { $_ -notin $tcDefault }).Count -eq 0) `
+    'every column the script adds has the display name the nightly read looks for first (dash.AgentTrackerColumn as installed)'
+$tcBad = @($tcAll | Where-Object { try { $null = [xml] $_.Xml; $false } catch { $true } })
+Assert-That ($tcBad.Count -eq 0 -and @($tcAll.InternalName | Sort-Object -Unique).Count -eq $tcAll.Count -and @($tcAll | Where-Object { $_.InternalName -notmatch '^[A-Za-z][A-Za-z0-9]*$' }).Count -eq 0) `
+    'each column''s definition is well-formed XML, with an internal name of letters and digits used once'
+$tcId = [xml] ($tcAll | Where-Object DisplayName -eq 'AgentId').Xml
+Assert-That ($tcId.Field.Type -eq 'Note' -and $tcId.Field.RichText -eq 'FALSE' -and $tcId.Field.Description -match 'each copy') `
+    'AgentId is several lines of plain text: an agent has an ID for each copy'
+Assert-That (@($tcAll | Where-Object { $_.DisplayName -like '* Date' -or $_.DisplayName -eq 'Exception Expires' } | Where-Object { ([xml] $_.Xml).Field.Format -ne 'DateOnly' }).Count -eq 0 -and
+             @($tcAll | Where-Object Type -eq 'User' | Where-Object { ([xml] $_.Xml).Field.UserSelectionMode -ne 'PeopleOnly' }).Count -eq 0 -and @($tcAll | Where-Object Type -eq 'User').Count -eq 4) `
+    'the dates are dates without a time, and the four people columns take people only'
+$tcChoice = [xml] (Get-AgentTrackerColumnDefinition -BenefitTypeChoice 'Savings & more', ' ', 'Revenue' | Where-Object DisplayName -eq 'Benefit Type').Xml
+Assert-That (@($tcChoice.Field.CHOICES.CHOICE).Count -eq 2 -and @($tcChoice.Field.CHOICES.CHOICE)[0] -eq 'Savings & more' -and $tcChoice.Field.FillInChoice -eq 'TRUE') `
+    'a choice column takes the choices given, escaped, blanks left out, and lets people type another'
+$tcText = [xml] ($tcAll | Where-Object DisplayName -eq 'Reused Asset').Xml
+$tcLookup = [xml] (Get-AgentTrackerColumnDefinition -AssetListId '{11111111-2222-3333-4444-555555555555}' | Where-Object DisplayName -eq 'Reused Asset').Xml
+Assert-That ($tcText.Field.Type -eq 'Text' -and $tcLookup.Field.Type -eq 'Lookup' -and $tcLookup.Field.List -eq '{11111111-2222-3333-4444-555555555555}' -and $tcLookup.Field.ShowField -eq 'Title') `
+    'Reused Asset is a line of text, or a lookup to the reuse catalog''s Title where the catalog is named'
+$tcPlan = @(Get-AgentTrackerColumnPlan -Definition $tcAll -ExistingTitle 'Title', 'business owner', 'Category' -ExistingInternalName 'Title', 'AgentId', 'DueDate')
+$tcPlanId = $tcPlan | Where-Object DisplayName -eq 'AgentId'
+Assert-That (@($tcPlan | Where-Object Action -eq 'Add').Count -eq 22 -and ($tcPlan | Where-Object DisplayName -eq 'Business Owner').Action -eq 'Already there' -and
+             $tcPlanId.InternalName -eq 'AgentId2' -and $tcPlanId.Xml -match 'Name="AgentId2" StaticName="AgentId2"' -and ($tcPlan | Where-Object DisplayName -eq 'Due Date').InternalName -eq 'DueDate2') `
+    'a column the list already has by display name is left alone, whatever its case, and an internal name in use gets a number'
+$tcSource = Get-Content -LiteralPath (Join-Path $root 'tools' 'Add-AgentTrackerColumns.ps1') -Raw
+Assert-That ($tcSource -match 'SupportsShouldProcess' -and $tcSource -match 'Add-PnPFieldFromXml -List \$List -FieldXml' -and $tcSource -notmatch 'Remove-PnP|Set-PnPField|Set-PnPList|Set-PnPView') `
+    'the script only adds columns, each behind -WhatIf: it removes and changes nothing on the list'
 
 Write-Host ''
 if ($script:Failures.Count) { Write-Host "$($script:Failures.Count) assertion(s) failed." -ForegroundColor Red; exit 1 }

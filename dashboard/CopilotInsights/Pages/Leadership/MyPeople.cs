@@ -22,6 +22,11 @@ public sealed class MyPeopleModel(PageServices s) : Adhoc.UserUsageModel(s)
     public override CopilotInsights.Data.LookupKind Lookup => CopilotInsights.Data.LookupKind.None;
     protected override bool OwnOrganization => true;
     protected override (DateTime? From, DateTime? To) Period => MyPeople.Period(Ctx);
+
+    /// <summary>A person's name opens Person details, with the period, where that page is open to the viewer (not turned off, nor in beta for them).</summary>
+    protected override object? PersonCell(string? name, string upn) =>
+        CopilotInsights.Pages.HiddenReports.IsOff(HiddenReports, PersonDetailsModel.PagePath, Viewer) ? name
+        : new Link(name ?? upn, Ctx.Url(PersonDetailsModel.PagePath, extra: "upn=" + Uri.EscapeDataString(upn)));
 }
 
 /// <summary>What the two lists of a manager's own people share.</summary>
@@ -32,22 +37,24 @@ public static class MyPeople
 }
 
 /// <summary>
-/// The agents a manager's own people created, own or used over the time range: each agent's type, creator, owner,
-/// environment and created date, and how many of those people used it and how often. The list Ad hoc reporting's Agent
-/// usage gives for a manager's organization, run by the same query, with whose organization fixed: the viewer's own.
-/// Open with the Leadership section; privacy mode closes it. By email it comes with the list.
+/// The agents a manager's own people created or own, with their use of them over the time range: each agent's type,
+/// creator, owner, environment and created date, and how many of those people used it and how often. The list Ad hoc
+/// reporting's Agent usage gives for a manager's organization with "Created or owned", run by the same query, with whose
+/// organization fixed: the viewer's own, and no relationship to choose. Open with the Leadership section; privacy mode
+/// closes it. By email it comes with the list.
 /// </summary>
 public sealed class MyAgentsModel(PageServices s) : Adhoc.AgentUsageModel(s)
 {
     public override string Title => "My people's agents";
     public override string Persona => "Leadership";
-    public override string Intro => "The agents that the people who report to you, at any depth, created or own, and the agents they used over the time range you choose: each agent's type, creator, owner, environment and created date, and how many of your people used it, how often, first and last. Choose created or owned, used, either or both, and the type of agent. The list is always of your own organization.";
+    public override string Intro => "The agents that the people who report to you, at any depth, created or own: each agent's type, creator, owner, environment and created date, and how many of your people used it over the time range you choose, how often, first and last. Choose the type of agent. The list is always of your own organization.";
     public override string? RequiredRole => null;
     public override bool NamesPeople => true;
     public override bool UsesPeriod => true;
     public override bool EmailsList => true;
-    public override IReadOnlyList<string> EmailColumns => ["Agent", "Type", "Owner", "Created or owned in your organization", "Users in your organization", "Interactions", "Last use"];
+    public override IReadOnlyList<string> EmailColumns => ["Agent", "Type", "Owner", "Users in your organization", "Interactions", "Last use"];
     public override CopilotInsights.Data.LookupKind Lookup => CopilotInsights.Data.LookupKind.None;
     protected override bool OwnOrganization => true;
     protected override (DateTime? From, DateTime? To) Period => MyPeople.Period(Ctx);
+    protected override bool OwnedOnly => true;
 }

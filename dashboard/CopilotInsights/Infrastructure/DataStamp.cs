@@ -51,6 +51,8 @@ public sealed partial class DataStamp(TenantAccessor tenants, QueryCache cache, 
         new("dash.ReportSubscription", "IF OBJECT_ID(N'dash.ReportSubscription', N'U') IS NULL SELECT N'none' ELSE SELECT CONCAT(COUNT_BIG(*), N':', CONVERT(NVARCHAR(30), MAX(UpdatedUtc), 126), N':', CHECKSUM_AGG(BINARY_CHECKSUM(*)), N':', (SELECT COUNT_BIG(*) FROM dash.ReportSubscriptionSend)) FROM dash.ReportSubscription;"),
         /* The Copilot Studio personal environments list: replaced by its nightly read or an upload on Seat groups. */
         new("dash.StudioEnvironmentLoad", "IF OBJECT_ID(N'dash.StudioEnvironmentLoad', N'U') IS NULL SELECT N'none' ELSE SELECT CONCAT(COUNT_BIG(*), N':', MAX(LoadId)) FROM dash.StudioEnvironmentLoad;"),
+        /* The agent onboarding tracker: replaced whole by its nightly read or a load of the list's file, outside a nightly run's stamp. */
+        new("dash.AgentTrackerLoad", "IF OBJECT_ID(N'dash.AgentTrackerLoad', N'U') IS NULL SELECT N'none' ELSE SELECT CONCAT(COUNT_BIG(*), N':', MAX(LoadId)) FROM dash.AgentTrackerLoad;"),
         new("dash.SuccessStory", "IF OBJECT_ID(N'dash.SuccessStory', N'U') IS NULL SELECT N'none' ELSE SELECT CONCAT(COUNT_BIG(*), N':', CONVERT(NVARCHAR(30), MAX(UpdatedUtc), 126), N':', CHECKSUM_AGG(BINARY_CHECKSUM(*)), N':', (SELECT COUNT_BIG(*) FROM dash.SuccessStorySend)) FROM dash.SuccessStory;"),
     ];
 
