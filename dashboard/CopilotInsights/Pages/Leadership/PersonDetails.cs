@@ -26,6 +26,13 @@ public sealed class PersonDetailsModel(PageServices s) : Compliance.PersonModel(
     public override CopilotInsights.Data.LookupKind Lookup => CopilotInsights.Data.LookupKind.None;
     protected override bool ComplianceItems => false;
 
+    /// <summary>
+    /// The dates My people's usage was shown with, where it was shown with dates of the viewer's own: its link carries
+    /// them, so the person's figures cover the days of the row that was opened. Without them, the period.
+    /// </summary>
+    protected override (DateTime? From, DateTime? To)? OwnDates =>
+        (Adhoc.AdhocScope.Date(Request.Query["from"].FirstOrDefault()), Adhoc.AdhocScope.Date(Request.Query["to"].FirstOrDefault())) is var (f, t) && (f is not null || t is not null) ? (f, t) : null;
+
     /// <summary>No box: the person comes from the link on My people's usage.</summary>
     protected override Panel? WhoseRecord(string? upn) => null;
 

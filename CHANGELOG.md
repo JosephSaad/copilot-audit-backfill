@@ -52,8 +52,9 @@ range reads as a period or two dates, and a person's name opens their details.
 - **Agents › Onboarding tracker check.** Where the two disagree: a row with no agent found, a name several agents
   share, a row linked by name only, an agent in production that is not on the tracker, a production stage with no
   production copy, a production copy whose stage says otherwise, a technical owner who differs or has left, an agent
-  shared with more people than the list says, and one agent on several rows. A second list gives every row with the
-  agent IDs found for it, as a CSV to paste into the list's agent ID column.
+  shared with more people than the list says, and one agent on several rows (a viewer without the whole
+  organization is given the names of the rows in their part of it, and a count of the others). A second list gives
+  every row with the agent IDs found for it, as a CSV to paste into the list's agent ID column.
 - **Agents › CoE measures.** Thirteen measures, each with its definition, the counts behind it and a link to the
   rows that make it up: qualified demand, production solutions, time to production, value defined, validated hours
   returned, validated financial value, reuse rate, reusable assets, delivery hours avoided, governance compliance,
@@ -82,6 +83,8 @@ range reads as a period or two dates, and a person's name opens their details.
   administrators too; closed in privacy mode; it can be turned off or marked Beta), every look and download is in the
   audit log with whose details they were, and it cannot be subscribed to. It leaves out what Person record keeps for
   the Compliance role: the security signals, the labeled content touched, the resources read and the record IDs.
+  When the list was shown with dates of the viewer's own, Person details opens for the same dates, so its figures
+  are the ones on the person's row; it says so above the trend, and choosing a period leaves them.
 
 ### Changed
 - **My people's agents lists only the agents a manager's people created or own.** The box that chose between
@@ -110,8 +113,9 @@ range reads as a period or two dates, and a person's name opens their details.
   organization and as a manager without it. Their speed on a large tenant was not measured; they read the tracker
   (hundreds of rows) and the agent inventory, not the interactions.
 - A viewer without the whole organization sees a tracker row only when its technical owner, its business owner or
-  its agent's owner is in their part of the organization. The line about the last load (when, how many rows) shows
-  to everyone with the Agents section.
+  its agent's owner is in their part of the organization. Where one agent is on several rows and some of them are
+  outside it, the check names the rows the viewer may see and says how many others there are, never which. The line
+  about the last load (when, how many rows) shows to everyone with the Agents section.
 - The intake form is not read: a flow that copies its fields onto the tracker row is the way in. Value, reviews and
   exceptions are edited on the list, never in AI Insights.
 - Person details and the Leadership changes were tried on a local site as two managers and an administrator. No

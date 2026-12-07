@@ -23,10 +23,13 @@ public sealed class MyPeopleModel(PageServices s) : Adhoc.UserUsageModel(s)
     protected override bool OwnOrganization => true;
     protected override (DateTime? From, DateTime? To) Period => MyPeople.Period(Ctx);
 
-    /// <summary>A person's name opens Person details, with the period, where that page is open to the viewer (not turned off, nor in beta for them).</summary>
+    /// <summary>
+    /// A person's name opens Person details, with the period, or the viewer's own dates where the list is shown with
+    /// them, so the details cover the days of the row; where that page is open to the viewer (not turned off, nor in beta for them).
+    /// </summary>
     protected override object? PersonCell(string? name, string upn) =>
         CopilotInsights.Pages.HiddenReports.IsOff(HiddenReports, PersonDetailsModel.PagePath, Viewer) ? name
-        : new Link(name ?? upn, Ctx.Url(PersonDetailsModel.PagePath, extra: "upn=" + Uri.EscapeDataString(upn)));
+        : new Link(name ?? upn, Ctx.Url(PersonDetailsModel.PagePath, extra: "upn=" + Uri.EscapeDataString(upn) + OwnDatesQuery));
 }
 
 /// <summary>What the two lists of a manager's own people share.</summary>

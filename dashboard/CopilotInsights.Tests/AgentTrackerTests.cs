@@ -239,6 +239,32 @@ public class AgentTrackerTests
         Assert.Equal(0, b.Findings.Count(f => f.Check is "not-found" or "prod-untracked"));
     }
 
+    /// <summary>
+    /// One agent on several rows, for a viewer who sees only part of the organization: the finding names the rows of
+    /// their part and counts the others, without their item, name or stage; with no row of theirs, there is no finding.
+    /// </summary>
+    [Fact]
+    public void An_agent_on_several_rows_names_only_the_rows_of_the_viewers_part()
+    {
+        var d = Data();
+        d.Items.Single(i => i.ItemId == 6).InScope = false;          // a1 is on rows 1 and 6
+        var found = Book(d).Findings.Single(f => f.Check == "several-rows");
+        Assert.Equal("a1", found.AgentId);
+        Assert.Contains("item 1 (Invoice Helper, Production)", found.Detail);
+        Assert.Contains("and 1 outside your part of the organization", found.Detail);
+        Assert.DoesNotContain("item 6", found.Detail);
+        Assert.DoesNotContain("Quarantined One", found.Detail);
+        Assert.DoesNotContain("Pilot", found.Detail);
+
+        d.Items.Single(i => i.ItemId == 1).InScope = false;
+        Assert.DoesNotContain(Book(d).Findings, f => f.Check == "several-rows");
+
+        /* Someone with the whole organization is told every row, as before. */
+        var all = Book().Findings.Single(f => f.Check == "several-rows").Detail;
+        Assert.Contains("item 1 (Invoice Helper, Production); item 6 (Quarantined One, Pilot).", all);
+        Assert.DoesNotContain("outside your part", all);
+    }
+
     [Theory]
     [InlineData("0")]
     [InlineData("61")]

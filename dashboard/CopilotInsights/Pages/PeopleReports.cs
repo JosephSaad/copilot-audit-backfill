@@ -147,6 +147,12 @@ namespace CopilotInsights.Pages.Compliance
         protected virtual (string FromWhere, object Args)? WhoQuery(string upn) =>
             ($"FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")} WHERE du.UserPrincipalName = @upn", new { upn });
 
+        /// <summary>
+        /// Dates of the viewer's own, both included, in place of the period: for a page opened from a list that was
+        /// shown with them, so the person's figures cover the same days as their row. Null: the period, as here.
+        /// </summary>
+        protected virtual (DateTime? From, DateTime? To)? OwnDates => null;
+
         /// <summary>What is said when the person is not found by <see cref="WhoQuery"/>.</summary>
         protected virtual Task<string> NotFoundAsync(string upn) =>
             Task.FromResult($"No Copilot records for {upn} among the people you can see. Check the sign-in; someone outside your part of the organization is not shown.");
@@ -205,26 +211,71 @@ SELECT du.UserKey, du.UserPrincipalName, du.DisplayName, du.Department, du.JobTi
             if (lic.Updated is not null) { d.Rows.Add(["License (license tool)", $"{lic.Sku} {lic.Status}".Trim()]); d.Rows.Add(["License read", lic.Updated]); }
             Panels.Add(new("Directory and license", d.Render(), null, "half"));
 
+            /* The days covered: the period, or dates of the viewer's own where the page takes them, read as the list
+               that gave them reads them: a blank date is open and a To before the From is the From, so every record
+               the person's row counted is counted and listed here. The trend needs a first and a last day of its own:
+               the From, or the person's first day of use in the dates where there is no From or the dates run for
+               more than two years; and the To, or the last day with records where there is no To or it is later. */
+            (DateTime Start, DateTime End)? own = null;
+            string? covered = null;
+            var ownKeys = (From: 0, To: 0);
+            if (OwnDates is { } od)
+            {
+                var asked = new Adhoc.AdhocScope("", null, false, null, null, od.From, od.To);
+                ownKeys = asked.Keys();
+                covered = asked.Dates;
+                var last = (Ctx.LastRecord ?? Ctx.End).Date;
+                var to = od.To is { } ownTo && od.From is { } before && ownTo < before ? before : od.To;
+                var end = to is { } given && given < last ? given : last;
+                var start = od.From ?? end;
+                if (end < start) end = start;
+                if (od.From is null || (end - start).Days > 730)
+                    start = (await Db.QueryAsync<DateTime?>(@"
+SELECT MIN(dd.[Date]) FROM dash.UserDay AS ud JOIN bi.DimDate AS dd ON dd.DateKey = ud.DateKey
+WHERE ud.UserKey = @key AND ud.DateKey BETWEEN @k0 AND @k1;", new { key = who.UserKey, k0 = ownKeys.From, k1 = ownKeys.To })).FirstOrDefault() is { } firstUse && firstUse <= end ? firstUse : end;
+                own = (start, end);
+            }
+            var days = own is { } ownSpan ? (ownSpan.End - ownSpan.Start).Days + 1 : Ctx.Days;
+            var daily = own is null ? Ctx.Daily : days <= 30;
+            var bucketSql = daily ? "dd.[Date]" : "dd.WeekEnding";
+            Dapper.DynamicParameters Keys()
+            {
+                var p = Ctx.Args(new { key = who.UserKey });
+                if (own is not null) { p.Add("k0", ownKeys.From); p.Add("k1", ownKeys.To); }
+                return p;
+            }
+
             /* The client asked to see one person's use over time, over 7, 14, 30, 90 days and more: by day up to 30 days,
                by week beyond, as every trend. The links are the period above, kept with the person. */
             var trend = await Db.QueryAsync<(DateTime Bucket, long Interactions, long Sessions, int Days)>($@"
-SELECT {Ctx.BucketSql("dd")}, SUM(CAST(ud.Interactions AS BIGINT)), SUM(CAST(ud.Sessions AS BIGINT)), COUNT(CASE WHEN ud.Interactions > 0 THEN 1 END)
+SELECT {bucketSql}, SUM(CAST(ud.Interactions AS BIGINT)), SUM(CAST(ud.Sessions AS BIGINT)), COUNT(CASE WHEN ud.Interactions > 0 THEN 1 END)
 FROM dash.UserDay AS ud JOIN bi.DimDate AS dd ON dd.DateKey = ud.DateKey
 WHERE ud.UserKey = @key AND ud.DateKey BETWEEN @k0 AND @k1
-GROUP BY {Ctx.BucketSql("dd")};", Ctx.Args(new { key = who.UserKey }));
-            var buckets = Buckets();
+GROUP BY {bucketSql};", Keys());
+            var buckets = own is { } ownRange ? ReportContext.Buckets(ownRange.Start, ownRange.End, days, Ctx.DrawnTo) : Buckets();
+            IReadOnlyList<string> axis = Labels();
+            if (own is not null)
+            {
+                var ownAxis = new Axis(buckets.Select(b => b.Label));
+                for (var at = 0; at < buckets.Count; at++)
+                    if (buckets[at].Partial) ownAxis.Partial.Add(at);
+                axis = ownAxis;
+            }
             long At(DateTime b, Func<(DateTime Bucket, long Interactions, long Sessions, int Days), long> f) => trend.Where(x => x.Bucket == b).Sum(f);
             var windows = string.Join(" · ", ReportContext.DayChoices.Select(n =>
-                $"<a href=\"{E(Ctx.Url(Request.Path, days: n, extra: "upn=" + Uri.EscapeDataString(who.UserPrincipalName)))}\"{(n == Ctx.Choice ? " class=\"on\"" : "")}>{E(ReportContext.ChoiceLabel(n))}</a>"));
+                $"<a href=\"{E(Ctx.Url(Request.Path, days: n, extra: "upn=" + Uri.EscapeDataString(who.UserPrincipalName)))}\"{(n == Ctx.Choice && own is null ? " class=\"on\"" : "")}>{E(ReportContext.ChoiceLabel(n))}</a>"));
+            var ownNote = covered is null ? "" : $"<p class=\"sub\">Showing your own dates, {E(covered)}, in place of the period, as the list you came from did. Choose a period to leave them.</p>";
             var activeDays = trend.Sum(x => x.Days);
-            Kpis.Add(new("Days active", Num(activeDays), $"of {Ctx.Days:#,0} in the period"));
+            Kpis.Add(new("Days active", Num(activeDays), covered is null ? $"of {Ctx.Days:#,0} in the period" : $"of {days:#,0} in your dates, {covered}"));
             Kpis.Add(new("Interactions per active day", activeDays > 0 ? $"{trend.Sum(x => x.Interactions) / (double)activeDays:#,0.0}" : "—", "on the days they used Copilot"));
             Panels.Add(new("Use over time",
-                new HtmlString($"<p class=\"sub\">Show: {windows}</p>" + Sized(Chart.Columns(Labels(), [
+                new HtmlString(ownNote + $"<p class=\"sub\">Show: {windows}</p>" + Sized(Chart.Columns(axis, [
                     new Series("Interactions", buckets.Select(b => (double?)At(b.Key, x => x.Interactions)).ToList(), 1),
                     new Series("Sessions", buckets.Select(b => (double?)At(b.Key, x => x.Sessions)).ToList(), 3),
                 ], Fmt.Count, $"{who.DisplayName ?? who.UserPrincipalName}: interactions and sessions", stacked: false))),
-                $"Interactions (a prompt and its answer) and sessions (a conversation) for this person, in every app and agent. {TrendNote}", "full"));
+                $"Interactions (a prompt and its answer) and sessions (a conversation) for this person, in every app and agent. " +
+                (own is null ? TrendNote : daily ? "Each point is a day; the two newest days of records are not drawn."
+                    : "Each point is a whole Saturday-to-Friday week, labeled by its Friday; a week the dates cover only in part is not drawn."), "full"));
 
             var sorts = new Dictionary<string, string>
             {
@@ -248,9 +299,9 @@ JOIN bi.DimApp AS a ON a.AppKey = f.AppKey
 LEFT JOIN dash.ValueName AS vn ON vn.ColumnId = 2 AND vn.Value = a.App   -- 2.7.1: the app's name
 JOIN dash.Agent AS ag ON ag.AgentKey = f.AgentKey
 WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1
-{pg.OrderAndPage()};", Ctx.Args(new { key = who.UserKey }), timeout: 300);
+{pg.OrderAndPage()};", Keys(), timeout: 300);
             pg.Total = recs.FirstOrDefault()?.TotalRows ?? 0;
-            Kpis.Add(new("Interactions in the period", Num(pg.Total), "each one a prompt from this person and Copilot's answer"));
+            Kpis.Add(new(covered is null ? "Interactions in the period" : "Interactions in your dates", Num(pg.Total), "each one a prompt from this person and Copilot's answer"));
             if (ComplianceItems)
                 Kpis.Add(new("With a security signal", Num(recs.Count(r => r.JailbreakDetected || r.PromptInjectionDetected || r.HasBlockedResource)), pg.ForExport || pg.Total <= Paging.PageSize ? null : "on this page"));
             var t = ComplianceItems

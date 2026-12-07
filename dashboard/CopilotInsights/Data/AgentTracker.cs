@@ -651,10 +651,14 @@ public sealed class TrackerBook
         var items = Data.Items.ToDictionary(i => i.ItemId);
         foreach (var (agentId, rows) in rowsOf.Where(kv => kv.Value.Count > 1).OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
         {
-            if (!rows.Any(r => items.TryGetValue(r, out var it) && it.InScope)) continue;
+            /* Only the rows of the viewer's part are named: a row whose owners are all elsewhere is counted, and no more. */
+            var mine = rows.Order().Where(r => items.TryGetValue(r, out var it) && it.InScope).ToList();
+            if (mine.Count == 0) continue;
             var a = AgentOf(agentId);
-            var named = rows.Order().Select(r => items.TryGetValue(r, out var it) ? $"item {r} ({it.AgentName}{(Filled(it.LifecycleStage) ? ", " + it.LifecycleStage!.Trim() : "")})" : $"item {r}");
-            f.Add(new("several-rows", null, a, agentId, $"Linked to {rows.Count} tracker rows: {string.Join("; ", named)}."));
+            var named = mine.Select(r => { var it = items[r]; return $"item {r} ({it.AgentName}{(Filled(it.LifecycleStage) ? ", " + it.LifecycleStage!.Trim() : "")})"; });
+            var others = rows.Count - mine.Count;
+            f.Add(new("several-rows", null, a, agentId, $"Linked to {rows.Count} tracker rows: {string.Join("; ", named)}" +
+                (others == 0 ? "." : $"; and {others} outside your part of the organization.")));
         }
         return f;
     }

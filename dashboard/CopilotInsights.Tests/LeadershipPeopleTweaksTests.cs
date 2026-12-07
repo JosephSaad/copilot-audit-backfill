@@ -250,8 +250,11 @@ public class LeadershipPeopleTweaksTests
         Assert.Contains("public override CopilotInsights.Data.LookupKind Lookup => CopilotInsights.Data.LookupKind.None;", page);
         /* The viewer is the signed-in account; the address gives only the person. */
         Assert.Contains("Viewer.Upn is not { } me ? null", page);
-        Assert.Equal(1, Count(page, "Request.Query["));
+        /* The address also gives the dates the list was shown with, and nothing else. */
+        Assert.Equal(3, Count(page, "Request.Query["));
         Assert.Contains("Request.Query[\"upn\"]", page);
+        Assert.Contains("Request.Query[\"from\"]", page);
+        Assert.Contains("Request.Query[\"to\"]", page);
         foreach (var key in new[] { "me", "manager", "viewer", "org" })
             Assert.DoesNotContain($"Request.Query[\"{key}\"]", page);
         /* The record's own page reads the person once, from the address, and nothing else of it. */
@@ -363,7 +366,7 @@ public class LeadershipPeopleTweaksTests
         Assert.Contains("protected virtual object? PersonCell(string? name, string upn) => name;", Source("Pages", "Adhoc", "UserUsage.cs"));
         Assert.Contains("t.Rows.Add([PersonCell(r.Name, r.Upn), r.Upn,", Source("Pages", "Adhoc", "UserUsage.cs"));
         var mine = Source("Pages", "Leadership", "MyPeople.cs");
-        Assert.Contains(": new Link(name ?? upn, Ctx.Url(PersonDetailsModel.PagePath, extra: \"upn=\" + Uri.EscapeDataString(upn)));", mine);
+        Assert.Contains(": new Link(name ?? upn, Ctx.Url(PersonDetailsModel.PagePath, extra: \"upn=\" + Uri.EscapeDataString(upn) + OwnDatesQuery));", mine);
         /* Only My people's usage overrides it: Ad hoc User usage shows the name as it did. */
         Assert.Equal(1, Count(mine, "PersonCell"));
         var t = new Table { Headers = ["Person", "Sign-in"] };
@@ -371,5 +374,58 @@ public class LeadershipPeopleTweaksTests
         var csv = t.ToCsv();
         Assert.Contains("Avery Morgan", csv);
         Assert.DoesNotContain("/leadership/person", csv);
+    }
+
+    /// <summary>
+    /// A list shown with dates of the viewer's own opens Person details on the same days: the link carries them and the
+    /// page reads the person's figures, trend and interactions between them. Person record takes no dates, as before.
+    /// </summary>
+    [Fact]
+    public void Person_details_follows_the_lists_own_dates_and_person_record_does_not()
+    {
+        /* The link: the dates only while they are in force. */
+        Assert.Contains("protected string OwnDatesQuery => OwnQuery(true)[(\"d=\" + Ctx.Choice.ToString(CultureInfo.InvariantCulture)).Length..];", Source("Pages", "Adhoc", "Adhoc.cs"));
+        Assert.Contains("(dates && _ownDates && Scope.From is { } f ? \"&from=\"", Source("Pages", "Adhoc", "Adhoc.cs"));
+
+        /* The page: from and to in the address, one of them enough; neither, the period. */
+        Assert.Null(Get(Model<CopilotInsights.Pages.Leadership.PersonDetailsModel>("?upn=a%40contoso.com&d=30"), "OwnDates"));
+        Assert.Equal(((DateTime?)new DateTime(2026, 10, 1), (DateTime?)new DateTime(2026, 10, 31)),
+            (((DateTime?, DateTime?)?)Get(Model<CopilotInsights.Pages.Leadership.PersonDetailsModel>("?upn=a%40contoso.com&from=2026-10-01&to=2026-10-31"), "OwnDates"))!.Value);
+        Assert.Equal(((DateTime?)new DateTime(2026, 10, 1), (DateTime?)null),
+            (((DateTime?, DateTime?)?)Get(Model<CopilotInsights.Pages.Leadership.PersonDetailsModel>("?upn=a%40contoso.com&from=2026-10-01"), "OwnDates"))!.Value);
+        Assert.Null(Get(Model<CopilotInsights.Pages.Leadership.PersonDetailsModel>("?upn=a%40contoso.com&from=yesterday"), "OwnDates"));
+        /* Person record never takes them, whatever the address says. */
+        Assert.Null(Get(Model<CopilotInsights.Pages.Compliance.PersonModel>("?upn=a%40contoso.com&from=2026-10-01&to=2026-10-31"), "OwnDates"));
+
+        var record = Source("Pages", "PeopleReports.cs");
+        Assert.Contains("protected virtual (DateTime? From, DateTime? To)? OwnDates => null;", record);
+        /* Both queries read between the same keys, and the dates replace the period's: the keys the list itself
+           reads between for those dates (a blank one open, a To before the From taken as the From), so the person's
+           figures are their row's. Nothing about the person (when they were first loaded, say) narrows them. */
+        Assert.Contains("var asked = new Adhoc.AdhocScope(\"\", null, false, null, null, od.From, od.To);", record);
+        Assert.Contains("ownKeys = asked.Keys();", record);
+        Assert.Contains("if (own is not null) { p.Add(\"k0\", ownKeys.From); p.Add(\"k1\", ownKeys.To); }", record);
+        Assert.Equal(2, Count(record, "Keys());") + Count(record, "Keys(), timeout: 300);"));
+        Assert.DoesNotContain("FirstSeenUtc.Date", record);
+        var keys = new CopilotInsights.Pages.Adhoc.AdhocScope("", null, false, null, null, new DateTime(2026, 10, 1), new DateTime(2026, 10, 20));
+        Assert.Equal((20261001, 20261020), keys.Keys());
+        Assert.Equal((20261001, 20261001), (keys with { To = new DateTime(2026, 9, 1) }).Keys());
+        Assert.Equal((19000101, 20261020), (keys with { From = null }).Keys());
+        Assert.Equal((20261001, 99991231), (keys with { To = null }).Keys());
+        Assert.Contains("Showing your own dates, {E(covered)}, in place of the period", record);
+    }
+
+    /// <summary>The trend's points for dates of one's own: days up to 30 of them, whole weeks beyond, as for a period.</summary>
+    [Fact]
+    public void The_trends_points_for_a_range_of_days()
+    {
+        var october = ReportContext.Buckets(new(2026, 10, 1), new(2026, 10, 31), 31, new(2026, 12, 1));
+        Assert.All(october, b => Assert.StartsWith("w/e ", b.Label));
+        Assert.True(october[0].Partial);                                   // the week ending 2 October starts in September
+        Assert.Contains(october, b => !b.Partial);
+        var week = ReportContext.Buckets(new(2026, 10, 1), new(2026, 10, 7), 7, new(2026, 10, 5));
+        Assert.Equal(7, week.Count);
+        Assert.Equal(["1 Oct", "7 Oct"], [week[0].Label, week[6].Label]);
+        Assert.Equal(2, week.Count(b => b.Partial));                       // the days after the last drawn day
     }
 }
