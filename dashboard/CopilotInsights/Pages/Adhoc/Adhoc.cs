@@ -220,7 +220,7 @@ CREATE INDEX IX_people_Key ON #people (UserKey);";
         Scope = new AdhocScope(AdhocScope.ByManager, me, false, null, null, _ownDates ? from : Period.From, _ownDates ? to : Period.To);
         Panels.Add(new("Time range", new HtmlString(OwnForm()),
             "The list is always of your own organization: everyone who reports to you, at any depth, in the directory as it stands today. " +
-            "Choose a period (the last 7, 14, 30, 90, 180, 365 or 730 days, or all the data), which ends on the latest day loaded; or give dates of your own, both days included, which are then used in place of the period. " +
+            "Choose a period (the last 7, 14, 30, 90, 180, 365 or 730 days, or all the data), which ends on the latest day loaded; or give dates of your own, both days included, which are then used in place of the period, and the Period box shows " + OwnDatesChoice + ". " +
             "By email (Email me this report) the list covers the period, as it stands at each send; dates of your own are not kept."));
         var (k0, k1) = Scope.Keys();
         return (PeopleSql(ManagerFill), new Dapper.DynamicParameters(new { a0 = k0, a1 = k1, endKey = Ctx.EndKey, mgr = me, self = 0 }), "your organization");
@@ -231,12 +231,24 @@ CREATE INDEX IX_people_Key ON #people (UserKey);";
         (dates && _ownDates && Scope.From is { } f ? "&from=" + f.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "") +
         (dates && _ownDates && Scope.To is { } t ? "&to=" + t.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "");
 
-    /// <summary>The time range and the page's own filters, for the viewer's own organization: no box says whose.</summary>
+    /// <summary>The viewer's own dates as query values ("&amp;from=...&amp;to=..."), for a link to a page that follows them; empty while the period is in force.</summary>
+    protected string OwnDatesQuery => OwnQuery(true)[("d=" + Ctx.Choice.ToString(CultureInfo.InvariantCulture)).Length..];
+
+    /// <summary>The empty first choice of the Period box: the viewer's own dates, beside it, are in force.</summary>
+    public const string OwnDatesChoice = "Your own dates";
+
+    /// <summary>
+    /// The time range and the page's own filters, for the viewer's own organization: no box says whose. A period or
+    /// two dates of the viewer's own, one or the other: "or" between them, and the Period box shows its empty choice
+    /// while the dates are in force. With script, choosing a period clears the dates and giving both dates empties the
+    /// period (site.js, form[data-period-or]); without it the dates win when given, and an empty period is the default one.
+    /// </summary>
     string OwnForm()
     {
-        var periods = ReportContext.DayChoices.Select(d => (d.ToString(CultureInfo.InvariantCulture), ReportContext.ChoiceLabel(d)));
-        return $"<form class=\"admin\" method=\"get\" action=\"{E(Ctx.PathBase + Request.Path)}\">" +
-            Select("d", "Period", periods, Ctx.Choice.ToString(CultureInfo.InvariantCulture)) +
+        var periods = ReportContext.DayChoices.Select(d => (d.ToString(CultureInfo.InvariantCulture), ReportContext.ChoiceLabel(d))).Prepend(("", OwnDatesChoice));
+        return $"<form class=\"admin\" method=\"get\" action=\"{E(Ctx.PathBase + Request.Path)}\" data-period-or>" +
+            Select("d", "Period", periods, _ownDates ? "" : Ctx.Choice.ToString(CultureInfo.InvariantCulture)) +
+            "<span class=\"or\">or</span>" +
             Input("from", "From", _ownDates ? Scope.From?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null, 10, "date") +
             Input("to", "To", _ownDates ? Scope.To?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null, 10, "date") +
             OwnBoxes() + "<button class=\"btn\" type=\"submit\">Show</button></form>" +

@@ -4,6 +4,123 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.6] - 2026-12-07
+
+The center of excellence's agent onboarding tracker, read into AI Insights, and four changes to Leadership's lists
+of a manager's own people. Where the center of excellence keeps a SharePoint list of the agents it onboards, the
+nightly run can now read it, link each row to every copy of its agent, and report on it: a registry of onboarded
+agents, a check of where the list and the tenant disagree, and the center of excellence's 13 measures. The list stays
+the place people edit; AI Insights only reads it. A script adds the columns the read looks for to the list. In
+Leadership, two cards change places, My people's agents lists only what a manager's people created or own, the time
+range reads as a period or two dates, and a person's name opens their details.
+
+**Install over 3.9.3, 3.9.4 or 3.9.5** (the change bundle runs from v3.9.3, so it serves all three):
+1. On the job server, where the bundle is split, run `.\Install-CopilotAudit.ps1 -SqlServer <server> -Dashboard`
+   once (with `-Database`, `-LicenseDatabase`, `-ActivityDatabase` and `-TrustServerCertificate` as before). It adds
+   seven tables for the tracker (`dash.AgentTracker`, `dash.AgentTrackerAgent`, `dash.AgentTrackerControl`,
+   `dash.AgentReuseAsset`, `dash.AgentTrackerLoad`, `dash.AgentTrackerColumn`, `dash.AgentTrackerControlColumn`) and
+   nine settings. No table is changed, nothing rebuilt.
+2. Build and deploy the dashboard to every web server (docs\BUILD-FROM-SOURCE.md). The Workbench's database and
+   worker are not touched.
+3. Optional, to read the tracker: add the columns to the list (`.\tools\Add-AgentTrackerColumns.ps1 -SiteUrl <site>
+   -List <list> -WhatIf`, then without `-WhatIf`); give the agent workbook's app read access to the tracker's site
+   (SharePoint `Sites.Selected`, read); name `AgentTrackerSiteUrl` and `AgentTrackerList` (and
+   `AgentTrackerAssetList` for the reuse catalog) in `copilot-audit.settings.psd1`; then map the list's columns and
+   set the rules on Admin › Agent tracker. Until the settings name a list the nightly run is as it was, and the three
+   new pages say the tracker has not been loaded.
+
+### Added
+- **The agent onboarding tracker, read each night.** `tools\Import-AgentTracker.ps1` reads the SharePoint list (as
+  the agent workbook's app, or one of its own) into `dash.AgentTracker`, with each row's review answers and the reuse
+  catalog list beside it. It runs after the agent workbook, as an optional step: a failure is recorded and the run
+  goes on. The copy is replaced whole in one transaction, and a list that suddenly shrinks is refused
+  (`AgentTrackerMaxDropPercent`, `-AllowDrop`). The list's columns are found by display name, so a renamed column is
+  fixed on a page and read the next night; a mapped column the list does not have is left empty and named in the
+  load's record. Where SharePoint cannot be read, `-Path` loads the list's CSV export. Nothing is ever written to the
+  list.
+- **A row links to every copy of its agent.** Onboarding copies an agent from one environment to the next (personal,
+  development, then production), and each copy has its own agent ID. A row links to every copy found in the agent
+  inventory: by the IDs in its agent ID column (one or several, one on each line), else by its name in each
+  environment, with the owner where two agents share the name. Where a name is still shared, the row links to none
+  and is listed for the center of excellence to settle. The copy that counts for status, people and the production
+  checks is the one in an environment named as production on Admin › Agent tracker, else the one the agent workbook
+  lists as in production.
+- **Agents › Agent registry.** One line for each onboarded agent: the tracker's columns (owners, business area, use
+  case, category, lifecycle stage, dates, value, reviews, next action, exceptions) beside what the tenant shows (the
+  agent's ID, environment, owner, status, people and copies), with agents in the inventory that are not on the
+  tracker. Filters, search, sorting and CSV.
+- **Agents › Onboarding tracker check.** Where the two disagree: a row with no agent found, a name several agents
+  share, a row linked by name only, an agent in production that is not on the tracker, a production stage with no
+  production copy, a production copy whose stage says otherwise, a technical owner who differs or has left, an agent
+  shared with more people than the list says, and one agent on several rows (a viewer without the whole
+  organization is given the names of the rows in their part of it, and a count of the others). A second list gives
+  every row with the agent IDs found for it, as a CSV to paste into the list's agent ID column.
+- **Agents › CoE measures.** Thirteen measures, each with its definition, the counts behind it and a link to the
+  rows that make it up: qualified demand, production solutions, time to production, value defined, validated hours
+  returned, validated financial value, reuse rate, reusable assets, delivery hours avoided, governance compliance,
+  governance exceptions, overdue lifecycle reviews and ownership coverage. A measure whose column is not read yet
+  says *Not recorded yet* instead of a zero. The list a measure opens repeats the measure's figure and how it is
+  worked out above its rows.
+- **Admin › Agent tracker** (under Settings). The last load; which list column each of the 34 fields is read from;
+  the review columns and which are required for governance compliance; and the rules of the measures and the checks:
+  the answers that count a review as met, the review that makes a row qualified, the stages that mean production and
+  that close a row, the production environments, the categories left out of value and reuse, the months between
+  reviews, and the reuse catalog's approved statuses and columns. Every save is in the audit log. No SQL by hand.
+- **`tools\Add-AgentTrackerColumns.ps1`.** Adds to the SharePoint list the columns the read looks for and the list
+  does not have: the agent ID, the business owner, the intake and production dates, then the value, reuse, review,
+  action and exception columns, 23 in all. `-Priority 1`, `2` or `3` chooses how many; `-AssetList` makes *Reused
+  Asset* a lookup to the reuse catalog; `-BenefitTypeChoice`, `-NextActionChoice` and `-GovernanceStatusChoice` take
+  the list's own choices; `-WhatIf` lists what it would add. It only adds: a column already on the list by display
+  name is left as it is, and nothing is renamed, changed or removed. It is run by someone who may change the list's
+  settings (PnP PowerShell, signed in through the organization's app registration, or as an app with a
+  certificate); the nightly read's app has read access only.
+- **Leadership › Person details.** A name on My people's usage opens that person's details: the directory and
+  license record, days active, interactions a day active and in the period, use over time, and each interaction with
+  when, its app, its agent and whether it searched the web. There is no box to type a name: the person comes from the
+  link and must report to the viewer, at any depth, in the directory as it stands today (checked for the signed-in
+  account, never a value from the address). Anyone else, a sign-in that does not exist and the viewer themself get
+  the same refusal. It is open as the two lists are (Leadership with *Show the lists that name people* ticked,
+  administrators too; closed in privacy mode; it can be turned off or marked Beta), every look and download is in the
+  audit log with whose details they were, and it cannot be subscribed to. It leaves out what Person record keeps for
+  the Compliance role: the security signals, the labeled content touched, the resources read and the record IDs.
+  When the list was shown with dates of the viewer's own, Person details opens for the same dates, so its figures
+  are the ones on the person's row; it says so above the trend, and choosing a period leaves them.
+
+### Changed
+- **My people's agents lists only the agents a manager's people created or own.** The box that chose between
+  created, owned and used is gone, `rel` in the address is ignored, and the column that told the two apart is gone
+  from the page, its CSV and its email. Its cards are Agents and Interactions. Ad hoc reporting's Agent usage keeps
+  all its choices and cards.
+- **The cards of User usage: *Licensed, no use* and *No use* have changed places.** *Licensed, no use* is now third
+  and *No use* fifth, on My people's usage and on Ad hoc reporting's User usage, which share them.
+- **A period or two dates.** On the Ad hoc and Leadership lists the time range shows *or* between Period and From /
+  To. Filling both dates empties Period, which then shows *Your own dates*; choosing a period clears the dates.
+  Without script the dates win, as before, and an empty period is the default period.
+- **A headline figure can carry its own help.** The registry and the measures use it for a definition next to a
+  note; no other page changes.
+
+### Known limits
+- Not run on IIS, behind a load balancer, with Entra sign-in or on the client's data.
+- **The read from SharePoint was not run**: there is no SharePoint list on the build PC. The loader was tested from
+  the list's CSV export into SQL Server (the linking, the load's record, the refusal of a list that shrank), and its
+  SharePoint call follows the agent workbook's. The first nightly read on the client's list is the first real one;
+  Admin › Agent tracker shows what it found, and a failure leaves the run going.
+- **`Add-AgentTrackerColumns.ps1` was not run against a list.** Its 23 column definitions and its plan (what is
+  skipped, what is added, a clashing internal name) are tested; the adding itself is PnP's `Add-PnPFieldFromXml`.
+  Run it with `-WhatIf` first.
+- The three tracker pages were tried on a demo database of 24 tracker rows: the 13 measures matched figures worked
+  out by hand and every measure's link opened a list of the same count, as an administrator with the whole
+  organization and as a manager without it. Their speed on a large tenant was not measured; they read the tracker
+  (hundreds of rows) and the agent inventory, not the interactions.
+- A viewer without the whole organization sees a tracker row only when its technical owner, its business owner or
+  its agent's owner is in their part of the organization. Where one agent is on several rows and some of them are
+  outside it, the check names the rows the viewer may see and says how many others there are, never which. The line
+  about the last load (when, how many rows) shows to everyone with the Agents section.
+- The intake form is not read: a flow that copies its fields onto the tracker row is the way in. Value, reviews and
+  exceptions are edited on the list, never in AI Insights.
+- Person details and the Leadership changes were tried on a local site as two managers and an administrator. No
+  email of the changed lists was sent; privacy mode closing Person details is covered by tests.
+
 ## [3.9.5] - 2026-12-07
 
 Lists by email, two lists for managers, and three smaller things. The Copilot Seat Management reports can be

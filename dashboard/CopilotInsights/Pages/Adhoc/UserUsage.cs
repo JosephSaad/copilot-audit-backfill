@@ -29,6 +29,9 @@ public class UserUsageModel(PageServices s) : AdhocPage(s)
         ["days"] = "ActiveDays DESC, Name, Upn", ["first"] = "FirstKey, Name, Upn", ["last"] = "LastKey DESC, Name, Upn",
     };
 
+    /// <summary>A person's name in the list: plain text here; a page built on this one may link it (a link is plain text in the CSV).</summary>
+    protected virtual object? PersonCell(string? name, string upn) => name;
+
     sealed class Totals
     {
         public int People { get; set; }
@@ -104,9 +107,9 @@ WHERE (@q IS NULL OR Name LIKE @q OR Upn LIKE @q OR Department LIKE @q)
         string Open(string extra) => Link(extra, "usage", "license");
         Kpis.Add(new("People", Num(t0.People), scope.Label, Href: Link(null, "usage", "license", "s")));
         Kpis.Add(new("Used Copilot", Num(t0.Used), $"{Pct(Ratio(t0.Used, t0.People))} of them, {Scope.Dates}", Href: Open("usage=used")));
-        Kpis.Add(new("No use", Num(t0.People - t0.Used), Scope.Dates, t0.People > t0.Used ? "warn" : null, Open("usage=none")));
-        Kpis.Add(new("Licensed today", Num(t0.Licensed), "holding a Microsoft 365 Copilot license on the latest day loaded", Href: Open("license=licensed")));
         Kpis.Add(new("Licensed, no use", Num(t0.LicensedNoUse), $"holding a license today and no use {Scope.Dates}", t0.LicensedNoUse > 0 ? "warn" : null, Open("license=licensed&usage=none")));
+        Kpis.Add(new("Licensed today", Num(t0.Licensed), "holding a Microsoft 365 Copilot license on the latest day loaded", Href: Open("license=licensed")));
+        Kpis.Add(new("No use", Num(t0.People - t0.Used), Scope.Dates, t0.People > t0.Used ? "warn" : null, Open("usage=none")));
         Kpis.Add(new("Interactions", Num(t0.Interactions), $"{t0.ChatInteractions:#,0} in Copilot Chat, {t0.PremiumInteractions:#,0} premium", Href: Link("usage=used&s=n", "usage", "license", "s")));
         Kpis.Add(new("Sessions", Num(t0.Sessions), Scope.Dates, Href: Link("usage=used&s=sessions", "usage", "license", "s")));
 
@@ -120,7 +123,7 @@ WHERE (@q IS NULL OR Name LIKE @q OR Upn LIKE @q OR Department LIKE @q)
                          new HashSet<int> { 6, 7, 8, 9, 10, 11, 13 }),
         };
         foreach (var r in rows)
-            t.Rows.Add([r.Name, r.Upn, r.Department, r.Manager, r.Enabled switch { true => "Enabled", false => "Disabled", _ => "Not in the directory" },
+            t.Rows.Add([PersonCell(r.Name, r.Upn), r.Upn, r.Department, r.Manager, r.Enabled switch { true => "Enabled", false => "Disabled", _ => "Not in the directory" },
                         r.Licensed ? "Yes" : "No", r.Interactions, r.ChatInteractions, r.PremiumInteractions, r.Sessions, r.MultiTurnSessions, r.ActiveDays,
                         Day(r.FirstKey), Day(r.LastKey)]);
         CsvTable = t;

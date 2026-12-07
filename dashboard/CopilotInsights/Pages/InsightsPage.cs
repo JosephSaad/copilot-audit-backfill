@@ -9,7 +9,11 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace CopilotInsights.Pages;
 
 /// <summary>A headline figure; Href is the report with the detail behind it, which the figure links to.</summary>
-public sealed record Kpi(string Label, string Value, string? Note = null, string? Tone = null, string? Href = null, KpiWhy? Why = null);
+/// <param name="Tip">
+/// What the figure is, behind its information icon, where the note must stay on the card beside it (a measure's
+/// definition, and its numerator and denominator on the card). Null: the note goes behind the icon when it is words.
+/// </param>
+public sealed record Kpi(string Label, string Value, string? Note = null, string? Tone = null, string? Href = null, KpiWhy? Why = null, string? Tip = null);
 
 /// <summary>
 /// How a figure is worked out: its formula with the values in it, and the assumptions it rests on, each with its

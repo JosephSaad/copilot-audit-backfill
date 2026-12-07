@@ -43,8 +43,8 @@ public static class AdminMenu
             [Page("/admin/directory"), Page("/admin/reference"), Page("/admin/values"), Page("/admin/classifications"), Page("/admin/training")]),
         new("Email and alerts", "How email is sent, who hears about what, the digests, and the scheduled extracts.",
             [Page("/admin/email"), Page("/admin/notifications"), Page("/admin/extracts")]),
-        new("Settings", "Targets and assumptions, privacy and retention, the reports shown, and the seat management settings.",
-            [Page("/admin/assumptions"), Page("/admin/privacy"), Page("/admin/reports"), new("Seat management settings", W + "/Settings", W + "/Settings")]),
+        new("Settings", "Targets and assumptions, privacy and retention, the reports shown, the agent tracker, and the seat management settings.",
+            [Page("/admin/assumptions"), Page("/admin/privacy"), Page("/admin/reports"), Page("/admin/agent-tracker"), new("Seat management settings", W + "/Settings", W + "/Settings")]),
         /* Hierarchy mapping stays with the seat reports: the people who read those open it, and they are not administrators. */
         new("Seat management setup", "The seat groups; with the whole Workbench, its RACI, workflows, service levels, notices, connections, intake and wording too.",
             [new("Seat groups", W + "/SeatGroups", W + "/SeatGroups"),

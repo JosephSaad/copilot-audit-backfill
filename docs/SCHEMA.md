@@ -2,7 +2,7 @@
 
 Every table and view copilot-audit-backfill 2.3.0 creates in SQL Server, column by column, and the script behind each. Generated from the metadata of copies of the lab's Copilot and license-event databases upgraded by the 2.3.0 installer (27 September 2026), with the notes the scripts' DDL carries. Types are SQL Server's; **no** under Null means NOT NULL.
 
-157 tables (plus 2 left over from 1.x), 40 views, 1873 columns, from 22 scripts.
+164 tables (plus 2 left over from 1.x), 40 views, 1947 columns, from 22 scripts.
 
 **Compatibility.** From 2.6.3, a release adds to this schema and takes nothing away. No table, view, procedure, column, parameter or grant to a role is dropped or renamed; a column keeps its type or widens it; a view keeps its columns in their places, with new ones after them; and a new column or parameter never has to be given. A report or query written against one release runs against the next, and installing over a database in use loses nothing. Every build is checked against the last release's schema, and by installing over 2.6.2 and over the last release ([tools/dev/README.md](../tools/dev/README.md#schema-compatibility)). What replaces something is added beside it, and the old one is marked as replaced here.
 
@@ -25,7 +25,7 @@ Every table and view copilot-audit-backfill 2.3.0 creates in SQL Server, column 
 - [bi: dimensions](#bi-dimensions): [`bi.DimDate`](#bidimdate), [`bi.DimUser`](#bidimuser), [`bi.DimApp`](#bidimapp), [`bi.DimAgent`](#bidimagent), [`bi.DimModel`](#bidimmodel), [`bi.DimSku`](#bidimsku), [`bi.DimLicenseStatus`](#bidimlicensestatus), [`bi.DimLicenseType`](#bidimlicensetype), [`bi.DimSensitivityLabel`](#bidimsensitivitylabel), [`bi.DimFileType`](#bidimfiletype), [`bi.DimResourceType`](#bidimresourcetype), [`bi.DimResourceAction`](#bidimresourceaction), [`bi.DimSite`](#bidimsite)
 - [bi: facts and refresh log](#bi-facts-and-refresh-log): [`bi.FactInteraction`](#bifactinteraction), [`bi.FactSession`](#bifactsession), [`bi.FactLicenseChange`](#bifactlicensechange), [`bi.FactLicensedDay`](#bifactlicensedday), [`bi.FactAccessedResource`](#bifactaccessedresource), [`bi.FactAgentEvent`](#bifactagentevent), [`bi.RebuildInProgress`](#birebuildinprogress), [`bi.RefreshRun`](#birefreshrun)
 - [bi: views Power BI imports](#bi-views-power-bi-imports): [`bi.Interactions`](#biinteractions), [`bi.Sessions`](#bisessions), [`bi.LicenseChanges`](#bilicensechanges), [`bi.LicensedDays`](#bilicenseddays), [`bi.Calendar`](#bicalendar), [`bi.Users`](#biusers), [`bi.Apps`](#biapps), [`bi.Agents`](#biagents), [`bi.Models`](#bimodels), [`bi.Skus`](#biskus), [`bi.LicenseStatuses`](#bilicensestatuses), [`bi.AccessedResources`](#biaccessedresources), [`bi.LicenseTypes`](#bilicensetypes), [`bi.SensitivityLabels`](#bisensitivitylabels), [`bi.ResourceTypes`](#biresourcetypes), [`bi.FileTypes`](#bifiletypes), [`bi.ResourceActions`](#biresourceactions), [`bi.Sites`](#bisites), [`bi.AgentEvents`](#biagentevents), [`bi.OrgSecurity`](#biorgsecurity), [`bi.ValueNames`](#bivaluenames), [`bi.LicensePool`](#bilicensepool), [`bi.DepartmentWeek`](#bidepartmentweek), [`bi.UseCases`](#biusecases), [`bi.JobFamilies`](#bijobfamilies), [`bi.EventMarkers`](#bieventmarkers)
-- [dash: the Copilot Insights dashboard](#dash-the-copilot-insights-dashboard): [`dash.Setting`](#dashsetting), [`dash.CostPrice`](#dashcostprice), [`dash.CostSuite`](#dashcostsuite), [`dash.SkuName`](#dashskuname), [`dash.CopilotSuiteOnly`](#dashcopilotsuiteonly), [`dash.CopilotSuiteHolder`](#dashcopilotsuiteholder), [`dash.WorkbenchDirectory`](#dashworkbenchdirectory), [`dash.RoleGrant`](#dashrolegrant), [`dash.AccessProfile`](#dashaccessprofile), [`dash.AccessProfileRole`](#dashaccessprofilerole), [`dash.ProfileGrant`](#dashprofilegrant), [`dash.RoleConversion`](#dashroleconversion), [`dash.AgentAlias`](#dashagentalias), [`dash.SensitivityLabel`](#dashsensitivitylabel), [`dash.AuditLog`](#dashauditlog), [`dash.Person`](#dashperson), [`dash.OrgClosure`](#dashorgclosure), [`dash.UserDay`](#dashuserday), [`dash.FlaggedInteraction`](#dashflaggedinteraction), [`dash.ResourceDay`](#dashresourceday), [`dash.AgentUse`](#dashagentuse), [`dash.UserWeek`](#dashuserweek), [`dash.UserPeriod`](#dashuserperiod), [`dash.AdoptionDay`](#dashadoptionday), [`dash.UserActivity`](#dashuseractivity), [`dash.UserItemDay`](#dashuseritemday), [`dash.UserItemWeek`](#dashuseritemweek), [`dash.UserItemPeriod`](#dashuseritemperiod), [`dash.SitePerson`](#dashsiteperson), [`dash.HeldDay`](#dashheldday), [`dash.CreditUseDay`](#dashcredituseday), [`dash.CreditUsePeriod`](#dashcredituseperiod), [`dash.ReadMix`](#dashreadmix), [`dash.ReadMixPeriod`](#dashreadmixperiod), [`dash.ResourceItem`](#dashresourceitem), [`dash.ResourcePeriod`](#dashresourceperiod), [`dash.SiteReader`](#dashsitereader), [`dash.SessionSpan`](#dashsessionspan), [`dash.SuccessStory`](#dashsuccessstory), [`dash.SuccessStorySend`](#dashsuccessstorysend), [`dash.ReportSubscription`](#dashreportsubscription), [`dash.ReportSubscriptionSend`](#dashreportsubscriptionsend), [`dash.RefreshRun`](#dashrefreshrun), [`dash.AgentInventory`](#dashagentinventory), [`dash.AgentChildLink`](#dashagentchildlink), [`dash.AgentInventoryRun`](#dashagentinventoryrun), [`dash.Agent`](#dashagent)
+- [dash: the Copilot Insights dashboard](#dash-the-copilot-insights-dashboard): [`dash.Setting`](#dashsetting), [`dash.CostPrice`](#dashcostprice), [`dash.CostSuite`](#dashcostsuite), [`dash.SkuName`](#dashskuname), [`dash.CopilotSuiteOnly`](#dashcopilotsuiteonly), [`dash.CopilotSuiteHolder`](#dashcopilotsuiteholder), [`dash.WorkbenchDirectory`](#dashworkbenchdirectory), [`dash.RoleGrant`](#dashrolegrant), [`dash.AccessProfile`](#dashaccessprofile), [`dash.AccessProfileRole`](#dashaccessprofilerole), [`dash.ProfileGrant`](#dashprofilegrant), [`dash.RoleConversion`](#dashroleconversion), [`dash.AgentAlias`](#dashagentalias), [`dash.SensitivityLabel`](#dashsensitivitylabel), [`dash.AuditLog`](#dashauditlog), [`dash.Person`](#dashperson), [`dash.OrgClosure`](#dashorgclosure), [`dash.UserDay`](#dashuserday), [`dash.FlaggedInteraction`](#dashflaggedinteraction), [`dash.ResourceDay`](#dashresourceday), [`dash.AgentUse`](#dashagentuse), [`dash.UserWeek`](#dashuserweek), [`dash.UserPeriod`](#dashuserperiod), [`dash.AdoptionDay`](#dashadoptionday), [`dash.UserActivity`](#dashuseractivity), [`dash.UserItemDay`](#dashuseritemday), [`dash.UserItemWeek`](#dashuseritemweek), [`dash.UserItemPeriod`](#dashuseritemperiod), [`dash.SitePerson`](#dashsiteperson), [`dash.HeldDay`](#dashheldday), [`dash.CreditUseDay`](#dashcredituseday), [`dash.CreditUsePeriod`](#dashcredituseperiod), [`dash.ReadMix`](#dashreadmix), [`dash.ReadMixPeriod`](#dashreadmixperiod), [`dash.ResourceItem`](#dashresourceitem), [`dash.ResourcePeriod`](#dashresourceperiod), [`dash.SiteReader`](#dashsitereader), [`dash.SessionSpan`](#dashsessionspan), [`dash.SuccessStory`](#dashsuccessstory), [`dash.SuccessStorySend`](#dashsuccessstorysend), [`dash.ReportSubscription`](#dashreportsubscription), [`dash.ReportSubscriptionSend`](#dashreportsubscriptionsend), [`dash.RefreshRun`](#dashrefreshrun), [`dash.AgentInventory`](#dashagentinventory), [`dash.AgentChildLink`](#dashagentchildlink), [`dash.AgentInventoryRun`](#dashagentinventoryrun), [`dash.Agent`](#dashagent), [`dash.AgentTracker`](#dashagenttracker), [`dash.AgentTrackerAgent`](#dashagenttrackeragent), [`dash.AgentTrackerControl`](#dashagenttrackercontrol), [`dash.AgentReuseAsset`](#dashagentreuseasset), [`dash.AgentTrackerLoad`](#dashagenttrackerload), [`dash.AgentTrackerColumn`](#dashagenttrackercolumn), [`dash.AgentTrackerControlColumn`](#dashagenttrackercontrolcolumn)
 - [dash: operations (2.3.0)](#dash-operations-230): [`dash.Secret`](#dashsecret), [`dash.Subscription`](#dashsubscription), [`dash.NotificationLog`](#dashnotificationlog), [`dash.AlertState`](#dashalertstate), [`dash.Target`](#dashtarget), [`dash.TimeSaving`](#dashtimesaving), [`dash.TrainingAttendance`](#dashtrainingattendance), [`dash.ValueName`](#dashvaluename), [`dash.FlagCase`](#dashflagcase), [`dash.DigestPreference`](#dashdigestpreference), [`dash.DigestSend`](#dashdigestsend), [`dash.LicenseAction`](#dashlicenseaction), [`dash.LicenseContract`](#dashlicensecontract), [`dash.SavedView`](#dashsavedview), [`dash.NonHumanException`](#dashnonhumanexception), [`dash.Reservation`](#dashreservation), [`dash.ReservationRate`](#dashreservationrate), [`dash.TechnologyAllocation`](#dashtechnologyallocation), [`dash.ReservationSnapshot`](#dashreservationsnapshot), [`dash.CreditRoute`](#dashcreditroute), [`dash.CreditChargeSnapshot`](#dashcreditchargesnapshot), [`dash.CreditCommitment`](#dashcreditcommitment), [`dash.TokenRoute`](#dashtokenroute), [`dash.SpendLimit`](#dashspendlimit), [`dash.SpendLimitSnapshot`](#dashspendlimitsnapshot), [`dash.AgentPolicyRule`](#dashagentpolicyrule), [`dash.AgentAction`](#dashagentaction), [`dash.JobFamilyRule`](#dashjobfamilyrule), [`dash.UseCaseRule`](#dashusecaserule), [`dash.EventMarker`](#dasheventmarker), [`dash.Extract`](#dashextract), [`dash.SavingLedger`](#dashsavingledger), [`dash.GitHubIdentityMap`](#dashgithubidentitymap)
 - [Left over from 1.x](#left-over-from-1x)
 
@@ -4279,6 +4279,175 @@ The workbook's sheets themselves are loaded as they come into `dbo.AgentInventor
 | 8 | `InventoryAgentId` | nvarchar(100) | yes |  | the agent's dash.AgentInventory row (2.5.6) |
 | 9 | `IsShared` | bit | yes |  | (2.5.6) |
 | 10 | `InProduction` | bit | yes |  | (2.5.6) |
+
+### dash.AgentTracker
+
+*Table.* The agent onboarding tracker (3.9.6): a copy of the center of excellence's SharePoint list of the agents it onboards, a row for each list item, replaced whole by each read (`tools\Import-AgentTracker.ps1`). People edit the list; nothing here is written back. Agents › Agent registry, Onboarding tracker check and CoE measures read it.
+
+**Script** `Create-CopilotDashboardSchema.sql` · **In** Copilot database
+
+| # | Column | Type | Null | Default / key | Notes |
+|--:|---|---|---|---|---|
+| 1 | `ItemId` | int | **no** | **PK** | the list item's ID |
+| 2 | `AgentName` | nvarchar(400) | yes |  |  |
+| 3 | `TrackerAgentId` | nvarchar(2000) | yes |  | the list's agent ID column as it is: one ID, or several, one for each copy of the agent |
+| 4 | `Environment` | nvarchar(400) | yes |  | the platform or environment the list names |
+| 5 | `TechnicalOwner` | nvarchar(256) | yes |  | a sign-in, lowercased, where the list holds a person |
+| 6 | `BusinessOwner` | nvarchar(256) | yes |  |  |
+| 7 | `BusinessArea` | nvarchar(200) | yes |  |  |
+| 8 | `UseCase` | nvarchar(2000) | yes |  |  |
+| 9 | `Category` | nvarchar(200) | yes |  |  |
+| 10 | `LifecycleStage` | nvarchar(100) | yes |  | the list's own stage values; Admin › Agent tracker says which mean production and which close a row |
+| 11 | `Wave` | nvarchar(100) | yes |  |  |
+| 12 | `AssignedTo` | nvarchar(256) | yes |  |  |
+| 13 | `SharedUsers` | int | yes |  | the number of people the list says it is shared with |
+| 14 | `QualifiedIntakeDate` | date | yes |  |  |
+| 15 | `ProductionDate` | date | yes |  |  |
+| 16 | `ExpectedHours` | decimal(19,2) | yes |  | expected value, hours a year |
+| 17 | `ValueMeasure` | nvarchar(400) | yes |  | how the value will be measured |
+| 18 | `ValidatedHours` | decimal(19,2) | yes |  | hours a year the business confirmed |
+| 19 | `ValidatedAmount` | decimal(19,2) | yes |  | the financial value confirmed |
+| 20 | `BenefitType` | nvarchar(100) | yes |  |  |
+| 21 | `ValidatedBy` | nvarchar(256) | yes |  |  |
+| 22 | `ValidatedDate` | date | yes |  |  |
+| 23 | `ReusedAsset` | nvarchar(400) | yes |  | the reuse catalog asset it was built from |
+| 24 | `EstimatedBuildHours` | decimal(19,2) | yes |  |  |
+| 25 | `ActualBuildHours` | decimal(19,2) | yes |  |  |
+| 26 | `LastReviewDate` | date | yes |  |  |
+| 27 | `NextReviewDate` | date | yes |  |  |
+| 28 | `NextAction` | nvarchar(200) | yes |  |  |
+| 29 | `ActionOwner` | nvarchar(256) | yes |  |  |
+| 30 | `DueDate` | date | yes |  |  |
+| 31 | `GovernanceStatus` | nvarchar(100) | yes |  |  |
+| 32 | `ExceptionApproved` | bit | yes |  |  |
+| 33 | `ExceptionApprover` | nvarchar(256) | yes |  |  |
+| 34 | `ExceptionReason` | nvarchar(1000) | yes |  |  |
+| 35 | `ExceptionExpires` | date | yes |  |  |
+| 36 | `ItemCreatedUtc` | datetime2(0) | yes |  | when the list item was created |
+| 37 | `ItemModifiedUtc` | datetime2(0) | yes |  | when it was last changed |
+| 38 | `InventoryAgentId` | nvarchar(100) | yes |  | the copy that counts: the agent's `dash.AgentInventory` row in a production environment, else the best match |
+| 39 | `MatchKind` | varchar(12) | **no** | `'None'` | Id, NameOwner, Name, Ambiguous (a name several agents share) or None |
+
+Indexes and constraints:
+
+- `PK_DashAgentTracker`: primary key, clustered (ItemId)
+- `IX_DashAgentTracker_Inventory`: (InventoryAgentId)
+- `CK_DashAgentTracker_Match`: MatchKind is one of the five values
+
+### dash.AgentTrackerAgent
+
+*Table.* Every copy of a tracker row's agent found in the agent inventory (3.9.6). Onboarding copies an agent from one environment to the next, each copy with its own agent ID; a row links to each: by the IDs on the list, else by its name in each environment, with the owner where two agents share the name. Replaced with `dash.AgentTracker`.
+
+**Script** `Create-CopilotDashboardSchema.sql` · **In** Copilot database
+
+| # | Column | Type | Null | Default / key | Notes |
+|--:|---|---|---|---|---|
+| 1 | `ItemId` | int | **no** | **PK** | the tracker row |
+| 2 | `InventoryAgentId` | nvarchar(100) | **no** | **PK** | the copy's `dash.AgentInventory` row |
+| 3 | `Environment` | nvarchar(400) | yes |  | the copy's environment |
+| 4 | `IsProduction` | bit | **no** | `0` | the copy is in a production environment, or the workbook lists it as in production |
+| 5 | `MatchKind` | varchar(12) | **no** |  | Id, NameOwner or Name |
+
+Indexes and constraints:
+
+- `PK_DashAgentTrackerAgent`: primary key, clustered (ItemId, InventoryAgentId)
+- `IX_DashAgentTrackerAgent_Agent`: (InventoryAgentId)
+- `CK_DashAgentTrackerAgent_Match`: MatchKind is one of the three values
+
+### dash.AgentTrackerControl
+
+*Table.* A tracker row's answer in each review column of the list (3.9.6): the columns named on Admin › Agent tracker as reviews, such as an intake or a committee review. Governance compliance counts the required ones. Replaced with `dash.AgentTracker`.
+
+**Script** `Create-CopilotDashboardSchema.sql` · **In** Copilot database
+
+| # | Column | Type | Null | Default / key | Notes |
+|--:|---|---|---|---|---|
+| 1 | `ItemId` | int | **no** | **PK** | the tracker row |
+| 2 | `ControlName` | nvarchar(200) | **no** | **PK** | the review column's display name |
+| 3 | `Value` | nvarchar(200) | yes |  | the answer as the list has it |
+
+Indexes and constraints:
+
+- `PK_DashAgentTrackerControl`: primary key, clustered (ItemId, ControlName)
+
+### dash.AgentReuseAsset
+
+*Table.* The reuse catalog (3.9.6): the list of reusable assets beside the tracker, read where `AgentTrackerAssetList` names it, replaced whole. The reuse measures count its approved assets and the rows built from one.
+
+**Script** `Create-CopilotDashboardSchema.sql` · **In** Copilot database
+
+| # | Column | Type | Null | Default / key | Notes |
+|--:|---|---|---|---|---|
+| 1 | `ItemId` | int | **no** | **PK** | the list item's ID |
+| 2 | `Name` | nvarchar(400) | yes |  |  |
+| 3 | `Category` | nvarchar(200) | yes |  |  |
+| 4 | `Status` | nvarchar(100) | yes |  | the setting `AgentReuseApprovedStatuses` says which count as approved |
+
+Indexes and constraints:
+
+- `PK_DashAgentReuseAsset`: primary key, clustered (ItemId)
+
+### dash.AgentTrackerLoad
+
+*Table.* Each load of the tracker (3.9.6): when, from where, and what it found. Admin › Agent tracker and the three Agents pages show the last one.
+
+**Script** `Create-CopilotDashboardSchema.sql` · **In** Copilot database
+
+| # | Column | Type | Null | Default / key | Notes |
+|--:|---|---|---|---|---|
+| 1 | `LoadId` | int | **no** | **PK** identity |  |
+| 2 | `LoadedUtc` | datetime2(0) | **no** | `sysutcdatetime` |  |
+| 3 | `Source` | nvarchar(20) | **no** |  | SharePoint or File |
+| 4 | `LoadedBy` | nvarchar(256) | yes |  | the account that ran the read |
+| 5 | `FileName` | nvarchar(260) | yes |  | the CSV export, for a load from a file |
+| 6 | `RowsRead` | int | **no** |  |  |
+| 7 | `RowsSkipped` | int | **no** |  | rows with no usable item ID, or a duplicate |
+| 8 | `MatchedById` | int | **no** |  | rows linked by an agent ID on the list |
+| 9 | `MatchedByName` | int | **no** |  | rows linked by name, or name and owner |
+| 10 | `Ambiguous` | int | **no** |  | rows whose name several agents share |
+| 11 | `Unmatched` | int | **no** |  | rows with no agent found |
+| 12 | `Copies` | int | **no** | `0` | the agents linked, every copy counted |
+| 13 | `Assets` | int | yes |  | reuse catalog rows; empty when the catalog was not read |
+| 14 | `ColumnsMissing` | nvarchar(2000) | yes |  | mapped columns the list did not have |
+
+Indexes and constraints:
+
+- `PK_DashAgentTrackerLoad`: primary key, clustered (LoadId)
+
+### dash.AgentTrackerColumn
+
+*Table.* Which list column each tracker field is read from (3.9.6), seeded with 34 fields and edited on Admin › Agent tracker. The read finds a column by its display name; an empty name is not read.
+
+**Script** `Create-CopilotDashboardSchema.sql` · **In** Copilot database
+
+| # | Column | Type | Null | Default / key | Notes |
+|--:|---|---|---|---|---|
+| 1 | `Field` | varchar(40) | **no** | **PK** | the field, such as AgentName or ProductionDate |
+| 2 | `SortOrder` | int | **no** |  | the page's order |
+| 3 | `ColumnName` | nvarchar(200) | yes |  | the list column's display name |
+| 4 | `UpdatedBy` | nvarchar(256) | yes |  |  |
+| 5 | `UpdatedUtc` | datetime2(0) | **no** | `sysutcdatetime` |  |
+
+Indexes and constraints:
+
+- `PK_DashAgentTrackerColumn`: primary key, clustered (Field)
+
+### dash.AgentTrackerControlColumn
+
+*Table.* The list's review columns (3.9.6), added and removed on Admin › Agent tracker: each is read into `dash.AgentTrackerControl`.
+
+**Script** `Create-CopilotDashboardSchema.sql` · **In** Copilot database
+
+| # | Column | Type | Null | Default / key | Notes |
+|--:|---|---|---|---|---|
+| 1 | `ColumnName` | nvarchar(200) | **no** | **PK** | the review column's display name |
+| 2 | `Required` | bit | **no** | `1` | counted by governance compliance |
+| 3 | `UpdatedBy` | nvarchar(256) | yes |  |  |
+| 4 | `UpdatedUtc` | datetime2(0) | **no** | `sysutcdatetime` |  |
+
+Indexes and constraints:
+
+- `PK_DashAgentTrackerControlColumn`: primary key, clustered (ColumnName)
 
 ## dash: operations (2.3.0)
 

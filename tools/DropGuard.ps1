@@ -40,6 +40,7 @@ $script:DropGuardSetting = [ordered]@{
     'Gateway limits'      = 'GatewayLimitMaxDropPercent'   # tools\Import-GatewayTokenUsage.ps1, the gateway's token limits
     'Spend limits'        = 'SpendLimitMaxDropPercent'     # tools\Import-SpendLimits.ps1, each source's limits
     'Studio environments' = 'StudioEnvironmentMaxDropPercent'   # tools\Import-StudioEnvironments.ps1, the personal environments list
+    'Agent tracker'       = 'AgentTrackerMaxDropPercent'        # tools\Import-AgentTracker.ps1, the agent onboarding tracker list
 }
 
 function Get-DropRefusal {

@@ -232,14 +232,14 @@ public class AccessUnchangedTests
     public void Six_entries_hold_every_Admin_page_and_each_keeps_its_address_as_its_right()
     {
         Assert.Equal(6, AdminMenu.Entries.Count);
-        Assert.Equal(15, AdminNav.Count);
+        Assert.Equal(16, AdminNav.Count);
         var rights = AdminMenu.Entries.SelectMany(e => e.Items).Where(i => !i.Right.StartsWith("/workbench", StringComparison.OrdinalIgnoreCase)).Select(i => i.Right).Distinct().ToList();
         /* Every Admin page is reached through an entry, by the address an Admin grant limited to it has always stored. */
         Assert.Equal(AdminNav.Select(p => p.Path).Order(), rights.Order());
         /* And a link opens the page that its right names, or a tab of Access for Profiles. */
         foreach (var i in AdminMenu.Entries.SelectMany(e => e.Items))
             Assert.True(i.Path == i.Right || (i.Right == AccessModel.ProfilesAddress && i.Path == AccessModel.Address && i.Tab == "profiles"), i.Href);
-        /* The boxes that limit an Admin grant store the same fifteen addresses, each once. */
+        /* The boxes that limit an Admin grant store the same sixteen addresses, each once. */
         var boxes = Regex.Matches(AdminMenu.PageBoxes(new HashSet<string>()), "name=\"adminPage\" value=\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToList();
         Assert.Equal(AdminNav.Select(p => p.Path).Order(), boxes.Order());
         Assert.Equal(AdminPages.Choices.Select(p => p.Path), AdminNav.Select(p => p.Path));

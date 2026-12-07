@@ -1,4 +1,4 @@
-# release 3.9.5
+# release 3.9.6
 # The shape of the schema this release installs: with the dashboard, the first load's tables and a reporting account.
 # The next release must stay compatible with it; tests/SchemaCompatibility.ps1 has the rules and the columns.
 # Written by tools/dev/schema/Update-SchemaBaseline.ps1. Do not edit it by hand.
@@ -1330,6 +1330,80 @@ C	copilot	dash.AgentPolicyRule	U	6	ProposedAction	varchar(16)	0
 C	copilot	dash.AgentPolicyRule	U	7	Enabled	bit	0	D
 C	copilot	dash.AgentPolicyRule	U	8	AutoApprove	bit	0	D
 C	copilot	dash.AgentPolicyRule	U	9	UpdatedBy	nvarchar(256)	1	
+C	copilot	dash.AgentReuseAsset	U	1	ItemId	int	0	
+C	copilot	dash.AgentReuseAsset	U	2	Name	nvarchar(400)	1	
+C	copilot	dash.AgentReuseAsset	U	3	Category	nvarchar(200)	1	
+C	copilot	dash.AgentReuseAsset	U	4	Status	nvarchar(100)	1	
+C	copilot	dash.AgentTracker	U	1	ItemId	int	0	
+C	copilot	dash.AgentTracker	U	10	LifecycleStage	nvarchar(100)	1	
+C	copilot	dash.AgentTracker	U	11	Wave	nvarchar(100)	1	
+C	copilot	dash.AgentTracker	U	12	AssignedTo	nvarchar(256)	1	
+C	copilot	dash.AgentTracker	U	13	SharedUsers	int	1	
+C	copilot	dash.AgentTracker	U	14	QualifiedIntakeDate	date	1	
+C	copilot	dash.AgentTracker	U	15	ProductionDate	date	1	
+C	copilot	dash.AgentTracker	U	16	ExpectedHours	decimal(19,2)	1	
+C	copilot	dash.AgentTracker	U	17	ValueMeasure	nvarchar(400)	1	
+C	copilot	dash.AgentTracker	U	18	ValidatedHours	decimal(19,2)	1	
+C	copilot	dash.AgentTracker	U	19	ValidatedAmount	decimal(19,2)	1	
+C	copilot	dash.AgentTracker	U	2	AgentName	nvarchar(400)	1	
+C	copilot	dash.AgentTracker	U	20	BenefitType	nvarchar(100)	1	
+C	copilot	dash.AgentTracker	U	21	ValidatedBy	nvarchar(256)	1	
+C	copilot	dash.AgentTracker	U	22	ValidatedDate	date	1	
+C	copilot	dash.AgentTracker	U	23	ReusedAsset	nvarchar(400)	1	
+C	copilot	dash.AgentTracker	U	24	EstimatedBuildHours	decimal(19,2)	1	
+C	copilot	dash.AgentTracker	U	25	ActualBuildHours	decimal(19,2)	1	
+C	copilot	dash.AgentTracker	U	26	LastReviewDate	date	1	
+C	copilot	dash.AgentTracker	U	27	NextReviewDate	date	1	
+C	copilot	dash.AgentTracker	U	28	NextAction	nvarchar(200)	1	
+C	copilot	dash.AgentTracker	U	29	ActionOwner	nvarchar(256)	1	
+C	copilot	dash.AgentTracker	U	3	TrackerAgentId	nvarchar(2000)	1	
+C	copilot	dash.AgentTracker	U	30	DueDate	date	1	
+C	copilot	dash.AgentTracker	U	31	GovernanceStatus	nvarchar(100)	1	
+C	copilot	dash.AgentTracker	U	32	ExceptionApproved	bit	1	
+C	copilot	dash.AgentTracker	U	33	ExceptionApprover	nvarchar(256)	1	
+C	copilot	dash.AgentTracker	U	34	ExceptionReason	nvarchar(1000)	1	
+C	copilot	dash.AgentTracker	U	35	ExceptionExpires	date	1	
+C	copilot	dash.AgentTracker	U	36	ItemCreatedUtc	datetime2(0)	1	
+C	copilot	dash.AgentTracker	U	37	ItemModifiedUtc	datetime2(0)	1	
+C	copilot	dash.AgentTracker	U	38	InventoryAgentId	nvarchar(100)	1	
+C	copilot	dash.AgentTracker	U	39	MatchKind	varchar(12)	0	D
+C	copilot	dash.AgentTracker	U	4	Environment	nvarchar(400)	1	
+C	copilot	dash.AgentTracker	U	5	TechnicalOwner	nvarchar(256)	1	
+C	copilot	dash.AgentTracker	U	6	BusinessOwner	nvarchar(256)	1	
+C	copilot	dash.AgentTracker	U	7	BusinessArea	nvarchar(200)	1	
+C	copilot	dash.AgentTracker	U	8	UseCase	nvarchar(2000)	1	
+C	copilot	dash.AgentTracker	U	9	Category	nvarchar(200)	1	
+C	copilot	dash.AgentTrackerAgent	U	1	ItemId	int	0	
+C	copilot	dash.AgentTrackerAgent	U	2	InventoryAgentId	nvarchar(100)	0	
+C	copilot	dash.AgentTrackerAgent	U	3	Environment	nvarchar(400)	1	
+C	copilot	dash.AgentTrackerAgent	U	4	IsProduction	bit	0	D
+C	copilot	dash.AgentTrackerAgent	U	5	MatchKind	varchar(12)	0	
+C	copilot	dash.AgentTrackerColumn	U	1	Field	varchar(40)	0	
+C	copilot	dash.AgentTrackerColumn	U	2	SortOrder	int	0	
+C	copilot	dash.AgentTrackerColumn	U	3	ColumnName	nvarchar(200)	1	
+C	copilot	dash.AgentTrackerColumn	U	4	UpdatedBy	nvarchar(256)	1	
+C	copilot	dash.AgentTrackerColumn	U	5	UpdatedUtc	datetime2(0)	0	D
+C	copilot	dash.AgentTrackerControl	U	1	ItemId	int	0	
+C	copilot	dash.AgentTrackerControl	U	2	ControlName	nvarchar(200)	0	
+C	copilot	dash.AgentTrackerControl	U	3	Value	nvarchar(200)	1	
+C	copilot	dash.AgentTrackerControlColumn	U	1	ColumnName	nvarchar(200)	0	
+C	copilot	dash.AgentTrackerControlColumn	U	2	Required	bit	0	D
+C	copilot	dash.AgentTrackerControlColumn	U	3	UpdatedBy	nvarchar(256)	1	
+C	copilot	dash.AgentTrackerControlColumn	U	4	UpdatedUtc	datetime2(0)	0	D
+C	copilot	dash.AgentTrackerLoad	U	1	LoadId	int	0	I
+C	copilot	dash.AgentTrackerLoad	U	10	Ambiguous	int	0	
+C	copilot	dash.AgentTrackerLoad	U	11	Unmatched	int	0	
+C	copilot	dash.AgentTrackerLoad	U	12	Copies	int	0	D
+C	copilot	dash.AgentTrackerLoad	U	13	Assets	int	1	
+C	copilot	dash.AgentTrackerLoad	U	14	ColumnsMissing	nvarchar(2000)	1	
+C	copilot	dash.AgentTrackerLoad	U	2	LoadedUtc	datetime2(0)	0	D
+C	copilot	dash.AgentTrackerLoad	U	3	Source	nvarchar(20)	0	
+C	copilot	dash.AgentTrackerLoad	U	4	LoadedBy	nvarchar(256)	1	
+C	copilot	dash.AgentTrackerLoad	U	5	FileName	nvarchar(260)	1	
+C	copilot	dash.AgentTrackerLoad	U	6	RowsRead	int	0	
+C	copilot	dash.AgentTrackerLoad	U	7	RowsSkipped	int	0	
+C	copilot	dash.AgentTrackerLoad	U	8	MatchedById	int	0	
+C	copilot	dash.AgentTrackerLoad	U	9	MatchedByName	int	0	
 C	copilot	dash.AgentUse	U	1	AgentKey	int	0	
 C	copilot	dash.AgentUse	U	2	FirstDateKey	int	0	
 C	copilot	dash.AgentUse	U	3	LastDateKey	int	0	
@@ -2552,6 +2626,13 @@ O	copilot	dash.AgentChildLink	U
 O	copilot	dash.AgentInventory	U
 O	copilot	dash.AgentInventoryRun	U
 O	copilot	dash.AgentPolicyRule	U
+O	copilot	dash.AgentReuseAsset	U
+O	copilot	dash.AgentTracker	U
+O	copilot	dash.AgentTrackerAgent	U
+O	copilot	dash.AgentTrackerColumn	U
+O	copilot	dash.AgentTrackerControl	U
+O	copilot	dash.AgentTrackerControlColumn	U
+O	copilot	dash.AgentTrackerLoad	U
 O	copilot	dash.AgentUse	U
 O	copilot	dash.AlertState	U
 O	copilot	dash.AuditLog	U

@@ -268,13 +268,16 @@ public sealed partial class ReportContext
     /// The trend's points, oldest first. Weekly points are labeled by the Friday ending them. A day after
     /// <see cref="DrawnTo"/> is marked partial, as a week the period covers only in part is: kept, and not drawn.
     /// </summary>
-    public IReadOnlyList<Bucket> Buckets()
+    public IReadOnlyList<Bucket> Buckets() => Buckets(Start, End, Days, DrawnTo);
+
+    /// <summary>The same points for any range of days, both included: days up to 30 of them, weeks beyond.</summary>
+    public static IReadOnlyList<Bucket> Buckets(DateTime start, DateTime end, int days, DateTime drawnTo)
     {
-        if (Daily)
-            return Enumerable.Range(0, Days).Select(i => Start.AddDays(i)).Select(d => new Bucket(d, d.ToString("d MMM"), d > DrawnTo)).ToList();
+        if (days <= 30)
+            return Enumerable.Range(0, days).Select(i => start.AddDays(i)).Select(d => new Bucket(d, d.ToString("d MMM"), d > drawnTo)).ToList();
         var list = new List<Bucket>();
-        for (var we = WeekEnding(Start); we.AddDays(-6) <= End; we = we.AddDays(7))
-            list.Add(new Bucket(we, "w/e " + we.ToString("d MMM"), we.AddDays(-6) < Start || we > End));
+        for (var we = WeekEnding(start); we.AddDays(-6) <= end; we = we.AddDays(7))
+            list.Add(new Bucket(we, "w/e " + we.ToString("d MMM"), we.AddDays(-6) < start || we > end));
         return list;
     }
 

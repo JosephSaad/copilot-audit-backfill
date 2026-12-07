@@ -1321,3 +1321,206 @@ IF OBJECT_ID(N'dash.StudioEnvironmentLoad', N'U') IS NULL
         WithEnvironment INT            NOT NULL,
         RowsSkipped     INT            NOT NULL
     );
+
+/*
+    The agent onboarding tracker: the list the center of excellence keeps of the agents it onboards (a SharePoint
+    list: an agent per row, who answers for it, where its onboarding stands, the reviews it went through, its value).
+    Read each night by tools\Import-AgentTracker.ps1 where the settings name the list. Each load replaces the list
+    whole; dash.AgentTrackerLoad keeps every load. The list's columns are found by the display names
+    dash.AgentTrackerColumn maps each field to (Admin > Agent tracker); a column the list does not have stays empty. The
+    list stays the place people edit: nothing here is written by a page.
+
+    Onboarding copies an agent from one environment to the next (a personal one, development, the production one), and
+    each copy has an ID of its own. So a row links to several agents: dash.AgentTrackerAgent has one line for each
+    copy the load found, by the IDs the list gives and by the agent's name in the other environments. The row's own
+    InventoryAgentId is the copy that counts: the one in a production environment (AgentTrackerProductionEnvironments)
+    where there is one.
+*/
+IF OBJECT_ID(N'dash.AgentTracker', N'U') IS NULL
+    CREATE TABLE dash.AgentTracker
+    (
+        ItemId              INT            NOT NULL CONSTRAINT PK_DashAgentTracker PRIMARY KEY,   -- the list item's ID
+        AgentName           NVARCHAR(400)  NULL,
+        TrackerAgentId      NVARCHAR(2000) NULL,   -- the agent IDs as the list gives them (one for each copy): the link to dash.AgentInventory
+        Environment         NVARCHAR(400)  NULL,
+        TechnicalOwner      NVARCHAR(256)  NULL,
+        BusinessOwner       NVARCHAR(256)  NULL,
+        BusinessArea        NVARCHAR(200)  NULL,
+        UseCase             NVARCHAR(2000) NULL,
+        Category            NVARCHAR(200)  NULL,
+        LifecycleStage      NVARCHAR(100)  NULL,
+        Wave                NVARCHAR(100)  NULL,
+        AssignedTo          NVARCHAR(256)  NULL,
+        SharedUsers         INT            NULL,   -- as the list says; the inventory has the count of the day
+        QualifiedIntakeDate DATE           NULL,
+        ProductionDate      DATE           NULL,
+        ExpectedHours       DECIMAL(19, 2) NULL,   -- hours a year the agent is expected to give back
+        ValueMeasure        NVARCHAR(400)  NULL,   -- how the value will be measured
+        ValidatedHours      DECIMAL(19, 2) NULL,   -- hours a year the business confirmed
+        ValidatedAmount     DECIMAL(19, 2) NULL,   -- the financial benefit the business confirmed
+        BenefitType         NVARCHAR(100)  NULL,
+        ValidatedBy         NVARCHAR(256)  NULL,
+        ValidatedDate       DATE           NULL,
+        ReusedAsset         NVARCHAR(400)  NULL,   -- the approved asset the agent was built from, where it was
+        EstimatedBuildHours DECIMAL(19, 2) NULL,   -- what a new build would have taken
+        ActualBuildHours    DECIMAL(19, 2) NULL,   -- what the build took
+        LastReviewDate      DATE           NULL,
+        NextReviewDate      DATE           NULL,
+        NextAction          NVARCHAR(200)  NULL,
+        ActionOwner         NVARCHAR(256)  NULL,
+        DueDate             DATE           NULL,
+        GovernanceStatus    NVARCHAR(100)  NULL,
+        ExceptionApproved   BIT            NULL,
+        ExceptionApprover   NVARCHAR(256)  NULL,
+        ExceptionReason     NVARCHAR(1000) NULL,
+        ExceptionExpires    DATE           NULL,
+        ItemCreatedUtc      DATETIME2(0)   NULL,
+        ItemModifiedUtc     DATETIME2(0)   NULL,
+        InventoryAgentId    NVARCHAR(100)  NULL,   -- dash.AgentInventory's: the copy that counts, where the load matched the row to an agent
+        MatchKind           VARCHAR(12)    NOT NULL CONSTRAINT DF_DashAgentTracker_Match DEFAULT ('None')
+                                           CONSTRAINT CK_DashAgentTracker_Match CHECK (MatchKind IN ('Id', 'NameOwner', 'Name', 'Ambiguous', 'None')),
+        INDEX IX_DashAgentTracker_Inventory (InventoryAgentId)
+    );
+
+/* Every copy of a row's agent the load found: by an ID the list gives (Id), else by the agent's name (NameOwner where
+   the owner is the row's too, else Name). A name several agents share in one environment links none (Ambiguous). */
+IF OBJECT_ID(N'dash.AgentTrackerAgent', N'U') IS NULL
+    CREATE TABLE dash.AgentTrackerAgent
+    (
+        ItemId            INT            NOT NULL,
+        InventoryAgentId  NVARCHAR(100)  NOT NULL,
+        Environment       NVARCHAR(400)  NULL,
+        IsProduction      BIT            NOT NULL CONSTRAINT DF_DashAgentTrackerAgent_Prod DEFAULT (0),   -- in a production environment
+        MatchKind         VARCHAR(12)    NOT NULL CONSTRAINT CK_DashAgentTrackerAgent_Match CHECK (MatchKind IN ('Id', 'NameOwner', 'Name')),
+        CONSTRAINT PK_DashAgentTrackerAgent PRIMARY KEY (ItemId, InventoryAgentId),
+        INDEX IX_DashAgentTrackerAgent_Agent (InventoryAgentId)
+    );
+
+/* The list's review columns (dash.AgentTrackerControlColumn names them): each row's answer to each, as text. */
+IF OBJECT_ID(N'dash.AgentTrackerControl', N'U') IS NULL
+    CREATE TABLE dash.AgentTrackerControl
+    (
+        ItemId       INT            NOT NULL,
+        ControlName  NVARCHAR(200)  NOT NULL,   -- the column's display name
+        Value        NVARCHAR(200)  NULL,       -- Yes, No, or the choice picked
+        CONSTRAINT PK_DashAgentTrackerControl PRIMARY KEY (ItemId, ControlName)
+    );
+
+/* The catalog of assets approved for reuse, where the settings name its list (on the tracker's site). */
+IF OBJECT_ID(N'dash.AgentReuseAsset', N'U') IS NULL
+    CREATE TABLE dash.AgentReuseAsset
+    (
+        ItemId    INT            NOT NULL CONSTRAINT PK_DashAgentReuseAsset PRIMARY KEY,   -- the list item's ID
+        Name      NVARCHAR(400)  NULL,
+        Category  NVARCHAR(200)  NULL,
+        Status    NVARCHAR(100)  NULL
+    );
+
+IF OBJECT_ID(N'dash.AgentTrackerLoad', N'U') IS NULL
+    CREATE TABLE dash.AgentTrackerLoad
+    (
+        LoadId       INT IDENTITY(1, 1) NOT NULL CONSTRAINT PK_DashAgentTrackerLoad PRIMARY KEY,
+        LoadedUtc    DATETIME2(0)   NOT NULL CONSTRAINT DF_DashAgentTrackerLoad_Loaded DEFAULT (SYSUTCDATETIME()),
+        Source       NVARCHAR(20)   NOT NULL,   -- SharePoint (the nightly read) or File (the list's CSV export)
+        LoadedBy     NVARCHAR(256)  NULL,
+        FileName     NVARCHAR(260)  NULL,
+        RowsRead     INT            NOT NULL,
+        RowsSkipped  INT            NOT NULL,
+        MatchedById  INT            NOT NULL,   -- rows with an agent ID that is in the inventory
+        MatchedByName INT           NOT NULL,   -- rows matched on the name, or the name and the owner
+        Ambiguous    INT            NOT NULL,   -- rows whose name several agents share
+        Unmatched    INT            NOT NULL,
+        Copies       INT            NOT NULL CONSTRAINT DF_DashAgentTrackerLoad_Copies DEFAULT (0),   -- the agents linked, every copy counted
+        Assets       INT            NULL,       -- the reuse catalog's rows, where it was read
+        ColumnsMissing NVARCHAR(2000) NULL      -- the mapped columns the list does not have, separated by semicolons
+    );
+
+/* Which list column each field is read from, by the column's display name (Admin > Agent tracker). A field with no
+   column name is not read. The fields are the columns of dash.AgentTracker, AgentId being its TrackerAgentId. */
+IF OBJECT_ID(N'dash.AgentTrackerColumn', N'U') IS NULL
+    CREATE TABLE dash.AgentTrackerColumn
+    (
+        Field       VARCHAR(40)    NOT NULL CONSTRAINT PK_DashAgentTrackerColumn PRIMARY KEY,
+        SortOrder   INT            NOT NULL,
+        ColumnName  NVARCHAR(200)  NULL,
+        UpdatedBy   NVARCHAR(256)  NULL,
+        UpdatedUtc  DATETIME2(0)   NOT NULL CONSTRAINT DF_DashAgentTrackerColumn_Updated DEFAULT (SYSUTCDATETIME())
+    );
+INSERT INTO dash.AgentTrackerColumn (Field, SortOrder, ColumnName, UpdatedBy)
+SELECT v.Field, v.SortOrder, v.ColumnName, N'install'
+FROM (VALUES
+           (1, 'AgentName', N'Title'),
+           (2, 'AgentId', N'AgentId'),
+           (3, 'Environment', N'Environment'),
+           (4, 'TechnicalOwner', N'Technical Owner'),
+           (5, 'BusinessOwner', N'Business Owner'),
+           (6, 'BusinessArea', N'Business Area'),
+           (7, 'UseCase', N'Use Case'),
+           (8, 'Category', N'Category'),
+           (9, 'LifecycleStage', N'Lifecycle Stage'),
+           (10, 'Wave', N'Onboarding Wave'),
+           (11, 'AssignedTo', N'Assigned to'),
+           (12, 'SharedUsers', N'Number of Users Shared'),
+           (13, 'QualifiedIntakeDate', N'Qualified Intake Date'),
+           (14, 'ProductionDate', N'Production Date'),
+           (15, 'ExpectedHours', N'Expected Value'),
+           (16, 'ValueMeasure', N'Measurement Approach'),
+           (17, 'ValidatedHours', N'Validated Value'),
+           (18, 'ValidatedAmount', N'Validated Financial Value'),
+           (19, 'BenefitType', N'Benefit Type'),
+           (20, 'ValidatedBy', N'Validated By'),
+           (21, 'ValidatedDate', N'Validated Date'),
+           (22, 'ReusedAsset', N'Reused Asset'),
+           (23, 'EstimatedBuildHours', N'Estimated Build Hours'),
+           (24, 'ActualBuildHours', N'Actual Build Hours'),
+           (25, 'LastReviewDate', N'Last Review Date'),
+           (26, 'NextReviewDate', N'Next Review Date'),
+           (27, 'NextAction', N'Next Action'),
+           (28, 'ActionOwner', N'Action Owner'),
+           (29, 'DueDate', N'Due Date'),
+           (30, 'GovernanceStatus', N'Governance Status'),
+           (31, 'ExceptionApproved', N'Exception Approved'),
+           (32, 'ExceptionApprover', N'Exception Approver'),
+           (33, 'ExceptionReason', N'Exception Reason'),
+           (34, 'ExceptionExpires', N'Exception Expires')
+     ) AS v (SortOrder, Field, ColumnName)
+WHERE NOT EXISTS (SELECT 1 FROM dash.AgentTrackerColumn AS c WHERE c.Field = v.Field);
+
+/* The list's review columns, by display name (Admin > Agent tracker): each is a control, and the required ones are
+   what an agent in production must meet to count as compliant. None at install: the list's own are added on the page. */
+IF OBJECT_ID(N'dash.AgentTrackerControlColumn', N'U') IS NULL
+    CREATE TABLE dash.AgentTrackerControlColumn
+    (
+        ColumnName  NVARCHAR(200)  NOT NULL CONSTRAINT PK_DashAgentTrackerControlColumn PRIMARY KEY,
+        Required    BIT            NOT NULL CONSTRAINT DF_DashAgentTrackerControlColumn_Required DEFAULT (1),
+        UpdatedBy   NVARCHAR(256)  NULL,
+        UpdatedUtc  DATETIME2(0)   NOT NULL CONSTRAINT DF_DashAgentTrackerControlColumn_Updated DEFAULT (SYSUTCDATETIME())
+    );
+
+IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'AgentTrackerPassValues')
+    INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
+    VALUES (N'AgentTrackerPassValues', N'Yes;Approved;Complete;Completed;Not required', N'The answers that count a control as met, separated by semicolons.', N'install');
+IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'AgentTrackerQualifiedControl')
+    INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
+    VALUES (N'AgentTrackerQualifiedControl', N'', N'A row is a qualified request when it has a qualified intake date. Name a control here to count a row as qualified when that control is met too, for a list with no intake date yet.', N'install');
+IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'AgentTrackerProductionStages')
+    INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
+    VALUES (N'AgentTrackerProductionStages', N'Production', N'The lifecycle stages that mean an agent is in production, separated by semicolons.', N'install');
+IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'AgentTrackerProductionEnvironments')
+    INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
+    VALUES (N'AgentTrackerProductionEnvironments', N'', N'The environments an onboarded agent ends in, by name, separated by semicolons: the copy there is the one that counts. Empty: the agents the workbook lists as in production.', N'install');
+IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'AgentTrackerClosedStages')
+    INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
+    VALUES (N'AgentTrackerClosedStages', N'Retired;Cancelled;Rejected', N'The lifecycle stages that take an agent out of the measures, separated by semicolons.', N'install');
+IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'AgentTrackerExemptCategories')
+    INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
+    VALUES (N'AgentTrackerExemptCategories', N'', N'The categories the value and reuse measures do not apply to, separated by semicolons. Empty: they apply to every category.', N'install');
+IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'AgentTrackerReviewMonths')
+    INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
+    VALUES (N'AgentTrackerReviewMonths', N'12', N'Months between lifecycle reviews (1 to 60): where the list gives no next review date, it is this long after the last review, or after the production date.', N'install');
+IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'AgentReuseApprovedStatuses')
+    INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
+    VALUES (N'AgentReuseApprovedStatuses', N'Approved', N'The statuses that count a reuse catalog asset as approved, separated by semicolons. Empty: every asset on the list.', N'install');
+IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'AgentReuseAssetColumns')
+    INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
+    VALUES (N'AgentReuseAssetColumns', N'Name=Title;Category=Category;Status=Status', N'The reuse catalog''s columns, as Field=Column name, separated by semicolons.', N'install');

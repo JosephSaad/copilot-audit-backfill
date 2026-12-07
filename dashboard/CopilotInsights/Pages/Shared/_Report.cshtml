@@ -202,7 +202,7 @@
             /* A short note with a figure in it ("995 used in the period") stays on the card; words go behind the icon. */
             var figure = k.Note is { Length: <= 40 } kn && kn.Any(char.IsDigit);
             <div class="kpi @(k.Tone)">
-                <div class="klabel">@InfoTip.After(k.Label, guide is not null && !figure ? k.Note : null)</div>
+                <div class="klabel">@InfoTip.After(k.Label, k.Tip ?? (guide is not null && !figure ? k.Note : null))</div>
                 @if (k.Href is not null)
                 {
                     @* The figure leads to the report with its detail. *@
@@ -212,7 +212,7 @@
                 {
                     <div class="kvalue">@k.Value</div>
                 }
-                @if (k.Note is not null && (guide is null || figure))
+                @if (k.Note is not null && (guide is null || figure || k.Tip is not null))
                 {
                     <div class="knote">@k.Note</div>
                 }
