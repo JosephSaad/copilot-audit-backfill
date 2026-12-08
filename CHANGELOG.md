@@ -4,6 +4,61 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.8] - 2026-12-08
+
+Security signals covers every Purview AI signal the loaded data supports, and says which it does not. Blocked
+resources are counted by the policy that blocked them; each flagged interaction shows that policy and the most
+sensitive label on what Copilot read, and can be filtered by either; web searches are a figure and a series of their
+own, apart from the signals; and a panel lists each Purview AI signal, where it is in the dashboard, and what the
+ones not covered would take. Nothing new is loaded: no record type, data source or Graph permission is added.
+
+**Install over 3.9.3, 3.9.4, 3.9.5, 3.9.6 or 3.9.7** (the change bundle runs from v3.9.3, so it serves all five):
+1. On the job server, where the bundle is split, run `.\Install-CopilotAudit.ps1 -SqlServer <server> -Dashboard`
+   once (with `-Database`, `-LicenseDatabase`, `-ActivityDatabase` and `-TrustServerCertificate` as before). From
+   3.9.7 it adds one table, `dash.FlaggedItem`, and changes one stored procedure, `dash.usp_RefreshDashboard`; no
+   column or setting. From 3.9.6 it also changes `dash.usp_ConvertOlderRoles` (3.9.7); from 3.9.3 to 3.9.5 it also adds
+   3.9.6's seven tracker tables and nine settings.
+2. Build and deploy the dashboard to every web server (docs\BUILD-FROM-SOURCE.md). The Workbench's database and
+   worker are not touched.
+3. The next refresh (the night's, or `Invoke-CopilotMaintenance.ps1 -Task RefreshDashboard`) fills the new table
+   for every day the flagged interactions cover; until then the blocked resources show *Policy not recorded* and
+   no label.
+
+### Changed
+- **Blocked resources by policy.** A new panel on *Security signals* counts the interactions a Purview policy blocked
+  content in, under each policy, read from each blocked resource's `PolicyDetails` in the audit record: the policy's
+  name, or its id, or its type where the record names neither (*Purview policy (not named)*). Only policies whose
+  outcome was other than None. An interaction blocked by two policies counts under each. A record whose resources
+  have been purged from the audit tables keeps its block in the totals and is counted as *Policy not recorded*. Each
+  bar opens *Flagged interactions* filtered to that policy, with the same count.
+- **The policy and the label on each flagged interaction.** *Flagged interactions* has two new columns, in the page
+  and its CSV: *Blocked by policy* (each policy, with the rule that matched where the record names one) and *Most
+  sensitive label* (of the labels on content the interaction read, the one ranked most sensitive on Admin ›
+  Reference data, ranked when the page is read). It can be filtered by either: a line of the labels the period's
+  flags have, with *No labeled content*, and a line of the policies. The kind and triage links keep the filters.
+- **Web searches, apart from the signals.** *Security signals* has a *Web searches* figure (interactions grounded in
+  a public web search, with their share of all interactions) and a *Web searches over time* chart of its own. They
+  are use, not a threat: web searches are not in the signals chart, its totals, the rates by unit or the people
+  involved. The figure does not link, as there is no list of web searches.
+- **What the page covers.** A last panel on *Security signals*, *Which Purview signals this page covers*, lists each
+  Purview AI signal with where it is (this page, Compliance, a page that needs a setting) and what each one not
+  covered would take: non-Microsoft AI apps, admin changes to Copilot settings, plugins and promptbooks, sensitive
+  info types in prompts and responses, risky AI usage and unethical AI interactions. docs/SECURITY-COVERAGE.md has the
+  same list with the detail and its sources.
+- **The refresh keeps what lies behind each flag.** `dash.usp_RefreshDashboard` writes `dash.FlaggedItem` beside
+  `dash.FlaggedInteraction`: the policy, the policy with its rule, and the label ids of each flagged interaction, for
+  the days it refreshes, or every day when the table is empty.
+- **Demo data.** The demo's blocked payroll file is labeled Highly Confidential and carries one of three policy
+  details: a policy named with its rule, the same beside a second policy whose outcome was None, and one that names
+  no policy.
+
+### Known limits
+- The policy is read from what Purview writes in `PolicyDetails`, which Microsoft documents only as able to include
+  the policy's id, name and rules. Where a tenant's records carry only the policy type and outcome, every block is
+  counted under *Purview policy (not named)*.
+- Labels are those on content the interaction read (`bi.FactAccessedResource`), as Compliance counts them; the label
+  of the prompt or response itself is not among them.
+
 ## [3.9.7] - 2026-12-07
 
 The agent onboarding tracker's pages get a section of their own. Agent registry, Onboarding tracker check and COE

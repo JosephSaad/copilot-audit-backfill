@@ -348,21 +348,28 @@ SET CopilotEventData_LicenseType = CASE WHEN IsCopilotLic = 1 THEN N'Premium' EL
     MessageCount = 2 * PromptCount;
 
 /* The element rows the flattening would have written for those records: the
-   file each read, and the blocked payroll file. Sites cut as the flattening
+   file each read, and the blocked payroll file (labeled Highly Confidential, with the policy that blocked it,
+   named with its rule, named with another policy whose outcome was None, or not named at all, as Purview
+   records them). Sites cut as the flattening
    cuts them (all demo URLs are under /sites/ or /personal/). */
 TRUNCATE TABLE audit.RawLogAccessedResource;
 INSERT INTO audit.RawLogAccessedResource WITH (TABLOCK)
-    (RecordId, Ordinal, [Action], [Type], Name, SiteUrl, Site, SensitivityLabelId, XPIADetected, [Status], PolicyOutcomes, IsBlocked)
+    (RecordId, Ordinal, [Action], [Type], Name, SiteUrl, Site, SensitivityLabelId, XPIADetected, [Status], PolicyDetails, PolicyOutcomes, IsBlocked)
 SELECT f.RecordId, x.Ordinal, N'Read', x.[Type], x.Name, x.Url,
        LEFT(x.Url, CHARINDEX(N'/', x.Url + N'/', CHARINDEX(N'/', x.Url + N'/', CHARINDEX(N'/', x.Url, 9) + 1) + 1) - 1),
-       x.Label, CASE WHEN x.Ordinal = 0 AND f.PromptInjectionDetected = N'true' THEN 1 ELSE 0 END, x.[Status], CASE WHEN x.Blocked = 1 THEN N'Blocked' END, x.Blocked
+       x.Label, CASE WHEN x.Ordinal = 0 AND f.PromptInjectionDetected = N'true' THEN 1 ELSE 0 END, x.[Status],
+       CASE WHEN x.Blocked = 1 THEN CASE ABS(CHECKSUM(f.RecordId)) % 3
+           WHEN 0 THEN N'[{"PolicyId":"5e1f0c2a-2222-4000-8000-000000000001","PolicyName":"Copilot: keep payroll out","Rules":[{"RuleName":"Salary and bank details"}],"PolicyOutcomes":["Blocked"]}]'
+           WHEN 1 THEN N'[{"PolicyId":"5e1f0c2a-2222-4000-8000-000000000002","PolicyName":"Copilot: Highly Confidential content","Rules":[{"RuleName":"Label is Highly Confidential"}],"PolicyOutcomes":["Blocked"]},{"PolicyName":"Copilot: keep payroll out","PolicyOutcomes":["None"]}]'
+           ELSE N'[{"PolicyType":"Purview","PolicyOutcomes":["Blocked"],"AuditLog":""}]' END END,
+       CASE WHEN x.Blocked = 1 THEN N'Blocked' END, x.Blocked
 FROM audit.RawLogFlattened AS f
 CROSS APPLY (
     SELECT 0 AS Ordinal, N'File' AS [Type], f.[Accessed Resources] AS Name, f.[Accessed Resource Locations] AS Url,
            TRY_CONVERT(UNIQUEIDENTIFIER, f.SensitivityLabelIds) AS Label, CAST(NULL AS VARCHAR(64)) AS [Status], CAST(0 AS BIT) AS Blocked
     WHERE f.[Accessed Resource Locations] IS NOT NULL
     UNION ALL
-    SELECT 1, N'File', N'Salary Bands.xlsx', f.BlockedResourceUrls, NULL, 'Failure', CAST(1 AS BIT)
+    SELECT 1, N'File', N'Salary Bands.xlsx', f.BlockedResourceUrls, CAST('5e1f0c2a-0000-4000-8000-000000000003' AS UNIQUEIDENTIFIER), 'Failure', CAST(1 AS BIT)
     WHERE f.BlockedResourceUrls IS NOT NULL
 ) AS x;
 
