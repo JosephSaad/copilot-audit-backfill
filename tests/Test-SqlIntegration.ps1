@@ -2917,6 +2917,29 @@ Invoke-SqlText -Sql "DELETE FROM audit.RawLogAccessedResource WHERE RecordId = N
 Assert-That ([int] $perInteraction.Read_ -eq 3 -and [int] $perInteraction.Label1 -eq 1 -and [int] $perInteraction.Fin -eq 1) `
     "2.4.12: dash.ResourceDay counts interactions: two files with one label in one interaction count once for the label and its site ($($perInteraction.Label1), $($perInteraction.Fin))"
 
+# 3.9.8: the policy behind a blocked resource and the labels a flagged interaction read (dash.FlaggedItem). The blocked
+# file's details, as JSON text, name two policies, one with an outcome of None, which is left out; a second file in
+# the same interaction carries a label. Put back afterwards, so what follows sees the rows as before.
+$fiPolicy = '[{"PolicyId":"9f1c0d6e-0000-4000-8000-000000000001","PolicyName":"Payroll protection","Rules":[{"RuleName":"Block payroll"}],"PolicyOutcomes":["Blocked"]},{"PolicyName":"Not this one","PolicyOutcomes":["None"]}]'
+Invoke-SqlText -Sql @"
+UPDATE audit.RawLogAccessedResource SET PolicyDetails = N'$fiPolicy' WHERE RecordId = N's-06' AND Ordinal = 0;
+INSERT INTO audit.RawLogAccessedResource (RecordId, Ordinal, [Action], [Type], Name, SiteUrl, Site, SensitivityLabelId, XPIADetected, [Status], IsBlocked) VALUES
+    (N's-06', 1, N'Read', N'File', N'b.docx', N'https://contoso-my.sharepoint.com/personal/x_contoso_com/Documents/b.docx',
+     N'https://contoso-my.sharepoint.com/personal/x_contoso_com', '11111111-0000-0000-0000-000000000002', 0, NULL, 0);
+EXEC bi.usp_RefreshBi @LicenseEventDatabase = N'$licDb';
+EXEC dash.usp_RefreshDashboard;
+EXEC dash.usp_RefreshDashboard;
+"@
+$fiRows = [string[]] @((Invoke-SqlText -As Table -Sql "SELECT Kind, Item FROM dash.FlaggedItem WHERE RecordId = N's-06';").Rows | ForEach-Object { "$($_.Kind)=$($_.Item)" })
+[Array]::Sort($fiRows, [StringComparer]::Ordinal)
+$fiStray = [int] (Invoke-SqlText -As Scalar -Sql 'SELECT COUNT(*) FROM dash.FlaggedItem AS i WHERE NOT EXISTS (SELECT 1 FROM dash.FlaggedInteraction AS f WHERE f.RecordId = i.RecordId AND f.DateKey = i.DateKey AND f.UserKey = i.UserKey);')
+Invoke-SqlText -Sql "UPDATE audit.RawLogAccessedResource SET PolicyDetails = NULL WHERE RecordId = N's-06' AND Ordinal = 0;"
+$fiUnnamed = [string[]] @((Invoke-SqlText -As Table -Sql "EXEC dash.usp_RefreshDashboard; SELECT Kind, Item FROM dash.FlaggedItem WHERE RecordId = N's-06' AND Kind <> 'L';").Rows | ForEach-Object { "$($_.Kind)=$($_.Item)" })
+Invoke-SqlText -Sql "DELETE FROM audit.RawLogAccessedResource WHERE RecordId = N's-06' AND Ordinal = 1; EXEC bi.usp_RefreshBi @LicenseEventDatabase = N'$licDb'; EXEC dash.usp_RefreshDashboard;"
+Assert-That (($fiRows -join ' | ') -eq 'L=11111111-0000-0000-0000-000000000002 | P=Payroll protection | R=Payroll protection: Block payroll' -and $fiStray -eq 0) `
+    "3.9.8: dash.FlaggedItem holds the blocking policy, its rule and the label read, once each through two refreshes, and only for flagged interactions ($($fiRows -join ' | '); $fiStray stray)"
+Assert-That (($fiUnnamed -join ' | ') -eq 'P=(policy not named)') "3.9.8: a blocked resource whose details name no policy is counted under a policy not named ($($fiUnnamed -join ' | '))"
+
 $bx = (Invoke-SqlText -As Table -Sql @"
 SELECT (SELECT COUNT(*) FROM bi.FactAccessedResource) AS Resources,
        (SELECT COUNT(*) FROM bi.AccessedResources AS r JOIN bi.Sites AS s ON s.SiteKey = r.SiteKey WHERE s.IsPersonal = 1) AS Personal,

@@ -10,7 +10,7 @@ public sealed class IndexModel(PageServices s, Metrics m) : InsightsPage(s)
 {
     public override string Title => "Security signals";
     public override string Persona => "Security";
-    public override string Intro => "Security signals are interactions (one prompt and Copilot's answer) with a jailbreak attempt, a prompt injection in content Copilot read, or a blocked resource. This page shows how many, when, in which apps and in which parts of the organization. Totals only: no one is named.";
+    public override string Intro => "Security signals are interactions (one prompt and Copilot's answer) with a jailbreak attempt, a prompt injection in content Copilot read, or a blocked resource. This page shows how many, when, in which apps, which policies blocked content, and in which parts of the organization, with web searches beside them as use. Totals only: no one is named. The panel at the end says which Purview signals are here, which are on Compliance, and which the audit log does not carry.";
 
     protected override async Task BuildAsync()
     {
@@ -42,15 +42,27 @@ GROUP BY a.App;", Ctx.Args());
            every member's period a second time. */
         var unitsTask = m.UnitPeopleAsync(Ctx);
         var seriesTask = m.UnitSeriesAsync(Ctx);
-        await Task.WhenAll(trTask, peopleTask, hoursTask, appsTask, unitsTask, seriesTask);
+        /* 3.9.8: the policies behind the blocked resources, from the refresh's list of them (dash.FlaggedItem), each
+           interaction once under each policy; those with no policy kept (a record purged from the audit tables) under
+           none. The same rows and the same test Flagged interactions lists, so each bar opens a list of its count. */
+        var policies = flagged && await HttpContext.RequestServices.GetRequiredService<OpsData>().HasAsync("dash.FlaggedItem");
+        var policyTask = policies ? Db.QueryAsync<(string? Policy, int N)>($@"
+SELECT p.Item, COUNT(*)
+FROM dash.FlaggedInteraction AS f {Ctx.Scope("f.UserKey")}
+LEFT JOIN dash.FlaggedItem AS p ON p.DateKey = f.DateKey AND p.UserKey = f.UserKey AND p.RecordId = f.RecordId AND p.Kind = 'P'
+WHERE f.DateKey BETWEEN @k0 AND @k1 AND f.HasBlockedResource = 1
+GROUP BY p.Item;", Ctx.Args()) : Task.FromResult(new List<(string? Policy, int N)>());
+        await Task.WhenAll(trTask, peopleTask, hoursTask, appsTask, unitsTask, seriesTask, policyTask);
         var unitRows = Metrics.WithUse(await unitsTask, await seriesTask);
         var tr = await trTask;
-        long jb = tr.Sum(w => w.Jailbreak), inj = tr.Sum(w => w.Injection), blk = tr.Sum(w => w.Blocked), all = tr.Sum(w => w.Interactions);
+        long jb = tr.Sum(w => w.Jailbreak), inj = tr.Sum(w => w.Injection), blk = tr.Sum(w => w.Blocked), web = tr.Sum(w => w.Web), all = tr.Sum(w => w.Interactions);
         var people = await peopleTask;
         Kpis.Add(new("Jailbreak attempts", Num(jb), all > 0 ? $"{jb * 1000.0 / all:0.00} per 1,000 interactions" : null, jb > 0 ? "crit" : null, Href: Open("/security/flags", extra: "kind=jailbreak&status=any")));
         Kpis.Add(new("Prompt injections", Num(inj), all > 0 ? $"{inj * 1000.0 / all:0.00} per 1,000 interactions" : null, inj > 0 ? "crit" : null, Href: Open("/security/flags", extra: "kind=injection&status=any")));
         Kpis.Add(new("Blocked resources", Num(blk), "interactions where a Purview policy stopped Copilot reading content"));
         Kpis.Add(new("People involved", Num(people), "with a jailbreak attempt or prompt injection in the period, accounts since disabled included"));
+        /* Use, not a threat: apart from the three signals, never added to them. */
+        Kpis.Add(new("Web searches", Num(web), (all > 0 ? $"{Pct(Ratio(web, all))} of interactions; " : "") + "answers grounded in a public web search. Use, not a threat: not counted in the signals above"));
 
         Panels.Add(new("Security signals over time",
             Chart.Columns(Labels(), [
@@ -60,6 +72,21 @@ GROUP BY a.App;", Ctx.Args());
             ], Fmt.Count, "Security signals", stacked: false),
             "Jailbreak: a prompt written to make Copilot ignore its rules. Prompt injection: instructions hidden in something Copilot read (a file, an email, a web page) that try to steer it. " +
             $"Blocked resource: content a Purview policy stopped Copilot from reading (an outcome other than None in the audit record). Content that only failed to load is not counted. {TrendNote}"));
+
+        var blockedBy = await policyTask;
+        if (policies)
+            Panels.Add(new("Blocked resources by policy",
+                Chart.Bars(blockedBy.OrderByDescending(p => p.N).ThenBy(p => p.Policy ?? "\uffff").Take(12)
+                    .Select(p => new Bar(p.Policy ?? NoPolicy, p.N, Open("/security/flags", extra: "kind=blocked&status=any&policy=" + Uri.EscapeDataString(p.Policy ?? "-")), Slot: 7)).ToList(),
+                    Fmt.Count, "Blocked resources by policy"),
+                "The Purview policies that stopped Copilot reading content, by the interactions they blocked, from each blocked resource's policy details in the audit record: " +
+                "the policy's name, or its id or type where the record names none. An interaction blocked by two policies counts under each. " +
+                $"{NoPolicy}: the record's resources are no longer in the audit tables (purged), so its policy cannot be read. The 12 policies with the most blocks.", "half"));
+
+        Panels.Add(new("Web searches over time",
+            Chart.Columns(Labels(), [new Series("Web search", tr.Select(w => (double?)w.Web).ToList(), 4)], Fmt.Count, "Interactions grounded in a web search"),
+            "Interactions where Copilot searched the public web (Bing) for its answer. Shown as use beside the security signals, not as one: a web search is allowed unless an administrator turns it off. " +
+            $"Kept apart from the chart above and from every signal total on this page. The Apps page shows the same count by app. {TrendNote}", policies ? "half" : "full"));
 
         var hours = await hoursTask;
         var days = new[] { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
@@ -94,6 +121,37 @@ GROUP BY a.App;", Ctx.Args());
         Panels.Add(new("By unit over time, per 1,000 interactions",
             Chart.Heatmap(shown.Select(u => u.Name).ToList(), Labels(), rates, Fmt.Decimal1, "Security signals per 1,000 interactions, by unit over time", unit: "signals per 1,000 interactions"),
             $"Jailbreak attempts, prompt injections and blocked resources together, per 1,000 interactions, for each part of the organization one level below. Darker is a higher rate. Units under {Ctx.MinGroupSize} people are left out. {TrendNote}"));
+
+        Panels.Add(new("Which Purview signals this page covers", Coverage(),
+            "Microsoft Purview reports more about AI use than Copilot's audit records carry. This is where each signal is in the dashboard, what it takes where it is not, and what is not loaded. docs/SECURITY-COVERAGE.md has the detail."));
+    }
+
+    /// <summary>What a blocked interaction's policy is called when the audit tables no longer hold its resources.</summary>
+    public const string NoPolicy = "Policy not recorded";
+
+    /// <summary>The Purview AI signals and where each is, for the panel at the end of the page (3.9.8).</summary>
+    public static readonly (string Signal, string Where, string Needs)[] Signals =
+    [
+        ("Jailbreak attempts", "This page; Flagged interactions", "Nothing more: in Copilot's audit records"),
+        ("Prompt injections in content Copilot read", "This page; Flagged interactions", "Nothing more: in Copilot's audit records"),
+        ("Resources a policy blocked, with the policy and rule", "This page; Flagged interactions", "Nothing more: in Copilot's audit records. A record purged from the audit tables keeps its block, not its policy"),
+        ("Sensitivity label on flagged interactions", "Flagged interactions (most sensitive label, and a filter)", "Labels named and ranked on Admin › Reference data"),
+        ("Web search", "This page and Apps, as use", "Nothing more: in Copilot's audit records"),
+        ("Labeled content Copilot read; sites it was blocked from", "Compliance › Sensitive content, Access to labeled content", "Nothing more"),
+        ("Data loss prevention rule matches", "Compliance › Sensitive content", "A setting: ComplianceDLPSharePoint, ComplianceDLPExchange and DLPEndpoint named in ActivityRecordTypes"),
+        ("Connected AI apps; Teams meeting AI notes; administrators' actions on agents", "AI apps beyond Copilot; Apps; Agents › Build and publish, Agent policies", "The activity database, where it is set up"),
+        ("Non-Microsoft AI apps (AIAppInteraction)", "Not covered", "Pay-as-you-go billing for Purview audit, and the record type added to the load"),
+        ("Admin changes to Copilot settings, plugins and promptbooks", "Not covered", "The record types (UpdateCopilotSettings, the CopilotPlugin and CopilotPromptBook types) added to the load"),
+        ("Sensitive info types in prompts and responses", "Not covered", "DSPM for AI; read in Activity explorer, exported only by the Export-ActivityExplorerData cmdlet (no Graph API), so a new loader"),
+        ("Risky AI usage (Insider Risk Management)", "Not covered", "The policy enabled, its alerts shared with Defender XDR, read through Graph security alerts with SecurityAlert.Read.All, and a new loader"),
+        ("Unethical or inappropriate AI interactions (Communication Compliance)", "Not covered", "The policy enabled; no API exports its matches: the portal's report export, or a new loader for its audit records"),
+    ];
+
+    static IHtmlContent Coverage()
+    {
+        var t = new Table { Headers = ["Purview signal", "Where in the dashboard", "What it takes"], Sortable = false };
+        foreach (var x in Signals) t.Rows.Add([x.Signal, x.Where, x.Needs]);
+        return t.Render();
     }
 }
 
@@ -102,7 +160,7 @@ public sealed class FlagsModel(PageServices s) : InsightsPage(s)
     public override string Title => "Flagged interactions";
     public override string Persona => "Security";
     public override string? RequiredRole => Roles.Security;
-    public override string Intro => "Each interaction with a security signal (a jailbreak attempt, a prompt injection or a blocked resource), who had it and in which app, and its triage: New, Investigating, Closed or FalsePositive (not a real threat). Everyone is listed, accounts since disabled included, so an incident is not hidden when someone leaves. The record id finds the interaction in Purview Audit.";
+    public override string Intro => "Each interaction with a security signal (a jailbreak attempt, a prompt injection or a blocked resource), who had it and in which app, the policy that blocked content, the most sensitive label on what Copilot read, and its triage: New, Investigating, Closed or FalsePositive (not a real threat). Everyone is listed, accounts since disabled included, so an incident is not hidden when someone leaves. The record id finds the interaction in Purview Audit.";
 
     public static readonly string[] Statuses = ["New", "Investigating", "Closed", "FalsePositive"];
     static readonly Dictionary<string, (string Label, string Sql)> Triage = new()
@@ -149,6 +207,8 @@ public sealed class FlagsModel(PageServices s) : InsightsPage(s)
         public string? Status { get; set; }
         public string? Owner { get; set; }
         public string? Note { get; set; }
+        public string? BlockedBy { get; set; }
+        public string? TopLabel { get; set; }
         public int TotalRows { get; set; }
     }
 
@@ -159,6 +219,25 @@ public sealed class FlagsModel(PageServices s) : InsightsPage(s)
         var cases = await HttpContext.RequestServices.GetRequiredService<CopilotInsights.Data.OpsData>().HasAsync("dash.FlagCase");
         var triage = cases && Request.Query["status"].FirstOrDefault() is { } st && Triage.ContainsKey(st) ? st : cases ? "open" : "any";
         var pg = new Paging(Request, Sorts, "new");
+        /* 3.9.8: the policy behind each blocked resource and the labels on what was read, kept by the refresh
+           (dash.FlaggedItem). Filtered by policy (a bar on Security signals opens this list with it; "-" is a block
+           whose policy is not recorded) and by the most sensitive label ("-": no labeled content). */
+        var items = await HttpContext.RequestServices.GetRequiredService<CopilotInsights.Data.OpsData>().HasAsync("dash.FlaggedItem");
+        var policy = items && Request.Query["policy"].FirstOrDefault() is { Length: > 0 and <= 400 } po ? po : null;
+        var label = items && Request.Query["label"].FirstOrDefault() is { Length: > 0 and <= 64 } la ? la : null;
+        const string sameFlag = "pi.DateKey = f.DateKey AND pi.UserKey = f.UserKey AND pi.RecordId = f.RecordId";
+        var filter = (policy is null ? "" : policy == "-"
+                ? $" AND f.HasBlockedResource = 1 AND NOT EXISTS (SELECT 1 FROM dash.FlaggedItem AS pi WHERE {sameFlag} AND pi.Kind = 'P')"
+                : $" AND EXISTS (SELECT 1 FROM dash.FlaggedItem AS pi WHERE {sameFlag} AND pi.Kind = 'P' AND pi.Item = @policy)")
+            + (label is null ? "" : label == "-" ? " AND f.TopLabel IS NULL" : " AND f.TopLabel = @label");
+        /* Each policy with the rule that matched where the record names one, else the policy alone: for the rows shown. */
+        var blockedBy = !items ? "CAST(NULL AS NVARCHAR(MAX))" : @"CASE WHEN f.HasBlockedResource = 1 THEN
+           (SELECT STRING_AGG(CAST(x.Item AS NVARCHAR(MAX)), N'; ') WITHIN GROUP (ORDER BY x.Item)
+            FROM dash.FlaggedItem AS x
+            WHERE x.DateKey = f.DateKey AND x.UserKey = f.UserKey AND x.RecordId = f.RecordId
+              AND (x.Kind = 'R' OR (x.Kind = 'P' AND NOT EXISTS (SELECT 1 FROM dash.FlaggedItem AS y
+                   WHERE y.DateKey = x.DateKey AND y.UserKey = x.UserKey AND y.RecordId = x.RecordId AND y.Kind = 'R' AND LEFT(y.Item, LEN(x.Item) + 2) = x.Item + N': ')))) END";
+        var labelName = "COALESCE(tsl.Name, N'Label ' + LEFT(f.TopLabel, 8))";
         /* The flagged interactions once into #f, for the list and the open count both, from the refresh's own
            list of them: reading RecordId out of the fact costs a pass over its whole column, 4 seconds for a
            year of 40 million. Before the first refresh with 2.4.7 that list does not exist, and the fact is read. */
@@ -172,46 +251,63 @@ public sealed class FlagsModel(PageServices s) : InsightsPage(s)
         var list = late
             ? $@"
 WITH pick AS (
-    SELECT f.RecordId, f.ActivityHour, f.UserKey, f.AppKey, f.AgentKey, f.JailbreakDetected, f.PromptInjectionDetected, f.HasBlockedResource,
+    SELECT f.RecordId, f.DateKey, f.ActivityHour, f.UserKey, f.AppKey, f.AgentKey, f.JailbreakDetected, f.PromptInjectionDetected, f.HasBlockedResource, f.TopLabel,
            {(cases ? "fc.Status, fc.Owner, fc.Note" : "CAST(NULL AS VARCHAR(20)) AS Status, CAST(NULL AS NVARCHAR(256)) AS Owner, CAST(NULL AS NVARCHAR(2000)) AS Note")}, COUNT(*) OVER () AS TotalRows
     FROM #f AS f
     {(cases ? "LEFT JOIN dash.FlagCase AS fc ON fc.RecordId = f.RecordId" : "")}
-    WHERE {Kinds[kind].Sql} AND {(cases ? Triage[triage].Sql : "1 = 1")}
+    WHERE {Kinds[kind].Sql} AND {(cases ? Triage[triage].Sql : "1 = 1")}{filter}
     {pg.OrderAndPage()})
 SELECT f.ActivityHour, du.DisplayName, du.UserPrincipalName, du.Department, a.App,
        CASE WHEN ag.AgentSource = N'(no agent)' THEN NULL ELSE ag.AgentName END AS AgentName,
-       f.JailbreakDetected, f.PromptInjectionDetected, f.HasBlockedResource, f.RecordId, f.Status, f.Owner, f.Note, f.TotalRows
+       f.JailbreakDetected, f.PromptInjectionDetected, f.HasBlockedResource, f.RecordId, f.Status, f.Owner, f.Note,
+       {blockedBy} AS BlockedBy, {labelName} AS TopLabel, f.TotalRows
 FROM pick AS f
 JOIN bi.DimUser AS du ON du.UserKey = f.UserKey
 JOIN bi.DimApp AS a ON a.AppKey = f.AppKey
 JOIN dash.Agent AS ag ON ag.AgentKey = f.AgentKey
+LEFT JOIN dash.SensitivityLabel AS tsl ON tsl.LabelId = f.TopLabel
 ORDER BY {pg.OrderBy};"
             : $@"
 SELECT f.ActivityHour, du.DisplayName, du.UserPrincipalName, du.Department, a.App,
        CASE WHEN ag.AgentSource = N'(no agent)' THEN NULL ELSE ag.AgentName END AS AgentName,
        f.JailbreakDetected, f.PromptInjectionDetected, f.HasBlockedResource, f.RecordId,
-       {(cases ? "fc.Status, fc.Owner, fc.Note" : "NULL AS Status, NULL AS Owner, NULL AS Note")}, COUNT(*) OVER () AS TotalRows
+       {(cases ? "fc.Status, fc.Owner, fc.Note" : "NULL AS Status, NULL AS Owner, NULL AS Note")},
+       {blockedBy} AS BlockedBy, {labelName} AS TopLabel, COUNT(*) OVER () AS TotalRows
 FROM #f AS f
 JOIN bi.DimUser AS du ON du.UserKey = f.UserKey
 JOIN bi.DimApp AS a ON a.AppKey = f.AppKey
 JOIN dash.Agent AS ag ON ag.AgentKey = f.AgentKey
+LEFT JOIN dash.SensitivityLabel AS tsl ON tsl.LabelId = f.TopLabel
 {(cases ? "LEFT JOIN dash.FlagCase AS fc ON fc.RecordId = f.RecordId" : "")}
-WHERE {Kinds[kind].Sql} AND {(cases ? Triage[triage].Sql : "1 = 1")}
+WHERE {Kinds[kind].Sql} AND {(cases ? Triage[triage].Sql : "1 = 1")}{filter}
   AND (@q IS NULL OR du.DisplayName LIKE @q OR du.UserPrincipalName LIKE @q OR du.Department LIKE @q)
 {pg.OrderAndPage()};";
-        var (rows, openCount) = await Db.QueryTwoAsync<Row, int>($@"
-SELECT f.RecordId, f.ActivityHour, f.UserKey, f.AppKey, f.AgentKey, f.JailbreakDetected, f.PromptInjectionDetected, f.HasBlockedResource
+        /* Each flag's most sensitive label, ranked as Admin › Reference data ranks labels now. Then the list, the open
+           count, and the labels and policies the period's flags have, to choose from. */
+        var (rows, openCount, choices) = await Db.ReadAsync<(List<Row>, List<int>, List<(string Kind, string Item, string Name)>)>($@"
+SELECT f.RecordId, f.DateKey, f.ActivityHour, f.UserKey, f.AppKey, f.AgentKey, f.JailbreakDetected, f.PromptInjectionDetected, f.HasBlockedResource,
+       {(items ? "tl.Item" : "CAST(NULL AS NVARCHAR(400))")} AS TopLabel
 INTO #f
 FROM {(flagged ? "dash.FlaggedInteraction" : "bi.FactInteraction")} AS f {Ctx.Scope("f.UserKey")}
+{(items ? @"OUTER APPLY (SELECT TOP (1) i.Item FROM dash.FlaggedItem AS i LEFT JOIN dash.SensitivityLabel AS sl ON sl.LabelId = i.Item
+             WHERE i.DateKey = f.DateKey AND i.UserKey = f.UserKey AND i.RecordId = f.RecordId AND i.Kind = 'L'
+             ORDER BY ISNULL(sl.Rank, 0) DESC, i.Item) AS tl" : "")}
 WHERE f.DateKey BETWEEN @k0 AND @k1 AND {Kinds["all"].Sql};{list}
-{(cases ? $"SELECT COUNT(*) FROM #f AS f LEFT JOIN dash.FlagCase AS fc ON fc.RecordId = f.RecordId WHERE {Triage["open"].Sql};" : "SELECT 0;")}", Ctx.Args(new { q = pg.Like }));
+{(cases ? $"SELECT COUNT(*) FROM #f AS f LEFT JOIN dash.FlagCase AS fc ON fc.RecordId = f.RecordId WHERE {Triage["open"].Sql};" : "SELECT 0;")}
+{(items ? @"SELECT DISTINCT 'L' AS Kind, f.TopLabel AS Item, COALESCE(sl.Name, N'Label ' + LEFT(f.TopLabel, 8)) AS Name
+FROM #f AS f LEFT JOIN dash.SensitivityLabel AS sl ON sl.LabelId = f.TopLabel WHERE f.TopLabel IS NOT NULL
+UNION
+SELECT DISTINCT 'P', i.Item, i.Item FROM #f AS f JOIN dash.FlaggedItem AS i ON i.DateKey = f.DateKey AND i.UserKey = f.UserKey AND i.RecordId = f.RecordId AND i.Kind = 'P';"
+       : "SELECT CAST(NULL AS CHAR(1)) AS Kind, CAST(NULL AS NVARCHAR(400)) AS Item, CAST(NULL AS NVARCHAR(400)) AS Name WHERE 1 = 0;")}",
+            Ctx.Args(new { q = pg.Like, policy, label }), async r => (
+                (await r.ReadAsync<Row>()).ToList(), (await r.ReadAsync<int>()).ToList(), (await r.ReadAsync<(string Kind, string Item, string Name)>()).ToList()));
         pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
         var t = new Table
         {
-            Headers = ["When (hour)", "Name", "Sign-in", "Department", "App", "Agent", "Security signals", "Record id", "Triage", "Owner", "Note"],
+            Headers = ["When (hour)", "Name", "Sign-in", "Department", "App", "Agent", "Security signals", "Blocked by policy", "Most sensitive label", "Record id", "Triage", "Owner", "Note"],
             EmptyText = "No flagged interactions in the period.",
             /* Triage and Note are the inline form. */
-            Server = new(pg, Request, ["new", "name", "upn", "dept", "app", "agent", "signals", "record", null, "owner", null], new HashSet<int> { 0 }),
+            Server = new(pg, Request, ["new", "name", "upn", "dept", "app", "agent", "signals", null, null, "record", null, "owner", null], new HashSet<int> { 0 }),
         };
         var ownerName = await NamesAsync(rows.Select(r => r.Owner));   // Who triaged, by name
         foreach (var r in rows)
@@ -222,21 +318,41 @@ WHERE f.DateKey BETWEEN @k0 AND @k1 AND {Kinds["all"].Sql};{list}
                 $"<select name=\"status\" aria-label=\"Triage\">{string.Concat(Statuses.Select(x => $"<option{(x == status ? " selected" : "")}>{x}</option>"))}</select>" +
                 $"<input type=\"text\" name=\"note\" value=\"{E(r.Note)}\" size=\"14\" maxlength=\"2000\" aria-label=\"Note\"/>" + Button("Save", quiet: true)));
             t.Rows.Add([r.ActivityHour, r.DisplayName, r.UserPrincipalName, r.Department, r.App, r.AgentName,
-                        new HtmlString($"<span class=\"flag\">{System.Net.WebUtility.HtmlEncode(flags)}</span>"), r.RecordId, triageCell, ownerName(r.Owner), pg.ForExport ? r.Note : null]);
+                        new HtmlString($"<span class=\"flag\">{System.Net.WebUtility.HtmlEncode(flags)}</span>"),
+                        r.HasBlockedResource && items ? r.BlockedBy ?? IndexModel.NoPolicy : null, r.TopLabel, r.RecordId, triageCell, ownerName(r.Owner), pg.ForExport ? r.Note : null]);
         }
         CsvTable = t;
-        Kpis.Add(new(Kinds[kind].Label, Num(pg.Total), "flagged interactions in the period", pg.Total > 0 ? "crit" : null));
-        var tabs = string.Join(" · ", Kinds.Select(kv =>
-            $"<a href=\"{System.Net.WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: "kind=" + kv.Key))}\"{(kv.Key == kind ? " class=\"on\"" : "")}>{kv.Value.Label}</a>"));
+        var policyShown = policy == "-" ? IndexModel.NoPolicy : policy;
+        var labelShown = label == "-" ? "no labeled content" : choices.FirstOrDefault(c => c.Kind == "L" && c.Item == label).Name ?? label;
+        Kpis.Add(new(Kinds[kind].Label, Num(pg.Total), "flagged interactions in the period" + (policyShown is null ? "" : $", blocked by {policyShown}") + (labelShown is null ? "" : $", most sensitive label {labelShown}"), pg.Total > 0 ? "crit" : null));
+        /* The kind and the triage chosen are kept by each other's links; the policy and label filters by every link but their own. */
+        string Keep(params string[] skip) => string.Concat(new[] { ("status", cases ? triage : null), ("policy", policy), ("label", label) }
+            .Where(x => x.Item2 is not null && !skip.Contains(x.Item1)).Select(x => $"&{x.Item1}={Uri.EscapeDataString(x.Item2!)}"));
+        string Link(string extra, string text, bool on) =>
+            $"<a href=\"{System.Net.WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: extra))}\"{(on ? " class=\"on\"" : "")}>{System.Net.WebUtility.HtmlEncode(text)}</a>";
+        var tabs = string.Join(" · ", Kinds.Select(kv => Link("kind=" + kv.Key + Keep(), kv.Value.Label, kv.Key == kind)));
         var tri = !cases ? "" : "<p class=\"sub\">Triage: " + string.Join(" · ", Triage.Select(kv =>
-            $"<a href=\"{System.Net.WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: $"kind={kind}&status={kv.Key}"))}\"{(kv.Key == triage ? " class=\"on\"" : "")}>{kv.Value.Label}</a>")) + "</p>";
+            Link($"kind={kind}&status={kv.Key}" + Keep("status"), kv.Value.Label, kv.Key == triage))) + "</p>";
+        if (items)
+        {
+            var labs = choices.Where(c => c.Kind == "L").OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase);
+            tri += "<p class=\"sub\">Most sensitive label: " + string.Join(" · ", new[] { Link($"kind={kind}" + Keep("label"), "All", label is null) }
+                .Concat(labs.Select(c => Link($"kind={kind}" + Keep("label") + "&label=" + Uri.EscapeDataString(c.Item), c.Name, c.Item == label)))
+                .Append(Link($"kind={kind}" + Keep("label") + "&label=-", "No labeled content", label == "-"))) + "</p>";
+            var pols = choices.Where(c => c.Kind == "P").OrderBy(c => c.Item, StringComparer.OrdinalIgnoreCase).ToList();
+            if (pols.Count > 0 || policy is not null)
+                tri += "<p class=\"sub\">Blocked by policy: " + string.Join(" · ", new[] { Link($"kind={kind}" + Keep("policy"), "Any", policy is null) }
+                    .Concat(pols.Select(c => Link($"kind=blocked" + Keep("policy") + "&policy=" + Uri.EscapeDataString(c.Item), c.Item, c.Item == policy)))
+                    .Append(Link("kind=blocked" + Keep("policy") + "&policy=-", IndexModel.NoPolicy, policy == "-"))) + "</p>";
+        }
         if (cases)
         {
             var open = openCount.Single();
             Kpis.Add(new("Open flags", Num(open), "triage New or Investigating, in the period", open > 0 ? "warn" : null));
         }
         Panels.Add(new("Interactions", new HtmlString($"<p class=\"sub\">Show: {tabs}</p>" + tri + pg.Controls(Request, SortLabels).Value + t.Render().Value),
-            $"When: the hour of the interaction, in {DataZone}. Open is New and Investigating together. Saving a triage makes you its owner and records the change, with the time, in the audit log.", "full", CsvUrl()));
+            $"When: the hour of the interaction, in {DataZone}. Blocked by policy: the Purview policy, and the rule where the record names one, behind each blocked resource; {IndexModel.NoPolicy} where the audit tables no longer hold the record's resources. " +
+            "Most sensitive label: of the labels on content the interaction read, the one ranked most sensitive on Admin › Reference data. Open is New and Investigating together. Saving a triage makes you its owner and records the change, with the time, in the audit log.", "full", CsvUrl()));
     }
 
     /// <summary>Security's triage of one flagged interaction: status and a note, owned by whoever saved it.</summary>

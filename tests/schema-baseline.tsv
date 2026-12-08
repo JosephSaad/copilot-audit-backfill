@@ -1,4 +1,4 @@
-# release 3.9.7
+# release 3.9.8
 # The shape of the schema this release installs: with the dashboard, the first load's tables and a reporting account.
 # The next release must stay compatible with it; tests/SchemaCompatibility.ps1 has the rules and the columns.
 # Written by tools/dev/schema/Update-SchemaBaseline.ps1. Do not edit it by hand.
@@ -1556,6 +1556,11 @@ C	copilot	dash.FlaggedInteraction	U	6	AgentKey	int	0
 C	copilot	dash.FlaggedInteraction	U	7	JailbreakDetected	bit	0	
 C	copilot	dash.FlaggedInteraction	U	8	PromptInjectionDetected	bit	0	
 C	copilot	dash.FlaggedInteraction	U	9	HasBlockedResource	bit	0	
+C	copilot	dash.FlaggedItem	U	1	DateKey	int	0	
+C	copilot	dash.FlaggedItem	U	2	UserKey	int	0	
+C	copilot	dash.FlaggedItem	U	3	RecordId	nvarchar(450)	0	
+C	copilot	dash.FlaggedItem	U	4	Kind	char(1)	0	
+C	copilot	dash.FlaggedItem	U	5	Item	nvarchar(400)	0	
 C	copilot	dash.GitHubIdentityMap	U	1	Login	nvarchar(100)	0	
 C	copilot	dash.GitHubIdentityMap	U	2	Upn	nvarchar(256)	0	
 C	copilot	dash.GitHubIdentityMap	U	3	Note	nvarchar(400)	1	
@@ -2652,6 +2657,7 @@ O	copilot	dash.EventMarker	U
 O	copilot	dash.Extract	U
 O	copilot	dash.FlagCase	U
 O	copilot	dash.FlaggedInteraction	U
+O	copilot	dash.FlaggedItem	U
 O	copilot	dash.GitHubIdentityMap	U
 O	copilot	dash.HeldDay	U
 O	copilot	dash.JobFamilyRule	U
