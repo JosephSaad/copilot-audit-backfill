@@ -25,6 +25,16 @@ public static class WorkbenchSetup
 
     public static bool IsWorkbenchPath(PathString path) => path.StartsWithSegments(PathPrefix, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// The setup pages: open to Insights administrators and to the Platform Owner and Steering, and to nobody else
+    /// (Policies.PlatformGovernance). One list, so the rule and the words of a refusal cannot part.
+    /// </summary>
+    public static readonly IReadOnlyList<string> SetupPages = ["Admin/Raci", "Admin/Intake", "Admin/Roles", "Admin/Text", "Admin/SeatGroups", "Admin/Settings"];
+
+    /// <summary>Whether an address is one of the setup pages, or under one.</summary>
+    public static bool IsSetupPage(string? path) =>
+        path is not null && SetupPages.Any(p => new PathString(path).StartsWithSegments($"{PathPrefix}/{p}", StringComparison.OrdinalIgnoreCase));
+
     public static void AddWorkbench(this WebApplicationBuilder builder)
     {
         var cfg = builder.Configuration;
@@ -65,7 +75,7 @@ public static class WorkbenchSetup
         {
             foreach (var page in new[] { "Admin/Integrations", "Admin/Notifications", "Admin/Sla", "Admin/Workflows" })
                 o.Conventions.AuthorizePage($"{PagesFolder}/{page}", Policies.Admin);
-            foreach (var page in new[] { "Admin/Raci", "Admin/Intake", "Admin/Roles", "Admin/Text", "Admin/SeatGroups", "Admin/Settings" })
+            foreach (var page in SetupPages)
                 o.Conventions.AuthorizePage($"{PagesFolder}/{page}", Policies.PlatformGovernance);
             o.Conventions.AuthorizeFolder($"{PagesFolder}/Operations", Policies.Central);
             o.Conventions.AuthorizeFolder($"{PagesFolder}/Queues", Policies.Central);
@@ -177,6 +187,9 @@ public static class WorkbenchSetup
 public static class WorkbenchStatusPages
 {
     const string DeniedKey = "workbench-denied";
+
+    /// <summary>The address that was refused, on the page that says so; null when it was opened by its own address.</summary>
+    public static string? RefusedPath(HttpContext ctx) => ctx.Items[DeniedKey] as string;
 
     /// <summary>
     /// Before routing: a Workbench page refused (403) is asked again as /workbench/AccessDenied, which says why and who

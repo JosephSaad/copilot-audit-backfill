@@ -8,6 +8,10 @@
     if (off is not null) { ViewData["Title"] = "Turned off"; }
     /* The administrator's own message for people without access (Admin › Access › Rules), under the reason; nothing where none is set. */
     var own = off is null ? CopilotInsights.Infrastructure.NoAccessMessage.Block(await CopilotInsights.Infrastructure.NoAccessMessage.ForAsync(HttpContext)) : Microsoft.AspNetCore.Html.HtmlString.Empty;
+    /* A setup page has a rule of its own (administrators, the Platform Owner, Steering), so its refusal says that rule
+       and not who sees Copilot seats: before 3.9.8 a FinOps or seat admin holder was told of roles they already had. */
+    var setup = WorkbenchSetup.IsSetupPage(WorkbenchStatusPages.RefusedPath(HttpContext));
+    var rolesPage = Model.SeatsOnly ? "Seat management roles" : "Workbench roles";
 }
 @if (off is not null)
 {
@@ -35,9 +39,13 @@
     {
         <p>The Workbench knows people by the user principal name or Entra object ID the directory records, and has neither for your account yet. It is recorded at the next directory load; an administrator can also map your sign-in name to your UPN (Insights:IdentityMap).</p>
     }
+    @if (setup)
+    {
+        <p>This is a setup page. It opens to AI Insights administrators (the Admin role, given on Admin › Access) and to holders of the Platform Owner or Steering role (given on Admin › Access › @rolesPage), and to nobody else. No other role or section opens it, whatever else of @(Model.SeatsOnly ? "Copilot seats" : "the Workbench") the person sees. <help>While nobody holds the Platform Owner role, an AI Insights administrator may name one, themselves included, on @rolesPage.</help></p>
+    }
     @if (Model.SeatsOnly)
     {
-        <p>Copilot seats shows every line of business to FinOps, the Platform Owner and auditors, and one line of business to its own business owner and seat admins. Central roles are given on Admin › Access › Seat management roles; a line of business's roles on its page under Lines of business. <help>While nobody holds the Platform Owner role, an AI Insights administrator may name one, themselves included, on Workbench roles. Copilot seats also needs Copilot Seat Management opened for the person in Admin › Access: its section, or the Seat management or Seat management operator role.</help></p>
+        @if (!setup) { <p>Copilot seats shows every line of business to FinOps, the Platform Owner and auditors, and one line of business to its own business owner and seat admins. Central roles are given on Admin › Access › Seat management roles; a line of business's roles on its page under Lines of business. <help>While nobody holds the Platform Owner role, an AI Insights administrator may name one, themselves included, on Workbench roles. Copilot seats also needs Copilot Seat Management opened for the person in Admin › Access: its section, or the Seat management or Seat management operator role.</help></p> }
         @own
         @if (admin)
         {
@@ -50,7 +58,7 @@
     }
     else
     {
-        <p>Your access does not include this part of the Workbench. Ownership and approvals and the Ownership registry are sections an administrator grants in Admin › Access, as every section of the dashboard is; the central pages need the Workbench, Workbench operator or Workbench auditor role, and the settings pages the Admin role. Work for a line of business (approvals, seat admin) is given by its business owner or the Platform Owner, and needs Ownership and approvals granted as well.</p>
+        @if (!setup) { <p>Your access does not include this part of the Workbench. Ownership and approvals and the Ownership registry are sections an administrator grants in Admin › Access, as every section of the dashboard is; the central pages need the Workbench, Workbench operator or Workbench auditor role, and the settings pages the Admin role. Work for a line of business (approvals, seat admin) is given by its business owner or the Platform Owner, and needs Ownership and approvals granted as well.</p> }
         @own
         @if (Model.Principal.SeesOwnership)
         {
