@@ -555,7 +555,7 @@ public sealed partial class AccessModel(PageServices s) : AdminPage(s)
     /// <summary>What a grant gives, as the list and the editor say it.</summary>
     string Holds(GrantRow g) =>
         E(Roles.Title(g.Role, _seatsOnly)) +
-        (Is(g.Role, Roles.Sections) ? $" <small>({E(Sections.Names(g.Sections, _seatsOnly))}{(Sections.OnlyWorkbench(g.Sections) ? "" : g.OrgWide ? "; whole organization" : "; their own team")}{(g.NamedPeople ? "; named people" : "")})</small>"
+        (Is(g.Role, Roles.Sections) ? $" <small>({E(Sections.Names(g.Sections, _seatsOnly))}{(Sections.OnlyWorkbench(g.Sections) ? "" : g.OrgWide ? "; whole organization" : "; their own team" + E(Sections.AlwaysWideNote(g.Sections)))}{(g.NamedPeople ? "; named people" : "")})</small>"
          : AccessRules.IsOlder(g.Role) ? $" <small>(older role{(g.OrgWide ? "; whole organization" : "")})</small>"
          : g.OrgWide && AccessRules.IsPersona(g.Role) ? " <small>(whole organization)</small>" : "") +
         (Is(g.Role, Roles.Admin) && AdminPages.Limits(g.Pages) ? $" <small>({E(AdminPages.Names(g.Pages))})</small>" : "") +
@@ -1208,7 +1208,7 @@ VALUES (@principal, @type, @objectId, @groupName, @id, @why, @by);", new { princ
         var sections = Sections.Format(keys);
         if (sections is not null && !_has31) throw new ArgumentException("granting sections needs the 3.1.0 schema: run Install-CopilotAudit.ps1 -Dashboard.");
         string Say(string? keys, bool wide, bool withNames) => Sections.OnlyWorkbench(keys) ? Sections.Names(keys, _seatsOnly) :
-            $"{Sections.Names(keys, _seatsOnly)} ({(wide ? "whole organization" : "their own team")}{(withNames ? ", with named people" : "")})";
+            $"{Sections.Names(keys, _seatsOnly)} ({(wide ? "whole organization" : "their own team" + Sections.AlwaysWideNote(keys))}{(withNames ? ", with named people" : "")})";
         var had = before is null ? null : Sections.Format(Sections.Parse(before.Sections));
         if (sections is null)
         {

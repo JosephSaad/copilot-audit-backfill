@@ -84,8 +84,12 @@ public static class Nav
         new("Agents", "Copilot Studio makers and the center of excellence", [
             new("My agents", "/agents/mine"), new("Agents in use", "/agents"), new("Agent inventory", "/agents/inventory"), new("Agents without an owner", "/agents/owners"), new("Agent checks", "/agents/checks"),
             new("Build and publish", "/agents/build"), new("Agent detail", "/agents/detail"), new("Agent hand-offs", "/agents/handoffs"), new("Child agent usage", "/agents/children"),
-            new("Agents costing credits", "/agents/credits"), new("Agent registry", "/agents/registry"), new("Onboarding tracker check", "/agents/tracker"),
-            new("CoE measures", "/agents/coe")], Roles.Agents, Sections.Agents),
+            new("Agents costing credits", "/agents/credits")], Roles.Agents, Sections.Agents),
+        /* Agent onboarding: the center of excellence's tracker beside the tenant's agents. A section of its own, so it is
+           shown to those it is granted to and not to everyone with Agents; its grant brings Agents (Sections.BroughtBy),
+           and it always shows the whole organization (Sections.AlwaysWholeOrganization). The pages keep their addresses. */
+        new("Agent onboarding", "The center of excellence's agent onboarding tracker", [
+            new("Agent registry", "/agents/registry"), new("Onboarding tracker check", "/agents/tracker"), new("COE Measures", "/agents/coe")], Key: Sections.AgentOnboarding),
         new("Enablement", "Training leads and champions", [
             new("Engagement", "/enablement"), new("Conversation depth", "/enablement/depth"), new("Training effect", "/enablement/training"),
             new("Champions", "/enablement/champions", Roles.Enablement), new("People by engagement", "/enablement/people", Roles.Enablement)], Roles.Enablement, Sections.Enablement),

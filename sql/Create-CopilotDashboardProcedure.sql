@@ -1143,9 +1143,9 @@ BEGIN
        An older role's own sections are the ones that need it: Licensing has two. */
     DECLARE @sec TABLE (Ord INT NOT NULL PRIMARY KEY, SectionKey VARCHAR(32) NOT NULL, NamedRole VARCHAR(32) NULL);
     INSERT INTO @sec VALUES (1, 'leadership', NULL), (2, 'adoption', 'Adoption'), (3, 'licensing', 'Licensing'), (4, 'security', 'Security'),
-        (5, 'compliance', 'Compliance'), (6, 'agents', 'Agents'), (7, 'enablement', 'Enablement'), (8, 'forecasting', 'Licensing'), (9, 'regions', NULL),
-        (10, 'people', NULL), (11, 'app-owners', NULL), (12, 'governance', NULL), (13, 'platforms', 'Platforms'), (14, 'adhoc', 'AdhocReporting'),
-        (15, 'wb-ownership', NULL), (16, 'wb-registry', NULL);
+        (5, 'compliance', 'Compliance'), (6, 'agents', 'Agents'), (7, 'agent-onboarding', NULL), (8, 'enablement', 'Enablement'), (9, 'forecasting', 'Licensing'),
+        (10, 'regions', NULL), (11, 'people', NULL), (12, 'app-owners', NULL), (13, 'governance', NULL), (14, 'platforms', 'Platforms'), (15, 'adhoc', 'AdhocReporting'),
+        (16, 'wb-ownership', NULL), (17, 'wb-registry', NULL);
     DECLARE @old TABLE (Role VARCHAR(32) NOT NULL PRIMARY KEY);
     INSERT INTO @old VALUES ('Adoption'), ('Licensing'), ('Security'), ('Compliance'), ('Agents'), ('Enablement'), ('Platforms');
 

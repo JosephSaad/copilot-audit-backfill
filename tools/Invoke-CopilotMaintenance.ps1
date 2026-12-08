@@ -75,7 +75,7 @@ param(
     [string] $Principal,
     [ValidateSet('Admin', 'Organization', 'Adoption', 'Licensing', 'Security', 'Compliance', 'Agents', 'Enablement', 'Sections', 'Preview', 'Stories', 'Platforms', 'AdhocReporting')][string] $Role,
     # GrantRole: the menu sections to grant, by key (the dashboard's Admin > Access page names them).
-    [ValidateSet('leadership', 'adoption', 'licensing', 'security', 'compliance', 'agents', 'enablement', 'forecasting', 'regions', 'people', 'app-owners', 'governance', 'platforms', 'wb-ownership', 'wb-registry')]
+    [ValidateSet('leadership', 'adoption', 'licensing', 'security', 'compliance', 'agents', 'agent-onboarding', 'enablement', 'forecasting', 'regions', 'people', 'app-owners', 'governance', 'platforms', 'wb-ownership', 'wb-registry')]
     [string[]] $Sections,
     # GrantRole -Sections: show the lists that name people in them.
     [switch] $NamedPeople,
@@ -235,7 +235,9 @@ IF @@ROWCOUNT = 0 INSERT INTO audit.SessionAppCategory (App, AppCategory) VALUES
         }
         if ($Role -eq 'Sections') {
             # In the menu's order, each once: what the dashboard stores.
-            $order = 'leadership', 'adoption', 'licensing', 'security', 'compliance', 'agents', 'enablement', 'forecasting', 'regions', 'people', 'app-owners', 'governance', 'platforms', 'wb-ownership', 'wb-registry'
+            $order = 'leadership', 'adoption', 'licensing', 'security', 'compliance', 'agents', 'agent-onboarding', 'enablement', 'forecasting', 'regions', 'people', 'app-owners', 'governance', 'platforms', 'wb-ownership', 'wb-registry'
+            # Agent onboarding brings Agents, as on Admin > Access: its pages open the agents they list.
+            if ($Sections -contains 'agent-onboarding' -and $Sections -notcontains 'agents') { $Sections = @($Sections) + 'agents' }
             $list = ($order | Where-Object { $Sections -contains $_ }) -join ','
             $has = [int] (Invoke-Sql -Scalar -Sql "SELECT CASE WHEN COL_LENGTH(N'dash.RoleGrant', N'Sections') IS NULL THEN 0 ELSE 1 END")
             if ($has -eq 0) { throw 'Granting sections needs the 3.1.0 schema: run Install-CopilotAudit.ps1 -Dashboard first.' }
@@ -246,7 +248,7 @@ IF @@ROWCOUNT = 0
     INSERT INTO dash.RoleGrant (Principal, PrincipalType, Role, Note, GrantedBy, OrgWide, Sections, NamedPeople) VALUES (@p, @t, 'Sections', @n, @by, @w, @s, @np);
 INSERT INTO dash.AuditLog (Viewer, Kind, Page, Detail) VALUES (@by, 'Admin', N'Invoke-CopilotMaintenance', CONCAT(N'Granted the sections ', @s, N' to ', @p));
 "@
-            Write-Host ("$Principal ($type) has the sections $list" + $(if ($WholeOrganization) { ', whole organization' } else { ', their own team' }) + $(if ($NamedPeople) { ', with named people.' } else { '.' }))
+            Write-Host ("$Principal ($type) has the sections $list" + $(if ($WholeOrganization) { ', whole organization' } elseif ($Sections -contains 'agent-onboarding') { ', their own team, Agent onboarding always the whole organization' } else { ', their own team' }) + $(if ($NamedPeople) { ', with named people.' } else { '.' }))
             break
         }
         Invoke-Sql -Parameters @{ '@p' = $Principal; '@t' = $type; '@r' = $Role; '@n' = $Note; '@by' = $me } -Sql @"

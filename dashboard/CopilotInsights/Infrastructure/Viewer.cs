@@ -209,7 +209,8 @@ public static class AccessRules
     /// <summary>
     /// What the grants that reach a person give them. A limited Admin grant adds its pages and not the Admin role (one
     /// with no pages named is the whole role, whatever the others say). A Sections grant opens its sections, across the
-    /// whole organization when it says so, and with named people adds the roles their named lists need. A persona role
+    /// whole organization when it says so (a section that always shows the whole organization, whatever it says), and with
+    /// named people adds the roles their named lists need. A persona role
     /// (granted before 3.1.0) opens its own section with its named lists, as it did. Organization opens no section: it
     /// shows whatever sections are open for the whole organization.
     /// </summary>
@@ -227,7 +228,8 @@ public static class AccessRules
                 if (keys.Count == 0) continue;
                 a.Roles.Add(Roles.Sections);
                 a.Sections.UnionWith(keys);
-                if (g.OrgWide) a.OrgWideSections.UnionWith(keys);
+                /* A section that always shows the whole organization does so whatever this grant says; the rest follow it. */
+                a.OrgWideSections.UnionWith(g.OrgWide ? keys : keys.Where(Sections.AlwaysWholeOrganization));
                 if (g.NamedPeople)
                 {
                     a.Roles.UnionWith(Sections.NamedRoles(keys));

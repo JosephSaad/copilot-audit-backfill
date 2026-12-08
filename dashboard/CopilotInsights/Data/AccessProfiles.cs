@@ -61,7 +61,7 @@ public static class AccessProfiles
         var list = Normalize(roles);
         return list.Count == 0 ? "nothing" : string.Join("; ", list.Select(r =>
             r.Role == Infrastructure.Roles.Sections
-                ? Infrastructure.Sections.Names(r.Sections, seatsOnly) + (Infrastructure.Sections.OnlyWorkbench(r.Sections) ? "" : r.OrgWide ? " for the whole organization" : " for their own team") + (r.NamedPeople ? ", with named people" : "")
+                ? Infrastructure.Sections.Names(r.Sections, seatsOnly) + (Infrastructure.Sections.OnlyWorkbench(r.Sections) ? "" : r.OrgWide ? " for the whole organization" : " for their own team" + Infrastructure.Sections.AlwaysWideNote(r.Sections)) + (r.NamedPeople ? ", with named people" : "")
                 : Infrastructure.Roles.Title(r.Role, seatsOnly) + (r.OrgWide ? " across the organization" : "") + (r.Role == Infrastructure.Roles.Admin ? $" ({AdminPages.Names(r.Pages)})" : "")));
     }
 

@@ -4,6 +4,63 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.7] - 2026-12-07
+
+The agent onboarding tracker's pages get a section of their own. Agent registry, Onboarding tracker check and COE
+Measures (renamed from CoE measures) leave the Agents section for a new one, **Agent onboarding**, so they can be given
+to the people who run onboarding and not to everyone with Agents. Granting it gives Agents too; Agents alone does not
+open it. And it is not limited by the organization's structure or by level: everyone who has it sees the whole
+organization's agents being onboarded.
+
+**This changes who sees the three pages.** In 3.9.6 anyone with Agents saw them. From 3.9.7 they are shown only to
+people (or groups, or profiles) with Agent onboarding ticked on Admin › Access. Nobody is given it by the upgrade:
+after installing, tick it for the people who should keep the pages. Nothing else about anyone's access changes.
+
+**Install over 3.9.3, 3.9.4, 3.9.5 or 3.9.6** (the change bundle runs from v3.9.3, so it serves all four):
+1. On the job server, where the bundle is split, run `.\Install-CopilotAudit.ps1 -SqlServer <server> -Dashboard`
+   once (with `-Database`, `-LicenseDatabase`, `-ActivityDatabase` and `-TrustServerCertificate` as before). From
+   3.9.6 it changes one stored procedure (`dash.usp_ConvertOlderRoles` learns the new section) and adds no table,
+   column or setting; from 3.9.3 to 3.9.5 it also adds 3.9.6's seven tracker tables and nine settings.
+2. Build and deploy the dashboard to every web server (docs\BUILD-FROM-SOURCE.md). The Workbench's database and
+   worker are not touched.
+3. On Admin › Access, tick **Agent onboarding** for whoever should see the three pages.
+
+### Changed
+- **Agent onboarding is a section of its own.** The menu has a new header, Agent onboarding, right after Agents, with
+  Agent registry, Onboarding tracker check and COE Measures under it, in a color of its own. The pages keep their
+  addresses (`/agents/registry`, `/agents/tracker`, `/agents/coe`), so links, Reports shown, beta switches and help
+  texts keep working. Like every section it needs a grant: without one the header is not in the menu and the pages
+  say the section is not among those granted, whatever the person's level.
+- **Granting it gives Agents too, and not the other way round.** Its pages open the agents they list, so ticking
+  Agent onboarding on Admin › Access (for a person, a group or a profile) also gives Agents, and the save stores
+  both. `Invoke-CopilotMaintenance.ps1 -Task GrantRole -Sections agent-onboarding` does the same. Agents alone, the
+  older Agents role and Organization do not open it. The profiles offered to start from are unchanged.
+- **It always shows the whole organization.** Everyone who has the section sees every agent being onboarded on its
+  three pages, whatever their level or team and whether the grant says *Their own team* or *Whole organization*;
+  someone outside the directory who is granted it sees them too. Only those pages: the Agents section it brings, and
+  any other section ticked with it, show what the grant says. The section's box and its information icon say so,
+  *Check someone's access* shows *Whole organization* beside it, and a grant for the person's own team is listed as
+  "their own team, Agent onboarding always the whole organization". A team can still be chosen on the pages to
+  narrow them.
+- **CoE measures is now COE Measures**, on the page, in the menu and wherever another page names it.
+
+### Known limits
+- **Nobody is moved to the new section by the upgrade.** People who saw the three pages through Agents stop seeing
+  them until Agent onboarding is ticked for them; the installer does not guess who they should be.
+- Not run on IIS, behind a load balancer, with Entra sign-in or on the client's data. Tried on a local site, on a
+  demo database of 24 tracker rows: an administrator with no section granted was refused the three pages, in the
+  words every section's refusal uses; ticking Agent onboarding on Admin › Access stored Agents with it; a level 4
+  manager with five people under them, granted the section for their own team with the maintenance script, saw the
+  same 45 agents, the same figures and the same CSV on all three pages as the top of the organization, and their
+  own team on the Agents pages; someone with Agents alone was refused the three pages and kept every Agents page;
+  *Check someone's access* showed *Whole organization* beside Agent onboarding and *Their own part* beside Agents;
+  and the 27 linked figures on the three pages each opened a list of the same count.
+- Someone outside the directory, a grant through a group or a profile, privacy mode and the page's emailed copy
+  follow the same rule and are covered by tests; they were not tried on a running site.
+- What the three pages show did not change, only who may open them and how much of the organization they cover.
+- **The Asset reused field still counts any value as reused**, so a Yes/No column mapped to it counts "No" as
+  reused. Leave the field unmapped for a Yes/No column, or make the list's column name the asset.
+
 ## [3.9.6] - 2026-12-07
 
 The center of excellence's agent onboarding tracker, read into AI Insights, and four changes to Leadership's lists

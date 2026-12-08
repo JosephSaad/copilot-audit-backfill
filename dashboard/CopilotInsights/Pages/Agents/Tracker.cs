@@ -101,13 +101,13 @@ public static class TrackerText
 }
 
 /// <summary>
-/// A page of the agent onboarding tracker: in the Agents section, open as Agent inventory is (the section and its role),
+/// A page of the agent onboarding tracker: in the Agent onboarding section, open to those granted it (which brings Agents),
 /// owners hidden in privacy mode. It reads the tracker and the inventory once and works everything out in memory
 /// (<see cref="TrackerBook"/>).
 /// </summary>
 public abstract class TrackerPage(PageServices s) : InsightsPage(s)
 {
-    public override string Persona => "Agents";
+    public override string Persona => "Agent onboarding";
 
     /// <summary>Whether the page shows each agent's people in the period.</summary>
     protected virtual bool ReadsUse => false;
@@ -180,7 +180,7 @@ public sealed class RegistryModel(PageServices s) : TrackerPage(s)
 {
     public override string Title => "Agent registry";
     public override string Intro => "The center of excellence's agent onboarding tracker joined to the agents in the tenant: each onboarded agent with its owners, stage, value and reviews beside the copy that counts " +
-        "(the production copy where there is one), and the agents in production or shared that the tracker does not list. Filter by stage, category, business area, status or how the row was matched; the CoE measures open it filtered to the rows behind them.";
+        "(the production copy where there is one), and the agents in production or shared that the tracker does not list. Filter by stage, category, business area, status or how the row was matched; COE Measures opens it filtered to the rows behind a measure.";
     protected override bool ReadsUse => true;
 
     static readonly string[] Keys = ["name", "id", "env", "area", "stage", "status", "qualified", "production", "expected", "validated", "amount", "last", "next", "due", "copies", "people", "match"];
@@ -338,7 +338,7 @@ public sealed class RegistryModel(PageServices s) : TrackerPage(s)
         /* Opened from a measure, the list repeats the measure's own figure: a share, a sum or a median is not the count of its rows. */
         var behind = measure.Key is null ? null : Book.Measures.FirstOrDefault(m => m.Linked && m.NotRecorded is null && m.Key == measure.Key);
         var chip = measure.Key is null ? ""
-            : $"<p class=\"sub\">The rows behind a CoE measure: <b>{E(measure.Label)}</b>, {pg.Total:#,0} {(pg.Total == 1 ? "row" : "rows")}. " +
+            : $"<p class=\"sub\">The rows behind a measure on COE Measures: <b>{E(measure.Label)}</b>, {pg.Total:#,0} {(pg.Total == 1 ? "row" : "rows")}. " +
               (behind is null ? "" : $"{E(behind.Label)}: <b>{E(Shown(behind))}</b> ({E(Working(behind))}). ") +
               $"<a href=\"{E(Self())}\">Show every agent</a></p>";
         var filterNote = string.Concat(filters.Where(f => f.Value is not null).Select(f => $" Filtered to {f.Label}: {f.Options.First(o => o.Value == f.Value).Label}."));
@@ -432,13 +432,13 @@ public sealed class TrackerCheckModel(PageServices s) : TrackerPage(s)
 }
 
 /// <summary>
-/// CoE measures: the center of excellence's thirteen measures from the onboarding tracker, each with its definition, its
+/// COE Measures: the center of excellence's thirteen measures from the onboarding tracker, each with its definition, its
 /// numerator and denominator, and the registry's rows behind it; "Not recorded yet" where the list has no such column.
 /// </summary>
 public sealed class CoeModel(PageServices s) : TrackerPage(s)
 {
-    public override string Title => "CoE measures";
-    public override string Intro => "The center of excellence's (CoE) measures of its agent program, from its onboarding tracker: demand, production, time to production, value, reuse, governance, reviews and ownership. " +
+    public override string Title => "COE Measures";
+    public override string Intro => "The center of excellence's (COE) measures of its agent program, from its onboarding tracker: demand, production, time to production, value, reuse, governance, reviews and ownership. " +
         "Each figure opens the Agent registry filtered to the rows behind it. A measure the list cannot answer yet says Not recorded yet, and which field is missing.";
     public override bool UsesPeriod => false;
 
