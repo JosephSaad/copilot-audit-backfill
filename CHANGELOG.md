@@ -58,6 +58,15 @@ ones not covered would take. Nothing new is loaded: no record type, data source 
   counted under *Purview policy (not named)*.
 - Labels are those on content the interaction read (`bi.FactAccessedResource`), as Compliance counts them; the label
   of the prompt or response itself is not among them.
+- Not run on IIS, behind a load balancer, with Entra sign-in or on the client's data, and the site was not run at all:
+  the build machine had no Windows or Entra sign-in. Tried on a demo database of 1,200 people, with the pages' own
+  queries: each of the three policy bars (40, 31 and 31 interactions) matched the list it opens, and together they
+  matched the 102 blocked resources; a policy with an outcome of None was left out; each flagged interaction had its
+  most sensitive label or none; and the 7,755 web searches matched the interactions grounded in one, apart from the
+  25 jailbreak attempts and 13 prompt injections. The SQL integration suite checks the refresh's rows, and an install
+  over 3.9.7 ends with the schema a new install has.
+- Privacy mode, a team narrower than the whole organization and the minimum group size are not changed by these
+  panels (no person or group is named on *Security signals*); they were not tried on a running site.
 
 ## [3.9.7] - 2026-12-07
 
