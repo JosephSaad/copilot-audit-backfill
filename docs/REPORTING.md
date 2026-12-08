@@ -179,7 +179,8 @@ These are the definitions the Copilot Insights dashboard and the Power BI model 
 | Prompts per session | `SUM(PromptCount)` over sessions, divided by Sessions |
 | Multi-turn sessions | Sessions with `IsMultiTurn = 1` |
 | Web-grounded interactions | Rows with `UsedWebSearch = 1` |
-| Security signals | Rows with `JailbreakDetected`, `PromptInjectionDetected` or `HasBlockedResource` set |
+| Security signals | Rows with `JailbreakDetected`, `PromptInjectionDetected` or `HasBlockedResource` set. A web search (`UsedWebSearch`) is use, not a signal, and is not added to them |
+| Blocked resources by policy | `dash.FlaggedItem` rows with `Kind = 'P'` (3.9.8): one per flagged interaction and blocking policy, so an interaction blocked by two policies counts under each. The reference has the query |
 
 **Premium and free use.** Every interaction made with a license either needed it or did not. *Premium*: Copilot inside Word, Excel, PowerPoint, Outlook or Teams; Copilot Chat in work mode; a Microsoft agent; or any chat that read work content. *Free*: web Copilot Chat, Copilot Studio agents, and anything done without a license. The nightly refresh decides it once per interaction and stores it in `PremiumUse`. Read the column; do not work the rule out again.
 

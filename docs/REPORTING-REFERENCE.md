@@ -122,7 +122,7 @@ The scripts it runs, in order:
 | 9 | `Create-CopilotBiSchema.sql` | Copilot | The `bi` schema: every `Dim` and `Fact` table, `RefreshRun`, `RebuildInProgress`, `bi.fnAgentIdentity`, and 19 of the views. |
 | 10 | `Create-CopilotBiProcedure.sql` | Copilot | `bi.usp_RefreshBi`, `bi.usp_NameAgents` and `bi.usp_MergeAgents`. |
 | 11 | `Create-CopilotExternalUsageSchema.sql` | Copilot | AI usage outside Microsoft 365 Copilot (2.6.2): `GitHubCopilotSeat`, `GitHubCopilotDay`, `GitHubCopilotUserDay`, `GitHubCopilotCost`, `FoundryDeployment`, `FoundryUsageDay`, `FoundryCostDay` and `ExternalUsageRun`. Empty until a loader is set up. |
-| 12 | `Create-CopilotDashboardSchema.sql` | Copilot, with `-Dashboard` | The `dash` schema's core: `Setting`, `RoleGrant`, `AgentAlias`, `SensitivityLabel`, `AuditLog`, `Person`, `OrgClosure`, `UserDay`, `ResourceDay`, `FlaggedInteraction`, `AgentUse`, `RefreshRun`, `AgentInventory`, `AgentChildLink`, `AgentInventoryRun`; the view `dash.Agent`; `dash.fnScopeUsers`. |
+| 12 | `Create-CopilotDashboardSchema.sql` | Copilot, with `-Dashboard` | The `dash` schema's core: `Setting`, `RoleGrant`, `AgentAlias`, `SensitivityLabel`, `AuditLog`, `Person`, `OrgClosure`, `UserDay`, `ResourceDay`, `FlaggedInteraction`, `FlaggedItem` (3.9.8), `AgentUse`, `RefreshRun`, `AgentInventory`, `AgentChildLink`, `AgentInventoryRun`; the view `dash.Agent`; `dash.fnScopeUsers`. |
 | 13 | `Create-CopilotDashboardProcedure.sql` | Copilot, with `-Dashboard` | `dash.usp_RefreshDashboard`. |
 | 14 | `Create-CopilotOperationsSchema.sql` | Copilot, with `-Dashboard` | The operations tables (`Secret`, `Subscription`, `NotificationLog`, `AlertState`, `Target`, `TimeSaving`, `TrainingAttendance`, `ValueName`, `FlagCase`, `DigestPreference`, `DigestSend`, `LicenseAction`, `LicenseContract`, `SavedView`, `NonHumanException`, `JobFamilyRule`, `UseCaseRule`, `EventMarker`, `Extract`); `audit.GroupMember` if it is not there yet; the role `CopilotInsightsApp` and its grants; privacy mode and retention; and 7 more `bi` views: `OrgSecurity`, `ValueNames`, `LicensePool`, `UseCases`, `JobFamilies`, `EventMarkers`, `DepartmentWeek`. |
 | 15 | `Create-LicenseEventSchema.sql` | License-event | `LicenseEvent`, `LicenseEventChunk`, `LicenseEventProperty`, `LicenseSkuChange`, `LicenseSkuChangeRun`; the views `vLicenseChange`, `vLicenseSkuChangeFromRecords`, `vLicenseLifecycle`. |
@@ -168,7 +168,7 @@ Step 5 is where the reporting tables change. After it has merged the night's rec
 | 1 | `audit.usp_FlattenCopilotAudit` | `audit.CopilotAudit` (the JSON) | `audit.RawLogFlattened`, `RawLogAccessedResource`, `RawLogContext`, `ValueCatalog`, `AgentCatalog` |
 | 2 | `audit.usp_BuildCopilotSessions` | `RawLogFlattened`, `UserDirectory`, the license history | `audit.CopilotSession`, `audit.CopilotWeeklyRollup` |
 | 3 | `bi.usp_RefreshBi` | `RawLogFlattened`, `RawLogAccessedResource`, `CopilotSession`, `UserDirectory`, `CopilotLicense`, `SessionAppCategory`, and the license-event database | Every `bi` table |
-| 4 | `dash.usp_RefreshDashboard` | The `bi` facts, `UserDirectory` | `dash.Person`, `dash.OrgClosure`, `dash.UserDay`, `dash.ResourceDay`, `dash.FlaggedInteraction`, `dash.AgentUse` |
+| 4 | `dash.usp_RefreshDashboard` | The `bi` facts, `UserDirectory`, and for blocked resources' policies `RawLogAccessedResource` | `dash.Person`, `dash.OrgClosure`, `dash.UserDay`, `dash.ResourceDay`, `dash.FlaggedInteraction`, `dash.FlaggedItem`, `dash.AgentUse` |
 
 ### What `bi.usp_RefreshBi` does
 
@@ -636,6 +636,19 @@ SELECT SUM(CAST(i.JailbreakDetected AS int))        AS [Jailbreak attempts],
                            THEN i.UserKey END)      AS [People with a signal]
 FROM bi.Interactions AS i
 WHERE i.DateKey BETWEEN @from AND @to;
+```
+
+Blocked resources by policy (3.9.8), as *Security signals* counts them: each interaction once under each policy that
+blocked content in it, and those whose policy the audit tables no longer hold under none.
+
+```sql
+DECLARE @from int = 20260901, @to int = 20260930;
+SELECT ISNULL(p.Item, N'Policy not recorded') AS [Policy], COUNT(*) AS [Interactions blocked]
+FROM dash.FlaggedInteraction AS f
+LEFT JOIN dash.FlaggedItem AS p ON p.DateKey = f.DateKey AND p.UserKey = f.UserKey AND p.RecordId = f.RecordId AND p.Kind = 'P'
+WHERE f.DateKey BETWEEN @from AND @to AND f.HasBlockedResource = 1
+GROUP BY p.Item
+ORDER BY COUNT(*) DESC;
 ```
 
 ### Licenses
@@ -1348,6 +1361,7 @@ To put cost beside use for Foundry, join `FoundryCostDay` to `FoundryUsageDay` o
 | `AuditLog` | Every page view, refusal, export and admin change in the dashboard. |
 | `Person`, `OrgClosure` | The org chart: each person's level and headcount, and every manager and person under them. |
 | `UserDay`, `ResourceDay`, `FlaggedInteraction`, `AgentUse` | The rollups. |
+| `FlaggedItem` | What lies behind each flagged interaction (3.9.8): the policy that blocked a resource it read (`P`), that policy with its rule (`R`), and the label ids on content it read (`L`). |
 | `AgentInventory`, `AgentChildLink`, `AgentInventoryRun`, `Agent` | The agent workbook. |
 | `RefreshRun` | One row per dashboard refresh. |
 | `Secret`, `Subscription`, `NotificationLog`, `AlertState`, `DigestPreference`, `DigestSend`, `Extract` | Mail, alerts, digests and scheduled extracts. |
