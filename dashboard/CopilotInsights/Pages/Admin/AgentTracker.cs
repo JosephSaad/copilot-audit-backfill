@@ -9,13 +9,13 @@ namespace CopilotInsights.Pages.Admin;
 /// <summary>
 /// Admin › Agent tracker: how the nightly read reads the center of excellence's onboarding tracker. Which list column
 /// each field is read from (by its display name), the list's review columns and which are required, and the rules the
-/// CoE measures and the checks follow. The last load is at the top.
+/// COE Measures and the checks follow. The last load is at the top.
 /// </summary>
 public sealed class AgentTrackerModel(PageServices s) : AdminPage(s)
 {
     public override string Title => "Agent tracker";
     public override string Intro => "How the nightly read reads the center of excellence's agent onboarding tracker (a SharePoint list): which list column each field is read from, " +
-        "the review columns and which are required, and the rules the CoE measures and the Onboarding tracker check follow. The settings file names the list itself.";
+        "the review columns and which are required, and the rules COE Measures and Onboarding tracker check follow. The settings file names the list itself.";
 
     const string Has = "SELECT CASE WHEN OBJECT_ID(N'dash.AgentTrackerColumn', N'U') IS NULL OR OBJECT_ID(N'dash.AgentTrackerControlColumn', N'U') IS NULL OR OBJECT_ID(N'dash.AgentTrackerLoad', N'U') IS NULL THEN 0 ELSE 1 END;";
 
@@ -43,7 +43,7 @@ public sealed class AgentTrackerModel(PageServices s) : AdminPage(s)
         }
         Panels.Add(new("Last load", new HtmlString($"<p>{E(load is null ? TrackerText.NeverLoaded : TrackerText.LoadSentence(load, When(load.LoadedUtc), false))}</p>"),
             "The nightly read replaces the tracker whole at each load and keeps a line for every load. It reads the list named in the settings file (AgentTrackerSiteUrl, AgentTrackerList, and AgentTrackerAssetList for the reuse catalog); " +
-            "Import-AgentTracker.ps1 -Path loads the list's CSV export by hand. Onboarding tracker check and CoE measures show what it found."));
+            "Import-AgentTracker.ps1 -Path loads the list's CSV export by hand. Onboarding tracker check and COE Measures show what it found."));
 
         /* The columns: a box for each field, holding the list column's display name. */
         var rows = string.Concat(columns.Select(c =>

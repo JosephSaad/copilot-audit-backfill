@@ -103,7 +103,7 @@ public static class NavText
         ["/agents/detail"] = ("One agent: who uses it, where, and how that is changing.", null),
         ["/agents/handoffs"] = ("When one agent calls another: how often, and to which agents.", null),
         ["/agents/credits"] = ("What each agent's use by people without a license costs in credits a month.", null),
-        ["/agents/registry"] = ("The CoE's onboarding tracker beside the tenant's agents: owners, stage, value, reviews.", null),
+        ["/agents/registry"] = ("The COE's onboarding tracker beside the tenant's agents: owners, stage, value, reviews.", null),
         ["/agents/tracker"] = ("Where the onboarding tracker and the tenant's agents disagree, and the IDs to add.", null),
         ["/agents/coe"] = ("The center of excellence's measures: demand, production, value, reuse, governance.", null),
 

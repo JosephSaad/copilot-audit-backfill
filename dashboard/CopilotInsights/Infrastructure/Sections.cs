@@ -10,7 +10,7 @@ namespace CopilotInsights.Infrastructure;
 public static class Sections
 {
     public const string Leadership = "leadership", Adoption = "adoption", Licensing = "licensing", Forecasting = "forecasting",
-        Security = "security", Compliance = "compliance", Agents = "agents", Enablement = "enablement", Regions = "regions",
+        Security = "security", Compliance = "compliance", Agents = "agents", AgentOnboarding = "agent-onboarding", Enablement = "enablement", Regions = "regions",
         People = "people", AppOwners = "app-owners", Governance = "governance", Platforms = "platforms", Adhoc = "adhoc",
         WorkbenchOwnership = "wb-ownership", WorkbenchRegistry = "wb-registry";
 
@@ -19,7 +19,8 @@ public static class Sections
     /// <param name="Who">Who it is for, in a few words.</param>
     /// <param name="NamedRole">The role its lists that name people need, which a grant with named people gives; null when it has none.</param>
     /// <param name="Workbench">One of the Governance Workbench's sections, offered only where the Workbench is set up.</param>
-    public sealed record Section(string Key, string Name, string Who, string? NamedRole, bool Workbench = false);
+    /// <param name="AlwaysWide">It shows the whole organization to everyone who has it, whatever the grant says and whatever their level or team.</param>
+    public sealed record Section(string Key, string Name, string Who, string? NamedRole, bool Workbench = false, bool AlwaysWide = false);
 
     /// <summary>In the menu's order.</summary>
     public static readonly IReadOnlyList<Section> All =
@@ -30,6 +31,7 @@ public static class Sections
         new(Security, "Security", "Security operations", Roles.Security),
         new(Compliance, "Compliance", "Data protection and compliance", Roles.Compliance),
         new(Agents, "Agents", "Copilot Studio makers and the center of excellence", Roles.Agents),
+        new(AgentOnboarding, "Agent onboarding", "The center of excellence's agent onboarding tracker", null, AlwaysWide: true),
         new(Enablement, "Enablement", "Training leads and champions", Roles.Enablement),
         new(Forecasting, "Forecasting", "Finance, licensing and program leads", Roles.Licensing),
         new(Regions, "Regions", "Country, office and site leads", null),
@@ -95,10 +97,41 @@ public static class Sections
         _ => [],
     };
 
-    /// <summary>The known keys in a stored list, in the menu's order; unknown ones are dropped.</summary>
-    public static IReadOnlyList<string> Parse(string? stored) =>
-        string.IsNullOrWhiteSpace(stored) ? []
-        : [.. Keys.Where(k => stored.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Contains(k, StringComparer.OrdinalIgnoreCase))];
+    /// <summary>
+    /// The sections a section brings with it. Agent onboarding brings Agents: its pages open the agents they list, so
+    /// whoever is given it has Agents too. Never the other way round: Agents alone does not open Agent onboarding.
+    /// </summary>
+    public static IReadOnlyList<string> BroughtBy(string? key) =>
+        string.Equals(key, AgentOnboarding, StringComparison.OrdinalIgnoreCase) ? [Agents] : [];
+
+    /// <summary>
+    /// A section that is not limited by the organization's structure: whoever has it sees the whole organization on its
+    /// pages, whether the grant says their own team or the whole organization, and whatever their level. Agent onboarding
+    /// is one: the tracker is the whole organization's agents being onboarded. Only its own pages: the Agents section it
+    /// brings keeps what the grant says.
+    /// </summary>
+    public static bool AlwaysWholeOrganization(string? key) => Find(key)?.AlwaysWide == true;
+
+    /// <summary>
+    /// What a grant for their own team says after those words when it holds a section that always shows the whole
+    /// organization: ", Agent onboarding always the whole organization"; nothing otherwise.
+    /// </summary>
+    public static string AlwaysWideNote(string? stored) =>
+        Parse(stored).Where(AlwaysWholeOrganization).ToList() is { Count: > 0 } always ? $", {Names(always)} always the whole organization" : "";
+
+    /// <summary>
+    /// The known keys in a stored list, in the menu's order, with the sections they bring (<see cref="BroughtBy"/>);
+    /// unknown ones are dropped. Everything that reads a grant's sections reads them through this, so a section that
+    /// brings another does so wherever the grant came from, and a save stores both.
+    /// </summary>
+    public static IReadOnlyList<string> Parse(string? stored)
+    {
+        if (string.IsNullOrWhiteSpace(stored)) return [];
+        var given = stored.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var has = new HashSet<string>(given, StringComparer.OrdinalIgnoreCase);
+        foreach (var k in given) has.UnionWith(BroughtBy(k));
+        return [.. Keys.Where(has.Contains)];
+    }
 
     /// <summary>What a grant stores: the known keys ticked, in the menu's order; null when none.</summary>
     public static string? Format(IEnumerable<string?>? ticked)

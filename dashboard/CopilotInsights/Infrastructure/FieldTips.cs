@@ -190,7 +190,7 @@ public static partial class FieldTips
         ["/admin/agent-tracker|ExceptionExpires"] = "The display name of the list column holding the day the exception ends. After it, the agent no longer counts as compliant by it. Empty: not read.",
         ["/admin/agent-tracker|control"] = "A review column's display name, as the list shows it (Security review, Data protection review). Each row's answer to it is read each night.",
         ["/admin/agent-tracker|required"] = "Ticked: an agent in production must meet this review to count as compliant. Unticked: it is read and shown, not required.",
-        /* Agents › Agent registry: the filters. */
+        /* Agent onboarding › Agent registry: the filters. */
         ["/agents/registry|on"] = "On the tracker: its rows. Not on the tracker: agents in production or shared with people that no row links to.",
         ["/agents/registry|stage"] = "The lifecycle stage the tracker gives the row.",
         ["/agents/registry|category"] = "The category the tracker gives the row.",

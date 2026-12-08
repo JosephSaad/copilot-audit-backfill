@@ -31,6 +31,8 @@ public static class SectionPicker
         var named = Nav.Groups.FirstOrDefault(g => g.Key == s.Key)?.Pages.Where(p => p.Named || (s.NamedRole is not null && p.Role is not null)).Select(p => p.Title).ToList() ?? [];
         return $"{s.Name} ({s.Who}): {string.Join(", ", Reports(s.Key))}." +
                (named.Count > 0 ? $" Lists that name people, shown with Named people ticked: {string.Join(", ", named)}." : " It has no list that names people.") +
+               (Sections.BroughtBy(s.Key) is { Count: > 0 } brings ? $" Ticking it gives {Sections.Names(brings)} too, and saves both: its pages open the agents they list. {Sections.Names(brings)} alone does not open it." : "") +
+               (s.AlwaysWide ? $" {s.Name} always shows the whole organization, whatever is chosen under it and whatever the person's level or team: every agent being onboarded. The choice applies to the other sections ticked." : "") +
                (GivenAsRole(s.Key) ? $" It is given as the role {s.Name}, under Other roles: this box is here only because it was ticked before." : "");
     }
 
@@ -59,7 +61,7 @@ public static class SectionPicker
         var shown = Sections.Shown(s, seatsOnly);
         var n = Reports(s.Key, seatsOnly).Count;
         return $"<label class=\"sec\"><input type=\"checkbox\" name=\"section\" value=\"{E(s.Key)}\"{(ticked.Contains(s.Key) ? " checked" : "")}/>" +
-               $"<span class=\"sn\"><b>{E(shown.Name)}{Icon(Tip(s, seatsOnly), shown.Name)}</b><small>{E(shown.Who)}{(n == 0 ? "" : $" · {n} report{(n == 1 ? "" : "s")}")}</small></span></label>";
+               $"<span class=\"sn\"><b>{E(shown.Name)}{Icon(Tip(s, seatsOnly), shown.Name)}</b><small>{E(shown.Who)}{(n == 0 ? "" : $" · {n} report{(n == 1 ? "" : "s")}")}{(Sections.BroughtBy(s.Key) is { Count: > 0 } brings ? $" · gives {E(Sections.Names(brings))} too" : "")}{(s.AlwaysWide ? " · always the whole organization" : "")}</small></span></label>";
     }
 
     /// <summary>
@@ -116,5 +118,6 @@ public static class SectionPicker
     public const string Help =
         "Each section box is a header in the menu. Ticked, the header and its reports appear; not ticked, the header is gone and its reports are refused, whatever the person's level. " +
         "Their own team is themselves and everyone under them in the directory; people at levels 1 and 2 always see the whole organization in the sections they have. " +
+        "Agent onboarding always shows the whole organization, to everyone who has it: every agent being onboarded. " +
         "Named people adds the lists that name people (who has not started, unused licenses, flagged interactions, and in Leadership a manager's own people and their agents) in the ticked sections that have them; privacy mode and the minimum group size still apply.";
 }

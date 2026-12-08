@@ -780,6 +780,7 @@ body[data-section="licensing"], [data-grp="Licensing"] { --sec: #2a68c8; }
 body[data-section="security"], [data-grp="Security"] { --sec: #c4363a; }
 body[data-section="compliance"], [data-grp="Compliance"] { --sec: #a3478b; }
 body[data-section="agents"], [data-grp="Agents"] { --sec: #c2560f; }
+body[data-section="agent-onboarding"], [data-grp="Agent onboarding"] { --sec: #96600f; }
 body[data-section="enablement"], [data-grp="Enablement"] { --sec: #0e7c8c; }
 body[data-section="forecasting"], [data-grp="Forecasting"] { --sec: #8a6d00; }
 body[data-section="regions"], [data-grp="Regions"] { --sec: #4a7a22; }
@@ -796,6 +797,7 @@ body[data-section="admin"], [data-grp="Admin"] { --sec: #55626d; }
 :root[data-theme="dark"] body[data-section="security"], :root[data-theme="dark"] [data-grp="Security"] { --sec: #ee7a7a; }
 :root[data-theme="dark"] body[data-section="compliance"], :root[data-theme="dark"] [data-grp="Compliance"] { --sec: #d987c4; }
 :root[data-theme="dark"] body[data-section="agents"], :root[data-theme="dark"] [data-grp="Agents"] { --sec: #f0904f; }
+:root[data-theme="dark"] body[data-section="agent-onboarding"], :root[data-theme="dark"] [data-grp="Agent onboarding"] { --sec: #e2b062; }
 :root[data-theme="dark"] body[data-section="enablement"], :root[data-theme="dark"] [data-grp="Enablement"] { --sec: #4cc3d3; }
 :root[data-theme="dark"] body[data-section="forecasting"], :root[data-theme="dark"] [data-grp="Forecasting"] { --sec: #d9be45; }
 :root[data-theme="dark"] body[data-section="regions"], :root[data-theme="dark"] [data-grp="Regions"] { --sec: #93c862; }
@@ -813,6 +815,7 @@ body[data-section="admin"], [data-grp="Admin"] { --sec: #55626d; }
   :root:not([data-theme="light"]) body[data-section="security"], :root:not([data-theme="light"]) [data-grp="Security"] { --sec: #ee7a7a; }
   :root:not([data-theme="light"]) body[data-section="compliance"], :root:not([data-theme="light"]) [data-grp="Compliance"] { --sec: #d987c4; }
   :root:not([data-theme="light"]) body[data-section="agents"], :root:not([data-theme="light"]) [data-grp="Agents"] { --sec: #f0904f; }
+  :root:not([data-theme="light"]) body[data-section="agent-onboarding"], :root:not([data-theme="light"]) [data-grp="Agent onboarding"] { --sec: #e2b062; }
   :root:not([data-theme="light"]) body[data-section="enablement"], :root:not([data-theme="light"]) [data-grp="Enablement"] { --sec: #4cc3d3; }
   :root:not([data-theme="light"]) body[data-section="forecasting"], :root:not([data-theme="light"]) [data-grp="Forecasting"] { --sec: #d9be45; }
   :root:not([data-theme="light"]) body[data-section="regions"], :root:not([data-theme="light"]) [data-grp="Regions"] { --sec: #93c862; }

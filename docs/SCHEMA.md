@@ -4282,7 +4282,7 @@ The workbook's sheets themselves are loaded as they come into `dbo.AgentInventor
 
 ### dash.AgentTracker
 
-*Table.* The agent onboarding tracker (3.9.6): a copy of the center of excellence's SharePoint list of the agents it onboards, a row for each list item, replaced whole by each read (`tools\Import-AgentTracker.ps1`). People edit the list; nothing here is written back. Agents › Agent registry, Onboarding tracker check and CoE measures read it.
+*Table.* The agent onboarding tracker (3.9.6): a copy of the center of excellence's SharePoint list of the agents it onboards, a row for each list item, replaced whole by each read (`tools\Import-AgentTracker.ps1`). People edit the list; nothing here is written back. Agent onboarding › Agent registry, Onboarding tracker check and COE Measures read it (3.9.7: a section of their own; under Agents in 3.9.6).
 
 **Script** `Create-CopilotDashboardSchema.sql` · **In** Copilot database
 

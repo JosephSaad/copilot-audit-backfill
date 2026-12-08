@@ -6,7 +6,7 @@ using Xunit;
 namespace CopilotInsights.Tests;
 
 /// <summary>
-/// The agent onboarding tracker's pages: the CoE measures, the registry's status, the tracker check's nine checks and
+/// The agent onboarding tracker's pages: COE Measures, the registry's status, the tracker check's nine checks and
 /// the rules Admin › Agent tracker saves, worked out on a made-up tracker and inventory.
 /// </summary>
 public class AgentTrackerTests
@@ -305,38 +305,46 @@ public class AgentTrackerTests
     }
 }
 
-/// <summary>Who opens the tracker's pages: exactly who opens Agent inventory, from the same section and role; Admin › Agent tracker, administrators only.</summary>
+/// <summary>Who opens the tracker's pages: whoever is granted the Agent onboarding section, and nobody by Agents alone (AgentOnboardingAccessTests has the rest); Admin › Agent tracker, administrators only.</summary>
 public class AgentTrackerAccessTests
 {
     static readonly string[] Pages = ["/agents/registry", "/agents/tracker", "/agents/coe"];
 
-    static Viewer V(int? level, string[] sections, params string[] roles) =>
-        new() { WindowsName = @"CONTOSO\me", Upn = "me@contoso.com", Level = level, InDirectory = true, Roles = new HashSet<string>(roles, StringComparer.OrdinalIgnoreCase),
-                SectionKeys = Granted.Sections(roles, sections) };
+    static Viewer V(int? level, string[] sections, params string[] roles)
+    {
+        var grants = roles.Select(r => new ViewerService.GrantRow("me@contoso.com", "User", r, null, false, null)).ToList();
+        if (sections.Length > 0) grants.Add(new ViewerService.GrantRow("me@contoso.com", "User", Roles.Sections, null, false, null, string.Join(",", sections)));
+        var a = AccessRules.Resolve(grants);
+        return new() { WindowsName = @"CONTOSO\me", Upn = "me@contoso.com", Level = level, InDirectory = true, Roles = new HashSet<string>(roles, StringComparer.OrdinalIgnoreCase),
+                       SectionKeys = a.Sections, OrgWideSections = a.OrgWideSections };
+    }
 
     static NavPage Page(string path) => Nav.Groups.SelectMany(g => g.Pages).Single(p => p.Path == path);
 
     [Fact]
-    public void Each_page_is_in_the_agents_section_as_agent_inventory_is()
+    public void Each_page_is_in_the_agent_onboarding_section_and_no_other()
     {
-        var inventory = Nav.SectionOf("/agents/inventory");
+        var onboarding = Nav.Groups.Single(g => g.Key == Sections.AgentOnboarding);
+        Assert.Equal(Pages, onboarding.Pages.Select(p => p.Path));
+        Assert.Equal(["Agent registry", "Onboarding tracker check", "COE Measures"], onboarding.Pages.Select(p => p.Title));
+        Assert.Null(onboarding.Role);
         foreach (var p in Pages)
         {
-            Assert.Same(inventory, Nav.SectionOf(p));
+            Assert.Same(onboarding, Nav.SectionOf(p));
             Assert.Single(Nav.SectionsOf(p));
+            /* A page like Agent inventory: no role of its own, no list that needs named people ticked. */
             Assert.Equal(Page("/agents/inventory") with { Title = Page(p).Title, Path = p }, Page(p));
-            Assert.Equal(Roles.Agents, Nav.SectionOf(p)!.Role);
-            Assert.Equal(Sections.Agents, Nav.SectionOf(p)!.Key);
         }
     }
 
     [Fact]
-    public void The_menu_offers_them_only_with_agent_inventory()
+    public void The_menu_offers_them_only_with_the_agent_onboarding_section()
     {
         var viewers = new[]
         {
             V(4, []), V(1, []), V(4, [Sections.Leadership]), V(4, [], Roles.Agents), V(1, [], Roles.Agents), V(5, [Sections.Agents]),
             V(4, [], Roles.Admin), V(4, [], Roles.Licensing, Roles.Security), V(null, [], Roles.Agents),
+            V(5, [Sections.AgentOnboarding]), V(1, [Sections.AgentOnboarding]), V(null, [Sections.AgentOnboarding]), V(4, [Sections.AgentOnboarding, Sections.Leadership], Roles.Licensing),
         };
         foreach (var v in viewers)
             foreach (var privacy in new[] { false, true })
@@ -344,11 +352,13 @@ public class AgentTrackerAccessTests
                 var paths = Nav.For(v, privacy).SelectMany(g => g.Pages).Select(p => p.Path).ToList();
                 foreach (var p in Pages)
                 {
-                    Assert.Equal(paths.Contains("/agents/inventory"), paths.Contains(p));
-                    Assert.Equal(Nav.SectionOpen("/agents/inventory", v), Nav.SectionOpen(p, v));
+                    Assert.Equal(v.Sees(Sections.AgentOnboarding), paths.Contains(p));
+                    Assert.Equal(v.Sees(Sections.AgentOnboarding), Nav.SectionOpen(p, v));
                 }
             }
-        Assert.Contains("/agents/registry", Nav.For(V(4, [], Roles.Agents)).SelectMany(g => g.Pages).Select(p => p.Path));
+        Assert.Contains("/agents/registry", Nav.For(V(4, [Sections.AgentOnboarding])).SelectMany(g => g.Pages).Select(p => p.Path));
+        Assert.DoesNotContain("/agents/registry", Nav.For(V(4, [], Roles.Agents)).SelectMany(g => g.Pages).Select(p => p.Path));
+        Assert.DoesNotContain("/agents/registry", Nav.For(V(4, [Sections.Agents])).SelectMany(g => g.Pages).Select(p => p.Path));
         Assert.DoesNotContain("/agents/registry", Nav.For(V(4, [Sections.Leadership])).SelectMany(g => g.Pages).Select(p => p.Path));
     }
 
