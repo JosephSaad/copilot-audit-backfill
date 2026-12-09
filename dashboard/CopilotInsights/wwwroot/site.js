@@ -291,6 +291,22 @@
     });
   });
 
+  // ---- The gear (Admin) and Help ------------------------------------------------------------
+  // Each opens without script (a disclosure). With script, opening one closes the other, and Escape or a click
+  // elsewhere closes it, with the keyboard put back on its button.
+  var pops = Array.prototype.slice.call(document.querySelectorAll('details.pop'));
+  pops.forEach(function (d) {
+    d.addEventListener('toggle', function () {
+      if (d.open) pops.forEach(function (o) { if (o !== d) o.open = false; });
+    });
+    d.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && d.open) { d.open = false; d.querySelector('summary').focus(); e.stopPropagation(); }
+    });
+  });
+  if (pops.length) document.addEventListener('click', function (e) {
+    pops.forEach(function (d) { if (d.open && !d.contains(e.target)) d.open = false; });
+  });
+
   // ---- The navigation ----------------------------------------------------------------------
   var nav = document.querySelector('nav.side');
   if (nav) (function () {

@@ -4,6 +4,88 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.9] - 2026-12-09
+
+People find their way, and help themselves. The list of reports is in order by name; Admin moves out of it to a gear
+at the top right; a question mark beside the gear opens Help, which shows the product's own guides as articles, each
+to the people it is for, with a search and what the page on screen is for; and with Entra sign-in, Sign out ends on a
+page of its own and the next sign-in asks for the account again. Nobody's access to a report or to data changes.
+
+3.9.8 was merged without being published as a release. This release carries it: everything under 3.9.8 below is in
+3.9.9.
+
+**Install over 3.9.3, 3.9.4, 3.9.5, 3.9.6 or 3.9.7** (the change bundle runs from v3.9.3, so it serves all five):
+1. On the job server, where the bundle is split, run `.\Install-CopilotAudit.ps1 -SqlServer <server> -Dashboard`
+   once (with `-Database`, `-LicenseDatabase`, `-ActivityDatabase` and `-TrustServerCertificate` as before). 3.9.9
+   itself changes nothing in the database; the run is for what 3.9.8 and the releases before it added (see 3.9.8).
+2. Build and deploy the dashboard to every web server (docs\BUILD-FROM-SOURCE.md). **Split the full bundle, the one
+   with the Markdown guides, before building:** Help is built from `docs\` and `RUNBOOK.md` as they are on the build
+   server, so guides left at an older release give an older Help. No project file changes: the guides are built in
+   by a new file, `dashboard\CopilotInsights\Directory.Build.targets`, so a `CopilotInsights.csproj` edited for a
+   package feed of your own stays as it is. `Program.cs` does change. The Workbench's database and worker are not
+   touched.
+
+### Added
+- **Help, on every page.** The **?** at the top right opens a panel that says what the page you are on is for, what
+  it helps with and what to do, with a box to search Help and a link to every article. *More about this report* (on an
+  Admin page, *More about this page*) opens what the guides say of it: what it answers, what it is counted by, whether
+  it names people, and the articles that speak of it. The panel works without script.
+- **The articles are the guides.** Help (`/help`) shows every guide in `docs\` and the runbook as articles, one for
+  each heading: 20 guides, about 580 articles. They are built into the dashboard when it is built, from the same
+  files, so there is no second copy to keep in step: change a guide, build, and Help has it. A dashboard built
+  without the guides beside its source still works, and its Help says it has no articles.
+- **An everyday guide, `docs\HOW-TO.md`.** Tasks, one at a time: find a report, change the period, look at one team,
+  sort and search a list, download a list as CSV, print, get a report by email and change or stop it, share a view,
+  see how a figure is worked out, read a chart, why a group is combined, ask for access, the keyboard, sign out.
+- **Each article is for someone, and nobody else is shown it.** Everyone the dashboard lets in reads the everyday
+  guide and the general parts of the dashboard's guide. A section's reports are an article for the people with that
+  section, listing only the reports in their own menu: one that needs a role they lack, is turned off, or is a
+  preview they were not given is not described. The seat management guide is for people with Copilot Seat
+  Management; the guide to the Purview signals covered, for people with Security. The operations guide and the Admin
+  pages are for anyone with an Admin page. Installing, Entra sign-in, the pipeline, the scripts, the schema and the
+  reporting guides are for full administrators, and so is any guide added later without saying who reads it. An
+  article that is not open to a person is not in their list, not found by their search, not linked from the articles
+  they read, and its address answers as one that does not exist. Someone the dashboard does not let in has no Help.
+- **Search.** A few words are enough; the small words of a question are left out. Articles with every word come
+  first, a word in a title counting most and the everyday guide ahead of the others. The reports in the person's own
+  menu whose name or description matches are listed too.
+- **With Entra sign-in, a sign-out that holds.** Sign out ends on `/signed-out`, a page that needs no sign-in and
+  shows nothing of the dashboard, with *Sign in again*. The next sign-in from that browser asks Entra ID for the
+  account again (`prompt=login`), so the browser's or the device's own Microsoft session no longer signs the person
+  straight back in. Someone signed in whom the dashboard does not let in can sign out too.
+
+### Changed
+- **The report sections are in order by name.** A to Z, then Copilot Seat Management (with the whole Workbench, its
+  sections in their own order), with a line between the two parts. The start page's cards follow the same order. Only
+  the order changed: every section and report a person had is there, none is added, and a report listed in two
+  sections is reached through the same one as before.
+- **Admin is a gear at the top right.** For anyone with an Admin page, the gear opens the Admin entries, each with
+  its one-line description, and *Data sources*, which was in the list under Start. Admin is no longer a section of
+  the list; while a report is being looked for in *Find a report*, the Admin entries that match still show, last. Every
+  Admin page keeps its address and its rule. The gear and the question mark close on Escape, on a click elsewhere, and
+  when the other opens; both work without script.
+- **On a phone, the button that opens the list** names the section a report is reached through, never Admin.
+
+### Known limits
+- **With Windows sign-in there is still no Sign out.** The browser sends the Windows account again on the next
+  request, so nothing the dashboard does would sign anyone out; the everyday guide says to lock the computer.
+- **The Entra sign-out was not run against a real tenant.** Tried on a local site with made-up app values: the
+  signed-out page showed without a sign-in and without the menu, a first visit was sent to Entra ID without
+  `prompt=login`, and a visit after a sign-out with it. The whole trip through Entra ID and back, and the mark being
+  cleared once a sign-in succeeds, are covered by reading the code and by tests, not by a sign-in.
+- **Anyone with an Admin page reads the whole operations guide**, including the parts about Admin pages their role
+  does not cover. They can read how those pages work; they still cannot open them.
+- **Help is as new as the guides on the build server.** A build from the bundle without Markdown leaves the guides,
+  and so Help, at the release last split in full.
+- Help's search is of words, not of meaning: *export* finds the article on downloading a list because the article
+  says export. A word the guides do not use finds nothing.
+- Not run on IIS, behind a load balancer or on the client's data. Tried on a local site on a demo database: as a
+  full administrator, as someone with Leadership only, as someone with one Admin page and as someone the directory
+  does not know, each saw their own articles and was answered "no such article" at the address of any other; the
+  panel, a search, an article and a section's reports were looked at on a desktop and at a phone's width. Under a
+  virtual directory, on a Release build, every address on Help's pages carried the base and every article Help lists
+  opened.
+
 ## [3.9.8] - 2026-12-08
 
 Security signals covers every Purview AI signal the loaded data supports, and says which it does not. Blocked

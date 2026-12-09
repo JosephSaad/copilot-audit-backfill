@@ -160,7 +160,7 @@ public class Release370NamesTests
     {
         Assert.Contains("\"Copilot Seat Management\"", Repo("dashboard", "CopilotInsights", "Workbench", "WorkbenchNav.cs"));
         /* The menu is put together once a request (SiteMenu), for the layout and the start page. */
-        Assert.Contains("groups.InsertRange(adminAt < 0 ? groups.Count : adminAt, workbench);", Repo("dashboard", "CopilotInsights", "Pages", "AdminMenu.cs"));
+        Assert.Contains("var menu = AdminMenu.Arrange(Order([.. groups, .. workbench]), seats);", Repo("dashboard", "CopilotInsights", "Pages", "AdminMenu.cs"));
         Assert.Contains("var menu = await SiteMenu.ForAsync(Context, page);", Repo("dashboard", "CopilotInsights", "Pages", "Shared", "_Layout.cshtml"));
         var css = Repo("dashboard", "CopilotInsights", "wwwroot", "site.css");
         Assert.Contains("body[data-section=\"copilot-seat-management\"], [data-grp=\"Copilot Seat Management\"] { --sec:", css);

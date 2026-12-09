@@ -158,7 +158,9 @@ app.Use((ctx, next) => Governance.Web.Infrastructure.WorkbenchSetup.SelectTenant
 app.Use(async (ctx, next) =>
 {
     if (ctx.GetEndpoint() is { } ep && ep.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.RazorPages.PageActionDescriptor>() is null
-        && !ctx.Request.Path.StartsWithSegments("/api") && !ctx.Request.Path.StartsWithSegments(HealthProbe.Path))
+        && !ctx.Request.Path.StartsWithSegments("/api") && !ctx.Request.Path.StartsWithSegments(HealthProbe.Path)
+        /* Signing out is open to anyone signed in: someone the dashboard does not let in may want another account. */
+        && !ctx.Request.Path.StartsWithSegments(EntraSignIn.SignOutPath))
     {
         var viewer = await ctx.RequestServices.GetRequiredService<ViewerService>().GetAsync();
         if (!viewer.Admitted && !viewer.AnyAdmin)
@@ -197,7 +199,8 @@ app.MapGet("/admin/user-usage", (HttpRequest r) => Moved(r, "/adhoc/user-usage")
 app.MapGet(CopilotInsights.Pages.Admin.AccessModel.ProfilesAddress, (HttpRequest r) => Moved(r, CopilotInsights.Pages.Admin.AccessModel.Address,
     "tab=profiles" + (int.TryParse(r.Query["edit"], out var id) ? "&profile=" + id : "")));   // ?edit= named the profile to change
 app.MapDataApi();
-/* Signed in through Entra ID, a way out: of the dashboard and of Entra ID, back to the start page. */
+/* Signed in through Entra ID, a way out: of the dashboard and of Entra ID, to the page that says so (Pages/SignedOut).
+   The next sign-in from that browser asks for the account again. */
 if (entraSignIn) app.MapGet(EntraSignIn.SignOutPath, EntraSignIn.SignOut);
 /* The load balancer's probe: no sign-in, nothing named, only whether this server answers and reaches its database. */
 app.MapMethods(HealthProbe.Path, ["GET", "HEAD"], HealthProbe.AnswerAsync).AllowAnonymous();
