@@ -172,6 +172,37 @@ public static class SiteMenu
 {
     const string Key = "site-menu";
 
+    /// <summary>The menu's three parts, in the order they are shown.</summary>
+    public enum Part { Reports, Workbench, Admin }
+
+    /// <summary>The part a section belongs to: the reports (a section a grant opens by its key), the Workbench's sections, or Admin.</summary>
+    public static Part PartOf(NavGroup g) => g.Persona == AdminMenu.Persona ? Part.Admin : g.Key is not null ? Part.Reports : Part.Workbench;
+
+    /// <summary>
+    /// The sections in the order the menu shows them: the report sections by name, A to Z, so each is found where its
+    /// name puts it; then the Workbench's (Copilot Seat Management), in their own order; Admin last. Only the order
+    /// changes: every section and page given is kept and none is added. Nav.Groups keeps its own order, which decides
+    /// the section a page listed in several is reached through. Pure, for the tests.
+    /// </summary>
+    public static IReadOnlyList<NavGroup> Order(IReadOnlyList<NavGroup> groups) =>
+        [.. groups.Where(g => PartOf(g) == Part.Reports).OrderBy(g => g.Persona, StringComparer.OrdinalIgnoreCase),
+         .. groups.Where(g => PartOf(g) == Part.Workbench), .. groups.Where(g => PartOf(g) == Part.Admin)];
+
+    /// <summary>A part of the menu with its sections, and the name a screen reader gives it. The menu draws a rule between two parts.</summary>
+    public sealed record Zone(Part Part, string Name, IReadOnlyList<NavGroup> Groups)
+    {
+        /// <summary>Whether the part is announced by its name: not where it is one section of the same name, which says it already.</summary>
+        public bool Named => !(Groups.Count == 1 && Groups[0].Persona == Name);
+    }
+
+    /// <summary>The menu's parts that have a section, in order, each with its sections as <see cref="Order"/> puts them.</summary>
+    public static IReadOnlyList<Zone> Zones(IReadOnlyList<NavGroup> groups, bool seatsOnly = true)
+    {
+        var ordered = Order(groups);
+        return [.. new[] { (Part.Reports, "Reports, A to Z"), (Part.Workbench, Sections.WorkbenchName(seatsOnly)), (Part.Admin, AdminMenu.Persona) }
+            .Select(z => new Zone(z.Item1, z.Item2, [.. ordered.Where(g => PartOf(g) == z.Item1)])).Where(z => z.Groups.Count > 0)];
+    }
+
     public static async Task<AdminMenu.Arranged> ForAsync(HttpContext ctx, InsightsPage? page)
     {
         if (ctx.Items[Key] is AdminMenu.Arranged known) return known;
@@ -181,8 +212,6 @@ public static class SiteMenu
         var state = ctx.RequestServices.GetRequiredService<global::Governance.Web.Infrastructure.WorkbenchState>();
         var me = ctx.RequestServices.GetRequiredService<global::Governance.Web.Infrastructure.WebPrincipal>();
         var groups = Nav.For(viewer, page?.PrivacyMode ?? false, tenants.Many, page?.HiddenReports).ToList();
-        /* The Workbench's sections come before Admin, which stays last. */
-        var adminAt = groups.FindIndex(g => g.Persona == AdminMenu.Persona);
         var workbench = await global::Governance.Web.Infrastructure.WorkbenchNav.ForAsync(ctx, me, state.On);
         /* Without the seat pages turned off in Admin › Reports shown, nor those in beta that are not open to this person:
            read for each page, so a change shows on the next one. */
@@ -191,9 +220,9 @@ public static class SiteMenu
             var settings = ctx.RequestServices.GetRequiredService<Settings>();
             workbench = global::Governance.Web.Infrastructure.SeatPagesShown.Shown(workbench, await HiddenReports.GetAsync(settings), await HiddenReports.BetaAsync(settings), viewer);
         }
-        groups.InsertRange(adminAt < 0 ? groups.Count : adminAt, workbench);
         var seats = workbench.Count == 0 || await ctx.RequestServices.GetRequiredService<global::Governance.Web.Infrastructure.WorkbenchMode>().SeatsOnlyAsync();
-        var menu = AdminMenu.Arrange(groups, seats);
+        /* The report sections by name, then the Workbench's, then Admin, which stays last. */
+        var menu = AdminMenu.Arrange(Order([.. groups, .. workbench]), seats);
         ctx.Items[Key] = menu;
         return menu;
     }

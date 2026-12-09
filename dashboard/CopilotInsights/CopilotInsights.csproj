@@ -31,6 +31,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Help: the guides as they stand at the build, each cut into articles at its headings (Infrastructure/HelpLibrary.cs).
+         Where the guides are not beside the source, the dashboard builds without them and Help says it has none. -->
+    <EmbeddedResource Include="..\..\docs\*.md" LogicalName="Help.%(Filename).md" />
+    <EmbeddedResource Include="..\..\RUNBOOK.md" LogicalName="Help.RUNBOOK.md" Condition="Exists('..\..\RUNBOOK.md')" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The tests stand in for Microsoft Graph (EntraGraph.Fake). -->
     <InternalsVisibleTo Include="CopilotInsights.Tests" />
   </ItemGroup>

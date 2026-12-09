@@ -20,6 +20,14 @@ public static class EntraSignIn
     /// <summary>The scheme that asks for sign-in: 401 for the data API and for a bearer token, Entra ID's page for everything else.</summary>
     public const string ChallengeScheme = "InsightsChallenge";
     public const string SignOutPath = "/signout";
+    /// <summary>Where a sign-out ends: a page that says so, open without a sign-in, with the way back in.</summary>
+    public const string SignedOutPath = "/signed-out";
+    /// <summary>
+    /// Set at sign-out and kept until a sign-in succeeds: while this browser has it, Entra ID is asked to make the person
+    /// sign in again (prompt=login). Without it Entra ID's own session, or the device's, signs them straight back in.
+    /// It says nothing about who signed out.
+    /// </summary>
+    public const string SignedOutCookie = "CopilotInsights.SignedOut";
 
     public static void Configure(IServiceCollection services, InsightsOptions options, bool workbench = false)
     {
@@ -58,6 +66,24 @@ public static class EntraSignIn
                 cookie.SlidingExpiration = true;
             },
             OpenIdConnectDefaults.AuthenticationScheme, CookieAuthenticationDefaults.AuthenticationScheme);
+        /* After a sign-out the next sign-in from this browser asks for the person's account again, whichever page starts
+           it. The handlers Microsoft.Identity.Web set are kept and run first. */
+        services.Configure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, o =>
+        {
+            o.Events ??= new OpenIdConnectEvents();
+            var redirect = o.Events.OnRedirectToIdentityProvider;
+            o.Events.OnRedirectToIdentityProvider = async c =>
+            {
+                if (redirect is not null) await redirect(c);
+                if (AsksAgain(c.Request)) c.ProtocolMessage.Prompt = "login";
+            };
+            var received = o.Events.OnTicketReceived;
+            o.Events.OnTicketReceived = async c =>
+            {
+                if (received is not null) await received(c);
+                c.Response.Cookies.Delete(SignedOutCookie, Cookie(c.Request));
+            };
+        });
         /* The Governance Workbench's inventory read (Operations › Sync and freshness) calls the Power Platform API as the
            operator: their token is asked for when they run it (more consent on first use), and kept in this server's
            memory. Nothing else calls anything as the person. */
@@ -101,8 +127,26 @@ public static class EntraSignIn
 
     static bool IsBearer(HttpRequest r) => r.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Signs the person out of the dashboard and of Entra ID, and back to the start page.</summary>
-    public static IResult SignOut(HttpContext ctx) =>
-        Results.SignOut(new AuthenticationProperties { RedirectUri = (ctx.Request.PathBase.Value ?? "") + "/" },
+    /// <summary>Whether this browser signed out and has not signed in since: its next sign-in asks for the account again.</summary>
+    public static bool AsksAgain(HttpRequest r) => r.Cookies.ContainsKey(SignedOutCookie);
+
+    /// <summary>The sign-out mark's cookie: this site's only, not read by script, over HTTPS, for the site's own path.</summary>
+    public static CookieOptions Cookie(HttpRequest r) => new()
+    {
+        HttpOnly = true, Secure = true, SameSite = SameSiteMode.Lax, IsEssential = true, Path = r.PathBase.HasValue ? r.PathBase.Value : "/",
+    };
+
+    /// <summary>
+    /// Signs the person out of the dashboard and of Entra ID, and on to the page that says so. The start page would send
+    /// them to Entra ID at once, which signs them back in without asking while it still knows them: so the browser is
+    /// marked, and its next sign-in asks for the account again.
+    /// </summary>
+    public static IResult SignOut(HttpContext ctx)
+    {
+        var mark = Cookie(ctx.Request);
+        mark.MaxAge = TimeSpan.FromDays(30);
+        ctx.Response.Cookies.Append(SignedOutCookie, "1", mark);
+        return Results.SignOut(new AuthenticationProperties { RedirectUri = (ctx.Request.PathBase.Value ?? "") + SignedOutPath },
             [CookieAuthenticationDefaults.AuthenticationScheme, OpenIdConnectDefaults.AuthenticationScheme]);
+    }
 }

@@ -73,7 +73,7 @@ authentication off** for the site (the site signs people in itself; every page s
 `/healthz` and the sign-in's own addresses answer without one), and gives the app-pool account read access to the
 certificate's private key. A later run without `-Authentication` keeps the way the site has.
 
-The header gains *Sign out*, which signs the person out of the dashboard and of Entra ID.
+The header gains *Sign out*, which signs the person out of the dashboard and of Entra ID and lands on a page that says so (`/signed-out`, open without a sign-in). The next sign-in from that browser asks for the account again (`prompt=login`), whichever page starts it, so Entra ID's own session does not sign the person straight back in; the mark that asks for it is a cookie that names nobody, cleared when a sign-in succeeds. Someone the dashboard does not let in can sign out too, to try another account. With Windows sign-in there is no *Sign out*: the browser signs in with the person's Windows session by itself, and the site has no session of its own to end.
 
 ## 3. How a sign-in is matched to a person
 

@@ -56,6 +56,68 @@
                 </select>
             }
             <span class="scope-pill">@(!viewer.Admitted ? (viewer.AnyAdmin ? "Admin pages only" : "No access") : viewer.OrgWide ? "Whole organization" : viewer.InDirectory ? (viewer.PeopleBelow > 0 ? $"You and {viewer.PeopleBelow:#,0} people under you" : "Your own use") : "Not in the directory")</span>
+            @* Help: a question mark at the top right, for everyone the dashboard lets in. It opens on what the page shown
+               is for, with a search of the Help articles (/help) and their list. A disclosure with a form, so it works
+               without script; the report it describes is one in this person's own menu. *@
+            @if (viewer.Admitted || viewer.AnyAdmin)
+            {
+                var helpPage = menu.Groups.Where(g => g.Persona != AdminMenu.Persona).SelectMany(g => g.Pages).FirstOrDefault(p => string.Equals(p.Path, path, StringComparison.OrdinalIgnoreCase));
+                var helpTip = helpPage is null ? null : Guidance.For(path);
+                var helpHere = path.StartsWith(CopilotInsights.Infrastructure.HelpLibrary.Address, StringComparison.OrdinalIgnoreCase);
+                <details class="pop help @(helpHere ? "here" : null)" id="help-menu">
+                    <summary aria-label="Help"><span aria-hidden="true">?</span><span class="pt">Help</span></summary>
+                    <div class="popmenu helpmenu">
+                        @if (helpPage is not null)
+                        {
+                            <section aria-label="About this report">
+                                <h2>@helpPage.Title</h2>
+                                @if (NavText.What(helpPage) is { } what) { <p>@what</p> }
+                                @if (helpTip is not null)
+                                {
+                                    <p><b>Helps you</b> @helpTip.Helps</p>
+                                    <p><b>Do</b> @helpTip.Do</p>
+                                }
+                                <a href="/help?for=@Uri.EscapeDataString(path)">More about this report</a>
+                            </section>
+                        }
+                        else if (entry is not null && page is not null)
+                        {
+                            <section aria-label="About this page">
+                                <h2>@(page.Title)</h2>
+                                <a href="/help?for=@Uri.EscapeDataString(path)">More about this page</a>
+                            </section>
+                        }
+                        <form method="get" action="/help" role="search">
+                            <label for="help-pop-q">@CopilotInsights.Infrastructure.InfoTip.After("How do I", "A few words of what you want to do, such as export a list, change the period or email me this report. Help searches the articles and the reports that are open to you.", "Search Help")</label>
+                            <span class="row"><input type="search" id="help-pop-q" name="q" maxlength="@HelpModel.MaxQuestion" placeholder="For example: export a list" autocomplete="off" />
+                            @if (helpPage is not null || (entry is not null && page is not null)) { <input type="hidden" name="for" value="@path" /> }
+                            <button type="submit" class="btn">Search</button></span>
+                        </form>
+                        <a href="/help"><b>All Help articles</b><small>Every guide open to you, by subject</small></a>
+                    </div>
+                </details>
+            }
+            @* Admin: a gear at the top right, for those with an Admin page, in place of a section of the list. It is a
+               disclosure, so it opens without script. Its links are the menu's Admin entries, each opening the first
+               of its pages this person has, and Data sources (what the reports are built from, for administrators only). *@
+            @if (menu.Admin.Count > 0 || viewer.AnyAdmin)
+            {
+                var adminHere = entry is not null || path == "/sources";
+                <details class="pop gear @(adminHere ? "here" : null)" id="admin-menu">
+                    <summary aria-label="Admin pages"><span aria-hidden="true">⚙</span><span class="pt">Admin</span></summary>
+                    <nav class="popmenu" aria-label="Admin">
+                        @foreach (var x in menu.Admin)
+                        {
+                            var on = entry == x.Entry;
+                            <a href="@x.Items[0].Href" class="@(on ? "on" : null)" aria-current="@(on ? "page" : null)"><b>@AdminMenu.Named(x.Entry.Title, menu.SeatsOnly)</b><small>@x.Entry.What</small></a>
+                        }
+                        @if (viewer.AnyAdmin)
+                        {
+                            <a class="@(path == "/sources" ? "on" : null)" href="/sources">Data sources</a>
+                        }
+                    </nav>
+                </details>
+            }
             <button type="button" class="theme" id="theme-toggle" aria-label="Switch between light and dark theme">◐</button>
             @if (viewer.SignedInWith == CopilotInsights.Infrastructure.SignIn.Entra)
             {
@@ -77,13 +139,9 @@
             @* My subscriptions: the reports this person gets by email (3.2.0). *@
             <a class="home @(path == "/subscriptions" ? "on" : "")" href="/subscriptions">My subscriptions</a>
         }
-        @* Data sources: what the reports are built from, for administrators only. *@
-        @if (viewer is not null && viewer.AnyAdmin)
-        {
-            <a class="home @(path == "/sources" ? "on" : "")" href="/sources">Data sources</a>
-        }
         @{
-            /* The Workbench's sections (Copilot Seat Management) come before Admin, which stays last. */
+            /* Two parts in the list: the report sections by name, then the Workbench's sections (Copilot Seat Management).
+               Admin is the gear at the top right; its entries are in the list only while a report is being found. */
             var groups = menu.Groups;
         }
         @if (groups.Count > 0)
@@ -93,7 +151,9 @@
             <p class="none" id="nav-count" role="status" hidden></p>
             @* On a narrow window (a phone, a tablet upright) the list is above the page, and would fill the first screen:
                there it folds behind one button that says where you are. Finding still shows its matches. *@
-            var at = groups.SelectMany(g => g.Pages.Select(p => (g, p))).FirstOrDefault(x => Here(x.g, x.p));
+            /* A page listed in several sections is named by the one this person reaches it through, not by the first by name. */
+            var through = page is null ? null : Nav.SectionFor(path, viewer, page.HiddenReports)?.Persona;
+            var at = groups.Where(g => g.Persona != AdminMenu.Persona).SelectMany(g => g.Pages.Select(p => (g, p))).Where(x => Here(x.g, x.p)).OrderByDescending(x => x.g.Persona == through).FirstOrDefault();
             <button type="button" class="navtog" aria-expanded="false" aria-controls="nav-sections"
                     aria-label="Show or hide the list of reports">@(at.p is null ? "All reports" : $"{at.g.Persona} › {at.p.Title}")</button>
         }
@@ -113,7 +173,12 @@
                 </div>
             </div>
         }
-        @foreach (var g in groups)
+        @* The menu's parts, a rule between two of them: the report sections A to Z, then seat management. Admin's part
+           is drawn too, and shown only while a report is being found, so its pages are found like any other. *@
+        @foreach (var z in SiteMenu.Zones(groups, menu.SeatsOnly))
+        {
+        <div class="zone" data-zone="@z.Part" role="@(z.Named ? "group" : null)" aria-label="@(z.Named ? z.Name : null)">
+        @foreach (var g in z.Groups)
         {
             var here = g.Pages.Any(p => Here(g, p));
             var id = "nav-" + g.Persona.ToLowerInvariant().Replace(' ', '-');
@@ -142,6 +207,8 @@
                     }
                 </div>
             </div>
+        }
+        </div>
         }
         </div>
     </nav>

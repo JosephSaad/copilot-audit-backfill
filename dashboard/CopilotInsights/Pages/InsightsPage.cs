@@ -346,7 +346,7 @@ public abstract class InsightsPage(PageServices s) : PageModel
     /// <summary>Privacy mode: pages that name people are refused (see Settings.PrivacyModeAsync).</summary>
     public bool PrivacyMode { get; private set; }
     /// <summary>Set when the data is older than the freshness limit: a banner on every page.</summary>
-    public string? Stale { get; private set; }
+    public string? Stale { get; protected set; }
 
     /// <summary>Set by pages whose main table can be downloaded (named lists).</summary>
     protected Table? CsvTable { get; set; }

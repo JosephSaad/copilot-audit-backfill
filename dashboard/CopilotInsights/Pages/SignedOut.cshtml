@@ -1,0 +1,24 @@
+@page "/signed-out"
+@model SignedOutModel
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Signed out · AI Insights</title>
+    <link rel="stylesheet" href="~/site.css" asp-append-version="true" />
+    <script src="~/theme.js" asp-append-version="true"></script>
+</head>
+<body>
+<main class="signedout" id="main">
+    <h1>You are signed out</h1>
+    <p>You are signed out of AI Insights in this browser. Signing in again asks for your account and password, even if other Microsoft 365 apps are still open.</p>
+    <p>On a shared computer, close the browser as well.</p>
+    <a class="btn" href="/">Sign in again</a>
+</main>
+</body>
+</html>
