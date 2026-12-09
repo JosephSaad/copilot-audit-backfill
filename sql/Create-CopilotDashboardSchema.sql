@@ -605,6 +605,27 @@ BEGIN
 END;
 
 /*
+    3.9.8: what lies behind each flagged interaction. P: a Purview policy that blocked a resource the interaction
+    read, by name (by id or type where the record names none); R: that policy with the rule that matched, where the
+    record names one; L: the sensitivity label (its id) on content the interaction read. A few rows a flagged
+    interaction, kept by dash.usp_RefreshDashboard with dash.FlaggedInteraction. Security signals counts blocks by
+    policy from here, and Flagged interactions shows each one's policy and most sensitive label: the label is
+    ranked when the page is read, so a change to the ranks on Admin > Reference data shows at once.
+*/
+IF OBJECT_ID(N'dash.FlaggedItem', N'U') IS NULL
+BEGIN
+    CREATE TABLE dash.FlaggedItem
+    (
+        DateKey   INT           NOT NULL,
+        UserKey   INT           NOT NULL,
+        RecordId  NVARCHAR(450) NOT NULL,
+        Kind      CHAR(1)       NOT NULL,   -- P policy, R policy and rule, L label id
+        Item      NVARCHAR(400) NOT NULL
+    );
+    CREATE CLUSTERED INDEX CX_DashFlaggedItem ON dash.FlaggedItem (DateKey, UserKey);
+END;
+
+/*
     Columnstore copies of the two rollups. The pages read a year of them
     for a whole organization at a time (6 and 12 million rows at 70,000 people),
     which the row-store keys scan in seconds and a columnstore in a fraction of

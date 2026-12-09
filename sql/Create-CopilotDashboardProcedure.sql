@@ -694,6 +694,56 @@ BEGIN
         FROM bi.FactInteraction AS f
         WHERE (@flagFrom IS NULL OR f.DateKey >= @flagFrom)
           AND (f.JailbreakDetected = 1 OR f.PromptInjectionDetected = 1 OR f.HasBlockedResource = 1);
+        /* 3.9.8: the policies behind their blocked resources and the labels on what they read (dash.FlaggedItem), for the
+           same days, or all of them when it is empty, as it is the first time after an upgrade. */
+        IF OBJECT_ID(N'dash.FlaggedItem', N'U') IS NOT NULL
+        BEGIN
+            DECLARE @itemFlagFrom INT = CASE WHEN EXISTS (SELECT 1 FROM dash.FlaggedItem) THEN @flagFrom ELSE NULL END;
+            DELETE FROM dash.FlaggedItem WHERE @itemFlagFrom IS NULL OR DateKey >= @itemFlagFrom;
+            /* The labels: as dash.ResourceDay keeps them, the label id in lower case. */
+            INSERT INTO dash.FlaggedItem (DateKey, UserKey, RecordId, Kind, Item)
+            SELECT DISTINCT fi.DateKey, fi.UserKey, fi.RecordId, 'L', LOWER(CAST(l.LabelId AS NVARCHAR(36)))
+            FROM dash.FlaggedInteraction AS fi
+            JOIN bi.FactAccessedResource AS ar ON ar.DateKey = fi.DateKey AND ar.RecordId = fi.RecordId
+            JOIN bi.DimSensitivityLabel AS l ON l.SensitivityLabelKey = ar.SensitivityLabelKey
+            WHERE (@itemFlagFrom IS NULL OR fi.DateKey >= @itemFlagFrom)
+              AND l.LabelId IS NOT NULL
+            OPTION (RECOMPILE);
+            /* The policies: from each blocked resource's PolicyDetails, kept as JSON text by the flattening, only the
+               policies whose outcome was other than None. Named by PolicyName, else PolicyId, else PolicyType. A record
+               purged from the audit tables has none here, and the pages say its policy is not recorded. */
+            IF OBJECT_ID(N'audit.RawLogAccessedResource', N'U') IS NOT NULL
+            BEGIN
+                DROP TABLE IF EXISTS #pol;
+                SELECT fi.DateKey, fi.UserKey, fi.RecordId,
+                       CAST(LEFT(COALESCE(NULLIF(pd.PolicyName, N''), NULLIF(pd.PolicyId, N''),
+                                          NULLIF(pd.PolicyType, N'') + N' policy (not named)', N'(policy not named)'), 300) AS NVARCHAR(300)) AS Policy,
+                       NULLIF(pd.RuleName, N'') AS RuleName
+                INTO #pol
+                FROM dash.FlaggedInteraction AS fi
+                JOIN audit.RawLogAccessedResource AS a ON a.RecordId = fi.RecordId
+                CROSS APPLY OPENJSON(CASE WHEN ISJSON(a.PolicyDetails) = 1 THEN a.PolicyDetails END)
+                    WITH (PolicyName NVARCHAR(400) '$.PolicyName', PolicyId NVARCHAR(100) '$.PolicyId',
+                          PolicyType NVARCHAR(100) '$.PolicyType', RuleName NVARCHAR(400) '$.Rules[0].RuleName',
+                          PolicyOutcomes NVARCHAR(MAX) '$.PolicyOutcomes' AS JSON) AS pd
+                WHERE fi.HasBlockedResource = 1
+                  AND (@itemFlagFrom IS NULL OR fi.DateKey >= @itemFlagFrom)
+                  AND a.PolicyOutcomes IS NOT NULL
+                  AND EXISTS (SELECT 1 FROM OPENJSON(pd.PolicyOutcomes) AS v WHERE v.[value] NOT IN (N'None', N''));
+                /* A blocked resource whose details name no policy at all still had a policy behind it. */
+                INSERT INTO #pol (DateKey, UserKey, RecordId, Policy, RuleName)
+                SELECT fi.DateKey, fi.UserKey, fi.RecordId, N'(policy not named)', NULL
+                FROM dash.FlaggedInteraction AS fi
+                WHERE fi.HasBlockedResource = 1
+                  AND (@itemFlagFrom IS NULL OR fi.DateKey >= @itemFlagFrom)
+                  AND EXISTS (SELECT 1 FROM audit.RawLogAccessedResource AS a WHERE a.RecordId = fi.RecordId AND a.PolicyOutcomes IS NOT NULL)
+                  AND NOT EXISTS (SELECT 1 FROM #pol AS p WHERE p.RecordId = fi.RecordId);
+                INSERT INTO dash.FlaggedItem (DateKey, UserKey, RecordId, Kind, Item)
+                SELECT DISTINCT DateKey, UserKey, RecordId, 'P', Policy FROM #pol
+                UNION
+                SELECT DateKey, UserKey, RecordId, 'R', CAST(LEFT(Policy + N': ' + RuleName, 400) AS NVARCHAR(400)) FROM #pol WHERE RuleName IS NOT NULL;
+            END;
+        END;
     END;
     DELETE FROM dash.AgentUse;
     INSERT INTO dash.AgentUse (AgentKey, FirstDateKey, LastDateKey, Interactions)
