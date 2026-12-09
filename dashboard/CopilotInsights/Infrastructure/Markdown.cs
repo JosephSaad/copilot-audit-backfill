@@ -159,7 +159,7 @@ public static partial class Markdown
             }
             if (line.TrimStart().StartsWith('|') && i + 1 < src.Length && Rule().IsMatch(src[i + 1]) && src[i + 1].Contains('|'))
             {
-                sb.Append("<div class=\"doctable\"><table class=\"doc\"><thead><tr>");
+                sb.Append("<div class=\"table-wrap doctable\"><table class=\"doc\"><thead><tr>");
                 foreach (var c in Cells(line)) sb.Append("<th>").Append(Inline(c, link)).Append("</th>");
                 sb.Append("</tr></thead><tbody>");
                 var width = Cells(line).Count;

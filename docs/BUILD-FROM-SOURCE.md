@@ -38,7 +38,7 @@ To build on the web server itself, install the SDK there and give the installer 
 .\Install-CopilotInsights.ps1 -PackagePath .\CopilotInsights -SqlServer <server>
 ```
 
-**Help is built from the guides.** The build puts every guide in `docs\` and `RUNBOOK.md` into the dashboard, and Help shows them as articles. Keep those files beside the source, two folders above `dashboard\CopilotInsights`, and at the release you are building: a build with older guides has older Help, and a build without them still works, with a Help that says it has no articles.
+**Help is built from the guides.** The build puts every guide in `docs\` and `RUNBOOK.md` into the dashboard, and Help shows them as articles. `dashboard\CopilotInsights\Directory.Build.targets` does it, a file MSBuild reads with the project, so `CopilotInsights.csproj` and any package versions you pinned in it are left as they are. Keep those files beside the source, two folders above `dashboard\CopilotInsights`, and at the release you are building: a build with older guides has older Help, and a build without them still works, with a Help that says it has no articles.
 
 ## An example: one more filter on Agent inventory
 

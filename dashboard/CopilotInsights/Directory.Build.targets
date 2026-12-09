@@ -1,0 +1,12 @@
+<Project>
+
+  <!-- Help: the guides as they stand at the build, each cut into articles at its headings (Infrastructure/HelpLibrary.cs).
+       Where the guides are not beside the source, the dashboard builds without them and Help says it has none.
+       Kept out of CopilotInsights.csproj, which an install that builds from its own package feed edits: MSBuild
+       reads this file with the project, from the same folder. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'CopilotInsights'">
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\docs\*.md" LogicalName="Help.%(Filename).md" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\RUNBOOK.md" LogicalName="Help.RUNBOOK.md" Condition="Exists('$(MSBuildThisFileDirectory)..\..\RUNBOOK.md')" />
+  </ItemGroup>
+
+</Project>

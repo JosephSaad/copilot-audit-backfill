@@ -93,6 +93,7 @@ public sealed partial class HelpLibrary
     [
         ("how-to", HelpFor.Everyone, "Everyday tasks, step by step"),
         ("dashboard", HelpFor.Everyone, "What the reports show and how they count"),
+        ("security-coverage", HelpFor.Sections, "Which Purview AI security signals the dashboard covers"),
         ("governance-user-guide", HelpFor.Seats, "Seat management and the Workbench, by role"),
         ("operations", HelpFor.AnyAdmin, "Running the dashboard: every Admin page and task"),
         ("entra-sign-in", HelpFor.FullAdmin, "Signing in through Microsoft Entra ID"),
@@ -111,6 +112,9 @@ public sealed partial class HelpLibrary
         ("governance-test-environment", HelpFor.FullAdmin, "A test environment for the Workbench"),
         ("schema", HelpFor.FullAdmin, "Every table, view and column"),
     ];
+
+    /// <summary>The sections that open a guide that is for the people with a section (<see cref="HelpFor.Sections"/>).</summary>
+    internal static readonly Dictionary<string, string[]> DocSections = new(StringComparer.Ordinal) { ["security-coverage"] = ["Security"] };
 
     /// <summary>
     /// Headings that are for someone other than their guide's readers, by guide and the words the heading begins with.
@@ -179,6 +183,7 @@ public sealed partial class HelpLibrary
             var key = KeyOf(file);
             var at = Array.FindIndex(Docs, d => d.Key == key);
             var docFor = at < 0 ? HelpFor.FullAdmin : Docs[at].For;
+            var docSections = DocSections.GetValueOrDefault(key, []);
             var lines = text.Replace("\r\n", "\n").Split('\n');
             var title = lines.Select(l => Heading().Match(l)).FirstOrDefault(m => m.Success && m.Groups[1].Length == 1)?.Groups[2].Value;
             title = title is null ? Path.GetFileNameWithoutExtension(file) : Markdown.Plain(title);
@@ -193,7 +198,7 @@ public sealed partial class HelpLibrary
             }
 
             string? h2 = null, heading = null, under = null;
-            (HelpFor For, string[] Sections) h2For = (docFor, Array.Empty<string>());
+            (HelpFor For, string[] Sections) h2For = (docFor, docSections);
             var body = new List<string>();
             var bare = new List<string>();
             var fenced = false;
@@ -203,7 +208,7 @@ public sealed partial class HelpLibrary
                 var own = body.ToList();
                 body.Clear();
                 if (head is not null && head.Equals("Contents", StringComparison.OrdinalIgnoreCase)) return;
-                var (f, sections) = head is null ? (docFor, Array.Empty<string>()) : RuleFor(key, head, under is null ? (docFor, Array.Empty<string>()) : h2For);
+                var (f, sections) = head is null ? (docFor, docSections) : RuleFor(key, head, under is null ? (docFor, docSections) : h2For);
                 /* The table of every report becomes an article a section, each for the people with that section. */
                 var table = own.FindIndex(l => l.StartsWith(ReportsTable, StringComparison.Ordinal));
                 if (key == "dashboard" && table >= 0)
@@ -259,7 +264,7 @@ public sealed partial class HelpLibrary
                 {
                     h2 = heading;
                     under = null;
-                    h2For = RuleFor(key, heading, (docFor, Array.Empty<string>()));
+                    h2For = RuleFor(key, heading, (docFor, docSections));
                 }
                 else under = h2;
             }
@@ -406,17 +411,23 @@ public sealed partial class HelpLibrary
             .OrderByDescending(h => h.Score).Take(top)];
     }
 
-    /// <summary>A line cut to its part around the first word found, at most 240 characters.</summary>
+    /// <summary>
+    /// The sentence of a line that has the first word found, with those after it while it is short. Whole sentences:
+    /// nothing is cut, so nothing ends in an ellipsis.
+    /// </summary>
     public static string Snippet(string text, IReadOnlyList<string> words, int length = 240)
     {
         if (text.Length <= length) return text;
         var low = text.ToLowerInvariant();
         var at = words.Select(w => low.IndexOf(w, StringComparison.Ordinal)).Where(i => i >= 0).DefaultIfEmpty(0).Min();
-        var start = Math.Max(0, Math.Min(at - 60, text.Length - length));
-        var space = start > 0 ? text.IndexOf(' ', start) : -1;
-        if (space >= 0 && space < at) start = space + 1;
-        var cut = text.Substring(start, Math.Min(length, text.Length - start));
-        if (start + cut.Length < text.Length && cut.LastIndexOf(' ') > length / 2) cut = cut[..cut.LastIndexOf(' ')];
-        return (start > 0 ? "\u2026 " : "") + cut + (start + cut.Length < text.Length ? " \u2026" : "");
+        /* A sentence starts after a full stop, a question or an exclamation mark and a space, where what follows is not
+           a small letter (so "e.g. this" stays in one piece). */
+        var starts = new List<int> { 0 };
+        for (var i = 1; i < text.Length - 2; i++)
+            if (text[i] is '.' or '?' or '!' && text[i + 1] == ' ' && !char.IsLower(text[i + 2])) starts.Add(i + 2);
+        var first = starts.FindLastIndex(s => s <= at);
+        var next = first + 1;
+        while (next < starts.Count && starts[next] - starts[first] < length / 2) next++;
+        return text[starts[first]..(next < starts.Count ? starts[next] : text.Length)].TrimEnd();
     }
 }

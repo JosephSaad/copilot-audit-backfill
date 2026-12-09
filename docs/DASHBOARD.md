@@ -302,7 +302,7 @@ Under the menu's *Start*, three cards: **What are we spending on AI?** (Costs an
 |---|---|
 | The everyday guide, and the parts of this guide about periods, figures, lists and privacy | Everyone the dashboard lets in |
 | A section's reports (one article a section, cut from the table above) | People with that section, and in it only the reports in their own menu: a report that needs a role they lack, is turned off, or is a preview they were not given is not described |
-| Forecasts and recommendations; targets, value, training and champions | People with one of the sections those parts are about |
+| Forecasts and recommendations; targets, value, training and champions; the guide to which Purview AI security signals are covered | People with one of the sections those parts are about (the Purview guide: Security) |
 | The Governance Workbench pages and its user guide | People with Copilot Seat Management, or a Workbench section |
 | The operations guide, the Admin pages, data sources, email and alerts, assumptions, value names, more than one tenant | Anyone with an Admin page |
 | Installing, signing in through Entra ID, the pipeline, the scripts, the schema, the reporting guides, the data API | Full administrators |

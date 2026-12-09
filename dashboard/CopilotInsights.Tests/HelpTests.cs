@@ -179,7 +179,13 @@ public class HelpTests
         Assert.True(lib.Articles.Count > 300, $"{lib.Articles.Count} articles");
         Assert.Equal(lib.Articles.Count, lib.Articles.Select(a => a.Address).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         /* Only the everyday guide and the dashboard's are read by people who administer nothing; the seat guide by those with seats. */
-        Assert.Equal(["dashboard", "how-to"], lib.Articles.Where(a => a.For is HelpFor.Everyone or HelpFor.Sections).Select(a => a.Doc).Distinct().Order(StringComparer.Ordinal));
+        Assert.Equal(["dashboard", "how-to", "security-coverage"], lib.Articles.Where(a => a.For is HelpFor.Everyone or HelpFor.Sections).Select(a => a.Doc).Distinct().Order(StringComparer.Ordinal));
+        Assert.Equal(["dashboard", "how-to"], lib.Articles.Where(a => a.For == HelpFor.Everyone).Select(a => a.Doc).Distinct().Order(StringComparer.Ordinal));
+        /* A guide for the people with a section names the section, and every part of it is theirs alone. */
+        Assert.Equal(HelpLibrary.Docs.Where(d => d.For == HelpFor.Sections).Select(d => d.Key).Order(StringComparer.Ordinal), HelpLibrary.DocSections.Keys.Order(StringComparer.Ordinal));
+        Assert.Contains(lib.Articles, a => a.Doc == "security-coverage");
+        Assert.All(lib.Articles.Where(a => a.Doc == "security-coverage"), a => { Assert.Equal(HelpFor.Sections, a.For); Assert.Equal(["Security"], a.Sections); });
+        Assert.All(HelpLibrary.DocSections.Values.SelectMany(s => s), s => Assert.Contains(Nav.Groups, g => g.Key is not null && g.Persona == s));
         Assert.Equal(["dashboard", "governance-user-guide"], lib.Articles.Where(a => a.For == HelpFor.Seats).Select(a => a.Doc).Distinct().Order(StringComparer.Ordinal));
         /* Every heading given readers of its own is still a heading: a renamed one would fall back to its guide's readers. */
         foreach (var rule in HelpLibrary.Rules)
@@ -273,13 +279,13 @@ public class HelpTests
             if (i % 30 == 0)
             {
                 var allowed = open.Select(a => a.Address).Concat(lib.For(reader).Select(g => $"{HelpLibrary.Address}/{g.Key}")).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                foreach (var a in open.Where(a => a.Doc is "how-to" or "dashboard" or "governance-user-guide" or "operations"))
+                foreach (var a in open.Where(a => a.Doc is "how-to" or "dashboard" or "governance-user-guide" or "operations" or "security-coverage"))
                     foreach (Match m in Regex.Matches(Markdown.Html(lib.Lines(a, reader), lib.Links(a, reader)), "href=\"(/help[^\"#]*)"))
                         Assert.Contains(m.Groups[1].Value, allowed);
             }
             /* Someone who administers nothing reads nothing of setup or running. */
             if (!v.AnyAdmin)
-                Assert.DoesNotContain(open, a => a.Doc is not ("how-to" or "dashboard" or "governance-user-guide"));
+                Assert.DoesNotContain(open, a => a.Doc is not ("how-to" or "dashboard" or "governance-user-guide" or "security-coverage"));
         }
     }
 
@@ -301,6 +307,29 @@ public class HelpTests
         Assert.Equal(["export", "list"], HelpLibrary.Words("How do I export a list?"));
         Assert.Empty(HelpLibrary.Words("how do I"));
         Assert.Empty(lib.Search(reader, "  "));
+    }
+
+    [Fact]
+    public void What_a_search_shows_of_an_article_is_whole_sentences_never_cut_with_an_ellipsis()
+    {
+        var text = "The first sentence is here to fill the line with enough words to run well past the limit that a short line stays under. "
+            + "A list can be downloaded as CSV from the button above it, e.g. the people on a page, with every row and not only the page shown. "
+            + "The last sentence says something else at some length, so that there is a reason to stop before it and leave it out.";
+        Assert.Equal("A list can be downloaded as CSV from the button above it, e.g. the people on a page, with every row and not only the page shown.",
+            HelpLibrary.Snippet(text, ["downloaded"]));
+        /* No word found in the line: from its start. A short line: as it is. */
+        Assert.StartsWith("The first sentence", HelpLibrary.Snippet(text, ["quagga"]));
+        Assert.EndsWith("stays under.", HelpLibrary.Snippet(text, ["quagga"]));
+        Assert.Equal("Short. And whole.", HelpLibrary.Snippet("Short. And whole.", ["whole"]));
+
+        /* On the guides as built: nothing a search shows of them is cut. Labels are shown whole, here too. */
+        var lib = HelpLibrary.Current;
+        var full = Nobody with { AnyAdmin = true, FullAdmin = true, Seats = true };
+        foreach (var q in new[] { "export a list", "access", "install", "refresh", "seat", "period", "sign in" })
+            Assert.All(lib.Search(full, q), h => Assert.DoesNotContain('…', h.Snippet));
+
+        /* A guide's table scrolls sideways in the wrapper every wide table has, so a phone does not cut its columns. */
+        Assert.Contains("<div class=\"table-wrap doctable\"><table class=\"doc\">", Source("dashboard", "CopilotInsights", "Infrastructure", "Markdown.cs").Replace("\\\"", "\""));
     }
 
     [Fact]
@@ -379,8 +408,10 @@ public class HelpTests
         Assert.Contains("var reports = menu.SelectMany(g => g.Pages.Select(p => (g, p)))", page);
         Assert.Contains("@page \"/help/{doc?}/{slug?}\"", Source("dashboard", "CopilotInsights", "Pages", "Help.cshtml"));
         /* The guides are built in from docs/, so an article is never a second copy. */
-        var project = Source("dashboard", "CopilotInsights", "CopilotInsights.csproj");
-        Assert.Contains("<EmbeddedResource Include=\"..\\..\\docs\\*.md\" LogicalName=\"Help.%(Filename).md\" />", project);
+        var targets = Source("dashboard", "CopilotInsights", "Directory.Build.targets");
+        Assert.Contains("<EmbeddedResource Include=\"$(MSBuildThisFileDirectory)..\\..\\docs\\*.md\" LogicalName=\"Help.%(Filename).md\" />", targets);
+        /* Not in the project file, which a server that builds from its own package feed keeps edited. */
+        Assert.DoesNotContain("EmbeddedResource", Source("dashboard", "CopilotInsights", "CopilotInsights.csproj"));
         /* The question mark: for whoever the dashboard lets in, before the gear, working without script. */
         var layout = Source("dashboard", "CopilotInsights", "Pages", "Shared", "_Layout.cshtml");
         var help = layout.IndexOf("<details class=\"pop help", StringComparison.Ordinal);
