@@ -84,7 +84,7 @@
                 <td data-label="Business owner">@if (r.PublicId is Guid bg)
                     {
                         @if (r.BusinessOwnerName is null) { <span class="muted">Not named</span> } else { @r.BusinessOwnerName }
-                        @if (Model.SeesAll) { <div><a class="small" href="/workbench/Registry/Seats/@bg#admins">@(r.BusinessOwnerName is null ? "Name one" : "Change")</a></div> }
+                        @if (Model.ChangesOwners) { <div><a class="small" href="/workbench/Registry/Seats/@bg#admins">@(r.BusinessOwnerName is null ? "Name one" : "Change")</a></div> }
                     }</td>
                 <td data-label="Reserved" class="num">@Ui.Num(r.ReservedSeats)</td>
                 <td data-label="Assigned" class="num">@Ui.Num(r.AssignedSeats)

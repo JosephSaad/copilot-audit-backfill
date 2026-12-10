@@ -14,10 +14,12 @@ public class SeatPagesShownTests
 {
     const string P = "/workbench";
 
+    /* The Platform Owner too: Hierarchy audit, Hierarchy mapping, Seat management roles and Sync and freshness are theirs alone. */
     static WebPrincipal Everything() => new()
     {
         IsAuthenticated = true, IsCentral = true, Permissions = new HashSet<string> { "seats.view" },
         AppRoles = new HashSet<string> { AppRoles.Central, AppRoles.Operator, AppRoles.Auditor, AppRoles.Admin },
+        Roles = [new RoleGrant(Governance.Domain.Roles.PlatformOwner, Governance.Domain.ScopeTypes.Tenant, null)],
     };
 
     static HashSet<string> Hidden(params string[] paths) => new(paths, StringComparer.OrdinalIgnoreCase);

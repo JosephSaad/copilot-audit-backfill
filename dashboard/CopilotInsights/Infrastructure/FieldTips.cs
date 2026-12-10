@@ -154,6 +154,8 @@ public static partial class FieldTips
         /* Leadership › Copilot reservations. */
         ["/leadership/reservations|name"] = "The organization's name, as the business knows it.",
         /* Admin › Agent tracker: the list column each field is read from, the review columns. */
+        ["/admin/agent-tracker|AgentTrackerMinShared"] = "How many people an agent no tracker row links to must be shared with, by name, before the Agent registry lists it as one to onboard. An agent in a production environment is listed whatever its sharing. A whole number from 1 to 100,000. Empty: 5.",
+        ["/admin/agent-tracker|AgentTrackerGroupShares"] = "Yes: an agent no tracker row links to that is shared with a group is listed, whatever the group's size, since the agent workbook does not say how many people a group holds. No: only the people it is shared with by name count. Empty: Yes.",
         ["/admin/agent-tracker|AgentName"] = "The display name of the list column holding the agent's name, which the nightly read matches to the tenant's agents where no agent ID is given (Title, on most lists). Needed. Empty: not read.",
         ["/admin/agent-tracker|AgentId"] = "The display name of the list column holding the agent's ID in the tenant: several copies, one for each environment, separated by semicolons. A row with an ID links by it; one without, by name. Empty: not read.",
         ["/admin/agent-tracker|Environment"] = "The display name of the list column holding the platform or environment the agent is built in, as the list records it. Empty: not read.",

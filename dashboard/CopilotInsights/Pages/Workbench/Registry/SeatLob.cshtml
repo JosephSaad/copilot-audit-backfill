@@ -64,10 +64,10 @@
 
 <div class="card mt" id="admins">
     <h2>People for this line of business <help>The business owner answers for the line of business and its seats. Seat admins follow its reservation against actual seats. Both can be changed at any time; every change is recorded in the audit trail.</help></h2>
-    <h3>Business owner <help>One person. Changing it gives the role to the new person from today and ends the previous owner's. The Platform Owner or FinOps changes it; nobody names themselves.</help></h3>
+    <h3>Business owner <help>One person. Changing it gives the role to the new person from today and ends the previous owner's. The business owner hands it over, or the Platform Owner names one; only the Platform Owner clears it. Nobody names themselves.</help></h3>
     <div class="btn-row">
         <span>@if (d.BusinessOwnerName is null) { <span class="muted">Not named yet.</span> } else { <strong>@d.BusinessOwnerName</strong> <span class="small muted">@d.BusinessOwnerUpn</span> }</span>
-        @if (Model.CanSetOwner && d.BusinessOwnerName is not null)
+        @if (Model.CanClearOwner && d.BusinessOwnerName is not null)
         {
             <form method="post" asp-page-handler="Owner" asp-route-id="@d.PublicId" class="inline" data-confirm="Clear the business owner of @d.LobName?"><idem /><input type="hidden" name="owner" value="" /><button class="btn btn-small btn-ghost" type="submit">Clear</button></form>
         }

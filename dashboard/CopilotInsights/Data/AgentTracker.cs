@@ -125,6 +125,8 @@ public sealed class TrackerAgent
     public string OwnerState { get; set; } = "Unknown";
     public string? Environment { get; set; }
     public int ViewerUsers { get; set; }
+    /// <summary>The groups it is shared with; how many people each holds, the workbook does not say.</summary>
+    public int ViewerGroups { get; set; }
     public bool IsShared { get; set; }
     public bool InProduction { get; set; }
     public bool IsQuarantined { get; set; }
@@ -200,16 +202,32 @@ public static class TrackerFields
 /// </summary>
 public sealed record TrackerRules(
     IReadOnlySet<string> PassValues, string? QualifiedControl, IReadOnlySet<string> ProductionStages, IReadOnlySet<string> ClosedStages,
-    IReadOnlySet<string> ExemptCategories, int ReviewMonths, IReadOnlySet<string> ProductionEnvironments, IReadOnlySet<string> ReuseApprovedStatuses)
+    IReadOnlySet<string> ExemptCategories, int ReviewMonths, IReadOnlySet<string> ProductionEnvironments, IReadOnlySet<string> ReuseApprovedStatuses,
+    int MinShared = TrackerRules.DefaultMinShared, bool GroupShares = TrackerRules.DefaultGroupShares)
 {
     public const string PassValuesSetting = "AgentTrackerPassValues", QualifiedControlSetting = "AgentTrackerQualifiedControl",
         ProductionStagesSetting = "AgentTrackerProductionStages", ClosedStagesSetting = "AgentTrackerClosedStages",
         ExemptCategoriesSetting = "AgentTrackerExemptCategories", ReviewMonthsSetting = "AgentTrackerReviewMonths",
         ProductionEnvironmentsSetting = "AgentTrackerProductionEnvironments", ReuseApprovedSetting = "AgentReuseApprovedStatuses",
-        ReuseColumnsSetting = "AgentReuseAssetColumns";
+        ReuseColumnsSetting = "AgentReuseAssetColumns", MinSharedSetting = "AgentTrackerMinShared", GroupSharesSetting = "AgentTrackerGroupShares";
 
     /// <summary>The months between reviews where the setting is missing or out of range.</summary>
     public const int DefaultReviewMonths = 12;
+
+    /// <summary>The people an agent no tracker row links to is shared with before the registry lists it, where the setting is missing or out of range.</summary>
+    public const int DefaultMinShared = 5;
+
+    /// <summary>The most people the setting takes.</summary>
+    public const int MaxMinShared = 100000;
+
+    /// <summary>
+    /// Whether a share with a group counts as enough people where the setting is missing: yes, since the agent workbook
+    /// says how many groups an agent is shared with but not how many people they hold.
+    /// </summary>
+    public const bool DefaultGroupShares = true;
+
+    /// <summary>Whether a yes-or-no setting says yes: Yes, True or 1, whatever the case.</summary>
+    public static bool Yes(string? value) => value?.Trim().ToLowerInvariant() is "yes" or "true" or "1";
 
     /// <summary>A list setting's values: split on semicolons, trimmed, blanks dropped, each once whatever its case.</summary>
     public static HashSet<string> List(string? value) =>
@@ -219,9 +237,25 @@ public sealed record TrackerRules(
     {
         string? V(string k) => settings.TryGetValue(k, out var v) ? v : settings.FirstOrDefault(kv => string.Equals(kv.Key, k, StringComparison.OrdinalIgnoreCase)).Value;
         var months = int.TryParse(V(ReviewMonthsSetting), NumberStyles.Integer, CultureInfo.InvariantCulture, out var m) && m is >= 1 and <= 60 ? m : DefaultReviewMonths;
+        var shared = int.TryParse(V(MinSharedSetting), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n is >= 1 and <= MaxMinShared ? n : DefaultMinShared;
         return new(List(V(PassValuesSetting)), string.IsNullOrWhiteSpace(V(QualifiedControlSetting)) ? null : V(QualifiedControlSetting)!.Trim(),
                    List(V(ProductionStagesSetting)), List(V(ClosedStagesSetting)), List(V(ExemptCategoriesSetting)), months,
-                   List(V(ProductionEnvironmentsSetting)), List(V(ReuseApprovedSetting)));
+                   List(V(ProductionEnvironmentsSetting)), List(V(ReuseApprovedSetting)), shared,
+                   string.IsNullOrWhiteSpace(V(GroupSharesSetting)) ? DefaultGroupShares : Yes(V(GroupSharesSetting)));
+    }
+
+    /// <summary>
+    /// Whether the registry lists an agent no tracker row links to: a production copy (<see cref="IsProductionCopy"/>), or
+    /// shared with at least <see cref="MinShared"/> people, or, unless the rules say a group share does not count, shared with a group.
+    /// An agent shared with fewer people, a group alone, or no one is someone's own, not one to onboard. Pure, for the tests.
+    /// </summary>
+    public bool Matters(TrackerAgent a) => IsProductionCopy(a) || a.ViewerUsers >= MinShared || GroupShares && a.ViewerGroups > 0;
+
+    /// <summary>The production environments the rules name that no agent of the inventory is in, as the rules spell them.</summary>
+    public IReadOnlyList<string> EnvironmentsNotFound(IEnumerable<TrackerAgent> inventory)
+    {
+        var seen = new HashSet<string>(inventory.Select(a => a.Environment?.Trim()).Where(e => !string.IsNullOrEmpty(e))!, StringComparer.OrdinalIgnoreCase);
+        return [.. ProductionEnvironments.Where(e => !seen.Contains(e)).Order(StringComparer.OrdinalIgnoreCase)];
     }
 
     static bool In(IReadOnlySet<string> set, string? v) => !string.IsNullOrWhiteSpace(v) && set.Contains(v.Trim());
@@ -260,6 +294,8 @@ public static class TrackerSettings
         (TrackerRules.ExemptCategoriesSetting, "Categories the value and reuse measures leave out"),
         (TrackerRules.ReviewMonthsSetting, "Months between lifecycle reviews (1 to 60)"),
         (TrackerRules.ProductionEnvironmentsSetting, "Production environments"),
+        (TrackerRules.MinSharedSetting, "People an agent not on the tracker is shared with before it is listed"),
+        (TrackerRules.GroupSharesSetting, "A share with a group counts as enough people"),
         (TrackerRules.ReuseApprovedSetting, "Reuse catalog statuses that count as approved"),
         (TrackerRules.ReuseColumnsSetting, "Reuse catalog columns"),
     ];
@@ -290,6 +326,15 @@ public static class TrackerSettings
                 if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var months) || months is < 1 or > 60)
                     throw new ArgumentException($"{label}: give a whole number from 1 to 60.");
                 return months.ToString(CultureInfo.InvariantCulture);
+            case TrackerRules.MinSharedSetting:
+                if (text.Length == 0) return null;
+                if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var people) || people is < 1 or > TrackerRules.MaxMinShared)
+                    throw new ArgumentException($"{label}: give a whole number from 1 to {TrackerRules.MaxMinShared:#,0}.");
+                return people.ToString(CultureInfo.InvariantCulture);
+            case TrackerRules.GroupSharesSetting:
+                if (text.Length == 0) return null;
+                if (text.ToLowerInvariant() is not ("yes" or "no" or "true" or "false" or "1" or "0")) throw new ArgumentException($"{label}: choose Yes or No.");
+                return TrackerRules.Yes(text) ? "Yes" : "No";
             case TrackerRules.QualifiedControlSetting:
                 if (text.Length == 0) return null;
                 if (text.Contains(';')) throw new ArgumentException($"{label} is one review column; it cannot hold a semicolon.");
@@ -576,9 +621,9 @@ public sealed class TrackerBook
                 MeetsControls = meets, ExceptionOpen = exception, Measures = m,
             });
         }
-        /* The inventory's agents no row links to, that matter: a production copy, or shared with people. */
+        /* The inventory's agents no row links to, that matter: a production copy, or shared widely enough (Rules.Matters). */
         var linked = Linked();
-        foreach (var a in Data.Inventory.Where(a => a.InScope && !linked.Contains(a.InventoryAgentId) && (Rules.IsProductionCopy(a) || a.IsShared || a.ViewerUsers > 0))
+        foreach (var a in Data.Inventory.Where(a => a.InScope && !linked.Contains(a.InventoryAgentId) && Rules.Matters(a))
                                        .OrderBy(a => a.AgentName, StringComparer.OrdinalIgnoreCase).ThenBy(a => a.InventoryAgentId, StringComparer.OrdinalIgnoreCase))
         {
             var prod = Rules.IsProductionCopy(a);

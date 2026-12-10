@@ -26,7 +26,7 @@
         <h2>Copilot seats <help>The AD tracking group says who belongs to this line of business; its members who hold a Copilot license are its seats, with their use from AI Insights.</help></h2>
         <p>See who holds a seat in @o.Name and how they use Copilot on <a href="/workbench/Registry/Seats/@o.PublicId">its seats page</a>. Its AD tracking group is set on <a href="/workbench/Admin/SeatGroups">Seat groups</a>.</p>
         <p class="btn-row"><a class="btn btn-small btn-ghost" href="/workbench/Registry/Seats/@o.PublicId#set-reservation">Its reservation</a> <a class="btn btn-small btn-ghost" href="/workbench/Admin/SeatGroups@(Model.TrackingGroupId is Guid tg ? "?edit=" + tg : "")#group-form">@(Model.TrackingGroupId is null ? "Add its tracking group" : "Edit its tracking group")</a></p>
-        <p><strong>Business owner:</strong> @(d.BusinessOwnerName ?? "not named") · <a href="/workbench/Registry/Seats/@o.PublicId#admins">@(d.BusinessOwnerName is null ? "Name the business owner" : "Change the business owner")</a> <help>On its seats page, in People for this line of business: the Platform Owner or FinOps changes or clears it; the seat admins are there too.</help></p>
+        <p><strong>Business owner:</strong> @(d.BusinessOwnerName ?? "not named") · <a href="/workbench/Registry/Seats/@o.PublicId#admins">@(d.BusinessOwnerName is null ? "Name the business owner" : "Change the business owner")</a> <help>On its seats page, in People for this line of business: the business owner hands it over, or the Platform Owner changes it; only the Platform Owner clears it. The seat admins are there too.</help></p>
         @if (Model.CanFinance)
         {
             <form method="post" asp-page-handler="Central" class="mt btn-row">

@@ -292,34 +292,54 @@ public sealed class SeatTests(SeededFixture fx) : IClassFixture<SeededFixture>
     }
 
     [Fact]
-    public async Task The_business_owner_is_changed_or_cleared_after_the_line_of_business_was_added()
+    public async Task The_business_owner_is_changed_by_the_owner_or_the_platform_owner_and_cleared_by_the_platform_owner()
     {
-        var finops = fx.Seed.As("finopsLead");
-        var cmd = new SeatCommands(new CommandRunner(fx.Host.DbFor(finops), new FinOps(finops.PersonId), new AuditWriter(fx.Host.Clock)), fx.Host.Clock, new OutboxWriter());
+        SeatCommands As(string persona)
+        {
+            var p = fx.Seed.As(persona);
+            return new SeatCommands(new CommandRunner(fx.Host.DbFor(p), new FinOps(p.PersonId), new AuditWriter(fx.Host.Clock)), fx.Host.Clock, new OutboxWriter());
+        }
         var fo = fx.Seed.FundingOwners["HR"];
+        var owner = fx.Seed.As("HR.owner").PersonId;
         var next = fx.Seed.As("RETAIL.maker1").PersonId;
+        var platform = As("platformOwner");
         using var c = fx.Admin();
         var original = c.ExecuteScalar<int?>("SELECT BusinessOwnerPersonId FROM core.FundingOwner WHERE FundingOwnerId = @fo", new { fo });
-        const string active = "SELECT PersonId FROM sec.RoleAssignment WHERE ScopeType = 'FUNDING_OWNER' AND ScopeId = @fo AND RoleCode = 'LOB_BUSINESS_OWNER' AND EffectiveFrom <= @today AND (EffectiveTo IS NULL OR EffectiveTo >= @today)";
+        const string active = "SELECT PersonId FROM sec.RoleAssignment WHERE ScopeType = 'FUNDING_OWNER' AND ScopeId = @fo AND RoleCode IN ('LOB_BUSINESS_OWNER', 'SHARED_SERVICE_OWNER') AND EffectiveFrom <= @today AND (EffectiveTo IS NULL OR EffectiveTo >= @today)";
         var today = fx.Host.Clock.UtcNow.Date;
         try
         {
-            // Changed: the new person holds the owner role from today, the previous one no longer.
-            await cmd.SetBusinessOwnerAsync(Guid.NewGuid(), Lob("HR"), next.ToString());
+            // The Platform Owner names the owner the test starts from.
+            if (original != owner) await platform.SetBusinessOwnerAsync(Guid.NewGuid(), Lob("HR"), owner.ToString());
+
+            // FinOps no longer changes it, nor does another line's seat admin.
+            await Assert.ThrowsAsync<DomainException>(() => As("finopsLead").SetBusinessOwnerAsync(Guid.NewGuid(), Lob("HR"), next.ToString()));
+            await Assert.ThrowsAsync<DomainException>(() => As("AUDIT.seatadmin").SetBusinessOwnerAsync(Guid.NewGuid(), Lob("HR"), next.ToString()));
+            Assert.Equal(owner, c.ExecuteScalar<int?>("SELECT BusinessOwnerPersonId FROM core.FundingOwner WHERE FundingOwnerId = @fo", new { fo }));
+
+            // The owner does not leave the line with no owner.
+            var none = await Assert.ThrowsAsync<DomainException>(() => As("HR.owner").SetBusinessOwnerAsync(Guid.NewGuid(), Lob("HR"), ""));
+            Assert.Contains("Name the person taking over", none.Message);
+
+            // The owner hands over: the new person holds the owner role from today, the previous one no longer.
+            await As("HR.owner").SetBusinessOwnerAsync(Guid.NewGuid(), Lob("HR"), next.ToString());
             Assert.Equal(next, c.ExecuteScalar<int?>("SELECT BusinessOwnerPersonId FROM core.FundingOwner WHERE FundingOwnerId = @fo", new { fo }));
             Assert.Equal(new[] { next }, c.Query<int>(active, new { fo, today }).ToArray());
 
-            // Nobody names themselves.
-            await Assert.ThrowsAsync<DomainException>(() => cmd.SetBusinessOwnerAsync(Guid.NewGuid(), Lob("HR"), finops.PersonId.ToString()));
+            // Having handed over, the previous owner changes it no more.
+            await Assert.ThrowsAsync<DomainException>(() => As("HR.owner").SetBusinessOwnerAsync(Guid.NewGuid(), Lob("HR"), owner.ToString()));
 
-            // Cleared: no owner, and no one holds the role.
-            await cmd.SetBusinessOwnerAsync(Guid.NewGuid(), Lob("HR"), "");
+            // Nobody names themselves.
+            await Assert.ThrowsAsync<DomainException>(() => platform.SetBusinessOwnerAsync(Guid.NewGuid(), Lob("HR"), fx.Seed.As("platformOwner").PersonId.ToString()));
+
+            // Cleared by the Platform Owner: no owner, and no one holds the role.
+            await platform.SetBusinessOwnerAsync(Guid.NewGuid(), Lob("HR"), "");
             Assert.Null(c.ExecuteScalar<int?>("SELECT BusinessOwnerPersonId FROM core.FundingOwner WHERE FundingOwnerId = @fo", new { fo }));
             Assert.Empty(c.Query<int>(active, new { fo, today }));
         }
         finally
         {
-            if (original is int o && o != finops.PersonId) await cmd.SetBusinessOwnerAsync(Guid.NewGuid(), Lob("HR"), o.ToString());
+            if (original is int o) await platform.SetBusinessOwnerAsync(Guid.NewGuid(), Lob("HR"), o.ToString());
         }
     }
 

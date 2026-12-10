@@ -6,7 +6,7 @@ What you can open depends on what an administrator gave you. Help follows the sa
 
 ## Find a report
 
-The reports are in the list on the left, in sections. The sections are in order from A to Z, then **Copilot Seat Management** if you have it. Select a section to open it, then a report.
+The reports are in the list on the left, in sections. The sections are in order from A to Z, then **Ad hoc reporting**, **Agent onboarding** and **Copilot Seat Management** if you have them, each part with a line above it. The reports in a section are A to Z too. Select a section to open it, then a report.
 
 **Search the list.** Type in **Find a report (press /)** at the top of the list, or press `/` anywhere on a page to go there. The list narrows as you type to the reports whose name or description matches. The Up and Down arrows move through the matches, Enter opens the first, and Escape clears the box.
 

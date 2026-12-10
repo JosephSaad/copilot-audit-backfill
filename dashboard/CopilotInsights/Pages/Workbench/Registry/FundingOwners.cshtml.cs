@@ -14,8 +14,17 @@ public class FundingOwnersModel(RegistryQueries registry) : GovPage
     public Paged<FundingOwnerListItem> Items { get; private set; } = new();
     public bool CanEdit => Principal.Can(Permissions.RegistryFinance) || Principal.Can(Permissions.RegistryEdit);
 
-    public async Task OnGetAsync() => Items = await registry.FundingOwnersAsync(Query);
-    public async Task<IActionResult> OnGetCsvAsync() => Csv((await registry.FundingOwnersAsync(Query.All())).Items, "funding-owners");
+    public async Task OnGetAsync() => Items = await registry.FundingOwnersAsync(Query, Lines(Principal));
+    public async Task<IActionResult> OnGetCsvAsync() => Csv((await registry.FundingOwnersAsync(Query.All(), Lines(Principal))).Items, "funding-owners");
+
+    /// <summary>
+    /// The lines this person lists, or null for every one: central roles and AI Insights administrators see them all; a
+    /// line of business's own people (its owner, seat admins, approvers, finance partner) only the lines they hold a role
+    /// in. Pure, for the tests.
+    /// </summary>
+    public static IReadOnlyCollection<int>? Lines(Governance.Web.Infrastructure.WebPrincipal p) =>
+        p.IsCentral || p.AppRoles.Contains(AppRoles.Admin) ? null
+        : p.FundingOwnersWith(Permissions.FundingOwnerView).Concat(p.FundingOwnersWith(SeatAccess.View)).ToHashSet();
 }
 
 public class FundingOwnerModel(RegistryQueries registry, RegistryCommands commands, AdminQueries admin, SeatCommands seatCommands, SeatQueries seatQueries) : GovPage

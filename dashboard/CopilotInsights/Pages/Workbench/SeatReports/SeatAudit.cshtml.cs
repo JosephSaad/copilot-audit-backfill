@@ -14,10 +14,33 @@ public sealed record AuditGroupLine(string GroupName, Guid GroupPublicId, string
     public double ReviewShare => Total == 0 ? 0 : (double)Review / Total;
 }
 
-/// <summary>Who may open the seat reports and the mapping: auditors, central roles, AI Insights administrators and the Platform Owner (Policies.SeatReports).</summary>
+/// <summary>
+/// Who may open the seat reports (<see cref="SeatReportAccess"/>): every line of business, or a line-of-business role's
+/// own. Hierarchy audit and Hierarchy mapping are the Platform Owner's alone.
+/// </summary>
 public static class SeatAuditAccess
 {
-    public static bool CanOpen(WebPrincipal p) => SeatReportHandler.Allows(p);
+    public static bool CanOpen(WebPrincipal p) => SeatReportAccess.CanOpen(p);
+
+    /// <summary>Hierarchy audit (the executive summary) and Hierarchy mapping.</summary>
+    public static bool CanOpenAudit(WebPrincipal p) => SeatReportAccess.IsPlatformOwner(p);
+
+    /// <summary>
+    /// Whether a row of the hierarchy audit is about one of these lines of business: a holder in its tracking group, a
+    /// holder elsewhere whose potential correct group is its, or a new hire elsewhere who reports up to its expected
+    /// leader. Null keeps every row. Pure, for the tests.
+    /// </summary>
+    public static bool Concerns(SeatAuditRow r, IReadOnlySet<int>? lobs) =>
+        lobs is null
+        || r.FundingOwnerId is int a && lobs.Contains(a)
+        || r.PotentialFundingOwnerId is int b && lobs.Contains(b)
+        || r.Status == SeatAuditRules.NewHire && r.LeaderFundingOwnerIds is { } ls && ls.Any(lobs.Contains);
+
+    /// <summary>Why a row is on a line of business's list, for its seat admins and owner; null for a row of their own group.</summary>
+    public static string? Why(SeatAuditRow r, IReadOnlySet<int>? lobs) =>
+        lobs is null || r.FundingOwnerId is int a && lobs.Contains(a) ? null
+        : r.PotentialFundingOwnerId is int b && lobs.Contains(b) ? "May belong in your line of business"
+        : "Reports up to your line of business's leader";
 }
 
 /// <summary>Executive summary: population and outcome metrics, with exception hotspots and the results by tracking group.</summary>
@@ -69,7 +92,7 @@ public class SeatAuditModel(SeatAudit audit, SeatQueries seats) : GovPage
 
     public async Task<IActionResult> OnGetAsync()
     {
-        if (!SeatAuditAccess.CanOpen(Principal)) return Forbid();
+        if (!SeatAuditAccess.CanOpenAudit(Principal)) return Forbid();
         var frozen = await seats.FrozenReportsAsync();
         FrozenMonths = frozen.Where(f => f.AuditJson is not null).Select(f => f.Month).ToList();
         if (ReservationSummaryModel.ParseMonth(MonthText) is DateTime m && frozen.FirstOrDefault(f => f.Month == m && f.AuditJson is not null) is { AuditJson: { } json }
@@ -93,7 +116,7 @@ public class SeatAuditModel(SeatAudit audit, SeatQueries seats) : GovPage
 
     public async Task<IActionResult> OnGetCsvAsync()
     {
-        if (!SeatAuditAccess.CanOpen(Principal)) return Forbid();
+        if (!SeatAuditAccess.CanOpenAudit(Principal)) return Forbid();
         var o = await audit.GetAsync();
         return Csv(Summarize(o.Rows, o.NewHireDays).Select(m => new { Metric = m.Name, m.Value, Definition = m.Definition }), "hierarchy-audit-summary");
     }
@@ -172,10 +195,19 @@ public class SeatAuditDetailModel(SeatAudit audit) : GovPage
         else if (path.EndsWith("/NewHires", StringComparison.OrdinalIgnoreCase)) Status = "newhire";
     }
 
+    /// <summary>The lines of business this person reads, or null for every one (<see cref="SeatReportAccess.Scope"/>).</summary>
+    public IReadOnlySet<int>? Lobs { get; private set; }
+
+    /// <summary>Why a row is on a line of business's list (<see cref="SeatAuditAccess.Why"/>).</summary>
+    public string? WhyHere(SeatAuditRow r) => SeatAuditAccess.Why(r, Lobs);
+
     private async Task<List<SeatAuditRow>> LoadAsync()
     {
         StatusFromPath();
+        Lobs = SeatReportAccess.Scope(Principal);
         Outcome = await audit.GetAsync();
+        /* A line of business's seat admins and owner: only the rows about their own lines. */
+        if (Lobs is not null) Outcome = Outcome with { Rows = [.. Outcome.Rows.Where(r => SeatAuditAccess.Concerns(r, Lobs))] };
         GroupChoices = Outcome.Rows.Select(r => (r.GroupPublicId, r.GroupName)).Distinct().OrderBy(g => g.GroupName, StringComparer.OrdinalIgnoreCase).ToList();
         if (MissingView)
         {
@@ -219,7 +251,7 @@ public class SeatAuditDetailModel(SeatAudit audit) : GovPage
             ExpectedLevel = r.ExpectedLevel is int l ? $"Level {l}" : null, ActualNameAtExpectedLevel = r.ActualAtLevelName, PrimaryAuditStatus = SeatAuditRules.Label(r.Status),
             PotentialCorrectTrackingGroup = r.PotentialGroup, PotentialCorrectLeader = r.PotentialLeaderName, HireDate = r.HireDate?.ToString("yyyy-MM-dd"), ManagerChain = r.Chain,
             WhyMissing = r.WhyKind is null ? null : SeatAuditWhy.Label(r.WhyKind), WhatAdSaid = r.AdKind is null ? null : SeatAuditWhy.Label(r.AdKind), WhatEntraIdSaid = r.EntraKind is null ? null : SeatAuditWhy.Label(r.EntraKind), AdDomain = r.AdDomain, AdEmployeeType = r.AdEmployeeType, AdSignIn = r.AdSignIn, Details = r.Why,
-            HireDateSource = SeatHireDates.Label(r.HireDateFrom),
+            HireDateSource = SeatHireDates.Label(r.HireDateFrom), ForYourLineOfBusiness = WhyHere(r),
         }), name);
     }
 }
@@ -227,6 +259,9 @@ public class SeatAuditDetailModel(SeatAudit audit) : GovPage
 /// <summary>People who may be licensed or counted through more than one AD group.</summary>
 public class SeatMultipleGroupsModel(SeatQueries seats, CopilotInsights.Infrastructure.Db insights, SeatAudit audit) : GovPage
 {
+    /// <summary>The lines of business this person reads, or null for every one: then only the people in one of their tracking groups.</summary>
+    public IReadOnlySet<int>? Lobs { get; private set; }
+
     [BindProperty(SupportsGet = true, Name = "month")] public string? MonthText { get; set; }
     public IReadOnlyList<DateTime> FrozenMonths { get; private set; } = Array.Empty<DateTime>();
     /// <summary>The certified month shown, or null for the live list.</summary>
@@ -267,6 +302,7 @@ public class SeatMultipleGroupsModel(SeatQueries seats, CopilotInsights.Infrastr
 
     private async Task<List<SeatMultiGroupRow>> LoadAsync()
     {
+        Lobs = SeatReportAccess.Scope(Principal);
         var frozen = await seats.FrozenReportsAsync();
         FrozenMonths = frozen.Where(f => f.DuplicatesJson is not null).Select(f => f.Month).ToList();
         IReadOnlyList<SeatMultiGroupRow> all;
@@ -284,6 +320,12 @@ public class SeatMultipleGroupsModel(SeatQueries seats, CopilotInsights.Infrastr
                 try { Advice = AdviceFor(all, (await audit.GetAsync()).Rows); }
                 catch (Exception ex) { Incident.Note(Log, ex, "recommending a tracking group on Duplicate review"); }
             }
+        }
+        if (Lobs is not null)
+        {
+            /* A line of business's seat admins and owner: the people in one of its tracking groups (by name on a month frozen before the lines were kept). */
+            var names = (await seats.LobsAsync()).Where(l => l.FundingOwnerId is int id && Lobs.Contains(id)).Select(l => l.Name).ToList();
+            all = [.. all.Where(r => r.In(Lobs, names))];
         }
         AllCount = all.Count;
         TrackingCount = all.Count(r => r.TrackingGroupCount > 1);

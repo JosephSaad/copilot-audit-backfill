@@ -4,6 +4,66 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.11] - 2026-12-10
+
+Each line of business sees its own. A line's seat admins, business owner, delegated approvers and finance partner
+now open the seat reports, with only the rows about their line; FinOps, auditors, AI Insights administrators and the
+Platform Owner see every line. Hierarchy audit, Hierarchy mapping, Seat management roles and Sync and freshness are
+the Platform Owner's alone. A line's business owner is changed by that owner or the Platform Owner. The menu is in
+parts, each A to Z. The Agent registry lists fewer agents that are not on the tracker: only those in a production
+environment, shared with at least 5 people, or shared with a group.
+
+**Install over 3.9.3 to 3.9.10** (the change bundle runs from v3.9.3, so it serves all of them):
+1. No database change, on either database. If you are coming from 3.9.9 or earlier, run the steps 3.9.10 lists first.
+2. Build and deploy the dashboard to every web server (docs\BUILD-FROM-SOURCE.md). No project file and no
+   `Program.cs` change. The Workbench worker does not need to be rebuilt.
+3. On **Admin › Agent tracker › Rules**, check *Production environments*: it must name each environment onboarded
+   agents end in, in full. The Agent registry now says when it is empty, or when a name matches no agent's environment.
+
+### Changed
+- **Seat reports by line of business.** Before, the seat reports opened to the central roles only, and no setting
+  could narrow them to one line. Now a seat role on a line of business (seat admin, business owner or shared-service
+  owner, delegated approver, finance partner) opens:
+  - **Exception report** and **Detailed audit**: the people in the line's tracking group who should not be, and the
+    people in another line's group whose correct group is theirs (marked *May belong in your line of business*).
+  - **New hire report**: the line's new hires, and new hires elsewhere who report up to the line's expected leader
+    (marked *Reports up to your line of business's leader*).
+  - **Duplicate review**: the people in two or more tracking groups where one is the line's.
+  - **Reservation summary**: the line's months and weeks, without the reconciliation, the *No LOB* and central-cost
+    rows, or Certify and Reopen.
+  - **Lines of business**: their lines only (in both Workbench modes; central roles and administrators see all).
+  The same holds in the emails of these reports, which are built as the person sees the page.
+- **The Platform Owner's alone**, with Copilot seats only: **Hierarchy audit** and **Hierarchy mapping** (in both
+  modes), **Seat management roles** and **Sync and freshness**, refused at their address and on every change too.
+  While nobody holds the Platform Owner role, an AI Insights administrator still opens Seat management roles to name
+  the first. FinOps and auditors keep every line in the other reports.
+- **Changing a line's business owner**: the owner hands over to the person taking over, or the Platform Owner changes
+  or clears it. FinOps no longer changes it, and only the Platform Owner leaves a line with no owner, on the line's
+  page and on its Edit form. Seat admins are added and ended as before (the line's seat admins, its owner or the
+  Platform Owner).
+- **The menu in parts, each A to Z**: the report sections, then Ad hoc reporting, then Agent onboarding, then Copilot
+  Seat Management, then Admin, with a line between parts. Each section's pages, and Admin's entries and their links,
+  are listed by name.
+- **Agent registry: which agents not on the tracker it lists.** Before, any agent shared with anyone (one person or
+  one group) was listed, which filled the registry with personal and development agents. Now one is listed when it is
+  in a production environment, or shared by name with at least the people set on Admin › Agent tracker (*People an
+  agent not on the tracker is shared with before it is listed*, 5), or shared with a group. A share with a group counts
+  as enough people whatever the group's size, since the agent workbook says how many groups an agent is shared with,
+  not how many people they hold; set *A share with a group counts as enough people* to No to count people by name
+  only. The headline notes say which agents are listed.
+- **Agent registry: a note on the production environments** when the rule is empty (the workbook's in-production flag
+  then decides) or names an environment no agent is in.
+
+### Known limits
+- A line of business's seat admin sees a new hire elsewhere only when Hierarchy mapping names the line's expected
+  leader and that leader is in the new hire's manager chain.
+- Duplicate review of a month certified before 3.9.11 kept no line of business for each person: there a line's own
+  viewers get the people whose group list names the line, which misses a person only if the line was renamed since.
+- How many agents the new registry rule lists depends on the client's sharing: not measured on the client's data
+  here. An agent shared with a group is listed whatever the group's size (the inventory does not say); where that
+  keeps too many, set *A share with a group counts as enough people* to No. A read-only query for SSMS that counts them under each rule is in the PR.
+- Not tested against the client's directory or groups; tested on the demo data and the test suites.
+
 ## [3.9.10] - 2026-12-09
 
 Copilot seats week by week, and who is using their seat. Each line of business's seats are counted Saturday to Friday,

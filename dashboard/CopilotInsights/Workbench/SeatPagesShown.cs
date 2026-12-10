@@ -20,16 +20,16 @@ public static class SeatPagesShown
     /// </summary>
     public static readonly IReadOnlyList<NavPage> Pages =
     [
-        new("Weekly reservation", $"{P}/Registry/Seats/Weekly"),
-        new("Reservation summary", $"{P}/Reports/ReservationSummary"),
-        new("Hierarchy audit", $"{P}/Reports/SeatAudit"),
-        new("Exception report", $"{P}/Reports/SeatAudit/Exceptions"),
-        new("New hire report", $"{P}/Reports/SeatAudit/NewHires"),
         new("Detailed audit", $"{P}/Reports/SeatAudit/Detail"),
         new("Duplicate review", $"{P}/Reports/SeatMultipleGroups"),
+        new("Exception report", $"{P}/Reports/SeatAudit/Exceptions"),
+        new("Hierarchy audit", $"{P}/Reports/SeatAudit"),
         new("Hierarchy mapping", $"{P}/Admin/SeatMapping"),
+        new("New hire report", $"{P}/Reports/SeatAudit/NewHires"),
+        new("Reservation summary", $"{P}/Reports/ReservationSummary"),
         new("Seat findings", $"{P}/Operations/Findings"),
         new("Sync and freshness", $"{P}/Operations/Sync"),
+        new("Weekly reservation", $"{P}/Registry/Seats/Weekly"),
     ];
 
     /// <summary>

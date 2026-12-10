@@ -8,15 +8,19 @@ using GrantRow = CopilotInsights.Infrastructure.ViewerService.GrantRow;
 namespace CopilotInsights.Tests;
 
 /// <summary>
-/// The order of the menu: the report sections by name, A to Z; then the Workbench's sections (Copilot Seat Management);
-/// Admin last. Only the order changes: every section and page a person had is still there, none is added, and the
-/// section a page listed in several is reached through is the one it was.
+/// The order of the menu, part by part with a rule between: the report sections by name, A to Z; Ad hoc reporting;
+/// Agent onboarding; the Workbench's sections (Copilot Seat Management); Admin last. Each section's pages by title, A to
+/// Z. Only the order changes: every section and page a person had is still there, none is added, and the section a page
+/// listed in several is reached through is the one it was.
 /// </summary>
 public class MenuOrderTests
 {
-    static readonly string[] ByName =
-        ["Ad hoc reporting", "Adoption", "Agent onboarding", "Agents", "AI apps and controls", "AI platforms", "App owners", "Compliance",
+    static readonly string[] Reports =
+        ["Adoption", "Agents", "AI apps and controls", "AI platforms", "App owners", "Compliance",
          "Enablement", "Forecasting", "Leadership", "Licensing", "People", "Regions", "Security"];
+
+    /// <summary>The report sections as the menu shows them: the reports, then Ad hoc reporting, then Agent onboarding.</summary>
+    static readonly string[] ByName = [.. Reports, "Ad hoc reporting", "Agent onboarding"];
 
     /// <summary>The sections as Nav.Groups declares them: the order that decides the section a shared page is reached through.</summary>
     static readonly string[] Declared =
@@ -62,9 +66,9 @@ public class MenuOrderTests
         Assert.Equal(ByName, Names(SiteMenu.Order(given)));
         Assert.Equal(ByName, Names(SiteMenu.Order([.. given.Reverse()])));
         /* By name without regard to case: AI apps and controls is among the A's, after Agents. */
-        Assert.Equal(ByName.OrderBy(n => n, StringComparer.OrdinalIgnoreCase), ByName);
-        /* A person with a few sections has those few, by name. */
-        Assert.Equal(["Agent onboarding", "Agents", "Leadership", "Security"],
+        Assert.Equal(Reports.OrderBy(n => n, StringComparer.OrdinalIgnoreCase), Reports);
+        /* A person with a few sections has those few, by name, and Agent onboarding in its own part after them. */
+        Assert.Equal(["Agents", "Leadership", "Security", "Agent onboarding"],
             Names(SiteMenu.Order(Nav.For(V(4, Section($"{Sections.Security},{Sections.Leadership},{Sections.AgentOnboarding}"))))));
     }
 
@@ -89,12 +93,12 @@ public class MenuOrderTests
     }
 
     [Fact]
-    public void The_whole_Workbench_keeps_its_sections_together_in_their_own_order()
+    public void The_whole_Workbench_keeps_its_sections_together_by_name()
     {
         var workbench = WholeWorkbench();
         Assert.True(workbench.Count > 1);
         var menu = SiteMenu.Order([.. workbench, .. Nav.For(Everything(admin: true))]);
-        Assert.Equal([.. ByName, .. Names(workbench), "Admin"], Names(menu));
+        Assert.Equal([.. ByName, .. Names(workbench).Order(StringComparer.OrdinalIgnoreCase), "Admin"], Names(menu));
     }
 
     [Fact]
@@ -113,9 +117,11 @@ public class MenuOrderTests
             List<NavGroup> given = [.. Nav.For(v, privacyMode: random.Next(5) == 0)];
             if (random.Next(2) == 0) given.Insert(random.Next(given.Count + 1), Seats());
             var ordered = SiteMenu.Order(given);
-            /* The same sections, each the very one given, with its pages in the order they were. */
+            /* The same sections with the same pages, each section's pages by title, A to Z. */
             Assert.Equal(given.Count, ordered.Count);
-            Assert.All(given, g => Assert.Contains(ordered, o => ReferenceEquals(o, g)));
+            Assert.All(given, g => Assert.Equal(g.Pages.Select(p => p.Path).Order(), Assert.Single(ordered, o => o.Persona == g.Persona && o.Who == g.Who).Pages.Select(p => p.Path).Order()));
+            /* Admin's own pages become its entries, which AdminMenu.Arrange puts in order. */
+            Assert.All(ordered.Where(o => SiteMenu.PartOf(o) != SiteMenu.Part.Admin), o => Assert.Equal(o.Pages.Select(p => p.Title).Order(StringComparer.OrdinalIgnoreCase), o.Pages.Select(p => p.Title)));
             Assert.Equal(given.SelectMany(g => g.Pages).Select(p => p.Path).Order(), ordered.SelectMany(g => g.Pages).Select(p => p.Path).Order());
             /* By name within the reports; the parts in their order. */
             var parts = ordered.Select(SiteMenu.PartOf).ToList();
@@ -145,27 +151,34 @@ public class MenuOrderTests
     }
 
     [Fact]
-    public void The_menu_has_three_parts_and_says_which_is_which()
+    public void The_menu_has_its_parts_and_says_which_is_which()
     {
         var zones = SiteMenu.Zones([Seats(), .. Nav.For(Everything(admin: true))]);
-        Assert.Equal([SiteMenu.Part.Reports, SiteMenu.Part.Workbench, SiteMenu.Part.Admin], zones.Select(z => z.Part));
-        Assert.Equal(ByName, Names(zones[0].Groups));
+        Assert.Equal([SiteMenu.Part.Reports, SiteMenu.Part.Adhoc, SiteMenu.Part.Onboarding, SiteMenu.Part.Workbench, SiteMenu.Part.Admin], zones.Select(z => z.Part));
+        Assert.Equal(Reports, Names(zones[0].Groups));
         Assert.Equal("Reports, A to Z", zones[0].Name);
         Assert.True(zones[0].Named);
         /* One section named as its part is not announced twice. */
-        Assert.Equal(Sections.SeatManagement, zones[1].Name);
+        Assert.Equal(["Ad hoc reporting"], Names(zones[1].Groups));
         Assert.False(zones[1].Named);
-        Assert.Equal("Admin", zones[2].Name);
+        Assert.Equal(["Agent onboarding"], Names(zones[2].Groups));
         Assert.False(zones[2].Named);
+        Assert.Equal(Sections.SeatManagement, zones[3].Name);
+        Assert.False(zones[3].Named);
+        Assert.Equal("Admin", zones[4].Name);
+        Assert.False(zones[4].Named);
+        /* The three report parts are AI Insights' reports, for Help. */
+        Assert.Equal([true, true, true, false, false], zones.Select(z => SiteMenu.IsReports(z.Part)));
         /* A part with no section is left out, so no rule is drawn for it. */
         Assert.Equal([SiteMenu.Part.Reports], SiteMenu.Zones(Nav.For(V(4, Section(Sections.Leadership)))).Select(z => z.Part));
         Assert.Equal([SiteMenu.Part.Workbench], SiteMenu.Zones([Seats()]).Select(z => z.Part));
         Assert.Empty(SiteMenu.Zones([]));
         /* With the whole Workbench its sections are one part, named for it. */
         var whole = SiteMenu.Zones([.. WholeWorkbench(), .. Nav.For(Everything())], seatsOnly: false);
-        Assert.Equal(Sections.WholeWorkbench, whole[1].Name);
-        Assert.True(whole[1].Named);
-        Assert.Equal(Names(WholeWorkbench()), Names(whole[1].Groups));
+        var wz = Assert.Single(whole, z => z.Part == SiteMenu.Part.Workbench);
+        Assert.Equal(Sections.WholeWorkbench, wz.Name);
+        Assert.True(wz.Named);
+        Assert.Equal(Names(WholeWorkbench()).Order(StringComparer.OrdinalIgnoreCase), Names(wz.Groups));
     }
 
     [Fact]

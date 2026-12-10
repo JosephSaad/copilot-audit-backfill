@@ -74,6 +74,15 @@ public class SyncModel(OperationsQueries ops, IServiceProvider services) : GovPa
         ["X13"] = ("Copilot seat licenses (Graph)", 26),
     };
 
+    /// <summary>With seats only, Sync and freshness is the Platform Owner's alone; with the whole Workbench, the operators' (Policies.Central). Pure, for the tests.</summary>
+    public static bool MayOpen(WebPrincipal p, bool seatsOnly) => !seatsOnly || SeatReportAccess.IsPlatformOwner(p);
+
+    public override async Task OnPageHandlerExecutionAsync(Microsoft.AspNetCore.Mvc.Filters.PageHandlerExecutingContext context, Microsoft.AspNetCore.Mvc.Filters.PageHandlerExecutionDelegate next)
+    {
+        if (!MayOpen(Principal, SeatsOnly)) { context.Result = Forbid(); return; }
+        await next();
+    }
+
     public async Task OnGetAsync()
     {
         Freshness = await ops.FreshnessAsync();
@@ -103,6 +112,13 @@ public class SyncRunModel(IServiceProvider services) : GovPage
 {
     public IActionResult OnGet() => Redirect("/workbench/Operations/Sync");
 
+    /// <summary>Every read it runs: with seats only, the Platform Owner's alone, as Sync and freshness is (<see cref="SyncModel.MayOpen"/>).</summary>
+    public override async Task OnPageHandlerExecutionAsync(Microsoft.AspNetCore.Mvc.Filters.PageHandlerExecutingContext context, Microsoft.AspNetCore.Mvc.Filters.PageHandlerExecutionDelegate next)
+    {
+        if (!SyncModel.MayOpen(Principal, SeatsOnly)) { context.Result = Forbid(); return; }
+        await next();
+    }
+
     private async Task<string?> DelegatedTokenAsync()
     {
         var tokens = services.GetService<ITokenAcquisition>();
@@ -129,11 +145,11 @@ public class SyncRunModel(IServiceProvider services) : GovPage
     }
 
     /// <summary>
-    /// Who may run the seat read: the platform operator; and, with the Workbench set to Copilot seats only (where there
-    /// may be no worker and no operator), the Platform Owner and AI Insights administrators too. Pure, for the tests.
+    /// Who may run the seat read: the platform operator; with the Workbench set to Copilot seats only (where there may
+    /// be no worker and no operator, and Sync and freshness is the Platform Owner's alone), the Platform Owner. Pure, for the tests.
     /// </summary>
     public static bool MayReadSeats(WebPrincipal p, bool seatsOnly)
-        => p.Can(Permissions.SyncRun) || (seatsOnly && (p.AppRoles.Contains(AppRoles.Admin) || p.HasCentral(Roles.PlatformOwner)));
+        => seatsOnly ? SeatReportAccess.IsPlatformOwner(p) : p.Can(Permissions.SyncRun);
 
     /// <summary>X13 runs app-only with the Worker's Graph permissions; no operator token is used.</summary>
     public async Task<IActionResult> OnPostSeatsAsync()

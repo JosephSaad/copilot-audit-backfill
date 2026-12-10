@@ -73,7 +73,10 @@ public static class AdminMenu
     public static Arranged Arrange(IReadOnlyList<NavGroup> groups, bool seatsOnly = true)
     {
         var open = groups.SelectMany(g => g.Pages).Select(p => p.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var admin = Entries.Select(e => (Entry: e, Items: (IReadOnlyList<AdminItem>)e.Items.Where(i => open.Contains(i.Right)).ToList())).Where(x => x.Items.Count > 0).ToList();
+        /* The entries by name, A to Z, and the links of each by name too. */
+        var admin = Entries.OrderBy(e => Named(e.Title, seatsOnly), StringComparer.OrdinalIgnoreCase)
+            .Select(e => (Entry: e, Items: (IReadOnlyList<AdminItem>)e.Items.Where(i => open.Contains(i.Right)).OrderBy(i => Named(i.Label, seatsOnly), StringComparer.OrdinalIgnoreCase).ToList()))
+            .Where(x => x.Items.Count > 0).ToList();
         if (!admin.Any(x => x.Items.Any(Own))) return new(groups, [], seatsOnly);
         var shown = groups.Where(g => g.Persona != Persona)
             .Select(g => g with { Pages = g.Pages.Where(p => !Rights.Contains(p.Path)).ToList() }).Where(g => g.Pages.Count > 0).ToList();
@@ -172,21 +175,35 @@ public static class SiteMenu
 {
     const string Key = "site-menu";
 
-    /// <summary>The menu's three parts, in the order they are shown.</summary>
-    public enum Part { Reports, Workbench, Admin }
-
-    /// <summary>The part a section belongs to: the reports (a section a grant opens by its key), the Workbench's sections, or Admin.</summary>
-    public static Part PartOf(NavGroup g) => g.Persona == AdminMenu.Persona ? Part.Admin : g.Key is not null ? Part.Reports : Part.Workbench;
+    /// <summary>
+    /// The menu's parts, in the order they are shown, a rule between two: the report sections, Ad hoc reporting, Agent
+    /// onboarding, the Workbench's sections (Copilot Seat Management), and Admin.
+    /// </summary>
+    public enum Part { Reports, Adhoc, Onboarding, Workbench, Admin }
 
     /// <summary>
-    /// The sections in the order the menu shows them: the report sections by name, A to Z, so each is found where its
-    /// name puts it; then the Workbench's (Copilot Seat Management), in their own order; Admin last. Only the order
-    /// changes: every section and page given is kept and none is added. Nav.Groups keeps its own order, which decides
-    /// the section a page listed in several is reached through. Pure, for the tests.
+    /// The part a section belongs to: Ad hoc reporting and Agent onboarding each a part of their own, the other
+    /// sections a grant opens by its key the reports, then the Workbench's sections, and Admin.
+    /// </summary>
+    public static Part PartOf(NavGroup g) =>
+        g.Persona == AdminMenu.Persona ? Part.Admin
+        : g.Key == Sections.Adhoc ? Part.Adhoc
+        : g.Key == Sections.AgentOnboarding ? Part.Onboarding
+        : g.Key is not null ? Part.Reports : Part.Workbench;
+
+    /// <summary>Whether a part holds report sections of AI Insights: the reports, Ad hoc reporting and Agent onboarding.</summary>
+    public static bool IsReports(Part part) => part is Part.Reports or Part.Adhoc or Part.Onboarding;
+
+    /// <summary>
+    /// The sections in the order the menu shows them: part by part (<see cref="Part"/>), the sections of each by name, A
+    /// to Z, and the pages of each section by title, A to Z, so each is found where its name puts it. Admin is last, its
+    /// entries put in order by <see cref="AdminMenu.Arrange"/>. Only the order changes: every section and page given is
+    /// kept and none is added. Nav.Groups keeps its own order, which decides the section a page listed in several is
+    /// reached through. Pure, for the tests.
     /// </summary>
     public static IReadOnlyList<NavGroup> Order(IReadOnlyList<NavGroup> groups) =>
-        [.. groups.Where(g => PartOf(g) == Part.Reports).OrderBy(g => g.Persona, StringComparer.OrdinalIgnoreCase),
-         .. groups.Where(g => PartOf(g) == Part.Workbench), .. groups.Where(g => PartOf(g) == Part.Admin)];
+        [.. groups.OrderBy(PartOf).ThenBy(g => PartOf(g) == Part.Admin ? "" : g.Persona, StringComparer.OrdinalIgnoreCase)
+                  .Select(g => PartOf(g) == Part.Admin ? g : g with { Pages = [.. g.Pages.OrderBy(p => p.Title, StringComparer.OrdinalIgnoreCase)] })];
 
     /// <summary>A part of the menu with its sections, and the name a screen reader gives it. The menu draws a rule between two parts.</summary>
     public sealed record Zone(Part Part, string Name, IReadOnlyList<NavGroup> Groups)
@@ -199,7 +216,8 @@ public static class SiteMenu
     public static IReadOnlyList<Zone> Zones(IReadOnlyList<NavGroup> groups, bool seatsOnly = true)
     {
         var ordered = Order(groups);
-        return [.. new[] { (Part.Reports, "Reports, A to Z"), (Part.Workbench, Sections.WorkbenchName(seatsOnly)), (Part.Admin, AdminMenu.Persona) }
+        return [.. new[] { (Part.Reports, "Reports, A to Z"), (Part.Adhoc, Sections.AdhocName), (Part.Onboarding, Sections.AgentOnboardingName),
+                           (Part.Workbench, Sections.WorkbenchName(seatsOnly)), (Part.Admin, AdminMenu.Persona) }
             .Select(z => new Zone(z.Item1, z.Item2, [.. ordered.Where(g => PartOf(g) == z.Item1)])).Where(z => z.Groups.Count > 0)];
     }
 

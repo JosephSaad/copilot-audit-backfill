@@ -30,7 +30,7 @@ public sealed record HelpReader(IReadOnlySet<string> Sections, IReadOnlySet<stri
 
     public static HelpReader From(Viewer? viewer, IReadOnlyList<NavGroup> menu)
     {
-        var reports = menu.Where(g => SiteMenu.PartOf(g) == SiteMenu.Part.Reports).ToList();
+        var reports = menu.Where(g => SiteMenu.IsReports(SiteMenu.PartOf(g))).ToList();
         return new(reports.Select(g => g.Persona).ToHashSet(StringComparer.OrdinalIgnoreCase),
             reports.SelectMany(g => g.Pages.Select(p => Report(g.Persona, p.Title))).ToHashSet(StringComparer.OrdinalIgnoreCase),
             menu.Any(g => SiteMenu.PartOf(g) == SiteMenu.Part.Workbench), viewer?.AnyAdmin == true, viewer?.IsAdmin == true);

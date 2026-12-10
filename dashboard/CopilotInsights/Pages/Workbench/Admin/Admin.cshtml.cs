@@ -134,6 +134,24 @@ public class RolesModel(RegistryQueries registry, AdminQueries admin, RegistryCo
     /// <summary>Nobody holds Platform Owner yet and the viewer is an AI Insights administrator: they name the first one.</summary>
     public bool FirstOwner { get; private set; }
 
+    /// <summary>
+    /// With seats only, Seat management roles is the Platform Owner's alone, and an AI Insights administrator's while
+    /// nobody holds Platform Owner, to name the first. With the whole Workbench it keeps its own rule (Policies.PlatformGovernance).
+    /// Pure, for the tests.
+    /// </summary>
+    public static bool MayOpen(WebPrincipal p, bool seatsOnly, bool firstOwner) => !seatsOnly || SeatReportAccess.IsPlatformOwner(p) || firstOwner;
+
+    /// <summary>Every handler, a visit or a change: refused with seats only to anyone but the Platform Owner (<see cref="MayOpen"/>).</summary>
+    public override async Task OnPageHandlerExecutionAsync(Microsoft.AspNetCore.Mvc.Filters.PageHandlerExecutingContext context, Microsoft.AspNetCore.Mvc.Filters.PageHandlerExecutionDelegate next)
+    {
+        if (SeatsOnly && !SeatReportAccess.IsPlatformOwner(Principal))
+        {
+            var first = Principal.AppRoles.Contains(AppRoles.Admin) && !await registry.HasPlatformOwnerAsync();
+            if (!MayOpen(Principal, true, first)) { context.Result = Forbid(); return; }
+        }
+        await next();
+    }
+
     public async Task OnGetAsync()
     {
         FirstOwner = !Principal.Can(Permissions.RoleAssignCentral) && Principal.AppRoles.Contains(AppRoles.Admin) && !await registry.HasPlatformOwnerAsync();

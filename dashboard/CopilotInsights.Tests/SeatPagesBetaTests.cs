@@ -41,10 +41,12 @@ public class SeatPagesBetaTests
     static HashSet<string> Set(params string[] paths) => new(paths, StringComparer.OrdinalIgnoreCase);
 
     /* What the Workbench opens with every seat role: the seat reports, Copilot seats, the setup pages. */
+    /* The Platform Owner too: Hierarchy audit, Hierarchy mapping, Seat management roles and Sync and freshness are theirs alone. */
     static WebPrincipal Everything() => new()
     {
         IsAuthenticated = true, IsCentral = true, Permissions = new HashSet<string> { "seats.view" },
         AppRoles = new HashSet<string> { AppRoles.Central, AppRoles.Operator, AppRoles.Auditor, AppRoles.Admin },
+        Roles = [new Governance.Domain.RoleGrant(Governance.Domain.Roles.PlatformOwner, Governance.Domain.ScopeTypes.Tenant, null)],
     };
 
     static List<string> Paths(IReadOnlyList<NavGroup> menu) => [.. menu.SelectMany(g => g.Pages).Select(p => p.Path)];

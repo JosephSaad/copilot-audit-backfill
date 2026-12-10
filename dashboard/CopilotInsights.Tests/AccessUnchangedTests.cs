@@ -287,7 +287,7 @@ public class AccessUnchangedTests
         Assert.Equal(["/admin/access?tab=profiles"], only.Items.Select(i => i.Href));
         /* One limited to Access opens its other three tabs, and not Profiles. */
         var access = AdminMenu.Arrange(Nav.For(Admin(AccessModel.Address)));
-        Assert.Equal(["people", "rules", "check"], Assert.Single(access.Admin).Items.Select(i => i.Tab));
+        Assert.Equal(["check", "people", "rules"], Assert.Single(access.Admin).Items.Select(i => i.Tab));   // by name, A to Z
         Assert.Equal(AccessModel.ProfilesAddress, AccessModel.RightOf("profiles"));
         Assert.All(new[] { "people", "rules", "check" }, t => Assert.Equal(AccessModel.Address, AccessModel.RightOf(t)));
         /* The page itself: each tab by its right, a change to a profile by the Profiles right, any other by Access. */
@@ -332,7 +332,7 @@ public class AccessUnchangedTests
     [Fact]
     public void A_Workbench_admin_page_is_offered_only_to_whoever_the_Workbench_offers_it_to()
     {
-        var settingsPerson = SeatMenu(Seat([User, global::Governance.Domain.AppRoles.Admin]));
+        var settingsPerson = SeatMenu(Seat([User, global::Governance.Domain.AppRoles.Admin], PlatformOwner));
         var reader = SeatMenu(Seat([User, global::Governance.Domain.AppRoles.Auditor]));
         /* An administrator: the entries hold the Workbench's own admin pages too, and the seat section no longer lists them. */
         var menu = AdminMenu.Arrange([.. Nav.For(Admin()), .. settingsPerson]);
@@ -354,21 +354,24 @@ public class AccessUnchangedTests
     [Fact]
     public void A_seat_role_alone_puts_no_Admin_section_in_the_menu()
     {
-        /* The Platform Owner or Steering with no Admin grant: the role opens three setup pages, and that makes nobody an administrator. */
+        /* The Platform Owner or Steering with no Admin grant: the role opens setup pages, and that makes nobody an administrator.
+           Seat management roles is the Platform Owner's alone with seats only. */
         Assert.NotEmpty(Nav.For(Reader()));
         foreach (var role in new[] { PlatformOwner, global::Governance.Domain.Roles.Steering })
         {
             IReadOnlyList<NavGroup> given = [.. Nav.For(Reader()), .. SeatMenu(Seat([User], role))];
-            Assert.Equal(Setup.Order(), given.SelectMany(g => g.Pages).Select(p => p.Path).Where(Setup.Contains).Order());
+            var setup = role == PlatformOwner ? Setup : [.. Setup.Where(p => !p.EndsWith("/Roles", StringComparison.Ordinal))];
+            Assert.Equal(setup.Order(), given.SelectMany(g => g.Pages).Select(p => p.Path).Where(Setup.Contains).Order());
             var menu = AdminMenu.Arrange(given);
             Assert.DoesNotContain(menu.Groups, g => g.Persona == AdminMenu.Persona);
             Assert.Empty(menu.Admin);
             /* Every section and page as the dashboard and the Workbench gave them: nothing gained, nothing lost, nothing moved. */
             Assert.Equal(Shape(given), Shape(menu.Groups));
             var seats = Assert.Single(menu.Groups, g => g.Persona == Sections.SeatManagement);
-            Assert.Equal(["Seat groups", "Seat management roles", "Seat management settings"], seats.Pages.Where(p => Setup.Contains(p.Path)).Select(p => p.Title));
+            Assert.Equal(role == PlatformOwner ? ["Seat groups", "Seat management roles", "Seat management settings"] : ["Seat groups", "Seat management settings"],
+                seats.Pages.Where(p => Setup.Contains(p.Path)).Select(p => p.Title));
             /* Each page says it is in that section, has no strip of an Admin entry, and the pages beside it are that section's. */
-            foreach (var path in Setup)
+            foreach (var path in setup)
             {
                 Assert.Equal(Sections.SeatManagement, AdminMenu.Crumb(menu, path));
                 Assert.Null(AdminMenu.EntryAt(menu, path));
@@ -391,9 +394,11 @@ public class AccessUnchangedTests
     [Fact]
     public void An_administrator_keeps_the_six_entries_with_the_Workbench_pages_among_them()
     {
-        var all = SeatMenu(Seat([User, global::Governance.Domain.AppRoles.Central, global::Governance.Domain.AppRoles.Admin]));
+        var all = SeatMenu(Seat([User, global::Governance.Domain.AppRoles.Central, global::Governance.Domain.AppRoles.Admin], PlatformOwner));
         var menu = AdminMenu.Arrange([.. Nav.For(Admin()), .. all]);
-        Assert.Equal(AdminMenu.Entries.Select(e => e.Title), menu.Admin.Select(x => x.Entry.Title));
+        /* The entries by name, A to Z, and the links of each too. */
+        Assert.Equal(AdminMenu.Entries.Select(e => e.Title).Order(StringComparer.OrdinalIgnoreCase), menu.Admin.Select(x => x.Entry.Title));
+        Assert.All(menu.Admin, x => Assert.Equal(x.Items.Select(i => i.Label).Order(StringComparer.OrdinalIgnoreCase), x.Items.Select(i => i.Label)));
         Assert.Equal(6, Assert.Single(menu.Groups, g => g.Persona == AdminMenu.Persona).Pages.Count);
         foreach (var path in Setup)
         {
@@ -405,7 +410,7 @@ public class AccessUnchangedTests
         Assert.Equal(Sections.SeatManagement, AdminMenu.Crumb(menu, "/workbench/Operations/Findings"));
         /* One Admin page of the dashboard's is enough: a grant limited to Email, held by the Platform Owner. */
         var limited = AdminMenu.Arrange([.. Nav.For(Admin("/admin/email")), .. SeatMenu(Seat([User], PlatformOwner))]);
-        Assert.Equal(["Access", "Email and alerts", "Settings", "Seat management setup"], limited.Admin.Select(x => x.Entry.Title));
+        Assert.Equal(["Access", "Email and alerts", "Seat management setup", "Settings"], limited.Admin.Select(x => x.Entry.Title));
         Assert.DoesNotContain(limited.Groups.Where(g => g.Persona != AdminMenu.Persona).SelectMany(g => g.Pages), p => Setup.Contains(p.Path));
         /* The same person without that grant has the same pages, and no Admin section. */
         var plain = AdminMenu.Arrange(SeatMenu(Seat([User], PlatformOwner)));

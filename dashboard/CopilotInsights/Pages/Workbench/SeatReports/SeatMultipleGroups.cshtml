@@ -21,6 +21,10 @@
             </form>
         }
         <p class="lead">People in two or more tracking groups, so more than one line of business counts their seat, and people whose Copilot license comes through more than one group, or through a group and directly. <help>Both come from the latest seat read: the tracking groups' members, and the groups Microsoft 365 says each Copilot license is assigned through. One license is used either way: this lists what to clean up so each person is counted once.</help></p>
+        @if (Model.Lobs is not null)
+        {
+            <p class="small muted">For your line of business only: the people in its tracking group who are also in another group, or licensed through more than one. <help>The Platform Owner, FinOps and auditors see every line of business.</help></p>
+        }
     </div>
 </div>
 

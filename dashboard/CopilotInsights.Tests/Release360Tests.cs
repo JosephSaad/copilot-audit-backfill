@@ -99,14 +99,20 @@ public class Release360Tests
             WorkbenchNav.For(new WebPrincipal { IsAuthenticated = true, AppRoles = Set(appRoles) }, on: true, seatsOnly: true).SelectMany(g => g.Pages).Select(p => p.Title).ToList();
         /* FinOps-like: central, with the tenant-wide seat view (Copilot seats keeps its own rule). */
         var all = WorkbenchNav.For(new WebPrincipal { IsAuthenticated = true, IsCentral = true, Permissions = Set("seats.view"),
-            AppRoles = Set(AppRoles.Central, AppRoles.Operator, AppRoles.Auditor, AppRoles.Admin) }, true, true);
+            AppRoles = Set(AppRoles.Central, AppRoles.Operator, AppRoles.Auditor, AppRoles.Admin), Roles = [new RoleGrant(Roles.PlatformOwner, ScopeTypes.Tenant, null)] }, true, true);
         Assert.Equal(["Copilot Seat Management"], all.Select(g => g.Persona));
-        Assert.Equal(["Copilot seats", "Weekly reservation", "Lines of business", "Reservation summary", "Hierarchy audit", "Exception report", "New hire report", "Detailed audit", "Duplicate review", "Hierarchy mapping",
-            "Seat groups", "Seat management roles", "Seat management settings", "Seat findings", "Sync and freshness"], all.SelectMany(g => g.Pages).Select(p => p.Title));
+        /* A to Z. */
+        Assert.Equal(["Copilot seats", "Detailed audit", "Duplicate review", "Exception report", "Hierarchy audit", "Hierarchy mapping", "Lines of business", "New hire report", "Reservation summary",
+            "Seat findings", "Seat groups", "Seat management roles", "Seat management settings", "Sync and freshness", "Weekly reservation"], all.SelectMany(g => g.Pages).Select(p => p.Title));
+        /* FinOps without the Platform Owner: not Hierarchy audit, Hierarchy mapping, Seat management roles or Sync and freshness. */
+        var finops = WorkbenchNav.For(new WebPrincipal { IsAuthenticated = true, IsCentral = true, Permissions = Set("seats.view"),
+            AppRoles = Set(AppRoles.Central, AppRoles.Operator, AppRoles.Auditor, AppRoles.Admin) }, true, true).SelectMany(g => g.Pages).Select(p => p.Title).ToList();
+        Assert.Equal(["Copilot seats", "Detailed audit", "Duplicate review", "Exception report", "Lines of business", "New hire report", "Reservation summary",
+            "Seat findings", "Seat groups", "Seat management settings", "Weekly reservation"], finops);
         foreach (var p in all.SelectMany(g => g.Pages)) Assert.True(WorkbenchScope.PageOpen(p.Path, true), p.Path);
         Assert.Empty(Pages());
         Assert.Empty(Pages(AppRoles.User));                         // requests and approvals are closed
-        Assert.Equal(["Reservation summary", "Hierarchy audit", "Exception report", "New hire report", "Detailed audit", "Duplicate review", "Hierarchy mapping"], Pages(AppRoles.Auditor));
+        Assert.Equal(["Detailed audit", "Duplicate review", "Exception report", "New hire report", "Reservation summary"], Pages(AppRoles.Auditor));
         Assert.DoesNotContain("Seat management settings", Pages(AppRoles.Registry));
         // With the whole Workbench, the menu is as it was.
         Assert.Contains("Ownership and approvals", WorkbenchNav.For(new WebPrincipal { IsAuthenticated = true, AppRoles = Set(AppRoles.User) }, true).Select(g => g.Persona));

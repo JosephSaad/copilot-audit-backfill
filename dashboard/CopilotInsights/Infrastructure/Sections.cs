@@ -31,7 +31,7 @@ public static class Sections
         new(Security, "Security", "Security operations", Roles.Security),
         new(Compliance, "Compliance", "Data protection and compliance", Roles.Compliance),
         new(Agents, "Agents", "Copilot Studio makers and the center of excellence", Roles.Agents),
-        new(AgentOnboarding, "Agent onboarding", "The center of excellence's agent onboarding tracker", null, AlwaysWide: true),
+        new(AgentOnboarding, AgentOnboardingName, "The center of excellence's agent onboarding tracker", null, AlwaysWide: true),
         new(Enablement, "Enablement", "Training leads and champions", Roles.Enablement),
         new(Forecasting, "Forecasting", "Finance, licensing and program leads", Roles.Licensing),
         new(Regions, "Regions", "Country, office and site leads", null),
@@ -39,7 +39,7 @@ public static class Sections
         new(AppOwners, "App owners", "Microsoft 365 workload owners", null),
         new(Governance, "AI apps and controls", "Models, AI apps beyond Copilot and agent policies", null),
         new(Platforms, "AI platforms", "Teams running Foundry and GitHub Copilot", Roles.Platforms),
-        new(Adhoc, "Ad hoc reporting", "Analysts answering one-off questions", Roles.AdhocReporting),
+        new(Adhoc, AdhocName, "Analysts answering one-off questions", Roles.AdhocReporting),
         new(WorkbenchOwnership, "Ownership and approvals", "Requests, approvals and the workloads people own", null, true),
         new(WorkbenchRegistry, "Ownership registry", "Funding owners, workloads, seats and the service catalog", null, true),
     ];
@@ -52,6 +52,9 @@ public static class Sections
 
     /// <summary>The Workbench's header in the menu while it holds Copilot seats per line of business only, and its name as the whole Workbench.</summary>
     public const string SeatManagement = "Copilot Seat Management", WholeWorkbench = "Governance Workbench";
+
+    /// <summary>The names of the two report sections the menu shows as parts of their own, after the other reports.</summary>
+    public const string AdhocName = "Ad hoc reporting", AgentOnboardingName = "Agent onboarding";
 
     /// <summary>What the Workbench is called on the pages: one name for what it is used for.</summary>
     public static string WorkbenchName(bool seatsOnly) => seatsOnly ? SeatManagement : WholeWorkbench;

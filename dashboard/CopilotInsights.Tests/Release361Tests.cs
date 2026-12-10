@@ -28,9 +28,9 @@ public class Release361Tests
 
     [Theory]
     [InlineData(true, false, false, false, true)]    // the platform operator, always
-    [InlineData(true, false, false, true, true)]
+    [InlineData(true, false, false, true, false)]    // with seats only, Sync and freshness is the Platform Owner's alone
     [InlineData(false, false, true, true, true)]     // the Platform Owner, with seats only
-    [InlineData(false, true, false, true, true)]     // an Insights administrator, with seats only
+    [InlineData(false, true, false, true, false)]    // not an Insights administrator, with seats only
     [InlineData(false, false, true, false, false)]   // with the whole Workbench, operators only, as before
     [InlineData(false, true, false, false, false)]
     [InlineData(false, false, false, true, false)]   // nobody else
@@ -57,7 +57,7 @@ public class Release361Tests
     {
         static IEnumerable<string> Pages(WebPrincipal p, bool seats) => WorkbenchNav.For(p, true, seats).SelectMany(g => g.Pages).Select(x => x.Title);
         Assert.Contains("Sync and freshness", Pages(Who(owner: true), true));
-        Assert.Contains("Sync and freshness", Pages(Who(admin: true), true));
+        Assert.DoesNotContain("Sync and freshness", Pages(Who(admin: true), true));   // the Platform Owner's alone
         Assert.DoesNotContain("Sync and freshness", Pages(Who(), true));
     }
 

@@ -10,12 +10,14 @@
     string Signed(int x) => x < 0 ? $"({Math.Abs(x):N0})" : x == 0 ? "–" : x.ToString("N0");
     /* Copilot seats in beta and not open to this person: its links are left out. */
     var seatsOpen = Model.PageShown("/workbench/Registry/Seats");
+    /* A line of business's seat admins and owner: their own lines only. */
+    var scoped = Model.Lobs is not null;
 }
 <div class="page-head">
     <div>
         <div class="crumbs">@if (seatsOpen) { <a href="/workbench/Registry/Seats">Copilot seats</a> } else { <text>Copilot Seat Management</text> }</div>
         <h1>Reservation summary</h1>
-        <p class="lead">Each line of business's Copilot reservation against the seats its people hold, and what it costs at @rate.ToString("N2") @cur per seat a month. <help>A line of business pays the larger of its peak seats in the month and its reservation; the overage is the peak above the reservation, and the cumulative overage adds the months since the last reset (Seats.CumulativeResetDate). Seats are read every day at Seats.DailyReadTime; a month is built from its days. The rate is Seats.RatePerSeatMonth.</help></p>
+        <p class="lead">@(scoped ? "Your line of business's" : "Each line of business's") Copilot reservation against the seats its people hold, and what it costs at @rate.ToString("N2") @cur per seat a month. <help>A line of business pays the larger of its peak seats in the month and its reservation; the overage is the peak above the reservation, and the cumulative overage adds the months since the last reset (Seats.CumulativeResetDate). Seats are read every day at Seats.DailyReadTime; a month is built from its days. The rate is Seats.RatePerSeatMonth.</help></p>
     </div>
     <div class="page-actions">
         @if (Model.Periods.Count > 0 || Model.Months.Count > 0)
@@ -43,7 +45,7 @@
 
 @if (Model.PeriodView is { } pv)
 {
-    var pcharged = pv.Lines.Where(l => l.Charged).ToList();
+    var pcharged = Model.PeriodLines.Where(l => l.Charged).ToList();
     var pcur = pv.Currency;
     string PMoney(decimal x) => x.ToString("N0") + " " + pcur;
     <div class="card mt">
@@ -60,7 +62,7 @@
                     <partial name="_Th" model='("", "Adjustments", "Corrections to certified months charged in the period.")' />
                 </tr></thead>
                 <tbody>
-                @foreach (var l in pv.Lines)
+                @foreach (var l in Model.PeriodLines)
                 {
                     <tr class="@(l.IsNoLob ? "row-warn sort-last" : "")">
                         <td data-label="Line of business">@if (l.PublicId is Guid g && seatsOpen) { <a href="/workbench/Registry/Seats/@g">@l.Name</a> } else { @l.Name }@if (l.IsCentralCost) { <span class="pill">Central cost</span> }</td>
@@ -78,7 +80,7 @@
                         <th scope="row">Total charged</th><td></td><td></td>
                         <td class="num">@PMoney(pcharged.Sum(l => l.Charge))</td>
                         <td class="num">@PMoney(pcharged.Sum(l => l.Overage))</td>
-                        <td class="num">@PMoney(pv.Lines.Sum(l => l.Adjustments))</td>
+                        <td class="num">@PMoney(Model.PeriodLines.Sum(l => l.Adjustments))</td>
                     </tr></tfoot>
                 }
             </table>
@@ -138,7 +140,8 @@ else if (!monthly)
 }
 else
 {
-    var charged = v!.Lines.Where(l => l.Charged).ToList();
+    var charged = Model.MonthLines.Where(l => l.Charged).ToList();
+    var chargedToLobs = scoped ? charged.Sum(l => l.Charge) : v!.ChargedToLobs;
     var maxOver = charged.Count == 0 ? 0 : charged.Max(l => l.Overage);
     <div class="card mt">
         <div class="card-head">
@@ -177,10 +180,10 @@ else
     </div>
 
     <div class="grid grid-4 mt">
-        <div class="stat"><div class="stat-label">Charged to lines of business <help>Each line's larger of peak seats and reservation, at the rate. Central cost and No LOB are charged to nobody.</help></div><div class="stat-value">@Money(v.ChargedToLobs)</div><div class="stat-note">@Ui.Num(charged.Sum(l => l.ChargeSeats)) seats</div></div>
+        <div class="stat"><div class="stat-label">Charged to lines of business <help>Each line's larger of peak seats and reservation, at the rate. Central cost and No LOB are charged to nobody.</help></div><div class="stat-value">@Money(chargedToLobs)</div><div class="stat-note">@Ui.Num(charged.Sum(l => l.ChargeSeats)) seats</div></div>
         <div class="stat"><div class="stat-label">Overage this month <help>What the peaks added above the reservations.</help></div><div class="stat-value @(charged.Sum(l => l.Overage) > 0 ? "text-bad" : "")">@Money(charged.Sum(l => l.Overage))</div><div class="stat-note">@charged.Count(l => l.Overage > 0) over their reservation</div></div>
         <div class="stat"><div class="stat-label">Cumulative overage <help>Every month's overage since the last reset (Seats.CumulativeResetDate), this month included.</help></div><div class="stat-value">@Money(charged.Sum(l => l.CumulativeOverage))</div><div class="stat-note">since the last reset</div></div>
-        <div class="stat"><div class="stat-label">Adjustments <help>Corrections to certified months charged in this month, after a reservation change dated inside them.</help></div><div class="stat-value">@Money(v.Lines.Sum(l => l.Adjustments))</div><div class="stat-note">from certified months</div></div>
+        <div class="stat"><div class="stat-label">Adjustments <help>Corrections to certified months charged in this month, after a reservation change dated inside them.</help></div><div class="stat-value">@Money(Model.MonthLines.Sum(l => l.Adjustments))</div><div class="stat-note">from certified months</div></div>
     </div>
 
     <div class="card mt">
@@ -201,7 +204,7 @@ else
                     <partial name="_Th" model='("", "Days", "Days measured for this line.")' />
                 </tr></thead>
                 <tbody>
-                @foreach (var l in v.Lines)
+                @foreach (var l in Model.MonthLines)
                 {
                     var state = !l.Charged ? "" : l.PeakSeats > l.Reserved ? "cost-over" : l.PeakSeats < l.Reserved ? "cost-under" : "cost-even";
                     <tr class="@(l.IsNoLob ? "row-warn sort-last" : "")">
@@ -232,10 +235,10 @@ else
                         <td class="num">@charged.Sum(l => l.AvgSeats).ToString("N1")</td>
                         <td class="num">@Ui.Num(charged.Sum(l => l.MonthEndSeats))</td>
                         <td class="num">@Ui.Num(charged.Sum(l => l.ChargeSeats))</td>
-                        <td class="num">@Money(v.ChargedToLobs)</td>
+                        <td class="num">@Money(chargedToLobs)</td>
                         <td class="num">@Money(charged.Sum(l => l.Overage))</td>
                         <td class="num">@Money(charged.Sum(l => l.CumulativeOverage))</td>
-                        <td class="num">@Money(v.Lines.Sum(l => l.Adjustments))</td>
+                        <td class="num">@Money(Model.MonthLines.Sum(l => l.Adjustments))</td>
                         <td></td>
                     </tr></tfoot>
                 }
@@ -243,6 +246,8 @@ else
         </div>
     </div>
 
+    @if (!scoped)
+    {
     <div class="card mt">
         <h2>Reconciliation with the bill <help>What the licenses bought cost at the rate, and where it goes: charged to lines of business, central cost, seats no tracking group claims, and the rest, mostly licenses bought but not held. A negative rest means the peaks add up to more than was bought: people counted by two lines of business, or seats moving between them during the month.</help></h2>
         <div class="table-wrap">
@@ -257,6 +262,7 @@ else
             </table>
         </div>
     </div>
+    }
 }
 @if (Model.CanCertify || Model.Periods.Count > 0)
 {

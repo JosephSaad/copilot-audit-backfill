@@ -88,7 +88,7 @@ public static class Nav
         /* Agent onboarding: the center of excellence's tracker beside the tenant's agents. A section of its own, so it is
            shown to those it is granted to and not to everyone with Agents; its grant brings Agents (Sections.BroughtBy),
            and it always shows the whole organization (Sections.AlwaysWholeOrganization). The pages keep their addresses. */
-        new("Agent onboarding", "The center of excellence's agent onboarding tracker", [
+        new(Sections.AgentOnboardingName, "The center of excellence's agent onboarding tracker", [
             new("Agent registry", "/agents/registry"), new("Onboarding tracker check", "/agents/tracker"), new("COE Measures", "/agents/coe")], Key: Sections.AgentOnboarding),
         new("Enablement", "Training leads and champions", [
             new("Engagement", "/enablement"), new("Conversation depth", "/enablement/depth"), new("Training effect", "/enablement/training"),

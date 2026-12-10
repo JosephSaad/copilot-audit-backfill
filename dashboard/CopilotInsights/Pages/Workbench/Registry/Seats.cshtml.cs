@@ -23,6 +23,8 @@ public class SeatsModel(SeatQueries seats, CopilotInsights.Infrastructure.Db ins
     public string NameOf(SeatHolderRow h) => SeatNames.NameOf(h, DirectoryNames);
     public string UpnOf(SeatHolderRow h) => SeatNames.UpnOf(h, DirectoryNames);
     public bool SeesAll => SeatAccess.SeesAll(Principal);
+    /// <summary>The Platform Owner, who names or changes any line's business owner: the list links to it. A business owner does it on their own line's page.</summary>
+    public bool ChangesOwners => Principal.HasRole(Roles.PlatformOwner);
 
     public static bool CanOpen(Governance.Web.Infrastructure.WebPrincipal p) => p.SeesRegistry && (SeatAccess.SeesAll(p) || p.FundingOwnersWith(SeatAccess.View).Any());
 
@@ -152,8 +154,12 @@ public class SeatLobModel(SeatQueries seats, SeatCommands commands, CopilotInsig
     public bool CanBaseline => !SeatsOnly && Principal.Can(Permissions.RegistryFinance) && D.Reservations.Count == 0;
     /// <summary>Copilot seats only: the Platform Owner alone sets and corrects the reservation here (there is no request journey).</summary>
     public bool CanSetReservation => SeatsOnly && Principal.HasRole(Roles.PlatformOwner);
-    /// <summary>The Platform Owner or FinOps changes the business owner here, at any time after the line of business was added.</summary>
-    public bool CanSetOwner => Principal.Can(Permissions.RegistryFinance) || Principal.Can(Permissions.RegistryEdit);
+    /// <summary>
+    /// The business owner hands the role over here, or the Platform Owner names one (an owner who has left, a line with
+    /// none yet); only the Platform Owner clears it. FinOps no longer does. The command checks the same.
+    /// </summary>
+    public bool CanSetOwner => HasLobRole(Roles.LobBusinessOwner, Roles.SharedServiceOwner) || Principal.HasRole(Roles.PlatformOwner);
+    public bool CanClearOwner => Principal.HasRole(Roles.PlatformOwner);
     public bool CanAnswerReclaim => HasLobRole(Roles.LobBusinessOwner, Roles.SharedServiceOwner, Roles.DelegatedApprover);
     public bool CanManageAdmins => HasLobRole(SeatAccess.LobSeatAdmin, Roles.LobBusinessOwner, Roles.SharedServiceOwner) || Principal.HasRole(Roles.PlatformOwner);
     public bool CanAskChange => Principal.Can(Permissions.RequestCreate, D.FundingOwnerId) || HasLobRole(Roles.LobBusinessOwner, Roles.SharedServiceOwner, Roles.DelegatedApprover, Roles.LobFinancePartner, SeatAccess.LobSeatAdmin) || Principal.Can(Permissions.RegistryFinance);
