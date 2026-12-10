@@ -18,11 +18,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **From a list to the person.** A name on Ad hoc reporting's User usage opens that person's Person record for the
   list's dates (all the data where none were given), so the record's figures are the row's. The lists kept for
   investigations do the same for their period: Compliance's Access to labeled content, Security's Flagged
-  interactions and an agent's People who used it. The link shows only to someone who may open Person record (the
-  Compliance or Ad hoc reporting role, the page not turned off or in beta for them); others see the name as before,
-  and the CSV keeps it as text. Person record now follows dates in its address, as Person details already did.
+  interactions and an agent's People who used it. In Copilot Seat Management, a line of business's People in the
+  tracking group and its Copilot Studio people lists open it over the weeks chosen, for someone AI Insights knows.
+  The link shows only to someone who may open Person record (the Compliance or Ad hoc reporting role, the page not
+  turned off or in beta for them); others see the name as before, and the CSV keeps it as text. Person record now follows dates in its address, as Person details already did.
   Licensing, enablement and forecasting lists were left as they are: their readers seldom hold those roles, and
   their rows are about licenses rather than a person's use.
+
+- **Licensed since on Copilot Seat Management's people lists.** A line of business's People in the tracking group,
+  and Seats no LOB claims, show since when each person has held their seat, sort by it and put it in the CSV. It is
+  the date the reclaim rule already goes by: the earlier of the day the seat read first saw the seat and the date of
+  its license state in Microsoft 365. A seat held from before the Workbench's first seat read shows that read's day
+  (or an earlier license state date), not the day it was first assigned; blank where a seat was read before the
+  Workbench kept that day and Microsoft 365 gives no date. No schema change.
 
 ## [3.9.11] - 2026-12-10
 

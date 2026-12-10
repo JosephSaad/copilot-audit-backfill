@@ -87,7 +87,12 @@ it.
 - **People and their use:** the **People in the tracking group** list shows each person's Copilot interactions
   and active days over the last 4, 13 or 26 whole weeks (pick them above the list), sorts by either, and puts
   both in the CSV. **Inactive** is a seat with no Copilot use in those weeks; **Low use** is a seat with some use
-  but fewer interactions than Seats.LowUseInteractions (10). Business owners see the same.
+  but fewer interactions than Seats.LowUseInteractions (10). Business owners see the same. If you also hold
+  AI Insights' Compliance or Ad hoc reporting role, a name opens that person's Person record over the same
+  weeks; the Copilot Studio people lists do the same for their period. **Licensed since** says since when each
+  person has held their seat: the earlier of the day the seat read first saw it and the date of its license state
+  in Microsoft 365, the date the reclaim rule goes by. A seat held from before the Workbench's first seat read shows
+  that read's day (or an earlier license state date), not the day it was first assigned. It sorts, and is in the CSV.
 - **Your seat reports:** Exception report and Detailed audit list the people in your LOB's tracking group who
   should not be, and the people in another LOB's group who may belong in yours. New hire report lists your new
   hires and the new hires elsewhere who report up to your LOB's leader. Duplicate review lists the people in two or

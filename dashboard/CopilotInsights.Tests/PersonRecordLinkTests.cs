@@ -63,6 +63,30 @@ public class PersonRecordLinkTests
         Assert.Contains(row, Source(["Pages", .. file.Split('/')]));
 
     [Fact]
+    public void Seat_management_lists_open_the_record_over_their_weeks()
+    {
+        Assert.Equal("/compliance/person?upn=avery%40contoso.com&from=2026-11-01&to=2026-11-28",
+            PersonRecordLinks.Href("avery@contoso.com", new DateTime(2026, 11, 1), new DateTime(2026, 11, 28)));
+        /* The menu's test: the roles that open Person record, privacy mode too (it stays open there). */
+        Assert.True(PersonRecordLinks.Opens(V(Roles.Compliance), false, null));
+        Assert.True(PersonRecordLinks.Opens(V(Roles.AdhocReporting), true, null));
+        Assert.False(PersonRecordLinks.Opens(V(Roles.Security), false, null));
+        Assert.False(PersonRecordLinks.Opens(null, false, null));
+        Assert.Contains("HiddenReports.ForViewer(await HiddenReports.GetAsync(settings), await HiddenReports.BetaAsync(settings), viewer)", Source("Pages", "PersonRecordLinks.cs"));
+
+        /* The people in the tracking group: over the weeks chosen, only someone AI Insights knows, by sign-in. */
+        var seats = Source("Pages", "Workbench", "Registry", "Seats.cshtml.cs");
+        Assert.Contains("LinksRecord && UsageCovered && UseOf(h) is not null && UpnOf(h) is { } upn && upn.Contains('@')", seats);
+        Assert.Contains("CopilotInsights.Pages.PersonRecordLinks.Href(upn, UsePeriod.From, UsePeriod.To)", seats);
+        Assert.Contains("LinksRecord && r.Use is not null && r.Upn is { } upn && upn.Contains('@')", seats);
+        Assert.Equal(2, seats.Split("LinksRecord = await CopilotInsights.Pages.PersonRecordLinks.OpensAsync(HttpContext, Log);").Length - 1);
+        Assert.Contains("@if (Model.RecordHref(h) is string rec) { <a href=\"@rec\">@Model.NameOf(h)</a> } else { @Model.NameOf(h) }",
+            Source("Pages", "Workbench", "Registry", "SeatLob.cshtml"));
+        Assert.Contains("@if (Model.RecordHref(r) is string rec) { <a href=\"@rec\">@Model.NameOf(r)</a> } else { @Model.NameOf(r) }",
+            Source("Pages", "Workbench", "Registry", "SeatStudio.cshtml"));
+    }
+
+    [Fact]
     public void The_CSV_keeps_the_name_as_text()
     {
         var t = new Table { Headers = ["Person", "Sign-in"] };
