@@ -20,7 +20,7 @@
                 <partial name="_Th" model='("", "Group", "The group name as it shows in Entra, and the OIM role that fills it.")' />
                 <partial name="_Th" model='("", "Purpose", "What the Workbench uses the group for. Unconfirmed purposes raise no findings.")' />
                 <partial name="_Th" model='("", "LOB", "For a tracking group: the LOB its members belong to.")' />
-                <partial name="_Th" model='("", "Last read", "Found in Entra, synced from AD, members and nested groups, from the latest license read.")' />
+                <partial name="_Th" model='("", "Last read", "Found in Entra, synced from AD, members and nested groups, from the latest license read. A Microsoft group for reporting: its members and when the job server last read them, in its nightly run.")' />
                 <th scope="col"><span class="sr-only">Actions</span></th>
             </tr></thead>
             <tbody>
@@ -33,7 +33,19 @@
                     <td data-label="Purpose">@purpose @if (!g.PurposeConfirmed) { <span class="pill pill-warn">To confirm</span> } <div class="small muted">@(g.Source == "ON_PREM_AD" ? "On-premises AD" : "Cloud")</div></td>
                     <td data-label="LOB">@g.LobName</td>
                     <td data-label="Last read">
-                        @if (g.ReadUtc is null) { <span class="muted">Not read yet</span> }
+                        @if (g.Purpose == Governance.Web.Infrastructure.MicrosoftGroupReads.Purpose)
+                        {
+                            var mr = Governance.Web.Infrastructure.MicrosoftGroupReads.For(g, Model.MicrosoftReads);
+                            if (mr is null) { <span class="muted">Not read yet</span><div class="small muted">The job server reads it in its nightly run.</div> }
+                            else
+                            {
+                                <span>@Ui.Num(mr.Members) members</span>
+                                @if (mr.Kept) { <div class="small"><span class="pill pill-warn">Last members kept</span> @mr.Note</div> }
+                                else if (mr.Note is not null) { <div class="small">@mr.Note</div> }
+                                <div class="small muted">@(mr.Kind is null ? "" : mr.Kind + " group · ")Read by the job server @(mr.ReadUtc is null ? "(never in full)" : Ui.Ago(mr.ReadUtc))</div>
+                            }
+                        }
+                        else if (g.ReadUtc is null) { <span class="muted">Not read yet</span> }
                         else if (g.Found == false) { <span class="pill pill-bad">Not found in Entra</span> }
                         else
                         {
@@ -70,7 +82,7 @@
                 <div class="field"><label for="go">OIM role <help>The OIM role that puts people in this group, for example "Retail Copilot license role". Reclaim tasks name it.</help></label><input id="go" name="oimRoleName" value="@e?.OimRoleName" maxlength="300" /></div>
                 <div class="field"><label for="gs" class="req">Source <help>On-premises AD groups are synced to Entra and can only be changed in AD.</help></label>
                     <select id="gs" name="source"><option value="ON_PREM_AD" selected="@(e is null || e.Source == "ON_PREM_AD")">On-premises AD</option><option value="CLOUD" selected="@(e?.Source == "CLOUD")">Cloud</option></select></div>
-                <div class="field"><label for="ge">Entra object ID <help>Optional. Leave empty and the seat read finds the group by name, in Entra or AD.</help></label><input id="ge" name="entraGroupId" value="@e?.EntraGroupId" maxlength="36" /></div>
+                <div class="field"><label for="ge">Entra object ID <help>Optional. Leave empty and the group is found by its name: in Entra or AD by the seat read, in Entra by the job server for a Microsoft group for reporting. Give it where two groups share a name.</help></label><input id="ge" name="entraGroupId" value="@e?.EntraGroupId" maxlength="36" /></div>
                 <div class="field"><label class="check"><input type="checkbox" name="purposeConfirmed" value="true" checked="@(e?.PurposeConfirmed ?? false)" /> Purpose confirmed <help>Tick once the group's owner has confirmed what it is for. Findings that depend on the purpose (for example exclusion) start only after that.</help></label></div>
                 <div class="field full"><label for="gx">Notes <help>Anything worth knowing, for example who confirmed the purpose.</help></label><input id="gx" name="notes" value="@e?.Notes" maxlength="1000" /></div>
             </div>
