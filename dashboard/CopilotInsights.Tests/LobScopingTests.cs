@@ -112,6 +112,24 @@ public class LobScopingTests
         Assert.Equal(mine.Order(StringComparer.OrdinalIgnoreCase), mine);
     }
 
+    [Fact]
+    public void Until_a_platform_owner_is_named_an_administrator_has_seat_management_roles_to_name_the_first()
+    {
+        static List<string> Pages(WebPrincipal p, bool first) => [.. WorkbenchNav.For(p, true, seatsOnly: true, firstOwner: first).SelectMany(g => g.Pages).Select(x => x.Title)];
+        var admin = Central(AppRoles.Admin);
+        Assert.Contains("Seat management roles", Pages(admin, first: true));
+        Assert.DoesNotContain("Seat management roles", Pages(admin, first: false));
+        /* Only the roles page: the other Platform Owner pages wait for the owner. */
+        foreach (var t in new[] { "Hierarchy audit", "Hierarchy mapping", "Sync and freshness" })
+            Assert.DoesNotContain(t, Pages(admin, first: true));
+        /* Not for anyone who is not an administrator, even with no owner named. */
+        Assert.DoesNotContain("Seat management roles", Pages(Central(AppRoles.Central, AppRoles.Operator), first: true));
+        Assert.DoesNotContain("Seat management roles", Pages(Lob(7), first: true));
+        var nav = Repo("dashboard", "CopilotInsights", "Workbench", "WorkbenchNav.cs");
+        Assert.Contains("HasPlatformOwnerAsync()", nav);
+        Assert.Contains("await FirstOwnerAsync(ctx, me, seats)", nav);
+    }
+
     static SeatAuditRow Row(int? group, int? potential = null, string status = SeatAuditRules.IncorrectGroup, int[]? leaders = null) =>
         new() { FundingOwnerId = group, PotentialFundingOwnerId = potential, Status = status, LeaderFundingOwnerIds = leaders };
 

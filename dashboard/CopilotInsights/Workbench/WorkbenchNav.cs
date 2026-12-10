@@ -74,7 +74,7 @@ public static class WorkbenchNav
     {
         if (!on || ctx.User.Identity?.IsAuthenticated != true) return [];
         var seats = await ctx.RequestServices.GetRequiredService<WorkbenchMode>().SeatsOnlyAsync();
-        if (me.IsAuthenticated) return For(me, on, seats);
+        if (me.IsAuthenticated) return For(me, on, seats, await FirstOwnerAsync(ctx, me, seats));
         /* Only in the Workbench's own tenant: its roles are that tenant's grants. */
         var tenants = ctx.RequestServices.GetRequiredService<CopilotInsights.Infrastructure.TenantAccessor>();
         if (!ctx.RequestServices.GetRequiredService<WorkbenchState>().OnFor(tenants)) return [];
@@ -88,11 +88,12 @@ public static class WorkbenchNav
             /* Read only: a visit to an Insights page records no one in the Workbench. */
             await ctx.RequestServices.GetRequiredService<PrincipalLoader>().LoadAsync(ctx, me, create: false);
             /* Someone the Workbench has not met yet: the sections their Insights roles open. */
-            var groups = me.IsAuthenticated ? For(me, on, seats) : For(new WebPrincipal
+            var who = me.IsAuthenticated ? me : new WebPrincipal
             {
                 IsAuthenticated = true,
                 AppRoles = await PageRolesAsync(ctx),
-            }, on, seats);
+            };
+            var groups = For(who, on, seats, await FirstOwnerAsync(ctx, who, seats));
             cache.Set(key, groups, TimeSpan.FromMinutes(2));
             return groups;
         }
@@ -109,7 +110,7 @@ public static class WorkbenchNav
     /// open to a line of business's seat admins and owner for their own line (<see cref="SeatReportAccess"/>); Hierarchy
     /// audit, Hierarchy mapping, Seat management roles and Sync and freshness to the Platform Owner alone.
     /// </summary>
-    static IReadOnlyList<NavGroup> SeatsOnly(WebPrincipal me, bool operations, bool settings, bool auditor)
+    static IReadOnlyList<NavGroup> SeatsOnly(WebPrincipal me, bool operations, bool settings, bool auditor, bool firstOwner)
     {
         var pages = new List<NavPage>();
         if (Governance.Web.Pages.Registry.SeatsModel.CanOpen(me))
@@ -138,11 +139,27 @@ public static class WorkbenchNav
             pages.Add(new("Seat groups", $"{P}/Admin/SeatGroups"));
             pages.Add(new("Seat management settings", $"{P}/Admin/Settings"));
         }
-        /* Named as the Admin menu names it for an administrator: one name for a page, whoever opens it. */
-        if (owner) pages.Add(new("Seat management roles", $"{P}/Admin/Roles"));
+        /* Named as the Admin menu names it for an administrator: one name for a page, whoever opens it. Until a Platform
+           Owner is named, an administrator has it too, to name the first one. */
+        if (owner || firstOwner && me.AppRoles.Contains(AppRoles.Admin)) pages.Add(new("Seat management roles", $"{P}/Admin/Roles"));
         if (operations) pages.Add(new("Seat findings", $"{P}/Operations/Findings"));
         if (owner) pages.Add(new("Sync and freshness", $"{P}/Operations/Sync"));
         return pages.Count == 0 ? [] : [new("Copilot Seat Management", "Each line of business's Copilot license holders and their use", [.. pages.OrderBy(p => p.Title, StringComparer.OrdinalIgnoreCase)])];
+    }
+
+    /// <summary>
+    /// Whether an AI Insights administrator may name the first Platform Owner: with seats only, while nobody holds the
+    /// role, as Seat management roles allows. False when the Workbench cannot be read, so the menu still loads.
+    /// </summary>
+    static async Task<bool> FirstOwnerAsync(HttpContext ctx, WebPrincipal me, bool seats)
+    {
+        if (!seats || !me.AppRoles.Contains(AppRoles.Admin) || SeatReportAccess.IsPlatformOwner(me)) return false;
+        try { return !await ctx.RequestServices.GetRequiredService<Governance.Application.Queries.RegistryQueries>().HasPlatformOwnerAsync(); }
+        catch (Exception ex)
+        {
+            ctx.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(WorkbenchNav)).LogWarning(ex, "Whether a Platform Owner is named could not be read; Seat management roles is left out of the menu.");
+            return false;
+        }
     }
 
     /// <summary>The Workbench page roles the signed-in person's Insights grants give, roles and sections.</summary>
@@ -153,7 +170,7 @@ public static class WorkbenchNav
     }
 
     /// <summary>The Workbench sections this person may open: none when the Workbench is off or they could not be loaded.</summary>
-    public static IReadOnlyList<NavGroup> For(WebPrincipal? me, bool on, bool seatsOnly = false)
+    public static IReadOnlyList<NavGroup> For(WebPrincipal? me, bool on, bool seatsOnly = false, bool firstOwner = false)
     {
         if (!on || me is not { IsAuthenticated: true }) return [];
         var central = me.AppRoles.Contains(AppRoles.Central) || me.AppRoles.Contains(AppRoles.Admin);
@@ -162,7 +179,7 @@ public static class WorkbenchNav
         var settings = isAdmin || me.HasCentral(Roles.PlatformOwner, Roles.Steering);
         var auditor = me.AppRoles.Contains(AppRoles.Auditor) || me.AppRoles.Contains(AppRoles.Central);
         /* With seats only, the Platform Owner and administrators read the seats themselves (Sync and freshness). */
-        if (seatsOnly) return SeatsOnly(me, central && (oper || isAdmin || me.HasCentral(Roles.PlatformOwner)), settings, auditor);
+        if (seatsOnly) return SeatsOnly(me, central && (oper || isAdmin || me.HasCentral(Roles.PlatformOwner)), settings, auditor, firstOwner);
 
         /* The two everyday sections need a grant that opens them (Admin › Access), or a central role or Admin. */
         var groups = new List<NavGroup>();
