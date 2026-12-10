@@ -22,7 +22,9 @@ Page access comes from the person's grants in Admin › Access: Governance, Gove
 GovernanceAuditor or Admin ([OPERATIONS.md](OPERATIONS.md#who-opens-which-pages)). Admin › Access ›
 *Check someone's access* shows the Workbench pages their grants open and their Workbench roles. If they can
 open a page but not act on it (no Approve, no seats of a line of business), the missing piece is a Workbench
-role: Admin › Access › Seat management roles, or the line of business's funding owner page.
+role: Admin › Access › Seat management roles, or the line of business's funding owner page. With Copilot
+seats only, Seat management roles is the Platform Owner's alone, and a line of business's seat admins and
+business owner are named on its seats page.
 
 ## Integration permission failure
 
@@ -69,7 +71,8 @@ people in as Copilot Insights does; its Entra certificate, where it has one, is 
    (Admin › Health). Without it, the usage report is read: if the run says the report conceals names, turn off
    concealed names in the Microsoft 365 admin center (Settings › Org settings › Reports). If a seat group is
    not found, check its name on Admin › Seat management setup › Seat groups and that Entra Connect syncs it. An operator
-   can read seats at once from Governance operations › Sync and freshness › *Read seats now*.
+   can read seats at once from Governance operations › Sync and freshness › *Read seats now*; with Copilot seats
+   only, the Platform Owner does, from Copilot Seat Management › Sync and freshness.
 3. Inventory: the inventory API works only with an operator's own sign-in. An operator opens Sync and
    freshness and runs it, also before every verification.
 

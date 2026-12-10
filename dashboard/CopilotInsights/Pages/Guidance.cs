@@ -86,7 +86,7 @@ public static class Guidance
         ["/agents/detail"] = new("Understand one agent's reach and trend.", "Share the agent more widely, or retire it."),
         ["/agents/handoffs"] = new("See how agents chain together.", "Check that the agents called are owned and supported."),
         ["/agents/credits"] = new("See what each agent costs in Copilot Credits.", "Restrict or retire costly agents with few users, or license their heavy users."),
-        ["/agents/registry"] = new("See every onboarded agent with its owners, stage, value and reviews.", "Follow up the rows Not found, with No owner, or past their review."),
+        ["/agents/registry"] = new("See every onboarded agent, and the widely shared or production agents not on the tracker yet.", "Follow up rows Not found, with No owner or past review; onboard the agents not on the tracker."),
         ["/agents/tracker"] = new("Find where the onboarding tracker and the tenant disagree.", "Fix each row on the list, and paste the agent IDs in so rows link by ID."),
         ["/agents/coe"] = new("Report the center of excellence's program measures.", "Open a measure's rows to see what is behind it; fill the fields Not recorded yet."),
 
