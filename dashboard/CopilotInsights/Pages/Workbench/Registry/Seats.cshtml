@@ -128,16 +128,18 @@
                     <partial name="_Th" model='("person", "Person", "Name and sign-in name.")' />
                     <partial name="_Th" model='("how", "How assigned", "Through the license group, or assigned directly to the person.")' />
                     <partial name="_Th" model='("state", "State", "License state from Microsoft 365, with the error if any.")' />
+                    <partial name="_Th" model='("since", "Licensed since", "Since when the person has held a Copilot seat: the earlier of the day the seat read first saw it and the date of the license state in Microsoft 365. Blank where the seat was read before the Workbench kept that day.")' />
                     <partial name="_Th" model='("last", "Last Copilot use", "From the Copilot usage report.")' />
                 </tr></thead>
                 <tbody>
-                @if (Model.Unattributed.Count == 0) { <tr><td colspan="4" class="muted">None.</td></tr> }
+                @if (Model.Unattributed.Count == 0) { <tr><td colspan="5" class="muted">None.</td></tr> }
                 @foreach (var h in Model.Unattributed)
                 {
                     <tr>
                         <td data-label="Person">@Model.NameOf(h) <div class="small muted">@Model.UpnOf(h)</div></td>
                         <td data-label="How assigned">@(h.Direct ? "Directly" : "License group")</td>
                         <td data-label="State">@h.State @if (h.Error is not null) { <span class="pill pill-bad">@Ui.Words(h.Error)</span> }</td>
+                        <td data-label="Licensed since">@(h.LicensedSinceUtc is null ? "" : Ui.Date(h.LicensedSinceUtc))</td>
                         <td data-label="Last Copilot use">@(h.LastActivityDate is null ? "None reported" : Ui.Date(h.LastActivityDate))</td>
                     </tr>
                 }

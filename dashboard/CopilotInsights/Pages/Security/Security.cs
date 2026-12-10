@@ -317,7 +317,7 @@ SELECT DISTINCT 'P', i.Item, i.Item FROM #f AS f JOIN dash.FlaggedItem AS i ON i
             object? triageCell = !cases ? null : pg.ForExport ? status : new HtmlString(InlineForm("triage", Hidden("recordId", r.RecordId) +
                 $"<select name=\"status\" aria-label=\"Triage\">{string.Concat(Statuses.Select(x => $"<option{(x == status ? " selected" : "")}>{x}</option>"))}</select>" +
                 $"<input type=\"text\" name=\"note\" value=\"{E(r.Note)}\" size=\"14\" maxlength=\"2000\" aria-label=\"Note\"/>" + Button("Save", quiet: true)));
-            t.Rows.Add([r.ActivityHour, r.DisplayName, r.UserPrincipalName, r.Department, r.App, r.AgentName,
+            t.Rows.Add([r.ActivityHour, PersonRecordCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.App, r.AgentName,
                         new HtmlString($"<span class=\"flag\">{System.Net.WebUtility.HtmlEncode(flags)}</span>"),
                         r.HasBlockedResource && items ? r.BlockedBy ?? IndexModel.NoPolicy : null, r.TopLabel, r.RecordId, triageCell, ownerName(r.Owner), pg.ForExport ? r.Note : null]);
         }
@@ -352,7 +352,7 @@ SELECT DISTINCT 'P', i.Item, i.Item FROM #f AS f JOIN dash.FlaggedItem AS i ON i
         }
         Panels.Add(new("Interactions", new HtmlString($"<p class=\"sub\">Show: {tabs}</p>" + tri + pg.Controls(Request, SortLabels).Value + t.Render().Value),
             $"When: the hour of the interaction, in {DataZone}. Blocked by policy: the Purview policy, and the rule where the record names one, behind each blocked resource; {IndexModel.NoPolicy} where the audit tables no longer hold the record's resources. " +
-            "Most sensitive label: of the labels on content the interaction read, the one ranked most sensitive on Admin › Reference data. Open is New and Investigating together. Saving a triage makes you its owner and records the change, with the time, in the audit log.", "full", CsvUrl()));
+            "Most sensitive label: of the labels on content the interaction read, the one ranked most sensitive on Admin › Reference data. Open is New and Investigating together. Saving a triage makes you its owner and records the change, with the time, in the audit log. A name opens the person's record for the period, where you may open Person record (the Compliance or Ad hoc reporting role).", "full", CsvUrl()));
     }
 
     /// <summary>Security's triage of one flagged interaction: status and a note, owned by whoever saved it.</summary>

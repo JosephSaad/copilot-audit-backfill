@@ -257,9 +257,10 @@ WHERE du.AccountEnabled = 1   -- a ranking of people: enabled accounts only (3.1
         pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
         var t = new Table { Headers = ["Name", "Sign-in", "Department", "Interactions", "Days", "Last used"], Numeric = new HashSet<int> { 3, 4 },
             Server = new(pg, Request, ["name", "upn", "dept", "most", "days", "recent"], new HashSet<int> { 3, 4, 5 }) };
-        foreach (var r in rows) t.Rows.Add([r.DisplayName, r.UserPrincipalName, r.Department, r.N, r.Days, r.Last]);
+        foreach (var r in rows) t.Rows.Add([PersonRecordCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.N, r.Days, r.Last]);
         CsvTable = t;
-        Panels.Add(new("People who used it", new HtmlString(pg.Controls(Request, SortLabels).Value + t.Render().Value), null, "full", CsvUrl()));
+        Panels.Add(new("People who used it", new HtmlString(pg.Controls(Request, SortLabels).Value + t.Render().Value),
+            "Each person who used the agent in the period, enabled accounts only. A name opens the person's record for the period, where you may open Person record (the Compliance or Ad hoc reporting role).", "full", CsvUrl()));
     }
 
     /// <summary>

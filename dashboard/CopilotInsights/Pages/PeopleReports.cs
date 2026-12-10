@@ -149,9 +149,17 @@ namespace CopilotInsights.Pages.Compliance
 
         /// <summary>
         /// Dates of the viewer's own, both included, in place of the period: for a page opened from a list that was
-        /// shown with them, so the person's figures cover the same days as their row. Null: the period, as here.
+        /// shown with them (Ad hoc reporting's User usage, My people's usage), whose link carries them as from and to,
+        /// so the person's figures cover the same days as their row. One of them is enough; neither, the period. A list
+        /// shown with no dates at all counted every record there is, today's too: its link says dates=all, and the record
+        /// reads every day, as the list did (the period's All data ends on the last complete day).
         /// </summary>
-        protected virtual (DateTime? From, DateTime? To)? OwnDates => null;
+        protected (DateTime? From, DateTime? To)? OwnDates =>
+            (Adhoc.AdhocScope.Date(Request.Query["from"].FirstOrDefault()), Adhoc.AdhocScope.Date(Request.Query["to"].FirstOrDefault())) is var (f, t)
+            && (f is not null || t is not null || Request.Query["dates"].FirstOrDefault() == AllDates) ? (f, t) : null;
+
+        /// <summary>The value of dates in a link from a list shown with no dates: every record, today's included.</summary>
+        public const string AllDates = "all";
 
         /// <summary>What is said when the person is not found by <see cref="WhoQuery"/>.</summary>
         protected virtual Task<string> NotFoundAsync(string upn) =>
@@ -264,9 +272,11 @@ GROUP BY {bucketSql};", Keys());
             long At(DateTime b, Func<(DateTime Bucket, long Interactions, long Sessions, int Days), long> f) => trend.Where(x => x.Bucket == b).Sum(f);
             var windows = string.Join(" · ", ReportContext.DayChoices.Select(n =>
                 $"<a href=\"{E(Ctx.Url(Request.Path, days: n, extra: "upn=" + Uri.EscapeDataString(who.UserPrincipalName)))}\"{(n == Ctx.Choice && own is null ? " class=\"on\"" : "")}>{E(ReportContext.ChoiceLabel(n))}</a>"));
-            var ownNote = covered is null ? "" : $"<p class=\"sub\">Showing your own dates, {E(covered)}, in place of the period, as the list you came from did. Choose a period to leave them.</p>";
+            var ownNote = covered is null ? "" : OwnDates is (null, null)
+                ? "<p class=\"sub\">Showing all the data, every record to the latest loaded, as the list you came from did. Choose a period to leave it.</p>"
+                : $"<p class=\"sub\">Showing your own dates, {E(covered)}, in place of the period, as the list you came from did. Choose a period to leave them.</p>";
             var activeDays = trend.Sum(x => x.Days);
-            Kpis.Add(new("Days active", Num(activeDays), covered is null ? $"of {Ctx.Days:#,0} in the period" : $"of {days:#,0} in your dates, {covered}"));
+            Kpis.Add(new("Days active", Num(activeDays), covered is null ? $"of {Ctx.Days:#,0} in the period" : OwnDates is (null, null) ? $"of {days:#,0} from their first use to the latest record" : $"of {days:#,0} in your dates, {covered}"));
             Kpis.Add(new("Interactions per active day", activeDays > 0 ? $"{trend.Sum(x => x.Interactions) / (double)activeDays:#,0.0}" : "—", "on the days they used Copilot"));
             Panels.Add(new("Use over time",
                 new HtmlString(ownNote + $"<p class=\"sub\">Show: {windows}</p>" + Sized(Chart.Columns(axis, [

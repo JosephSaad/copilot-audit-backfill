@@ -350,7 +350,7 @@
 
 <div class="card mt">
     <div class="card-head">
-        <h2>People in the tracking group <help>Everyone the tracking group lists, with their seat and its state, and their Copilot use in the weeks chosen from AI Insights. A person in the group without a seat may be waiting for provisioning, or the license may have failed.</help></h2>
+        <h2>People in the tracking group <help>Everyone the tracking group lists, with their seat and its state, and their Copilot use in the weeks chosen from AI Insights. A person in the group without a seat may be waiting for provisioning, or the license may have failed. For someone who may open AI Insights' Person record (the Compliance or Ad hoc reporting role), a name opens it over the same weeks.</help></h2>
         @{
             var list = Model.HolderFilter is "inactive" or "low" or "noseat" or "all" ? Model.HolderFilter : "seat";
             var (pfrom, pto) = Model.UsePeriod;
@@ -391,18 +391,20 @@
                 <partial name="_Th" model='("person", "Person", "Name and sign-in name.")' />
                 <partial name="_Th" model='("seat", "Seat", "Whether the person holds an active Copilot add-on seat.")' />
                 <partial name="_Th" model='("state", "License state", "From Microsoft 365. An error such as not enough licenses or a missing usage location means the person has no working seat.")' />
+                <partial name="_Th" model='("since", "Licensed since", "Since when the person has held a Copilot seat: the earlier of the day the seat read first saw it and the date of the license state in Microsoft 365. Blank where the seat was read before the Workbench kept that day.")' />
                 <partial name="_Th" model='("last", "Last Copilot use", "From the Copilot usage report.")' />
                 <partial name="_Th" model='("n", "Interactions", "Copilot interactions in the weeks chosen, from AI Insights.")' />
                 <partial name="_Th" model='("days", "Active days", "Days with at least one Copilot interaction in the weeks chosen, from AI Insights.")' />
             </tr></thead>
             <tbody>
-            @if (holders.Count == 0) { <tr><td colspan="6" class="muted">Nobody in this list.</td></tr> }
+            @if (holders.Count == 0) { <tr><td colspan="7" class="muted">Nobody in this list.</td></tr> }
             @foreach (var h in holders)
             {
                 <tr>
-                    <td data-label="Person">@Model.NameOf(h)@if (!h.AccountEnabled) { <span class="pill pill-bad">Account disabled</span> } <div class="small muted">@Model.UpnOf(h)</div></td>
+                    <td data-label="Person">@if (Model.RecordHref(h) is string rec) { <a href="@rec">@Model.NameOf(h)</a> } else { @Model.NameOf(h) }@if (!h.AccountEnabled) { <span class="pill pill-bad">Account disabled</span> } <div class="small muted">@Model.UpnOf(h)</div></td>
                     <td data-label="Seat">@(h.HasSeat ? (h.Direct ? "Yes, assigned directly" : "Yes") : "No")</td>
                     <td data-label="License state">@(h.State ?? "")@if (h.Error is not null) { <span class="pill pill-bad">@Ui.Words(h.Error)</span> }</td>
+                    <td data-label="Licensed since">@(h.LicensedSinceUtc is null ? "" : Ui.Date(h.LicensedSinceUtc))</td>
                     <td data-label="Last Copilot use">@(h.LastActivityDate is null ? (h.HasSeat ? "None reported" : "") : Ui.Date(h.LastActivityDate))</td>
                     @if (Model.UsageCovered && Model.UseOf(h) is SeatUsage.Use u)
                     {

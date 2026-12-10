@@ -4,6 +4,53 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.12] - 2026-12-10
+
+From a list to the person. A name on Ad hoc reporting's User usage opens that person's Person record for the list's
+dates, and the investigation lists and Copilot Seat Management's people lists do the same for their period, for
+whoever may open Person record. Seat Management's people lists show since when each person has held their seat. User
+usage now says that its Copilot Chat and premium interactions overlap, so they need not add up to Interactions.
+
+**Install over 3.9.11:** nothing in the database changes, and no SQL script needs running. Build and deploy the
+dashboard (docs\BUILD-FROM-SOURCE.md), or apply the change bundle from 3.9.3 with Split-ChangeBundle.ps1 and build.
+
+### Changed
+
+- **User usage says its Copilot Chat and premium interactions overlap.** On Ad hoc reporting's User usage and My
+  people's usage, the two are not parts of Interactions and need not add up to it: Copilot Chat in work mode with a
+  license counts in both, and Copilot Studio agents or Copilot in the apps on days without a license in neither. The
+  list's help and the Interactions card now say so; the figures and the CSV's columns are unchanged.
+
+### Added
+
+- **From a list to the person.** A name on Ad hoc reporting's User usage opens that person's Person record for the
+  list's dates (every record, today's too, where none were given), so the record's figures are the row's. The lists kept for
+  investigations do the same for their period: Compliance's Access to labeled content, Security's Flagged
+  interactions and an agent's People who used it. In Copilot Seat Management, a line of business's People in the
+  tracking group and its Copilot Studio people lists open it over the weeks chosen, for someone AI Insights knows.
+  The link shows only to someone who may open Person record (the Compliance or Ad hoc reporting role, the page not
+  turned off or in beta for them); others see the name as before, and the CSV keeps it as text. Person record now follows dates in its address, as Person details already did.
+  Licensing, enablement and forecasting lists were left as they are: their readers seldom hold those roles, and
+  their rows are about licenses rather than a person's use.
+
+- **Licensed since on Copilot Seat Management's people lists.** A line of business's People in the tracking group,
+  and Seats no LOB claims, show since when each person has held their seat, sort by it and put it in the CSV. It is
+  the date the reclaim rule already goes by: the earlier of the day the seat read first saw the seat and the date of
+  its license state in Microsoft 365. A seat held from before the Workbench's first seat read shows that read's day
+  (or an earlier license state date), not the day it was first assigned; blank where a seat was read before the
+  Workbench kept that day and Microsoft 365 gives no date. No schema change.
+
+### Known limits
+
+- **The seat pages were not opened on a running site.** The local demo would not open Copilot seats for the test
+  identity; the new Licensed since query was run against the local Workbench database instead (every one of 1,915
+  seat holders got a date), and the page markup is checked by tests. The Person record links on User usage,
+  Flagged interactions and an agent's People who used it were followed on a running site, with and without the role.
+- **Licensed since is the Workbench's own date.** A seat held from before the first seat read shows that read's day
+  (or an earlier license state date in Microsoft 365), not the day it was first assigned. AI Insights keeps its own
+  Licensed since from the license history, which is not used here.
+- **Not tested** against the client's data, IIS or Kerberos.
+
 ## [3.9.11] - 2026-12-10
 
 Each line of business sees its own. A line's seat admins, business owner, delegated approvers and finance partner

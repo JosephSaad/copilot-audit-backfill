@@ -34,7 +34,7 @@ else
 
     <div class="card mt" id="people">
         <div class="card-head">
-            <h2>@SeatStudio.Lists[Model.ListKey]@(string.IsNullOrWhiteSpace(Model.Type) ? "" : ": " + Model.Type) <help>The people in the list chosen, in @SeatStudio.PeriodLabel(w, DateTime.UtcNow).</help></h2>
+            <h2>@SeatStudio.Lists[Model.ListKey]@(string.IsNullOrWhiteSpace(Model.Type) ? "" : ": " + Model.Type) <help>The people in the list chosen, in @SeatStudio.PeriodLabel(w, DateTime.UtcNow). For someone who may open AI Insights' Person record (the Compliance or Ad hoc reporting role), a name opens it over the same weeks, with all of the person's Copilot use.</help></h2>
             <nav class="btn-row" aria-label="Lists">
                 @foreach (var kv in SeatStudio.Lists)
                 {
@@ -76,7 +76,7 @@ else
                 {
                     var last = r.LastBuild is DateTime lb && (r.LastUse is null || lb >= r.LastUse) ? "built " + Ui.Date(lb) : r.LastUse is DateTime lu ? "used, week to " + Ui.Date(lu) : "None";
                     <tr>
-                        <td data-label="Person">@Model.NameOf(r)<div class="small muted">@Model.UpnOf(r)</div></td>
+                        <td data-label="Person">@if (Model.RecordHref(r) is string rec) { <a href="@rec">@Model.NameOf(r)</a> } else { @Model.NameOf(r) }<div class="small muted">@Model.UpnOf(r)</div></td>
                         <td data-label="Employee type">@r.EmployeeType</td>
                         <td data-label="Provisioning">@if (r.HasEnvironment) { <span class="pill pill-ok">Environment</span> } @if (r.InAd) { <span class="pill pill-ok">Both groups</span> } else if (r.InLicense) { <span class="pill pill-warn">License only</span> } else if (r.InAccess) { <span class="pill pill-warn">Access only</span> } else if (!r.HasEnvironment) { <span class="muted">None</span> }</td>
                         <td data-label="Building actions" class="num">@Ui.Num(r.Actions)</td>

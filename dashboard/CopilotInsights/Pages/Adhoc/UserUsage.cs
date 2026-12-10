@@ -29,8 +29,12 @@ public class UserUsageModel(PageServices s) : AdhocPage(s)
         ["days"] = "ActiveDays DESC, Name, Upn", ["first"] = "FirstKey, Name, Upn", ["last"] = "LastKey DESC, Name, Upn",
     };
 
-    /// <summary>A person's name in the list: plain text here; a page built on this one may link it (a link is plain text in the CSV).</summary>
-    protected virtual object? PersonCell(string? name, string upn) => name;
+    /// <summary>
+    /// A person's name in the list: their Person record, for the list's dates (every record, today's too, where none were given), where
+    /// the viewer may open it; a page built on this one may link it elsewhere (a link is plain text in the CSV).
+    /// </summary>
+    protected virtual object? PersonCell(string? name, string upn) =>
+        PersonRecordCell(name, upn, null, Scope.From is null && Scope.To is null ? "&dates=" + Compliance.PersonModel.AllDates : Scope.DatesQuery());
 
     sealed class Totals
     {
@@ -110,7 +114,7 @@ WHERE (@q IS NULL OR Name LIKE @q OR Upn LIKE @q OR Department LIKE @q)
         Kpis.Add(new("Licensed, no use", Num(t0.LicensedNoUse), $"holding a license today and no use {Scope.Dates}", t0.LicensedNoUse > 0 ? "warn" : null, Open("license=licensed&usage=none")));
         Kpis.Add(new("Licensed today", Num(t0.Licensed), "holding a Microsoft 365 Copilot license on the latest day loaded", Href: Open("license=licensed")));
         Kpis.Add(new("No use", Num(t0.People - t0.Used), Scope.Dates, t0.People > t0.Used ? "warn" : null, Open("usage=none")));
-        Kpis.Add(new("Interactions", Num(t0.Interactions), $"{t0.ChatInteractions:#,0} in Copilot Chat, {t0.PremiumInteractions:#,0} premium", Href: Link("usage=used&s=n", "usage", "license", "s")));
+        Kpis.Add(new("Interactions", Num(t0.Interactions), $"{t0.ChatInteractions:#,0} in Copilot Chat and {t0.PremiumInteractions:#,0} premium, which overlap", Href: Link("usage=used&s=n", "usage", "license", "s")));
         Kpis.Add(new("Sessions", Num(t0.Sessions), Scope.Dates, Href: Link("usage=used&s=sessions", "usage", "license", "s")));
 
         var t = new Table
@@ -129,7 +133,9 @@ WHERE (@q IS NULL OR Name LIKE @q OR Upn LIKE @q OR Department LIKE @q)
         CsvTable = t;
         Panels.Add(new($"Each person: {scope.Label}", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["n"] = "Most interactions", ["name"] = "Name", ["last"] = "Last used" }).Value + t.Render().Value),
             $"Use {Scope.Dates}, from each person's daily totals (the reporting time zone's days). Copilot Chat interactions are those in Copilot Chat's apps; premium interactions are those made with a Microsoft 365 Copilot license that needed it. " +
-            $"A session of several turns had more than one prompt. Licensed today: holding a Microsoft 365 Copilot license on the latest day loaded. Everyone in {Who} is listed, with no use too, and people who have left are shown as not in the directory.",
+            "The two overlap and are not parts of Interactions, so they need not add up to it: Copilot Chat in work mode with a license counts in both, " +
+            "and Copilot Studio agents or Copilot in the apps on days without a license in neither. " +
+            $"A name opens the person's record for these dates, where you may open Person record. A session of several turns had more than one prompt. Licensed today: holding a Microsoft 365 Copilot license on the latest day loaded. Everyone in {Who} is listed, with no use too, and people who have left are shown as not in the directory.",
             "full", CsvUrl()));
     }
 }

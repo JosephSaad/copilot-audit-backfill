@@ -90,6 +90,12 @@ public sealed class SeatHolderRow
     public string? Error { get; init; }
     public bool Direct { get; init; }
     public DateTime? LastActivityDate { get; init; }
+    /// <summary>
+    /// Since when the person has held a Copilot seat, as the reclaim rule reads it: the earliest of the license state's
+    /// date in Entra and the day the seat read first saw the seat. Null without a seat, or where a seat was read before
+    /// that day was kept (the seat read cannot tell).
+    /// </summary>
+    public DateTime? LicensedSinceUtc { get; init; }
     public bool AccountEnabled { get; init; } = true;
     public int TotalRows { get; init; }
 }
@@ -364,9 +370,15 @@ public sealed class SeatQueries(Db db, ICurrentPrincipal principal, IClock clock
             """
             SELECT h.MemberObjectId, p.PersonId, p.DisplayName, COALESCE(p.UserPrincipalName, x.UserPrincipalName) AS UserPrincipalName, CAST(1 AS bit) AS HasSeat,
                    x.State, x.Error, CAST(CASE WHEN x.AssignedByGroupId = '00000000-0000-0000-0000-000000000000' THEN 1 ELSE 0 END AS bit) AS Direct,
-                   a.LastActivityDate, ISNULL(p.AccountEnabled, 1) AS AccountEnabled, 0 AS TotalRows
+                   a.LastActivityDate, ls.LicensedSinceUtc, ISNULL(p.AccountEnabled, 1) AS AccountEnabled, 0 AS TotalRows
             FROM rpt.fn_SeatHolders() h
             OUTER APPLY (SELECT TOP (1) * FROM intg.SeatHolder s WHERE s.MemberObjectId = h.MemberObjectId ORDER BY s.State) x
+            /* Since when they have held a seat, as the reclaim rule reads it (unknown where any seat predates FirstSeenUtc). */
+            OUTER APPLY (SELECT CASE WHEN COUNT(CASE WHEN sh.FirstSeenUtc IS NULL AND sh.StateUpdatedUtc IS NULL THEN 1 END) > 0 THEN NULL
+                                         ELSE MIN(CASE WHEN sh.StateUpdatedUtc IS NULL OR sh.FirstSeenUtc < sh.StateUpdatedUtc THEN sh.FirstSeenUtc ELSE sh.StateUpdatedUtc END) END AS LicensedSinceUtc
+                         FROM intg.SeatHolder sh
+                         JOIN core.SeatSku ks ON ks.SkuId = sh.SkuId AND ks.Kind = 'COPILOT_ADDON' AND ks.IsActive = 1
+                         WHERE sh.MemberObjectId = h.MemberObjectId AND sh.State IN ('Active','ActiveWithError')) ls
             LEFT JOIN sec.Person p ON p.EntraObjectId = h.MemberObjectId
             LEFT JOIN intg.CopilotActivity a ON a.UserPrincipalName = COALESCE(p.UserPrincipalName, x.UserPrincipalName)
             WHERE NOT EXISTS (SELECT 1 FROM intg.GroupMember gm JOIN core.SeatGroup g ON gm.GroupId IN (g.EntraGroupId, g.AdObjectGuid) AND g.Purpose = 'LOB_TRACKING' AND g.EffectiveTo IS NULL
@@ -380,11 +392,18 @@ public sealed class SeatQueries(Db db, ICurrentPrincipal principal, IClock clock
         SELECT gm.MemberObjectId, p.PersonId, p.DisplayName, COALESCE(p.UserPrincipalName, x.UserPrincipalName) AS UserPrincipalName,
                CAST(CASE WHEN h.MemberObjectId IS NULL THEN 0 ELSE 1 END AS bit) AS HasSeat, x.State, x.Error,
                CAST(CASE WHEN x.AssignedByGroupId = '00000000-0000-0000-0000-000000000000' THEN 1 ELSE 0 END AS bit) AS Direct,
-               a.LastActivityDate, ISNULL(p.AccountEnabled, 1) AS AccountEnabled, 0 AS TotalRows
+               a.LastActivityDate, CASE WHEN h.MemberObjectId IS NULL THEN NULL ELSE ls.LicensedSinceUtc END AS LicensedSinceUtc,
+               ISNULL(p.AccountEnabled, 1) AS AccountEnabled, 0 AS TotalRows
         FROM intg.GroupMember gm
         LEFT JOIN rpt.fn_SeatHolders() h ON h.MemberObjectId = gm.MemberObjectId
         OUTER APPLY (SELECT TOP (1) s.* FROM intg.SeatHolder s JOIN core.SeatSku k ON k.SkuId = s.SkuId AND k.Kind = 'COPILOT_ADDON'
                      WHERE s.MemberObjectId = gm.MemberObjectId ORDER BY CASE WHEN s.Error IS NULL THEN 1 ELSE 0 END) x
+        /* Since when they have held a seat, as the reclaim rule reads it (unknown where any seat predates FirstSeenUtc). */
+        OUTER APPLY (SELECT CASE WHEN COUNT(CASE WHEN sh.FirstSeenUtc IS NULL AND sh.StateUpdatedUtc IS NULL THEN 1 END) > 0 THEN NULL
+                             ELSE MIN(CASE WHEN sh.StateUpdatedUtc IS NULL OR sh.FirstSeenUtc < sh.StateUpdatedUtc THEN sh.FirstSeenUtc ELSE sh.StateUpdatedUtc END) END AS LicensedSinceUtc
+                 FROM intg.SeatHolder sh
+                 JOIN core.SeatSku ks ON ks.SkuId = sh.SkuId AND ks.Kind = 'COPILOT_ADDON' AND ks.IsActive = 1
+                 WHERE sh.MemberObjectId = gm.MemberObjectId AND sh.State IN ('Active','ActiveWithError')) ls
         LEFT JOIN sec.Person p ON p.EntraObjectId = gm.MemberObjectId
         LEFT JOIN intg.CopilotActivity a ON a.UserPrincipalName = COALESCE(p.UserPrincipalName, x.UserPrincipalName)
         WHERE {groupFilter}
