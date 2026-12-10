@@ -110,7 +110,7 @@ WHERE (@q IS NULL OR Name LIKE @q OR Upn LIKE @q OR Department LIKE @q)
         Kpis.Add(new("Licensed, no use", Num(t0.LicensedNoUse), $"holding a license today and no use {Scope.Dates}", t0.LicensedNoUse > 0 ? "warn" : null, Open("license=licensed&usage=none")));
         Kpis.Add(new("Licensed today", Num(t0.Licensed), "holding a Microsoft 365 Copilot license on the latest day loaded", Href: Open("license=licensed")));
         Kpis.Add(new("No use", Num(t0.People - t0.Used), Scope.Dates, t0.People > t0.Used ? "warn" : null, Open("usage=none")));
-        Kpis.Add(new("Interactions", Num(t0.Interactions), $"{t0.ChatInteractions:#,0} in Copilot Chat, {t0.PremiumInteractions:#,0} premium", Href: Link("usage=used&s=n", "usage", "license", "s")));
+        Kpis.Add(new("Interactions", Num(t0.Interactions), $"{t0.ChatInteractions:#,0} in Copilot Chat and {t0.PremiumInteractions:#,0} premium, which overlap", Href: Link("usage=used&s=n", "usage", "license", "s")));
         Kpis.Add(new("Sessions", Num(t0.Sessions), Scope.Dates, Href: Link("usage=used&s=sessions", "usage", "license", "s")));
 
         var t = new Table
@@ -129,6 +129,8 @@ WHERE (@q IS NULL OR Name LIKE @q OR Upn LIKE @q OR Department LIKE @q)
         CsvTable = t;
         Panels.Add(new($"Each person: {scope.Label}", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["n"] = "Most interactions", ["name"] = "Name", ["last"] = "Last used" }).Value + t.Render().Value),
             $"Use {Scope.Dates}, from each person's daily totals (the reporting time zone's days). Copilot Chat interactions are those in Copilot Chat's apps; premium interactions are those made with a Microsoft 365 Copilot license that needed it. " +
+            "The two overlap and are not parts of Interactions, so they need not add up to it: Copilot Chat in work mode with a license counts in both, " +
+            "and Copilot Studio agents or Copilot in the apps on days without a license in neither. " +
             $"A session of several turns had more than one prompt. Licensed today: holding a Microsoft 365 Copilot license on the latest day loaded. Everyone in {Who} is listed, with no use too, and people who have left are shown as not in the directory.",
             "full", CsvUrl()));
     }

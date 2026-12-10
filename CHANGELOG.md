@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **User usage says its Copilot Chat and premium interactions overlap.** On Ad hoc reporting's User usage and My
+  people's usage, the two are not parts of Interactions and need not add up to it: Copilot Chat in work mode with a
+  license counts in both, and Copilot Studio agents or Copilot in the apps on days without a license in neither. The
+  list's help and the Interactions card now say so; the figures and the CSV's columns are unchanged.
+
 ## [3.9.11] - 2026-12-10
 
 Each line of business sees its own. A line's seat admins, business owner, delegated approvers and finance partner
