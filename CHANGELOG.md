@@ -4,7 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.9.12] - 2026-12-10
+
+From a list to the person. A name on Ad hoc reporting's User usage opens that person's Person record for the list's
+dates, and the investigation lists and Copilot Seat Management's people lists do the same for their period, for
+whoever may open Person record. Seat Management's people lists show since when each person has held their seat. User
+usage now says that its Copilot Chat and premium interactions overlap, so they need not add up to Interactions.
+
+**Install over 3.9.11:** nothing in the database changes, and no SQL script needs running. Build and deploy the
+dashboard (docs\BUILD-FROM-SOURCE.md), or apply the change bundle from 3.9.3 with Split-ChangeBundle.ps1 and build.
 
 ### Changed
 
@@ -31,6 +39,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   its license state in Microsoft 365. A seat held from before the Workbench's first seat read shows that read's day
   (or an earlier license state date), not the day it was first assigned; blank where a seat was read before the
   Workbench kept that day and Microsoft 365 gives no date. No schema change.
+
+### Known limits
+
+- **The seat pages were not opened on a running site.** The local demo would not open Copilot seats for the test
+  identity; the new Licensed since query was run against the local Workbench database instead (every one of 1,915
+  seat holders got a date), and the page markup is checked by tests. The Person record links on User usage,
+  Flagged interactions and an agent's People who used it were followed on a running site, with and without the role.
+- **Licensed since is the Workbench's own date.** A seat held from before the first seat read shows that read's day
+  (or an earlier license state date in Microsoft 365), not the day it was first assigned. AI Insights keeps its own
+  Licensed since from the license history, which is not used here.
+- **Not tested** against the client's data, IIS or Kerberos.
 
 ## [3.9.11] - 2026-12-10
 
