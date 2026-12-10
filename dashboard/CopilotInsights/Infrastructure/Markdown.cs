@@ -14,7 +14,7 @@ public static partial class Markdown
 {
     [GeneratedRegex(@"^(\s*)([-*+]|\d+\.)\s+(.*)$")] private static partial Regex Item();
     [GeneratedRegex(@"^(#{1,6})\s+(.*?)\s*#*\s*$")] private static partial Regex Heading();
-    [GeneratedRegex(@"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$")] private static partial Regex Rule();
+    [GeneratedRegex(@"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")] private static partial Regex Rule();
     [GeneratedRegex(@"`([^`]+)`")] private static partial Regex Code();
     [GeneratedRegex(@"\[([^\]]+)\]\(([^)\s]+)\)")] private static partial Regex Link();
     [GeneratedRegex(@"\*\*(.+?)\*\*")] private static partial Regex Bold();
@@ -90,11 +90,14 @@ public static partial class Markdown
     /// The lines as HTML. Headings are drawn <paramref name="shift"/> levels lower (an article's own title is the
     /// page's), each with its anchor; a paragraph that opens in bold has an anchor too, so a search opens at it.
     /// </summary>
-    public static string Html(IEnumerable<string> lines, Func<string, string?>? link = null, int shift = 0)
+    public static string Html(IEnumerable<string> lines, Func<string, string?>? link = null, int shift = 0) =>
+        Html(lines, link, shift, new HashSet<string>(StringComparer.Ordinal));
+
+    /// <summary>The lines as HTML, with the anchors already given out (a quote is drawn as lines of its own, inside the article's).</summary>
+    static string Html(IEnumerable<string> lines, Func<string, string?>? link, int shift, HashSet<string> ids)
     {
         var src = Comment().Replace(string.Join("\n", lines), "").Split('\n');
         var sb = new StringBuilder();
-        var ids = new HashSet<string>(StringComparer.Ordinal);
         string Id(string text)
         {
             var s = Slug(text);
@@ -108,6 +111,19 @@ public static partial class Markdown
         {
             while (lists.Count > 0 && lists.Peek().Indent > to)
                 sb.Append(lists.Pop().Ordered ? "</li></ol>" : "</li></ul>");
+        }
+
+        /* An item's text with the lines indented under it, read as one: a bold or an italic that wraps onto the next line still closes. */
+        string ItemText(string first, ref int i)
+        {
+            var text = new StringBuilder(first.Trim());
+            for (; i + 1 < src.Length; i++)
+            {
+                var n = src[i + 1].TrimEnd('\r');
+                if (string.IsNullOrWhiteSpace(n) || Indent(n) < 2 || IsFence(n) || Item().IsMatch(n) || n.TrimStart().StartsWith('|') || n.TrimStart().StartsWith('>')) break;
+                text.Append(' ').Append(n.Trim());
+            }
+            return text.ToString();
         }
 
         for (var i = 0; i < src.Length; i++)
@@ -142,12 +158,12 @@ public static partial class Markdown
                 CloseLists(indent);
                 if (lists.Count > 0 && lists.Peek().Indent == indent) sb.Append("</li>");
                 else { lists.Push((indent, ordered)); sb.Append(ordered ? "<ol>" : "<ul>"); }
-                sb.Append("<li>").Append(Inline(item.Groups[3].Value, link));
+                sb.Append("<li>").Append(Inline(ItemText(item.Groups[3].Value, ref i), link));
                 continue;
             }
             if (lists.Count > 0 && Indent(line) >= 2)
             {
-                sb.Append(' ').Append(Inline(line.Trim(), link));   // the item goes on
+                sb.Append(' ').Append(Inline(ItemText(line, ref i), link));   // the item goes on
                 continue;
             }
             CloseLists();
@@ -176,10 +192,15 @@ public static partial class Markdown
             }
             if (line.TrimStart().StartsWith('>'))
             {
+                /* Its lines drawn as Markdown of their own, so a code block or a list inside a quote is one. */
                 var quote = new List<string>();
-                for (; i < src.Length && src[i].TrimStart().StartsWith('>'); i++) quote.Add(src[i].TrimStart()[1..].Trim());
+                for (; i < src.Length && src[i].TrimStart().StartsWith('>'); i++)
+                {
+                    var q = src[i].TrimEnd('\r').TrimStart()[1..];
+                    quote.Add(q.StartsWith(' ') ? q[1..] : q);
+                }
                 i--;
-                sb.Append("<blockquote><p>").Append(Inline(string.Join(" ", quote.Where(q => q.Length > 0)), link)).Append("</p></blockquote>");
+                sb.Append("<blockquote>").Append(Html(quote, link, shift, ids)).Append("</blockquote>");
                 continue;
             }
             if (Regex.IsMatch(line, @"^\s*(-{3,}|\*{3,}|_{3,})\s*$")) { sb.Append("<hr />"); continue; }

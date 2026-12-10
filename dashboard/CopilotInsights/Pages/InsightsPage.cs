@@ -873,11 +873,16 @@ SELECT DB_NAME(), USER_NAME(), STRING_AGG(n, N'|') FROM (VALUES {names}) AS o(n)
     /// <summary>The information icon for a field a page writes itself, from the same tips.</summary>
     protected string FieldTip(string name, string label) => Tip(name, label);
 
+    /// <summary>A label's words with the field's information icon beside them; the words alone where the field has no tip.</summary>
+    protected string LabelWithTip(string name, string label) =>
+        _fieldTips is { } tips && tips.TryGetValue(name, out var tip) ? Beside(label, tip) : E(label);
+
     string Tip(string name, string label) =>
         _fieldTips is { } tips && tips.TryGetValue(name, out var tip) ? ((HtmlString)InfoTip.Icon(tip, label)).Value ?? "" : "";
 
-    protected string Input(string name, string label, string? value, int size = 24, string type = "text") =>
-        $"<label>{E(label)}<input type=\"{type}\" name=\"{name}\" value=\"{E(value)}\" size=\"{size}\"/>{Tip(name, label)}</label>";   // after the field: a label's clicks go to its first control
+    /// <param name="tipBeside">The information icon beside the label's words, not under the box (see <see cref="Select(string, string, IEnumerable{string}, string?, bool)"/>).</param>
+    protected string Input(string name, string label, string? value, int size = 24, string type = "text", bool tipBeside = false) =>
+        $"<label>{(tipBeside ? LabelWithTip(name, label) : E(label))}<input type=\"{type}\" name=\"{name}\" value=\"{E(value)}\" size=\"{size}\"/>{(tipBeside ? "" : Tip(name, label))}</label>";   // after the field: a label's clicks go to its first control
 
     /// <param name="tipBeside">The information icon beside the label's words, not under the box: for a row whose other boxes have theirs there, so they all stay level with the button.</param>
     protected string Select(string name, string label, IEnumerable<string> options, string? selected, bool tipBeside = false) =>
@@ -891,9 +896,9 @@ SELECT DB_NAME(), USER_NAME(), STRING_AGG(n, N'|') FROM (VALUES {names}) AS o(n)
     protected static string Beside(string label, string tip) => $"<span class=\"lt\">{((HtmlString)InfoTip.After(label, tip)).Value}</span>";
 
     /// <summary>A choice whose stored value is not what the reader should see: "ActiveShare" is offered as "Share of people active".</summary>
-    protected string Select(string name, string label, IEnumerable<(string Value, string Label)> options, string? selected) =>
-        $"<label>{E(label)}<select name=\"{name}\">" +
-        string.Concat(options.Select(o => $"<option value=\"{E(o.Value)}\"{(o.Value == selected ? " selected" : "")}>{E(o.Label)}</option>")) + "</select>" + Tip(name, label) + "</label>";
+    protected string Select(string name, string label, IEnumerable<(string Value, string Label)> options, string? selected, bool tipBeside = false) =>
+        $"<label>{(tipBeside ? LabelWithTip(name, label) : E(label))}<select name=\"{name}\">" +
+        string.Concat(options.Select(o => $"<option value=\"{E(o.Value)}\"{(o.Value == selected ? " selected" : "")}>{E(o.Label)}</option>")) + "</select>" + (tipBeside ? "" : Tip(name, label)) + "</label>";
 
     protected static string Button(string text, string? confirm = null, bool quiet = false) =>
         $"<button class=\"btn{(quiet ? " quiet" : "")}\" type=\"submit\"{(confirm is null ? "" : $" data-confirm=\"{E(confirm)}\"")}>{E(text)}</button>";

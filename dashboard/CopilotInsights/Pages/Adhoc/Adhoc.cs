@@ -247,10 +247,11 @@ CREATE INDEX IX_people_Key ON #people (UserKey);";
     {
         var periods = ReportContext.DayChoices.Select(d => (d.ToString(CultureInfo.InvariantCulture), ReportContext.ChoiceLabel(d))).Prepend(("", OwnDatesChoice));
         return $"<form class=\"admin\" method=\"get\" action=\"{E(Ctx.PathBase + Request.Path)}\" data-period-or>" +
-            Select("d", "Period", periods, _ownDates ? "" : Ctx.Choice.ToString(CultureInfo.InvariantCulture)) +
+            /* Every information icon beside its label's words, as the page's own boxes have theirs: the boxes then sit level. */
+            Select("d", "Period", periods, _ownDates ? "" : Ctx.Choice.ToString(CultureInfo.InvariantCulture), tipBeside: true) +
             "<span class=\"or\">or</span>" +
-            Input("from", "From", _ownDates ? Scope.From?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null, 10, "date") +
-            Input("to", "To", _ownDates ? Scope.To?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null, 10, "date") +
+            Input("from", "From", _ownDates ? Scope.From?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null, 10, "date", tipBeside: true) +
+            Input("to", "To", _ownDates ? Scope.To?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null, 10, "date", tipBeside: true) +
             OwnBoxes() + "<button class=\"btn\" type=\"submit\">Show</button></form>" +
             (_ownDates
                 ? $"<p class=\"sub\">Showing your own dates, {E(Scope.Dates)}, in place of the period. <a href=\"{E(Link(null, "from", "to"))}\">Clear the dates and use the period</a></p>"
@@ -263,16 +264,17 @@ CREATE INDEX IX_people_Key ON #people (UserKey);";
         string Opt(string v, string text, string? cur) => $"<option value=\"{E(v)}\"{(string.Equals(v, cur, StringComparison.OrdinalIgnoreCase) ? " selected" : "")}>{E(text)}</option>";
         var byGroup = Scope.Kind is AdhocScope.ByLob or AdhocScope.ByGroup or AdhocScope.ByMicrosoft;
         var any = lobs.Count + groups.Count + microsoft.Count > 0;
-        sb.Append("<label>Whose use <select name=\"scope\">")
+        /* Every box's information icon beside its label's words, none under its box: the boxes then all sit level with the button. */
+        sb.Append($"<label>{Beside("Whose use", "A manager's organization: everyone who reports to them, at any depth, in today's directory. A line of business or group: everyone in it today.")}<select name=\"scope\">")
           .Append(Opt(AdhocScope.ByManager, "A manager's organization", byGroup ? null : AdhocScope.ByManager))
           .Append(any ? Opt(AdhocScope.ByGroup, "A line of business or group", byGroup ? AdhocScope.ByGroup : null) : "")
           .Append("</select></label>");
         sb.Append(PersonBox("manager", "Manager", Scope.Manager, tip: "Everyone who reports to them, at any depth, in today's directory."));
-        sb.Append($"<label class=\"check\"><input type=\"checkbox\" name=\"self\" value=\"1\"{(Scope.WithManager ? " checked" : "")}/> Include the manager</label>");
+        sb.Append($"<label class=\"check\"><input type=\"checkbox\" name=\"self\" value=\"1\"{(Scope.WithManager ? " checked" : "")}/> {Beside("Include the manager", "Counts the manager's own use with their people's. Not ticked: only the people who report to them.")}</label>");
         /* Lines of business first, by name, then the AD groups that track no line, then the Microsoft groups, each under its own heading. */
         if (any)
         {
-            sb.Append("<label>Line of business or group <select name=\"group\"><option value=\"\">Choose one</option>");
+            sb.Append($"<label>{Beside("Line of business or group", "A line of business, an AD group, or a Microsoft group listed in Seat groups as a Microsoft group for reporting. Used when Whose use is a line of business or group.")}<select name=\"group\"><option value=\"\">Choose one</option>");
             if (lobs.Count > 0)
                 sb.Append("<optgroup label=\"Lines of business\">")
                   .Append(string.Concat(lobs.OrderBy(l => l.Value, StringComparer.OrdinalIgnoreCase).Select(l => Opt("lob:" + l.Key, l.Value, Scope.GroupValue))))
@@ -287,16 +289,17 @@ CREATE INDEX IX_people_Key ON #people (UserKey);";
                   .Append("</optgroup>");
             sb.Append("</select></label>");
         }
-        sb.Append($"<label>From <input type=\"date\" name=\"from\" value=\"{Scope.From:yyyy-MM-dd}\"/></label>");
-        sb.Append($"<label>To <input type=\"date\" name=\"to\" value=\"{Scope.To:yyyy-MM-dd}\"/></label>");
+        sb.Append($"<label>{Beside("From", "The first day counted. Empty: from the first day loaded.")}<input type=\"date\" name=\"from\" value=\"{Scope.From:yyyy-MM-dd}\"/></label>");
+        sb.Append($"<label>{Beside("To", "The last day counted, included. Empty: up to the latest day loaded.")}<input type=\"date\" name=\"to\" value=\"{Scope.To:yyyy-MM-dd}\"/></label>");
         sb.Append(OwnBoxes());
         sb.Append("<button class=\"btn\" type=\"submit\">Show</button></form>");
         return sb.ToString();
     }
 
+    /// <summary>A choice with its information icon beside the label's words, as every box of this form has it.</summary>
     protected string Sel(string name, string label, string? cur, params (string Value, string Text)[] options) =>
-        $"<label>{E(label)} <select name=\"{E(name)}\">" +
-        string.Concat(options.Select(o => $"<option value=\"{E(o.Value)}\"{(o.Value == (cur ?? options[0].Value) ? " selected" : "")}>{E(o.Text)}</option>")) + "</select>" + FieldTip(name, label) + "</label>";
+        $"<label>{LabelWithTip(name, label)}<select name=\"{E(name)}\">" +
+        string.Concat(options.Select(o => $"<option value=\"{E(o.Value)}\"{(o.Value == (cur ?? options[0].Value) ? " selected" : "")}>{E(o.Text)}</option>")) + "</select></label>";
 
     protected static DateTime? Day(int? key) => key is int k and > 0 ? ReportContext.Day(k) : null;
 }

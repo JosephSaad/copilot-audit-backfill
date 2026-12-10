@@ -386,6 +386,28 @@ public class HelpTests
     }
 
     [Fact]
+    public void No_guide_shows_its_Markdown_as_text()
+    {
+        /* A table whose divider has two dashes a column (|--:| right-aligns it). */
+        var table = Markdown.Html(["| # | Name |", "|--:|---|", "| 1 | one |"]);
+        Assert.Contains("<th>#</th><th>Name</th>", table);
+        Assert.Contains("<tr><td>1</td><td>one</td></tr>", table);
+        /* Bold and italic that wrap onto the item's next line. */
+        var list = Markdown.Html(["1. Assign it in **Enterprise", "   applications > Users**.", "2. Choose *Build or", "   register* then."]);
+        Assert.Contains("<li>Assign it in <b>Enterprise applications &gt; Users</b>.</li><li>Choose <i>Build or register</i> then.</li>", list);
+        /* A quote holding a code block and paragraphs of its own. */
+        var quote = Markdown.Html(["> **Check first.** Run this:", ">", "> ```powershell", "> Get-Thing |", ">     Select-Object Name", "> ```", ">", "> Then go on."]);
+        Assert.Equal("<blockquote><p id=\"check-first\"><b>Check first.</b> Run this:</p><pre class=\"code\"><code>Get-Thing |\n    Select-Object Name</code></pre><p>Then go on.</p></blockquote>", quote);
+        /* No article leaves a mark as text: outside code, no bold marks, backticks, table divider or fence. */
+        foreach (var a in HelpLibrary.Current.Articles)
+        {
+            var text = Regex.Replace(Regex.Replace(Markdown.Html(a.Lines), "<(pre|code)[^>]*>.*?</\\1>", "", RegexOptions.Singleline), "<[^>]+>", "\n");
+            foreach (var mark in new[] { "**", "`", "|---", "|--:", "](" })
+                Assert.False(text.Contains(mark, StringComparison.Ordinal), $"{a.Address} shows {mark} as text");
+        }
+    }
+
+    [Fact]
     public void Help_is_a_page_of_its_own_that_reads_the_persons_menu()
     {
         var page = Source("dashboard", "CopilotInsights", "Pages", "Help.cs");
