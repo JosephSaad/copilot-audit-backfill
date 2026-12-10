@@ -50,8 +50,16 @@ public static class SeatAuditRules
     /// <summary>A person in the directory: their level under the top (1 = the top), null when not under it.</summary>
     public sealed record Person(string Upn, string? Name, int? Level);
 
-    /// <summary>A tracking group's mapping.</summary>
-    public sealed record Mapping(Guid Group, string GroupName, string? LobName, string? LeaderUpn, int? Level);
+    /// <summary>A tracking group's mapping, and the line of business whose group it is (<paramref name="Lob"/>).</summary>
+    public sealed record Mapping(Guid Group, string GroupName, string? LobName, string? LeaderUpn, int? Level, int? Lob = null);
+
+    /// <summary>
+    /// The lines of business whose group's expected leader is anywhere in a holder's manager chain: whose leader the
+    /// holder reports up to. For the New hire report of a line of business, whose new hires may not be in its group yet.
+    /// Pure, for the tests.
+    /// </summary>
+    public static int[] LeadersAbove(IReadOnlyList<Person> chain, IReadOnlyList<Mapping> all) =>
+        [.. all.Where(m => m.Lob is int && !string.IsNullOrWhiteSpace(m.LeaderUpn) && chain.Any(p => Same(p.Upn, m.LeaderUpn))).Select(m => m.Lob!.Value).Distinct()];
 
     /// <summary>One holder's result.</summary>
     public sealed record Result(string Status, Person? AtLevel, Mapping? Potential);
@@ -92,6 +100,12 @@ public sealed class SeatAuditRow
     public string GroupName { get; init; } = "";
     public Guid GroupPublicId { get; init; }
     public string? LobName { get; init; }
+    /// <summary>The line of business whose tracking group the row is for; null on a row frozen before it was kept.</summary>
+    public int? FundingOwnerId { get; init; }
+    /// <summary>The line of business of the potential correct tracking group, when there is one.</summary>
+    public int? PotentialFundingOwnerId { get; init; }
+    /// <summary>A new hire: the lines of business whose expected leader is in their manager chain (<see cref="SeatAuditRules.LeadersAbove"/>).</summary>
+    public int[]? LeaderFundingOwnerIds { get; init; }
     public string? ExpectedLeaderUpn { get; init; }
     public string? ExpectedLeaderName { get; init; }
     public int? ExpectedLevel { get; init; }
@@ -359,7 +373,7 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
         var newHireDays = int.TryParse(settings.FirstOrDefault(s => s.SettingKey == "Seats.NewHireDays")?.SettingValue, out var d) ? d : 90;
         var members = await seats.AuditPopulationAsync();
         var mapping = await seats.MappingAsync();
-        var maps = mapping.Select(m => new SeatAuditRules.Mapping(m.PublicId, m.GroupName, m.LobName, m.ExpectedLeaderUpn, m.ExpectedLevel)).ToList();
+        var maps = mapping.Select(m => new SeatAuditRules.Mapping(m.PublicId, m.GroupName, m.LobName, m.ExpectedLeaderUpn, m.ExpectedLevel, m.FundingOwnerId)).ToList();
 
         var upns = members.Select(m => m.UserPrincipalName).Concat(maps.Select(m => m.LeaderUpn))
             .Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -526,7 +540,7 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
         var rows = new List<SeatAuditRow>(members.Count);
         foreach (var m in members)
         {
-            var group = maps.FirstOrDefault(x => x.Group == m.GroupPublicId) ?? new(m.GroupPublicId, m.GroupName, m.LobName, m.ExpectedLeaderUpn, m.ExpectedLevel);
+            var group = maps.FirstOrDefault(x => x.Group == m.GroupPublicId) ?? new(m.GroupPublicId, m.GroupName, m.LobName, m.ExpectedLeaderUpn, m.ExpectedLevel, m.FundingOwnerId);
             var chain = m.UserPrincipalName is { } u && chains.TryGetValue(u, out var c) ? c : [];
             (DateTime Date, string From)? since = m.UserPrincipalName is { } hu && hired.TryGetValue(hu.Trim(), out var hd) ? hd : null;
             DateTime? hire = since?.Date;
@@ -550,6 +564,8 @@ public sealed class SeatAudit(SeatQueries seats, CopilotInsights.Infrastructure.
                 MemberObjectId = m.MemberObjectId, Upn = m.UserPrincipalName,
                 Name = m.DisplayName ?? (chain.Count > 0 ? chain[0].Name : null) ?? (m.UserPrincipalName is { } an && adNames.TryGetValue(an, out var adn) ? adn : null) ?? m.UserPrincipalName ?? m.MemberObjectId.ToString("D"),
                 GroupName = m.GroupName, GroupPublicId = m.GroupPublicId, LobName = m.LobName,
+                FundingOwnerId = group.Lob ?? m.FundingOwnerId, PotentialFundingOwnerId = r.Potential?.Lob,
+                LeaderFundingOwnerIds = r.Status == SeatAuditRules.NewHire ? SeatAuditRules.LeadersAbove(chain, maps) : null,
                 ExpectedLeaderUpn = group.LeaderUpn, ExpectedLeaderName = NameOf(group.LeaderUpn) ?? group.LeaderUpn, ExpectedLevel = group.Level,
                 ActualAtLevelName = r.AtLevel?.Name ?? r.AtLevel?.Upn, ActualAtLevelUpn = r.AtLevel?.Upn,
                 Status = r.Status, PotentialGroup = r.Potential?.GroupName, PotentialLeaderName = r.Potential is null ? null : NameOf(r.Potential.LeaderUpn) ?? r.Potential.LeaderUpn,

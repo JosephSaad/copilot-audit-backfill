@@ -556,14 +556,20 @@ public sealed class SeatCommands(CommandRunner run, IClock clock, OutboxWriter o
 
     /// <summary>
     /// Names (or clears) a line of business's business owner after it was added: the owner role moves to the new person
-    /// from today and the previous owner's ends. The Platform Owner or FinOps does it; nobody names themselves.
+    /// from today and the previous owner's ends. The current owner hands it over, or the Platform Owner names one (an
+    /// owner who has left, a line with none yet); only the Platform Owner clears it. Nobody names themselves.
     /// </summary>
     public Task<string?> SetBusinessOwnerAsync(Guid idem, Guid fundingOwnerPublicId, string? personUpnOrId)
         => run.RunAsync(idem, "fundingowner.owner", async uow =>
         {
-            run.RequireAny(Permissions.RegistryFinance, Permissions.RegistryEdit);
             var fo = await FundingOwnerIdAsync(uow, fundingOwnerPublicId);
             var key = (personUpnOrId ?? "").Trim();
+            var mine = (await MyRolesAsync(uow, fo)).ToHashSet();
+            var platform = mine.Contains(Roles.PlatformOwner);
+            if (!platform && !mine.Overlaps(OwnerRoles))
+                throw new DomainException("Only this line of business's owner, or the Platform Owner, changes its owner.");
+            if (!platform && key.Length == 0)
+                throw new DomainException("Name the person taking over: only the Platform Owner leaves a line of business with no owner.");
             int? target = null;
             if (key.Length > 0)
             {

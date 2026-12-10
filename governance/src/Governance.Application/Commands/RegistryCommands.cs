@@ -51,6 +51,16 @@ public sealed class RegistryCommands(CommandRunner run, DecisionRecorder decisio
 
     // ---------------------------------------------------------------- funding owners
 
+    /// <summary>The Platform Owner, or this funding owner's own business owner (or shared-service owner), today.</summary>
+    private async Task<bool> MayChangeOwnerAsync(Uow uow, int fundingOwnerId)
+        => await uow.ScalarAsync<int>(
+            """
+            SELECT COUNT(*) FROM sec.RoleAssignment
+            WHERE PersonId = @me AND EffectiveFrom <= @today AND (EffectiveTo IS NULL OR EffectiveTo >= @today)
+              AND ((ScopeType = 'TENANT' AND RoleCode = 'PLATFORM_OWNER')
+                   OR (ScopeType = 'FUNDING_OWNER' AND ScopeId = @fundingOwnerId AND RoleCode IN ('LOB_BUSINESS_OWNER','SHARED_SERVICE_OWNER')))
+            """, new { me = Me.PersonId, today = Today, fundingOwnerId }) > 0;
+
     public Task<string?> SaveFundingOwnerAsync(Guid idem, Guid? publicId, FundingOwnerInput i, byte[]? rowVer)
         => run.RunAsync(idem, "fundingowner.save", async uow =>
         {
@@ -74,6 +84,10 @@ public sealed class RegistryCommands(CommandRunner run, DecisionRecorder decisio
             else
             {
                 id = await uow.ScalarAsync<int?>("SELECT FundingOwnerId FROM core.FundingOwner WHERE PublicId = @publicId", new { publicId }) ?? throw new DomainException("Funding owner not found.");
+                // The owner changes hands only by the current owner or the Platform Owner, as on the line of business's seats page.
+                var was = await uow.ScalarAsync<int?>("SELECT BusinessOwnerPersonId FROM core.FundingOwner WHERE FundingOwnerId = @id", new { id });
+                if (was != i.BusinessOwnerPersonId && !await MayChangeOwnerAsync(uow, id))
+                    throw new DomainException("Only this funding owner's business owner, or the Platform Owner, changes its business owner.");
                 var n = await uow.ExecuteAsync(
                     """
                     UPDATE core.FundingOwner SET Code = @code, Name = @Name, OwnerType = @OwnerType, ParentFundingOwnerId = @ParentFundingOwnerId, BusinessOwnerPersonId = @BusinessOwnerPersonId,

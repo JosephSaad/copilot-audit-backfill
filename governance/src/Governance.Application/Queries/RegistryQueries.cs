@@ -432,7 +432,8 @@ public sealed class RegistryQueries(Db db)
 
     private static readonly Dictionary<string, string> FoSorts = new() { ["name"] = "fo.Name", ["code"] = "fo.Code", ["type"] = "fo.OwnerType", ["status"] = "fo.Status" };
 
-    public async Task<Paged<FundingOwnerListItem>> FundingOwnersAsync(ListQuery q)
+    /// <param name="only">The funding owners to list, or null for every one: a line of business's own people see their own lines.</param>
+    public async Task<Paged<FundingOwnerListItem>> FundingOwnersAsync(ListQuery q, IReadOnlyCollection<int>? only = null)
     {
         await using var c = await db.OpenSystemAsync();   // the register of owners is not confidential; amounts below the LOB level are
         return (await c.QueryAsync<FundingOwnerListItem>($"""
@@ -443,9 +444,10 @@ public sealed class RegistryQueries(Db db)
                    COUNT(*) OVER () AS TotalRows
             FROM core.FundingOwner fo LEFT JOIN sec.Person p ON p.PersonId = fo.BusinessOwnerPersonId
             WHERE (@like IS NULL OR fo.Name LIKE @like OR fo.Code LIKE @like)
+              AND (@all = 1 OR fo.FundingOwnerId IN @ids)
             {q.OrderBy(FoSorts, "name")}
             OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY
-            """, new { like = q.Like, q.Offset, q.PageSize })).ToPaged(q);
+            """, new { like = q.Like, q.Offset, q.PageSize, all = only is null, ids = (only ?? []).ToArray() })).ToPaged(q);
     }
 
     public async Task<FundingOwnerDetail?> FundingOwnerAsync(Guid publicId)

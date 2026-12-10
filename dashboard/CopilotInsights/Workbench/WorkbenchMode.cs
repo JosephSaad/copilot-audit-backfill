@@ -87,12 +87,40 @@ public sealed class WorkbenchScopeMiddleware(RequestDelegate next)
 
 public sealed record SeatReportRequirement : Microsoft.AspNetCore.Authorization.IAuthorizationRequirement;
 
-/// <summary><see cref="Policies.SeatReports"/>: auditors, central roles, AI Insights administrators and the Platform Owner.</summary>
-public sealed class SeatReportHandler(IHttpContextAccessor http) : Microsoft.AspNetCore.Authorization.AuthorizationHandler<SeatReportRequirement>
+/// <summary>
+/// Who opens the seat reports, and for which lines of business. Auditors, central roles, AI Insights administrators and
+/// the Platform Owner read every line of business. A line-of-business role that can see its seats (seat admin, business
+/// or shared-service owner, delegated approver, finance partner: seats.view in that line) reads the same reports for its
+/// own lines only, each page keeping the rows about them (<see cref="Scope"/>). Hierarchy audit, Hierarchy mapping and,
+/// with seats only, Seat management roles and Sync and freshness are the Platform Owner's alone.
+/// </summary>
+public static class SeatReportAccess
 {
-    public static bool Allows(WebPrincipal p) => p.IsAuthenticated
+    static readonly IReadOnlySet<int> None = new HashSet<int>();
+
+    /// <summary>Every line of business: auditors, central roles, AI Insights administrators and the Platform Owner.</summary>
+    public static bool SeesAll(WebPrincipal p) => p.IsAuthenticated
         && (p.AppRoles.Contains(Governance.Domain.AppRoles.Auditor) || p.AppRoles.Contains(Governance.Domain.AppRoles.Central) || p.AppRoles.Contains(Governance.Domain.AppRoles.Admin)
             || p.HasCentral(Governance.Domain.Roles.PlatformOwner));
+
+    /// <summary>The lines of business a line-of-business role lets this person see the seats of, as Copilot seats opens them.</summary>
+    public static IReadOnlySet<int> Lobs(WebPrincipal p) =>
+        p.IsAuthenticated && p.SeesRegistry ? p.FundingOwnersWith(Governance.Application.Queries.SeatAccess.View).ToHashSet() : None;
+
+    /// <summary>Whether the seat reports open at all: every line of business, or some of them.</summary>
+    public static bool CanOpen(WebPrincipal p) => SeesAll(p) || Lobs(p).Count > 0;
+
+    /// <summary>The lines of business whose rows a seat report keeps for this person, or null for every row.</summary>
+    public static IReadOnlySet<int>? Scope(WebPrincipal p) => SeesAll(p) ? null : Lobs(p);
+
+    /// <summary>The Platform Owner: Hierarchy audit, Hierarchy mapping and, with seats only, Seat management roles and Sync and freshness.</summary>
+    public static bool IsPlatformOwner(WebPrincipal p) => p.IsAuthenticated && p.HasCentral(Governance.Domain.Roles.PlatformOwner);
+}
+
+/// <summary><see cref="Policies.SeatReports"/>: whoever the seat reports open to (<see cref="SeatReportAccess.CanOpen"/>); each page then keeps their rows.</summary>
+public sealed class SeatReportHandler(IHttpContextAccessor http) : Microsoft.AspNetCore.Authorization.AuthorizationHandler<SeatReportRequirement>
+{
+    public static bool Allows(WebPrincipal p) => SeatReportAccess.CanOpen(p);
 
     protected override Task HandleRequirementAsync(Microsoft.AspNetCore.Authorization.AuthorizationHandlerContext context, SeatReportRequirement requirement)
     {

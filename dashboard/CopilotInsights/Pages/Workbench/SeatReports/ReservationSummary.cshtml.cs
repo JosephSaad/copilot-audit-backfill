@@ -51,8 +51,24 @@ public class ReservationSummaryModel(SeatQueries seats, SeatCommands commands, S
     public decimal MaxOverage => Lines.Count == 0 ? 0 : Lines.Max(l => l.MonthlyOverage);
     public IReadOnlyList<DateTime> Months { get; private set; } = Array.Empty<DateTime>();
     public SeatMonthView? View { get; private set; }
-    public bool CanCertify => Principal.HasRole(Roles.PlatformOwner) || Principal.HasRole(Roles.FinOpsLead) || Principal.Can(Permissions.RegistryFinance);
-    public bool CanReopen => Principal.HasRole(Roles.PlatformOwner);
+    public bool CanCertify => Lobs is null && (Principal.HasRole(Roles.PlatformOwner) || Principal.HasRole(Roles.FinOpsLead) || Principal.Can(Permissions.RegistryFinance));
+    public bool CanReopen => Lobs is null && Principal.HasRole(Roles.PlatformOwner);
+
+    /// <summary>
+    /// The lines of business this person reads, or null for every one (<see cref="SeatReportAccess.Scope"/>). A line's
+    /// seat admins and owner see its own rows only: no totals of other lines, no reconciliation with the bill, and no
+    /// certifying or periods to change.
+    /// </summary>
+    public IReadOnlySet<int>? Lobs { get; private set; }
+
+    /// <summary>The month's lines this person reads.</summary>
+    public IReadOnlyList<SeatMonthLine> MonthLines { get; private set; } = Array.Empty<SeatMonthLine>();
+
+    /// <summary>The whole period's lines this person reads.</summary>
+    public IReadOnlyList<SeatPeriodLine> PeriodLines { get; private set; } = Array.Empty<SeatPeriodLine>();
+
+    /// <summary>Whether a line is one this person reads: every line, or one of their lines of business. Pure, for the tests.</summary>
+    public static bool Keeps(IReadOnlySet<int>? lobs, int? fundingOwnerId) => lobs is null || fundingOwnerId is int id && lobs.Contains(id);
 
     /// <summary>The lines from the seat position, central cost left out; pure, for the tests.</summary>
     public static IReadOnlyList<Line> Build(IEnumerable<SeatLobRow> rows, decimal rate) => rows
@@ -64,6 +80,7 @@ public class ReservationSummaryModel(SeatQueries seats, SeatCommands commands, S
 
     private async Task LoadAsync()
     {
+        Lobs = SeatReportAccess.Scope(Principal);
         Settings = await seats.SettingsAsync();
         Months = await seats.SeatMonthsAsync();
         Periods = await seats.SeatPeriodsAsync();
@@ -80,10 +97,12 @@ public class ReservationSummaryModel(SeatQueries seats, SeatCommands commands, S
             var month = picked is DateTime m && PeriodMonths.Contains(m) ? m : PeriodMonths.FirstOrDefault();
             if (month != default) View = await seats.SeatMonthAsync(month);
         }
-        var rows = await seats.LobsAsync();
+        MonthLines = View is null ? [] : [.. View.Lines.Where(l => Keeps(Lobs, l.FundingOwnerId))];
+        PeriodLines = PeriodView is null ? [] : [.. PeriodView.Lines.Where(l => Keeps(Lobs, l.FundingOwnerId))];
+        var rows = (await seats.LobsAsync()).Where(r => Keeps(Lobs, r.FundingOwnerId)).ToList();
         Lines = Build(rows, Settings.RatePerSeatMonth);
-        NoLob = rows.Where(r => r.FundingOwnerId is null).Sum(r => r.AssignedSeats);
-        Central = rows.Where(r => r.IsCentralCost).Sum(r => r.AssignedSeats);
+        NoLob = Lobs is null ? rows.Where(r => r.FundingOwnerId is null).Sum(r => r.AssignedSeats) : 0;
+        Central = Lobs is null ? rows.Where(r => r.IsCentralCost).Sum(r => r.AssignedSeats) : 0;
     }
 
     public async Task<IActionResult> OnGetAsync()
@@ -98,7 +117,7 @@ public class ReservationSummaryModel(SeatQueries seats, SeatCommands commands, S
         if (!SeatAuditAccess.CanOpen(Principal)) return Forbid();
         await LoadAsync();
         if (View is { Status: not "NOT_TRACKED" } v)
-            return Csv(v.Lines.Select(l => new
+            return Csv(MonthLines.Select(l => new
             {
                 Month = v.Month.ToString("yyyy-MM"), v.Status, Lob = l.Name, l.TrackingGroup, Kind = l.IsNoLob ? "No LOB" : l.IsCentralCost ? "Central cost" : "Charged",
                 ReservedLicenses = l.Reserved, PeakSeats = l.PeakSeats, LowSeats = l.LowSeats, AverageSeats = l.AvgSeats, MonthEndSeats = l.MonthEndSeats,
@@ -117,6 +136,7 @@ public class ReservationSummaryModel(SeatQueries seats, SeatCommands commands, S
     public async Task<IActionResult> OnPostCertifyAsync(string month, string? reason)
     {
         if (ParseMonth(month) is not DateTime m) return BadRequest();
+        if (!SeatReportAccess.SeesAll(Principal)) return Forbid();
         string? auditJson = null, duplicatesJson = null;
         try
         {

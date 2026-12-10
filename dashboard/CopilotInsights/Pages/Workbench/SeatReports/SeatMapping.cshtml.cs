@@ -20,7 +20,7 @@ public class SeatMappingModel(SeatQueries seats, SeatCommands commands, CopilotI
 
     public async Task<IActionResult> OnGetAsync()
     {
-        if (!Reports.SeatAuditAccess.CanOpen(Principal)) return Forbid();
+        if (!Reports.SeatAuditAccess.CanOpenAudit(Principal)) return Forbid();
         Rows = await seats.MappingAsync();
         var upns = Rows.Select(r => r.ExpectedLeaderUpn).Where(u => !string.IsNullOrWhiteSpace(u)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (upns.Count > 0)

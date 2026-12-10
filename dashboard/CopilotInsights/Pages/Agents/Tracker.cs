@@ -41,7 +41,7 @@ SELECT i.InventoryAgentId, i.AgentKey, COALESCE(NULLIF(i.AgentName, N''), al.Fri
        o.Owner, {(directory ? "ud.FullName" : "CAST(NULL AS NVARCHAR(256))")} AS OwnerName,
        {(directory ? "CASE WHEN o.Owner IS NULL THEN N'None' WHEN ud.UserPrincipalName IS NULL THEN N'Left' WHEN ud.AccountEnabled = 0 THEN N'Disabled' ELSE N'Active' END"
                    : "CASE WHEN o.Owner IS NULL THEN N'None' ELSE N'Unknown' END")} AS OwnerState,
-       i.Environment, ISNULL(i.ViewerUsers, 0) AS ViewerUsers, ISNULL(i.IsShared, 0) AS IsShared, ISNULL(i.InProduction, 0) AS InProduction,
+       i.Environment, ISNULL(i.ViewerUsers, 0) AS ViewerUsers, ISNULL(i.ViewerGroups, 0) AS ViewerGroups, ISNULL(i.IsShared, 0) AS IsShared, ISNULL(i.InProduction, 0) AS InProduction,
        ISNULL(i.IsQuarantined, 0) AS IsQuarantined, {(use ? "ISNULL(u.People, 0)" : "0")} AS People,
        CAST(CASE WHEN @root IS NULL OR {Under("o.Owner")} THEN 1 ELSE 0 END AS BIT) AS InScope
 INTO #inv
@@ -174,13 +174,13 @@ public abstract class TrackerPage(PageServices s) : InsightsPage(s)
 /// <summary>
 /// Agent registry: one line per onboarded agent and per agent of the tenant that matters, the tracker joined to the
 /// inventory through the copy that counts. A tracker row with no agent found still shows; an agent no row links to shows
-/// when it is a production copy or shared with people.
+/// when it is a production copy or shared with enough people (<see cref="TrackerRules.Matters"/>).
 /// </summary>
 public sealed class RegistryModel(PageServices s) : TrackerPage(s)
 {
     public override string Title => "Agent registry";
     public override string Intro => "The center of excellence's agent onboarding tracker joined to the agents in the tenant: each onboarded agent with its owners, stage, value and reviews beside the copy that counts " +
-        "(the production copy where there is one), and the agents in production or shared that the tracker does not list. Filter by stage, category, business area, status or how the row was matched; COE Measures opens it filtered to the rows behind a measure.";
+        "(the production copy where there is one), and the agents in production or shared with enough people that the tracker does not list. Filter by stage, category, business area, status or how the row was matched; COE Measures opens it filtered to the rows behind a measure.";
     protected override bool ReadsUse => true;
 
     static readonly string[] Keys = ["name", "id", "env", "area", "stage", "status", "qualified", "production", "expected", "validated", "amount", "last", "next", "due", "copies", "people", "match"];
@@ -234,15 +234,34 @@ public sealed class RegistryModel(PageServices s) : TrackerPage(s)
 
     static bool Holds(string? text, string q) => text is not null && text.Contains(q, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Which agents no tracker row links to the registry lists, in words, by the rules. Pure, for the tests.</summary>
+    public static string ListedWhen(TrackerRules r) =>
+        $"in a production environment or shared with at least {r.MinShared:#,0} {(r.MinShared == 1 ? "person" : "people")}{(r.GroupShares ? " or a group" : "")}";
+
+    /// <summary>
+    /// What the page says of the production environments: with none named, that the agent workbook's flag decides; with names
+    /// no agent is in, which, so a misspelled name is found. Null when every name is an agent's environment. Pure, for the tests.
+    /// </summary>
+    public static string? RulesNote(TrackerRules r, IReadOnlyList<string> notFound) =>
+        r.ProductionEnvironments.Count == 0
+            ? "Production environments is not set on Admin › Agent tracker, so an agent counts as in production where the agent workbook lists it as in production. " +
+              "Name the environments onboarded agents end in, so only those count."
+        : notFound.Count > 0
+            ? $"No agent in the tenant is in {string.Join(", ", notFound)}, {(notFound.Count == 1 ? "a production environment" : "production environments")} the rules name on Admin › Agent tracker. " +
+              "Check the name against the environments the agents are in: it must match the whole name, whatever the case."
+        : null;
+
     protected override async Task BuildAsync()
     {
         if (!await LoadBookAsync()) return;
         var all = Book.Lines;
         string Self(string? extra = null) => Ctx.Url(Request.Path, extra: extra);
         var onTracker = all.Count(l => l.OnTracker);
-        Kpis.Add(new(Ctx.Root is null ? "Agents in the registry" : "Your organization's agents in the registry", Num(all.Count), "on the tracker, or in production or shared in the tenant", Href: Self()));
+        var listedWhen = ListedWhen(Book.Rules);
+        Notice = RulesNote(Book.Rules, Book.Rules.EnvironmentsNotFound(Book.Data.Inventory));
+        Kpis.Add(new(Ctx.Root is null ? "Agents in the registry" : "Your organization's agents in the registry", Num(all.Count), "on the tracker, or " + listedWhen, Href: Self()));
         Kpis.Add(new("On the tracker", Num(onTracker), "rows of the center of excellence's onboarding tracker", Href: Self("on=tracker")));
-        Kpis.Add(new("Not on the tracker", Num(all.Count - onTracker), "agents in production or shared that no tracker row links to", all.Count - onTracker > 0 ? "warn" : null, Self("on=not")));
+        Kpis.Add(new("Not on the tracker", Num(all.Count - onTracker), "agents " + listedWhen + " that no tracker row links to", all.Count - onTracker > 0 ? "warn" : null, Self("on=not")));
         foreach (var st in new[] { "In production", "In build", "Not found" })
         {
             var n = all.Count(l => l.Status == st);
@@ -343,7 +362,7 @@ public sealed class RegistryModel(PageServices s) : TrackerPage(s)
               $"<a href=\"{E(Self())}\">Show every agent</a></p>";
         var filterNote = string.Concat(filters.Where(f => f.Value is not null).Select(f => $" Filtered to {f.Label}: {f.Options.First(o => o.Value == f.Value).Label}."));
         Panels.Add(new("The registry", new HtmlString(chip + form + pg.Controls(Request, SortLabels).Value + t.Render().Value),
-            "One line for each row of the onboarding tracker, and for each agent in production or shared with people that no row links to. Onboarding copies an agent from one environment to the next, each copy with its own ID: " +
+            $"One line for each row of the onboarding tracker, and for each agent {listedWhen} that no row links to (Admin › Agent tracker sets how many people). Onboarding copies an agent from one environment to the next, each copy with its own ID: " +
             "a row's agent ID is the copy that counts (the production copy where there is one), its environment the copies' environments, and its people those who used the copy that counts. " +
             "Status: Not found (no agent matched), Quarantined (the agent workbook says so), No owner (the workbook names none), In production (a copy is in a production environment), else In build. " +
             "The technical owner is the list's; where the agent's owner differs, both are shown. Next review due: the list's next review date, else the review interval after the last review, else after the production date. " +

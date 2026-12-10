@@ -105,8 +105,9 @@ public static class WorkbenchNav
     }
 
     /// <summary>
-    /// With Workbench.Scope SEATS: one section, Copilot seats per line of business. Each page keeps the rule it has with
-    /// the whole Workbench, so nobody sees more than before.
+    /// With Workbench.Scope SEATS: one section, Copilot seats per line of business, its pages A to Z. The seat reports
+    /// open to a line of business's seat admins and owner for their own line (<see cref="SeatReportAccess"/>); Hierarchy
+    /// audit, Hierarchy mapping, Seat management roles and Sync and freshness to the Platform Owner alone.
     /// </summary>
     static IReadOnlyList<NavGroup> SeatsOnly(WebPrincipal me, bool operations, bool settings, bool auditor)
     {
@@ -117,31 +118,31 @@ public static class WorkbenchNav
             pages.Add(new("Weekly reservation", $"{P}/Registry/Seats/Weekly"));
         }
         if (me.SeesRegistry) pages.Add(new("Lines of business", $"{P}/Registry/FundingOwners"));
-        var reports = SeatReportHandler.Allows(me);
-        if (reports) pages.Add(new("Reservation summary", $"{P}/Reports/ReservationSummary"));
         // The money page with seats only is Reservation summary (monthly, peak-based); Seat chargeback stays for the whole Workbench.
-        if (reports)
+        if (SeatReportAccess.CanOpen(me))
         {
-            pages.Add(new("Hierarchy audit", $"{P}/Reports/SeatAudit"));
+            pages.Add(new("Reservation summary", $"{P}/Reports/ReservationSummary"));
             pages.Add(new("Exception report", $"{P}/Reports/SeatAudit/Exceptions"));
             pages.Add(new("New hire report", $"{P}/Reports/SeatAudit/NewHires"));
             pages.Add(new("Detailed audit", $"{P}/Reports/SeatAudit/Detail"));
             pages.Add(new("Duplicate review", $"{P}/Reports/SeatMultipleGroups"));
+        }
+        var owner = SeatReportAccess.IsPlatformOwner(me);
+        if (owner)
+        {
+            pages.Add(new("Hierarchy audit", $"{P}/Reports/SeatAudit"));
             pages.Add(new("Hierarchy mapping", $"{P}/Admin/SeatMapping"));
         }
         if (settings)
         {
             pages.Add(new("Seat groups", $"{P}/Admin/SeatGroups"));
-            /* Named as the Admin menu names them for an administrator: one name for a page, whoever opens it. */
-            pages.Add(new("Seat management roles", $"{P}/Admin/Roles"));
             pages.Add(new("Seat management settings", $"{P}/Admin/Settings"));
         }
-        if (operations)
-        {
-            pages.Add(new("Seat findings", $"{P}/Operations/Findings"));
-            pages.Add(new("Sync and freshness", $"{P}/Operations/Sync"));
-        }
-        return pages.Count == 0 ? [] : [new("Copilot Seat Management", "Each line of business's Copilot license holders and their use", pages)];
+        /* Named as the Admin menu names it for an administrator: one name for a page, whoever opens it. */
+        if (owner) pages.Add(new("Seat management roles", $"{P}/Admin/Roles"));
+        if (operations) pages.Add(new("Seat findings", $"{P}/Operations/Findings"));
+        if (owner) pages.Add(new("Sync and freshness", $"{P}/Operations/Sync"));
+        return pages.Count == 0 ? [] : [new("Copilot Seat Management", "Each line of business's Copilot license holders and their use", [.. pages.OrderBy(p => p.Title, StringComparer.OrdinalIgnoreCase)])];
     }
 
     /// <summary>The Workbench page roles the signed-in person's Insights grants give, roles and sections.</summary>
@@ -208,11 +209,16 @@ public static class WorkbenchNav
             ops.Add(new("Audit trail", $"{P}/Reports/Audit"));
             ops.Add(new("Seat chargeback", $"{P}/Reports/SeatChargeback"));
         }
-        if (SeatReportHandler.Allows(me))
+        if (SeatReportAccess.CanOpen(me))
         {
             ops.Add(new("Reservation summary", $"{P}/Reports/ReservationSummary"));
-            ops.Add(new("Hierarchy audit", $"{P}/Reports/SeatAudit"));
+            ops.Add(new("Exception report", $"{P}/Reports/SeatAudit/Exceptions"));
+            ops.Add(new("New hire report", $"{P}/Reports/SeatAudit/NewHires"));
             ops.Add(new("Duplicate review", $"{P}/Reports/SeatMultipleGroups"));
+        }
+        if (SeatReportAccess.IsPlatformOwner(me))
+        {
+            ops.Add(new("Hierarchy audit", $"{P}/Reports/SeatAudit"));
             ops.Add(new("Hierarchy mapping", $"{P}/Admin/SeatMapping"));
         }
         if (ops.Count > 0) groups.Add(new("Governance operations", "The platform team, FinOps and auditors", ops));

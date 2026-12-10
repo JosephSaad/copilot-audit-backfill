@@ -13,10 +13,12 @@ namespace CopilotInsights.Tests;
 /// </summary>
 public class Release391Tests
 {
+    /* The Platform Owner too: Hierarchy audit, Hierarchy mapping, Seat management roles and Sync and freshness are theirs alone. */
     static WebPrincipal Everything() => new()
     {
         IsAuthenticated = true, IsCentral = true, Permissions = new HashSet<string> { "seats.view" },
         AppRoles = new HashSet<string> { AppRoles.Central, AppRoles.Operator, AppRoles.Auditor, AppRoles.Admin },
+        Roles = [new RoleGrant(Governance.Domain.Roles.PlatformOwner, Governance.Domain.ScopeTypes.Tenant, null)],
     };
 
     /// <summary>The pages of a menu that are Razor files, each with its source: the seat reports are built in code.</summary>
@@ -34,7 +36,7 @@ public class Release391Tests
     {
         var menu = Assert.Single(WorkbenchNav.For(Everything(), on: true, seatsOnly: true));
         var files = Files(menu.Pages);
-        Assert.Equal(["Copilot seats", "Lines of business", "Seat groups", "Seat management roles", "Seat management settings", "Seat findings", "Sync and freshness"], files.Select(f => f.Page.Title));
+        Assert.Equal(["Copilot seats", "Lines of business", "Seat findings", "Seat groups", "Seat management roles", "Seat management settings", "Sync and freshness"], files.Select(f => f.Page.Title));
         foreach (var (page, source) in files)
         {
             /* The browser's title and the heading are one value, and that value is the menu's name for the page. */

@@ -194,9 +194,10 @@ public class AgentTrackerTests
         Assert.Equal("Not found", Status(3));
         Assert.Equal("Quarantined", Status(6));
         Assert.Equal("In build", Status(7));
-        /* Not on the tracker: the production copy and the shared agent; not the private one, nor the copies rows link to. */
-        Assert.Equal(["Shared Sandbox", "Untracked Prod"], b.Lines.Where(l => !l.OnTracker).Select(l => l.Name));
-        Assert.Equal(9, b.Lines.Count);
+        /* Not on the tracker: the production copy; not the agent shared with 4 people (5 unless the rules say otherwise),
+           nor the private one, nor the copies rows link to. */
+        Assert.Equal(["Untracked Prod"], b.Lines.Where(l => !l.OnTracker).Select(l => l.Name));
+        Assert.Equal(8, b.Lines.Count);
     }
 
     [Fact]
@@ -287,7 +288,7 @@ public class AgentTrackerTests
         Assert.Throws<ArgumentException>(() => TrackerSettings.Clean(TrackerRules.ReuseColumnsSetting, "Owner=Owner"));
         Assert.Throws<ArgumentException>(() => TrackerSettings.Clean(TrackerRules.ReuseColumnsSetting, "Status=State"));
         Assert.Throws<ArgumentException>(() => TrackerSettings.Clean("SomethingElse", "x"));
-        Assert.Equal(9, TrackerSettings.Rules.Count);
+        Assert.Equal(11, TrackerSettings.Rules.Count);
         Assert.Null(TrackerSettings.Column("Agent name", " "));
         Assert.Throws<ArgumentException>(() => TrackerSettings.Column("Agent name", new string('x', 201)));
         Assert.Throws<ArgumentException>(() => TrackerSettings.Column("Agent name", "A;B"));

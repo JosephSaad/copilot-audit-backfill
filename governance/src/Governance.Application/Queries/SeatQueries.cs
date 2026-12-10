@@ -509,7 +509,7 @@ public sealed class SeatQueries(Db db, ICurrentPrincipal principal, IClock clock
         await using var c = await db.OpenSystemAsync();
         return (await c.QueryAsync<SeatMappingRow>(
             """
-            SELECT g.PublicId, g.DisplayName AS GroupName, fo.Name AS LobName, g.ExpectedLeaderUpn, g.ExpectedLevel,
+            SELECT g.PublicId, g.DisplayName AS GroupName, fo.Name AS LobName, g.FundingOwnerId, g.ExpectedLeaderUpn, g.ExpectedLevel,
                    (SELECT COUNT(*) FROM intg.GroupMember gm JOIN rpt.fn_SeatHolders() h ON h.MemberObjectId = gm.MemberObjectId
                     WHERE gm.GroupId IN (g.EntraGroupId, g.AdObjectGuid)) AS SeatHolders
             FROM core.SeatGroup g
@@ -544,7 +544,7 @@ public sealed class SeatQueries(Db db, ICurrentPrincipal principal, IClock clock
         return (await c.QueryAsync<SeatAuditMember>(
             """
             SELECT gm.MemberObjectId, COALESCE(x.UserPrincipalName, p.UserPrincipalName) AS UserPrincipalName, p.DisplayName,
-                   g.PublicId AS GroupPublicId, g.DisplayName AS GroupName, fo.Name AS LobName, g.ExpectedLeaderUpn, g.ExpectedLevel
+                   g.PublicId AS GroupPublicId, g.DisplayName AS GroupName, fo.Name AS LobName, g.FundingOwnerId, g.ExpectedLeaderUpn, g.ExpectedLevel
             FROM core.SeatGroup g
             JOIN intg.GroupMember gm ON gm.GroupId IN (g.EntraGroupId, g.AdObjectGuid)
             JOIN rpt.fn_SeatHolders() h ON h.MemberObjectId = gm.MemberObjectId
@@ -605,7 +605,7 @@ public sealed class SeatQueries(Db db, ICurrentPrincipal principal, IClock clock
         return (await c.QueryAsync<SeatMultiGroupRow>(
             """
             WITH tracking AS (
-                SELECT gm.MemberObjectId, g.DisplayName, fo.Name AS LobName
+                SELECT gm.MemberObjectId, g.DisplayName, fo.Name AS LobName, g.FundingOwnerId
                 FROM core.SeatGroup g
                 JOIN intg.GroupMember gm ON gm.GroupId IN (g.EntraGroupId, g.AdObjectGuid)
                 LEFT JOIN core.FundingOwner fo ON fo.FundingOwnerId = g.FundingOwnerId
@@ -624,6 +624,7 @@ public sealed class SeatQueries(Db db, ICurrentPrincipal principal, IClock clock
                    p.DisplayName,
                    (SELECT COUNT(*) FROM tracking t WHERE t.MemberObjectId = w.MemberObjectId) AS TrackingGroupCount,
                    STUFF((SELECT N'; ' + t.DisplayName + COALESCE(N' (' + t.LobName + N')', N'') FROM tracking t WHERE t.MemberObjectId = w.MemberObjectId ORDER BY t.DisplayName FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 2, '') AS TrackingGroups,
+                   STUFF((SELECT DISTINCT N',' + CAST(t.FundingOwnerId AS nvarchar(12)) FROM tracking t WHERE t.MemberObjectId = w.MemberObjectId AND t.FundingOwnerId IS NOT NULL FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 1, '') AS FundingOwnerIds,
                    (SELECT COUNT(*) FROM licensing l WHERE l.MemberObjectId = w.MemberObjectId) AS LicenseSourceCount,
                    STUFF((SELECT N'; ' + l.Source FROM licensing l WHERE l.MemberObjectId = w.MemberObjectId ORDER BY l.Source FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 2, '') AS LicenseSources,
                    CAST(CASE WHEN EXISTS (SELECT 1 FROM rpt.fn_SeatHolders() h WHERE h.MemberObjectId = w.MemberObjectId) THEN 1 ELSE 0 END AS bit) AS HasSeat
@@ -639,6 +640,8 @@ public sealed class SeatMappingRow
     public Guid PublicId { get; init; }
     public string GroupName { get; init; } = "";
     public string? LobName { get; init; }
+    /// <summary>The line of business whose tracking group it is, or null for a group tied to none.</summary>
+    public int? FundingOwnerId { get; init; }
     public string? ExpectedLeaderUpn { get; init; }
     public byte? ExpectedLevel { get; init; }
     public int SeatHolders { get; init; }
@@ -653,6 +656,8 @@ public sealed class SeatAuditMember
     public Guid GroupPublicId { get; init; }
     public string GroupName { get; init; } = "";
     public string? LobName { get; init; }
+    /// <summary>The line of business whose tracking group it is.</summary>
+    public int? FundingOwnerId { get; init; }
     public string? ExpectedLeaderUpn { get; init; }
     public byte? ExpectedLevel { get; init; }
 }
@@ -665,9 +670,27 @@ public sealed class SeatMultiGroupRow
     public string? DisplayName { get; init; }
     public int TrackingGroupCount { get; init; }
     public string? TrackingGroups { get; init; }
+    /// <summary>
+    /// The lines of business whose tracking groups the person is in, comma-separated; null on a list frozen before they
+    /// were kept, where <see cref="TrackingGroups"/> names them.
+    /// </summary>
+    public string? FundingOwnerIds { get; init; }
     public int LicenseSourceCount { get; init; }
     public string? LicenseSources { get; init; }
     public bool HasSeat { get; init; }
+
+    /// <summary>
+    /// Whether the person is in a tracking group of one of these lines of business: by <see cref="FundingOwnerIds"/>, or
+    /// on a list frozen without them by a line's name in brackets after a group in <see cref="TrackingGroups"/>.
+    /// </summary>
+    public bool In(IReadOnlySet<int> lobs, IEnumerable<string> lobNames)
+    {
+        if (FundingOwnerIds is { } ids)
+            return ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                      .Any(x => int.TryParse(x, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var id) && lobs.Contains(id));
+        var groups = TrackingGroups ?? "";
+        return lobNames.Any(n => !string.IsNullOrWhiteSpace(n) && groups.Contains("(" + n + ")", StringComparison.OrdinalIgnoreCase));
+    }
 }
 
 /// <summary>The Copilot Studio groups for one line of business: whether each is set, and its tracking group's members in each.</summary>

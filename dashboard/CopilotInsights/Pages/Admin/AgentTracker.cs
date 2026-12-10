@@ -74,11 +74,18 @@ public sealed class AgentTrackerModel(PageServices s) : AdminPage(s)
             "Giving a column already here again changes whether it is required.", "full"));
 
         /* The rules. */
-        var inputs = string.Concat(TrackerSettings.Rules.Select(r =>
-            Input(r.Name, r.Label, settings.GetValueOrDefault(r.Name), r.Name == TrackerRules.ReviewMonthsSetting ? 4 : 50, r.Name == TrackerRules.ReviewMonthsSetting ? "number" : "text")));
+        var inputs = string.Concat(TrackerSettings.Rules.Select(r => r.Name switch
+        {
+            TrackerRules.GroupSharesSetting => Select(r.Name, r.Label, ["No", "Yes"], TrackerRules.Yes(settings.GetValueOrDefault(r.Name)) ? "Yes" : "No"),
+            TrackerRules.MinSharedSetting => Input(r.Name, r.Label, settings.GetValueOrDefault(r.Name) is { Length: > 0 } v ? v : TrackerRules.DefaultMinShared.ToString(System.Globalization.CultureInfo.InvariantCulture), 6, "number"),
+            TrackerRules.ReviewMonthsSetting => Input(r.Name, r.Label, settings.GetValueOrDefault(r.Name), 4, "number"),
+            _ => Input(r.Name, r.Label, settings.GetValueOrDefault(r.Name), 50),
+        }));
         Panels.Add(new("Rules", new HtmlString(Form("rules", inputs + Button("Save the rules"))),
             "Lists are separated by semicolons and compared without regard to case. Each value holds 400 characters at most. The review column that makes a row qualified must be one of the review columns above. " +
-            "The production environments decide which copy of an agent counts, at the next nightly read; with none, the copies the agent workbook lists as in production.", "full"));
+            "The production environments decide which copy of an agent counts, at the next nightly read; with none, the copies the agent workbook lists as in production. " +
+            $"The Agent registry lists an agent no tracker row links to only when it is in a production environment or shared with at least the people set here ({TrackerRules.DefaultMinShared} unless changed); " +
+            "a share with a group counts only where the rules say so, since the agent workbook does not say how many people a group holds.", "full"));
     }
 
     /// <summary>Saves the columns: every box checked first, then only the fields that changed written, with who and when.</summary>
