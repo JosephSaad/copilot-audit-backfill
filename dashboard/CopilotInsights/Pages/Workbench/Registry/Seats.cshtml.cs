@@ -33,7 +33,7 @@ public class SeatsModel(SeatQueries seats, CopilotInsights.Infrastructure.Db ins
         Lobs = await seats.LobsAsync();
         if (Show == "nolob" && SeesAll)
         {
-            var all = ListSort.By((await seats.UnattributedAsync()).OrderBy(h => h.UserPrincipalName ?? "\uffff", StringComparer.OrdinalIgnoreCase), Sort, Desc, SeatLobModel.HolderKeys).ToList();
+            var all = ListSort.By((await seats.UnattributedAsync()).OrderBy(h => h.UserPrincipalName ?? "\uffff", StringComparer.OrdinalIgnoreCase), Sort, Desc, SeatLobModel.HolderKeys(new Dictionary<Guid, SeatUsage.Use>())).ToList();
             UnattributedTotal = all.Count;
             PageNo = Math.Clamp(PageNo, 1, UnattributedPages);
             Unattributed = all.Skip((PageNo - 1) * SeatLobModel.HolderPageSize).Take(SeatLobModel.HolderPageSize).ToList();
@@ -78,21 +78,59 @@ public class SeatLobModel(SeatQueries seats, SeatCommands commands, CopilotInsig
     public string NameOf(SeatHolderRow h) => SeatNames.NameOf(h, DirectoryNames);
     public string UpnOf(SeatHolderRow h) => SeatNames.UpnOf(h, DirectoryNames);
 
-    /// <summary>The headings a holder list sorts by (?sort=).</summary>
-    public static readonly IReadOnlyDictionary<string, Func<SeatHolderRow, IComparable?>> HolderKeys = new Dictionary<string, Func<SeatHolderRow, IComparable?>>
+    /// <summary>The headings a holder list sorts by (?sort=): the person's interactions and active days in the weeks among them.</summary>
+    public static IReadOnlyDictionary<string, Func<SeatHolderRow, IComparable?>> HolderKeys(IReadOnlyDictionary<Guid, SeatUsage.Use> usage) => new Dictionary<string, Func<SeatHolderRow, IComparable?>>
     {
         ["person"] = h => h.UserPrincipalName, ["seat"] = h => h.HasSeat, ["state"] = h => h.State, ["last"] = h => h.LastActivityDate,
-        ["how"] = h => h.Direct,
+        ["how"] = h => h.Direct, ["n"] = h => usage.GetValueOrDefault(h.MemberObjectId)?.Interactions ?? -1, ["days"] = h => usage.GetValueOrDefault(h.MemberObjectId)?.ActiveDays ?? -1,
     };
 
-    /// <summary>The list a filter names, by sign-in; pure, for the tests.</summary>
-    public static IEnumerable<SeatHolderRow> Filter(IEnumerable<SeatHolderRow> all, string? filter, int inactiveDays, DateTime today) => (filter switch
+    /// <summary>The lists: with a seat, inactive, low use, no seat and everyone, as the tabs name them (?holders=).</summary>
+    public static readonly IReadOnlyList<(string Key, string Label)> Lists = [("seat", "With a seat"), ("inactive", "Inactive"), ("low", "Low use"), ("noseat", "No seat"), ("all", "Everyone")];
+
+    /// <summary>
+    /// The list a filter names, by sign-in: Inactive and Low use by the use in the weeks from <paramref name="from"/>
+    /// (<see cref="SeatUsage"/>), Low use only where AI Insights' records cover them. Pure, for the tests.
+    /// </summary>
+    public static IEnumerable<SeatHolderRow> Filter(IEnumerable<SeatHolderRow> all, string? filter, IReadOnlyDictionary<Guid, SeatUsage.Use> usage, DateTime from, int lowUse, bool covered) => (filter switch
     {
         "noseat" => all.Where(h => !h.HasSeat),
-        "inactive" => all.Where(h => h.HasSeat && (h.LastActivityDate is null || h.LastActivityDate < today.AddDays(-inactiveDays))),
+        "inactive" => all.Where(h => SeatUsage.Inactive(h, usage.GetValueOrDefault(h.MemberObjectId), from)),
+        "low" => all.Where(h => SeatUsage.Low(h, usage.GetValueOrDefault(h.MemberObjectId), from, lowUse, covered)),
         "all" => all,
         _ => all.Where(h => h.HasSeat),
     }).OrderBy(h => h.UserPrincipalName ?? "\uffff", StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The weeks the use is counted over (?weeks=4, 13 or 26): Inactive, Low use and the use columns.</summary>
+    [BindProperty(SupportsGet = true, Name = "weeks")] public int? UseWeeksAsked { get; set; }
+    public int UseWeeks => SeatStudio.Weeks(UseWeeksAsked);
+    /// <summary>Each person's interactions and active days in the weeks, by Entra object ID.</summary>
+    public IReadOnlyDictionary<Guid, SeatUsage.Use> Usage { get; private set; } = new Dictionary<Guid, SeatUsage.Use>();
+    /// <summary>The last week AI Insights' records reach in the weeks; null when it holds none of them.</summary>
+    public DateTime? UsageTo { get; private set; }
+    public bool UsageCovered => UsageTo is not null;
+    /// <summary>Why the use is missing: a read that failed (its reference).</summary>
+    public string? UsageNote { get; private set; }
+    public int LowUse { get; private set; } = 10;
+    public (DateTime From, DateTime To) UsePeriod => SeatUsage.Period(UseWeeks, DateTime.UtcNow.Date);
+    public SeatUsage.Use? UseOf(SeatHolderRow h) => Usage.GetValueOrDefault(h.MemberObjectId);
+    /// <summary>Seat holders in the tracking group whose sign-in AI Insights has no record of: their use is not counted.</summary>
+    public int NotInInsights { get; private set; }
+
+    /// <summary>The line of business's latest weeks, newest first: the week in progress, then the weeks ended.</summary>
+    public IReadOnlyList<(Governance.Application.Seats.SeatWeekView Week, Governance.Application.Seats.SeatWeekLine? Line)> Weeks { get; private set; } = [];
+    public string? WeeksNote { get; private set; }
+
+    /// <summary>Everyone in the tracking groups' use in the weeks, read in one go; a failed read leaves the columns empty and says so.</summary>
+    private async Task ReadUsageAsync(IEnumerable<SeatHolderRow> holders)
+    {
+        try
+        {
+            (Usage, UsageTo) = await SeatUsage.ReadAsync(insights, holders, UseWeeks, DateTime.UtcNow.Date);
+            NotInInsights = holders.Count(h => h.HasSeat && !Usage.ContainsKey(h.MemberObjectId));
+        }
+        catch (Exception ex) { UsageNote = Incident.Note(Log, ex, "reading the people's Copilot use from AI Insights"); }
+    }
 
     private Task<IReadOnlyDictionary<string, (string Name, string Upn)>> NamesAsync(IEnumerable<SeatHolderRow> rows) => SeatNames.ForAsync(insights, Log, rows);
 
@@ -119,34 +157,58 @@ public class SeatLobModel(SeatQueries seats, SeatCommands commands, CopilotInsig
     public bool CanAnswerReclaim => HasLobRole(Roles.LobBusinessOwner, Roles.SharedServiceOwner, Roles.DelegatedApprover);
     public bool CanManageAdmins => HasLobRole(SeatAccess.LobSeatAdmin, Roles.LobBusinessOwner, Roles.SharedServiceOwner) || Principal.HasRole(Roles.PlatformOwner);
     public bool CanAskChange => Principal.Can(Permissions.RequestCreate, D.FundingOwnerId) || HasLobRole(Roles.LobBusinessOwner, Roles.SharedServiceOwner, Roles.DelegatedApprover, Roles.LobFinancePartner, SeatAccess.LobSeatAdmin) || Principal.Can(Permissions.RegistryFinance);
+    /// <summary>Its seat admins and business owners certify its weeks; the Platform Owner certifies any line.</summary>
+    public bool CanCertifyWeek => HasLobRole(SeatCommands.WeekCertifierRoles) || Principal.HasRole(Roles.PlatformOwner);
 
     public async Task<IActionResult> OnGetAsync()
     {
         var d = await seats.LobAsync(Id);
         if (d is null) return NotFound();
         D = d;
-        InactiveDays = (await seats.SettingsAsync()).InactiveDays;
+        var settings = await seats.SettingsAsync();
+        (InactiveDays, LowUse) = (settings.InactiveDays, settings.LowUseInteractions);
         if (CanManageAdmins || CanSetOwner) People = await seats.PeopleAsync();
-        var list = ListSort.By(Filter(d.Holders, HolderFilter, InactiveDays, DateTime.UtcNow.Date), Sort, Desc, HolderKeys).ToList();
+        await ReadUsageAsync(d.Holders);
+        var list = ListSort.By(Filter(d.Holders, HolderFilter, Usage, UsePeriod.From, LowUse, UsageCovered), Sort, Desc, HolderKeys(Usage)).ToList();
         HolderTotal = list.Count;
         HolderPageNo = Math.Clamp(PageNo, 1, HolderPages);
         HolderPage = list.Skip((HolderPageNo - 1) * HolderPageSize).Take(HolderPageSize).ToList();
         DirectoryNames = await NamesAsync(HolderPage);
         (Studio, StudioNote) = await SeatStudioModel.SummaryAsync(seats, insights, Log, d, StudioWeeks);
+        try { Weeks = await seats.LobWeeksAsync(d.FundingOwnerId, 6); }
+        catch (Exception ex) { WeeksNote = Incident.Note(Log, ex, "building the line of business's weeks"); }
         return Page();
     }
 
-    /// <summary>The list on show (with a seat, inactive, no seat or everyone), every page of it.</summary>
+    /// <summary>The list on show (with a seat, inactive, low use, no seat or everyone), every page of it.</summary>
     public async Task<IActionResult> OnGetCsvAsync()
     {
         var d = await seats.LobAsync(Id);
         if (d is null) return NotFound();
         D = d;
-        var days = (await seats.SettingsAsync()).InactiveDays;
-        var list = ListSort.By(Filter(d.Holders, HolderFilter, days, DateTime.UtcNow.Date), Sort, Desc, HolderKeys).ToList();
+        LowUse = (await seats.SettingsAsync()).LowUseInteractions;
+        await ReadUsageAsync(d.Holders);
+        var list = ListSort.By(Filter(d.Holders, HolderFilter, Usage, UsePeriod.From, LowUse, UsageCovered), Sort, Desc, HolderKeys(Usage)).ToList();
         DirectoryNames = await NamesAsync(list);
-        var which = HolderFilter is "noseat" or "inactive" or "all" ? HolderFilter : "seat";
-        return Csv(list.Select(h => new { DisplayName = NameOf(h), UserPrincipalName = UpnOf(h), Seat = h.HasSeat ? "yes" : "no", h.State, h.Error, Direct = h.Direct ? "yes" : "no", LastCopilotActivity = h.LastActivityDate?.ToString("yyyy-MM-dd") }), $"seats-{d.Code}-{which}");
+        var which = Lists.Any(l => l.Key == HolderFilter) ? HolderFilter : "seat";
+        var (from, to) = UsePeriod;
+        return Csv(list.Select(h => new
+        {
+            DisplayName = NameOf(h), UserPrincipalName = UpnOf(h), Seat = h.HasSeat ? "yes" : "no", h.State, h.Error, Direct = h.Direct ? "yes" : "no",
+            LastCopilotActivity = h.LastActivityDate?.ToString("yyyy-MM-dd"),
+            Interactions = UsageCovered ? UseOf(h)?.Interactions : null, ActiveDays = UsageCovered ? UseOf(h)?.ActiveDays : null,
+            PeriodFrom = from.ToString("yyyy-MM-dd"), PeriodTo = to.ToString("yyyy-MM-dd"),
+        }), $"seats-{d.Code}-{which}");
+    }
+
+    /// <summary>Certifies this line of business's line of an ended week (its seat admin or business owner, or the Platform Owner).</summary>
+    public async Task<IActionResult> OnPostCertifyWeekAsync(string week, string? reason)
+    {
+        if (SeatWeeklyModel.ParseWeek(week) is not DateTime w) return BadRequest();
+        var d = await seats.LobAsync(Id);
+        if (d is null) return NotFound();
+        return await Act(() => commands.CertifySeatWeekAsync(Idem, w, Governance.Application.Seats.SeatMonths.LobKey(d.FundingOwnerId), reason),
+            _ => $"The week {w.AddDays(-6):d MMM} to {w:d MMM yyyy} certified for {d.LobName}. Its figures are kept as they are now.", _ => Back("weekly"));
     }
 
     public Task<IActionResult> OnPostSetReservationAsync(int seatCount, DateTime effectiveFrom, string? notes)

@@ -101,7 +101,7 @@ public class Release360Tests
         var all = WorkbenchNav.For(new WebPrincipal { IsAuthenticated = true, IsCentral = true, Permissions = Set("seats.view"),
             AppRoles = Set(AppRoles.Central, AppRoles.Operator, AppRoles.Auditor, AppRoles.Admin) }, true, true);
         Assert.Equal(["Copilot Seat Management"], all.Select(g => g.Persona));
-        Assert.Equal(["Copilot seats", "Lines of business", "Reservation summary", "Hierarchy audit", "Exception report", "New hire report", "Detailed audit", "Duplicate review", "Hierarchy mapping",
+        Assert.Equal(["Copilot seats", "Weekly reservation", "Lines of business", "Reservation summary", "Hierarchy audit", "Exception report", "New hire report", "Detailed audit", "Duplicate review", "Hierarchy mapping",
             "Seat groups", "Seat management roles", "Seat management settings", "Seat findings", "Sync and freshness"], all.SelectMany(g => g.Pages).Select(p => p.Title));
         foreach (var p in all.SelectMany(g => g.Pages)) Assert.True(WorkbenchScope.PageOpen(p.Path, true), p.Path);
         Assert.Empty(Pages());

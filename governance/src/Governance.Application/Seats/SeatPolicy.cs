@@ -156,6 +156,8 @@ public sealed record SeatSettings(
     public string GroupMembersFrom { get; init; } = "AUTO";
     /// <summary>The AD domain of the seat groups (Seats.AdDomain); empty: Copilot Insights' users' domain, else the server's own.</summary>
     public string AdDomain { get; init; } = "";
+    /// <summary>Low use: a seat holder with some use but fewer interactions than this in the weeks chosen (Seats.LowUseInteractions).</summary>
+    public int LowUseInteractions { get; init; } = 10;
 
     /// <summary>
     /// A seat setting's value as it is kept, or a refusal saying what it takes. Only the Seats.* settings the seat pages
@@ -175,6 +177,7 @@ public sealed record SeatSettings(
             "Seats.TrueDownWindowDays" => Whole(v, 0, 365, "The true-down window"),
             "Seats.OperationalBufferSeats" => Whole(v, 0, 1_000_000, "The buffer"),
             "Seats.InactiveDays" => Whole(v, 1, 730, "Inactive days"),
+            "Seats.LowUseInteractions" => Whole(v, 1, 1_000_000, "Low use"),
             "Seats.NewHireDays" => Whole(v, 0, 730, "New-hire days"),
             "Seats.AdHireDateAttribute" => v.Length == 0 || (v.Length <= 64 && char.IsAsciiLetter(v[0]) && v.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
                 ? v : throw new DomainException("The hire-date attribute is an AD attribute name, for example extensionAttribute5, or empty."),
@@ -221,6 +224,7 @@ public sealed record SeatSettings(
             GateBaselineUnassigned = Int(v, "Seats.GateBaselineUnassigned", 0),
             GroupMembersFrom = Integrations.AdGroups.Mode(v.GetValueOrDefault("Seats.GroupMembersFrom")),
             AdDomain = v.GetValueOrDefault("Seats.AdDomain")?.Trim() ?? "",
+            LowUseInteractions = Int(v, "Seats.LowUseInteractions", 10) is var low && low >= 1 ? low : 10,
         };
     }
 

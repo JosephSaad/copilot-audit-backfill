@@ -76,6 +76,15 @@ it.
   anniversary), inactive holders and the month-by-month chart. Ask for a change with **Change the
   reservation**. Name other seat admins for your LOB in the **LOB seat admins** panel (type a name and pick
   it), or end one.
+- **Each week:** a week runs Saturday to Friday, like the weekly Copilot report. From the Monday after it, certify
+  your LOB's week in the **Weekly reservation** panel of its seats page (or on Ownership registry › Weekly
+  reservation, which lists your LOB's weeks). The LOB pays the larger of its peak seats in the week and its
+  reservation, at the weekly rate (the monthly rate times 12, over 52). A certified week never changes; only the
+  Platform Owner reopens one. Your LOB's business owner certifies it too. The months stay on Reservation summary.
+- **People and their use:** the **People in the tracking group** list shows each person's Copilot interactions
+  and active days over the last 4, 13 or 26 whole weeks (pick them above the list), sorts by either, and puts
+  both in the CSV. **Inactive** is a seat with no Copilot use in those weeks; **Low use** is a seat with some use
+  but fewer interactions than Seats.LowUseInteractions (10). Business owners see the same.
 - **Never here:** see other LOBs; give any other role; name yourself; remove yourself when you are the last
   seat admin (name another one first, or ask the business owner). People get or lose a seat through the OIM
   role "<LOB> Copilot license role", not here.

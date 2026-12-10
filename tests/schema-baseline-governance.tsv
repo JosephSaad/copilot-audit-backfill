@@ -1,4 +1,4 @@
-# release 3.9.9
+# release 3.9.10
 # The shape of the Governance Workbench's database (its own, beside the Copilot one) as this release installs it.
 # The next release must stay compatible with it; tests/SchemaCompatibility.ps1 has the rules and the columns.
 # Written by tools/dev/schema/Update-SchemaBaseline.ps1. Do not edit it by hand.
@@ -434,6 +434,27 @@ C	governance	core.SeatSku	U	3	Name	nvarchar(200)	0
 C	governance	core.SeatSku	U	4	Kind	varchar(20)	0	
 C	governance	core.SeatSku	U	5	IsActive	bit	0	D
 C	governance	core.SeatSku	U	6	Notes	nvarchar(1000)	1	
+C	governance	core.SeatWeek	U	1	WeekEnding	date	0	
+C	governance	core.SeatWeek	U	10	AvgSeats	decimal(12,2)	0	
+C	governance	core.SeatWeek	U	11	WeekEndSeats	int	0	
+C	governance	core.SeatWeek	U	12	DaysMeasured	int	0	
+C	governance	core.SeatWeek	U	13	DaysInWeek	int	0	
+C	governance	core.SeatWeek	U	14	ChargeSeats	int	0	
+C	governance	core.SeatWeek	U	15	Rate	decimal(18,4)	0	
+C	governance	core.SeatWeek	U	16	Currency	char(3)	0	
+C	governance	core.SeatWeek	U	17	Charge	decimal(18,2)	0	
+C	governance	core.SeatWeek	U	18	Overage	decimal(18,2)	0	
+C	governance	core.SeatWeek	U	19	Reason	nvarchar(1000)	1	
+C	governance	core.SeatWeek	U	2	RowKey	varchar(40)	0	
+C	governance	core.SeatWeek	U	20	CertifiedByPersonId	int	1	
+C	governance	core.SeatWeek	U	21	CertifiedUtc	datetime2(7)	0	D
+C	governance	core.SeatWeek	U	3	FundingOwnerId	int	1	
+C	governance	core.SeatWeek	U	4	Name	nvarchar(200)	0	
+C	governance	core.SeatWeek	U	5	TrackingGroup	nvarchar(256)	1	
+C	governance	core.SeatWeek	U	6	IsCentralCost	bit	0	D
+C	governance	core.SeatWeek	U	7	Reserved	int	0	
+C	governance	core.SeatWeek	U	8	PeakSeats	int	0	
+C	governance	core.SeatWeek	U	9	LowSeats	int	0	
 C	governance	core.Service	U	1	ServiceId	int	0	I
 C	governance	core.Service	U	10	Audiences	nvarchar(400)	0	
 C	governance	core.Service	U	11	DataClasses	nvarchar(400)	0	
@@ -1351,6 +1372,7 @@ G	governance	app_web	DELETE	core.SeatMonth
 G	governance	app_web	DELETE	core.SeatMonthCertification
 G	governance	app_web	DELETE	core.SeatPeriod
 G	governance	app_web	DELETE	core.SeatReservation
+G	governance	app_web	DELETE	core.SeatWeek
 G	governance	app_web	DELETE	core.WorkloadMeter
 G	governance	app_web	DELETE	intg.CopilotActivity
 G	governance	app_web	DELETE	intg.GroupMember
@@ -1472,6 +1494,7 @@ O	governance	core.SeatReclaim	U
 O	governance	core.SeatReservation	U
 O	governance	core.SeatReservationHistory	U
 O	governance	core.SeatSku	U
+O	governance	core.SeatWeek	U
 O	governance	core.Service	U
 O	governance	core.ServiceHistory	U
 O	governance	core.Workload	U
