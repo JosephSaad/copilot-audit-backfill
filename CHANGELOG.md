@@ -10,8 +10,8 @@ Each line of business sees its own. A line's seat admins, business owner, delega
 now open the seat reports, with only the rows about their line; FinOps, auditors, AI Insights administrators and the
 Platform Owner see every line. Hierarchy audit, Hierarchy mapping, Seat management roles and Sync and freshness are
 the Platform Owner's alone. A line's business owner is changed by that owner or the Platform Owner. The menu is in
-parts, each A to Z. The Agent registry lists far fewer agents that are not on the tracker: only those in a production
-environment or shared with at least 5 people.
+parts, each A to Z. The Agent registry lists fewer agents that are not on the tracker: only those in a production
+environment, shared with at least 5 people, or shared with a group.
 
 **Install over 3.9.3 to 3.9.10** (the change bundle runs from v3.9.3, so it serves all of them):
 1. No database change, on either database. If you are coming from 3.9.9 or earlier, run the steps 3.9.10 lists first.
@@ -47,9 +47,10 @@ environment or shared with at least 5 people.
 - **Agent registry: which agents not on the tracker it lists.** Before, any agent shared with anyone (one person or
   one group) was listed, which filled the registry with personal and development agents. Now one is listed when it is
   in a production environment, or shared by name with at least the people set on Admin › Agent tracker (*People an
-  agent not on the tracker is shared with before it is listed*, 5). A share with a group counts only where *A share
-  with a group counts as enough people* is Yes (No unless changed): the agent workbook says how many groups an agent
-  is shared with, not how many people they hold. The headline notes say which agents are listed.
+  agent not on the tracker is shared with before it is listed*, 5), or shared with a group. A share with a group counts
+  as enough people whatever the group's size, since the agent workbook says how many groups an agent is shared with,
+  not how many people they hold; set *A share with a group counts as enough people* to No to count people by name
+  only. The headline notes say which agents are listed.
 - **Agent registry: a note on the production environments** when the rule is empty (the workbook's in-production flag
   then decides) or names an environment no agent is in.
 
@@ -59,7 +60,8 @@ environment or shared with at least 5 people.
 - Duplicate review of a month certified before 3.9.11 kept no line of business for each person: there a line's own
   viewers get the people whose group list names the line, which misses a person only if the line was renamed since.
 - How many agents the new registry rule lists depends on the client's sharing: not measured on the client's data
-  here. A read-only query for SSMS that counts them under each rule is in the PR.
+  here. An agent shared with a group is listed whatever the group's size (the inventory does not say); where that
+  keeps too many, set *A share with a group counts as enough people* to No. A read-only query for SSMS that counts them under each rule is in the PR.
 - Not tested against the client's directory or groups; tested on the demo data and the test suites.
 
 ## [3.9.10] - 2026-12-09

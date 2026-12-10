@@ -203,7 +203,7 @@ public static class TrackerFields
 public sealed record TrackerRules(
     IReadOnlySet<string> PassValues, string? QualifiedControl, IReadOnlySet<string> ProductionStages, IReadOnlySet<string> ClosedStages,
     IReadOnlySet<string> ExemptCategories, int ReviewMonths, IReadOnlySet<string> ProductionEnvironments, IReadOnlySet<string> ReuseApprovedStatuses,
-    int MinShared = TrackerRules.DefaultMinShared, bool GroupShares = false)
+    int MinShared = TrackerRules.DefaultMinShared, bool GroupShares = TrackerRules.DefaultGroupShares)
 {
     public const string PassValuesSetting = "AgentTrackerPassValues", QualifiedControlSetting = "AgentTrackerQualifiedControl",
         ProductionStagesSetting = "AgentTrackerProductionStages", ClosedStagesSetting = "AgentTrackerClosedStages",
@@ -220,6 +220,12 @@ public sealed record TrackerRules(
     /// <summary>The most people the setting takes.</summary>
     public const int MaxMinShared = 100000;
 
+    /// <summary>
+    /// Whether a share with a group counts as enough people where the setting is missing: yes, since the agent workbook
+    /// says how many groups an agent is shared with but not how many people they hold.
+    /// </summary>
+    public const bool DefaultGroupShares = true;
+
     /// <summary>Whether a yes-or-no setting says yes: Yes, True or 1, whatever the case.</summary>
     public static bool Yes(string? value) => value?.Trim().ToLowerInvariant() is "yes" or "true" or "1";
 
@@ -234,12 +240,13 @@ public sealed record TrackerRules(
         var shared = int.TryParse(V(MinSharedSetting), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n is >= 1 and <= MaxMinShared ? n : DefaultMinShared;
         return new(List(V(PassValuesSetting)), string.IsNullOrWhiteSpace(V(QualifiedControlSetting)) ? null : V(QualifiedControlSetting)!.Trim(),
                    List(V(ProductionStagesSetting)), List(V(ClosedStagesSetting)), List(V(ExemptCategoriesSetting)), months,
-                   List(V(ProductionEnvironmentsSetting)), List(V(ReuseApprovedSetting)), shared, Yes(V(GroupSharesSetting)));
+                   List(V(ProductionEnvironmentsSetting)), List(V(ReuseApprovedSetting)), shared,
+                   string.IsNullOrWhiteSpace(V(GroupSharesSetting)) ? DefaultGroupShares : Yes(V(GroupSharesSetting)));
     }
 
     /// <summary>
     /// Whether the registry lists an agent no tracker row links to: a production copy (<see cref="IsProductionCopy"/>), or
-    /// shared with at least <see cref="MinShared"/> people, or, where the rules say a group share counts, shared with a group.
+    /// shared with at least <see cref="MinShared"/> people, or, unless the rules say a group share does not count, shared with a group.
     /// An agent shared with fewer people, a group alone, or no one is someone's own, not one to onboard. Pure, for the tests.
     /// </summary>
     public bool Matters(TrackerAgent a) => IsProductionCopy(a) || a.ViewerUsers >= MinShared || GroupShares && a.ViewerGroups > 0;

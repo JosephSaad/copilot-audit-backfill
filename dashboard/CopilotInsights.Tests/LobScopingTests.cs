@@ -204,7 +204,7 @@ public class LobScopingTests
 
 /// <summary>
 /// Which agents no tracker row links to the Agent registry lists: one in a production environment, or shared with at
-/// least the people Admin › Agent tracker sets (5 unless changed); a group share counts only where the rules say so.
+/// least the people Admin › Agent tracker sets (5 unless changed), or shared with a group unless the rules say a group does not count.
 /// </summary>
 public class AgentRegistryListedTests
 {
@@ -214,16 +214,21 @@ public class AgentRegistryListedTests
         new() { InventoryAgentId = Guid.NewGuid().ToString(), AgentName = "A", ViewerUsers = people, ViewerGroups = groups, IsShared = people > 0 || groups > 0, Environment = env, InProduction = prod };
 
     [Fact]
-    public void Shared_with_fewer_than_five_people_or_a_group_alone_is_not_listed()
+    public void Shared_with_fewer_than_five_people_and_no_group_is_not_listed()
     {
         var r = Rules();
         Assert.Equal(5, r.MinShared);
-        Assert.False(r.GroupShares);
+        Assert.True(r.GroupShares);                       // a group counts unless the rules say No
         Assert.False(r.Matters(Agent()));
         Assert.False(r.Matters(Agent(people: 1)));
         Assert.False(r.Matters(Agent(people: 4)));
         Assert.True(r.Matters(Agent(people: 5)));
-        Assert.False(r.Matters(Agent(people: 2, groups: 3)));
+        Assert.True(r.Matters(Agent(people: 2, groups: 3)));
+        Assert.True(r.Matters(Agent(groups: 1)));
+        /* With group shares not counting: only the people by name. */
+        var named = Rules((TrackerRules.GroupSharesSetting, "No"));
+        Assert.False(named.Matters(Agent(people: 2, groups: 3)));
+        Assert.True(Rules((TrackerRules.GroupSharesSetting, "")).GroupShares);
         /* A production copy is listed whoever it is shared with. */
         Assert.True(r.Matters(Agent(prod: true)));
     }
@@ -257,7 +262,8 @@ public class AgentRegistryListedTests
     [Fact]
     public void The_page_says_which_agents_it_lists()
     {
-        Assert.Equal("in a production environment or shared with at least 5 people", RegistryModel.ListedWhen(Rules()));
+        Assert.Equal("in a production environment or shared with at least 5 people or a group", RegistryModel.ListedWhen(Rules()));
+        Assert.Equal("in a production environment or shared with at least 5 people", RegistryModel.ListedWhen(Rules((TrackerRules.GroupSharesSetting, "No"))));
         Assert.Equal("in a production environment or shared with at least 1 person or a group",
             RegistryModel.ListedWhen(Rules((TrackerRules.MinSharedSetting, "1"), (TrackerRules.GroupSharesSetting, "Yes"))));
     }
