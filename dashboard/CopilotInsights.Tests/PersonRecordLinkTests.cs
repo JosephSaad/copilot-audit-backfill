@@ -35,9 +35,11 @@ public class PersonRecordLinkTests
         Assert.Equal("&from=2026-10-01&to=2026-10-31", new AdhocScope("manager", "m@contoso.com", false, null, null, new DateTime(2026, 10, 1), new DateTime(2026, 10, 31)).DatesQuery());
         Assert.Equal("&from=2026-10-01", new AdhocScope("manager", "m@contoso.com", false, null, null, new DateTime(2026, 10, 1), null).DatesQuery());
         Assert.Equal("", new AdhocScope("manager", "m@contoso.com", false, null, null, null, null).DatesQuery());
-        /* No dates is all the data: the record is opened over all of it, not the period at the top. */
-        Assert.Contains("PersonRecordCell(name, upn, Scope.From is null && Scope.To is null ? ReportContext.AllData : null, Scope.DatesQuery());",
+        /* No dates is every record, today's too: the record reads every day, not the period's All data, which ends on
+           the last complete day. */
+        Assert.Contains("PersonRecordCell(name, upn, null, Scope.From is null && Scope.To is null ? \"&dates=\" + Compliance.PersonModel.AllDates : Scope.DatesQuery());",
             Source("Pages", "Adhoc", "UserUsage.cs"));
+        Assert.Equal("all", CopilotInsights.Pages.Compliance.PersonModel.AllDates);
     }
 
     [Fact]

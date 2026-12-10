@@ -24,7 +24,7 @@ dashboard (docs\BUILD-FROM-SOURCE.md), or apply the change bundle from 3.9.3 wit
 ### Added
 
 - **From a list to the person.** A name on Ad hoc reporting's User usage opens that person's Person record for the
-  list's dates (all the data where none were given), so the record's figures are the row's. The lists kept for
+  list's dates (every record, today's too, where none were given), so the record's figures are the row's. The lists kept for
   investigations do the same for their period: Compliance's Access to labeled content, Security's Flagged
   interactions and an agent's People who used it. In Copilot Seat Management, a line of business's People in the
   tracking group and its Copilot Studio people lists open it over the weeks chosen, for someone AI Insights knows.

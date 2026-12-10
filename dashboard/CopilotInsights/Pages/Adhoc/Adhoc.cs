@@ -236,8 +236,12 @@ CREATE INDEX IX_people_Key ON #people (UserKey);";
         (dates && _ownDates && Scope.From is { } f ? "&from=" + f.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "") +
         (dates && _ownDates && Scope.To is { } t ? "&to=" + t.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "");
 
-    /// <summary>The viewer's own dates as query values ("&amp;from=...&amp;to=..."), for a link to a page that follows them; empty while the period is in force.</summary>
-    protected string OwnDatesQuery => OwnQuery(true)[("d=" + Ctx.Choice.ToString(CultureInfo.InvariantCulture)).Length..];
+    /// <summary>
+    /// The viewer's own dates as query values ("&amp;from=...&amp;to=..."), for a link to a page that follows them; empty
+    /// while a period of days is in force; "&amp;dates=all" for All data, which the list reads to the latest record.
+    /// </summary>
+    protected string OwnDatesQuery => OwnQuery(true)[("d=" + Ctx.Choice.ToString(CultureInfo.InvariantCulture)).Length..] +
+        (!_ownDates && Scope.From is null && Scope.To is null ? "&dates=" + Compliance.PersonModel.AllDates : "");
 
     /// <summary>The empty first choice of the Period box: the viewer's own dates, beside it, are in force.</summary>
     public const string OwnDatesChoice = "Your own dates";

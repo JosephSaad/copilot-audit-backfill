@@ -387,7 +387,9 @@ public class LeadershipPeopleTweaksTests
     public void Person_details_and_person_record_follow_the_lists_own_dates()
     {
         /* The link: the dates only while they are in force. */
-        Assert.Contains("protected string OwnDatesQuery => OwnQuery(true)[(\"d=\" + Ctx.Choice.ToString(CultureInfo.InvariantCulture)).Length..];", Source("Pages", "Adhoc", "Adhoc.cs"));
+        Assert.Contains("protected string OwnDatesQuery => OwnQuery(true)[(\"d=\" + Ctx.Choice.ToString(CultureInfo.InvariantCulture)).Length..] +", Source("Pages", "Adhoc", "Adhoc.cs"));
+        /* All data reads to the latest record on the list: the link says so, so the details read the same days. */
+        Assert.Contains("(!_ownDates && Scope.From is null && Scope.To is null ? \"&dates=\" + Compliance.PersonModel.AllDates : \"\");", Source("Pages", "Adhoc", "Adhoc.cs"));
         Assert.Contains("(dates && _ownDates && Scope.From is { } f ? \"&from=\"", Source("Pages", "Adhoc", "Adhoc.cs"));
 
         /* The page: from and to in the address, one of them enough; neither, the period. */
@@ -401,6 +403,10 @@ public class LeadershipPeopleTweaksTests
         Assert.Equal(((DateTime?)new DateTime(2026, 10, 1), (DateTime?)new DateTime(2026, 10, 31)),
             (((DateTime?, DateTime?)?)Get(Model<CopilotInsights.Pages.Compliance.PersonModel>("?upn=a%40contoso.com&from=2026-10-01&to=2026-10-31"), "OwnDates"))!.Value);
         Assert.Null(Get(Model<CopilotInsights.Pages.Compliance.PersonModel>("?upn=a%40contoso.com&d=30"), "OwnDates"));
+        /* A list shown with no dates: every day, both ends open, not the period. */
+        Assert.Equal(((DateTime?)null, (DateTime?)null),
+            (((DateTime?, DateTime?)?)Get(Model<CopilotInsights.Pages.Compliance.PersonModel>("?upn=a%40contoso.com&d=0&dates=all"), "OwnDates"))!.Value);
+        Assert.Null(Get(Model<CopilotInsights.Pages.Compliance.PersonModel>("?upn=a%40contoso.com&d=0&dates=some"), "OwnDates"));
 
         var record = Source("Pages", "PeopleReports.cs");
         Assert.Contains("protected (DateTime? From, DateTime? To)? OwnDates =>", record);
