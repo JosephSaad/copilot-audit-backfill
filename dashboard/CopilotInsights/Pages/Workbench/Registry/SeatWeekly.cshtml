@@ -1,0 +1,164 @@
+@page "/workbench/Registry/Seats/Weekly"
+@model Governance.Web.Pages.Registry.SeatWeeklyModel
+@{
+    ViewData["Title"] = "Weekly reservation";
+    var v = Model.View;
+    var cur = v?.Currency ?? "USD";
+    string Money(decimal x) => x.ToString("N2") + " " + cur;
+    string LineMoney(Governance.Application.Seats.SeatWeekLine l, decimal x) => x.ToString("N2") + " " + l.Currency;
+    var lines = Model.Lines;
+    var charged = lines.Where(l => l.Charged).ToList();
+    var open = lines.Where(l => !l.Certified).ToList();
+    var week = v?.WeekEnding.ToString("yyyy-MM-dd");
+}
+<div class="page-head">
+    <div>
+        <div class="crumbs"><a href="/workbench/Registry/Seats">Copilot seats</a></div>
+        <h1>Weekly reservation</h1>
+        <p class="lead">Each line of business's Copilot seats over a Saturday-to-Friday week, the weeks the weekly Copilot report counts, against its reservation. <help>A line of business pays the larger of its peak seats in the week and its reservation, at the weekly rate: the monthly rate a seat times 12, over 52. The overage is the peak above the reservation. From the Monday after the week, each line of business's seat admin or business owner certifies its line, or the Platform Owner certifies every line; a certified line never changes unless the Platform Owner reopens it. The months are built and certified on Reservation summary as before.</help></p>
+    </div>
+    <div class="page-actions">
+        @if (Model.Weeks.Count > 0)
+        {
+            <form method="get" class="btn-row">
+                <label for="week" class="sr-only">Week</label>
+                <select id="week" name="week" data-autosubmit>
+                    @foreach (var w in Model.Weeks) { <option value="@w.ToString("yyyy-MM-dd")" selected="@(v?.WeekEnding == w)">@w.AddDays(-6).ToString("d MMM") to @w.ToString("d MMM yyyy")@(w == Model.Weeks[0] ? " (this week)" : "")</option> }
+                </select>
+                <noscript><button class="btn btn-small" type="submit">Show</button></noscript>
+            </form>
+        }
+        <a class="btn btn-ghost" href="?handler=Csv@(week is null ? "" : "&week=" + week)">Export CSV <help>Every line of business in this week that you see, with its seats, charge, overage and certification.</help></a>
+    </div>
+</div>
+
+@if (v is null)
+{
+    <div class="card empty">No week is tracked yet. Seats are recorded day by day from the tracking start (Seats.TrackingStart).</div>
+}
+else if (!v.Tracked)
+{
+    <div class="alert alert-info" role="note">This week is before the seats were recorded day by day (Seats.TrackingStart).</div>
+}
+else
+{
+    <div class="card mt">
+        <div class="card-head">
+            <h2>@v.WeekStart.ToString("dddd d MMM") to @v.WeekEnding.ToString("dddd d MMM yyyy") @Ui.Pill(lines.Count > 0 && open.Count == 0 ? "CERTIFIED" : "DRAFT") <help>Draft: built from the days measured so far; it changes with each daily read. Certified: frozen as it was. Each line of business is certified on its own.</help></h2>
+        </div>
+        <p>
+            <strong>@v.DaysMeasured of @v.DaysExpected</strong> days measured@(v.Ended ? "" : " so far")
+            @if (v.MissingDays.Count > 0) { <span class="text-bad"> · missing @string.Join(", ", v.MissingDays.Select(d => d.ToString("ddd d MMM")))</span> }
+            · @(lines.Count - open.Count) of @lines.Count lines certified
+            · weekly rate @v.Rate.ToString("N2") @cur a seat
+        </p>
+        @if (!v.CertifyOpen && open.Count > 0) { <p class="small muted">It can be certified from @Governance.Application.Seats.SeatWeeks.CertifyFrom(v.WeekEnding).ToString("dddd d MMMM"), the Monday after the week.</p> }
+        @if (lines.Any(l => l.Certified && (l.Rate != v.Rate || l.Currency != v.Currency)))
+        {
+            <p class="small muted">Certified lines keep the rate and currency they were certified at; the rest are at today's.</p>
+        }
+        @if (v.CertifyOpen && Model.IsPlatformOwner && open.Count > 1)
+        {
+            <form method="post" asp-page-handler="Certify" asp-route-week="@week" class="form-grid mt" data-confirm="Certify every line of this week not certified yet? Their figures will not change after this.">
+                <idem />
+                @if (open.Any(l => l.DaysMeasured < v.DaysExpected))
+                {
+                    <div class="field full"><label for="why-all" class="req">Why certify with days missing <help>@open.Count(l => l.DaysMeasured < v.DaysExpected) of the lines were measured on fewer than @v.DaysExpected days. Recorded with the certification and in the audit trail.</help></label><input id="why-all" name="reason" maxlength="1000" required /></div>
+                }
+                <div><button class="btn btn-ok" type="submit">Certify every line (@open.Count)</button></div>
+            </form>
+        }
+    </div>
+
+    <div class="grid grid-4 mt">
+        <div class="stat"><div class="stat-label">Charged to lines of business <help>Each line's larger of its peak seats in the week and its reservation, at the weekly rate. Central cost and No LOB are charged to nobody.</help></div><div class="stat-value">@Money(charged.Sum(l => l.Charge))</div><div class="stat-note">@Ui.Num(charged.Sum(l => l.ChargeSeats)) seats</div></div>
+        <div class="stat"><div class="stat-label">Overage this week <help>What the peaks added above the reservations, at the weekly rate.</help></div><div class="stat-value @(charged.Sum(l => l.Overage) > 0 ? "text-bad" : "")">@Money(charged.Sum(l => l.Overage))</div><div class="stat-note">@charged.Count(l => l.Overage > 0) over their reservation</div></div>
+        <div class="stat"><div class="stat-label">Reserved <help>The reservations in effect on the Friday (today for the week in progress).</help></div><div class="stat-value">@Ui.Num(charged.Sum(l => l.Reserved))</div><div class="stat-note">seats</div></div>
+        <div class="stat"><div class="stat-label">Certified <help>Lines of business whose week is certified, of those you see.</help></div><div class="stat-value">@(lines.Count - open.Count) of @lines.Count</div><div class="stat-note">@(open.Count == 0 ? "all certified" : $"{open.Count} still a draft")</div></div>
+    </div>
+
+    <div class="card mt">
+        <div class="table-wrap">
+            <table class="stack resv sortable">
+                <thead><tr>
+                    <partial name="_Th" model='("", "Line of business", "Opens its seats page.")' />
+                    <partial name="_Th" model='("", "Reserved", "The reservation in effect on the Friday (today for the week in progress).")' />
+                    <partial name="_Th" model='("", "Peak", "The most seats on any day measured in the week.")' />
+                    <partial name="_Th" model='("", "Low", "The fewest seats on any day measured in the week.")' />
+                    <partial name="_Th" model='("", "Average", "The average over the days measured.")' />
+                    <partial name="_Th" model='("", "Week-end", "Seats on the last day measured in the week.")' />
+                    <partial name="_Th" model='("", "Charged seats", "The larger of the peak and the reservation.")' />
+                    <partial name="_Th" model='("", "Weekly charge", "Charged seats at the weekly rate. Red: the peak went over the reservation; green: under; yellow: exactly at it.")' />
+                    <partial name="_Th" model='("", "Overage", "The peak above the reservation, at the weekly rate.")' />
+                    <partial name="_Th" model='("", "Days", "Days measured for this line.")' />
+                    <partial name="_Th" model='("", "Certified", "Who certified the line and when, or Draft.")' />
+                </tr></thead>
+                <tbody>
+                @if (lines.Count == 0) { <tr><td colspan="11" class="muted">No line of business you see has figures this week.</td></tr> }
+                @foreach (var l in lines)
+                {
+                    var state = !l.Charged ? "" : l.PeakSeats > l.Reserved ? "cost-over" : l.PeakSeats < l.Reserved ? "cost-under" : "cost-even";
+                    <tr class="@(l.IsNoLob ? "row-warn sort-last" : "")">
+                        <td data-label="Line of business">@if (l.PublicId is Guid g) { <a href="/workbench/Registry/Seats/@g">@l.Name</a> } else if (l.IsNoLob) { <a href="/workbench/Registry/Seats?show=nolob#nolob">No LOB</a> } else { @l.Name }
+                            @if (l.IsCentralCost) { <span class="pill">Central cost</span> }
+                            @if (l.TrackingGroup is not null) { <div class="small muted mono">@l.TrackingGroup</div> }</td>
+                        <td data-label="Reserved" class="num">@(l.IsNoLob ? "" : Ui.Num(l.Reserved))</td>
+                        <td data-label="Peak" class="num"><strong>@Ui.Num(l.PeakSeats)</strong></td>
+                        <td data-label="Low" class="num">@Ui.Num(l.LowSeats)</td>
+                        <td data-label="Average" class="num">@l.AvgSeats.ToString("N1")</td>
+                        <td data-label="Week-end" class="num">@Ui.Num(l.WeekEndSeats)</td>
+                        <td data-label="Charged seats" class="num">@(l.Charged ? Ui.Num(l.ChargeSeats) : "")</td>
+                        <td data-label="Weekly charge" class="num @state">@if (l.Charged) { <strong>@LineMoney(l, l.Charge)</strong> } else { <span class="small muted">@(l.IsNoLob ? "charged to nobody" : "central cost") · @LineMoney(l, l.Cost())</span> }
+                            @if (l.Certified && l.Rate != v.Rate) { <div class="small muted">at @l.Rate.ToString("N2") a seat</div> }</td>
+                        <td data-label="Overage" class="num @(l.Overage > 0 ? "text-bad" : "")">@(l.Charged ? LineMoney(l, l.Overage) : "")</td>
+                        <td data-label="Days" class="num">@l.DaysMeasured</td>
+                        <td data-label="Certified">
+                            @if (l.Certified)
+                            {
+                                @Ui.Pill("CERTIFIED") <div class="small muted">@(l.CertifiedByName ?? "someone"), @Ui.Local(l.CertifiedUtc)@(l.Reason is null ? "" : ": " + l.Reason)</div>
+                                @if (Model.IsPlatformOwner)
+                                {
+                                    <details class="more"><summary>Reopen</summary>
+                                        <form method="post" asp-page-handler="Reopen" asp-route-week="@week" asp-route-line="@l.RowKey" class="form-grid mt">
+                                            <idem />
+                                            <div class="field full"><label for="rw-@l.RowKey" class="req">Why reopen it <help>The line is built from its days again until it is certified again. Recorded in the audit trail.</help></label><input id="rw-@l.RowKey" name="reason" maxlength="1000" required /></div>
+                                            <div><button class="btn btn-small" type="submit">Reopen</button></div>
+                                        </form>
+                                    </details>
+                                }
+                            }
+                            else if (v.CertifyOpen && Model.CanCertify(l))
+                            {
+                                <form method="post" asp-page-handler="Certify" asp-route-week="@week" asp-route-line="@l.RowKey" class="form-grid" data-confirm="Certify @l.Name for this week? Its figures will not change after this.">
+                                    <idem />
+                                    @if (l.DaysMeasured < v.DaysExpected)
+                                    {
+                                        <div class="field full"><label for="why-@l.RowKey" class="req">Why certify with days missing <help>Only @l.DaysMeasured of @v.DaysExpected days were measured for this line. Recorded with the certification and in the audit trail.</help></label><input id="why-@l.RowKey" name="reason" maxlength="1000" required /></div>
+                                    }
+                                    <div><button class="btn btn-small btn-ok" type="submit">Certify</button></div>
+                                </form>
+                            }
+                            else { @Ui.Pill("DRAFT") }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+                @if (charged.Count > 1)
+                {
+                    <tfoot><tr>
+                        <th scope="row">Total charged</th>
+                        <td class="num">@Ui.Num(charged.Sum(l => l.Reserved))</td>
+                        <td class="num">@Ui.Num(charged.Sum(l => l.PeakSeats))</td>
+                        <td class="num">@Ui.Num(charged.Sum(l => l.LowSeats))</td>
+                        <td class="num">@charged.Sum(l => l.AvgSeats).ToString("N1")</td>
+                        <td class="num">@Ui.Num(charged.Sum(l => l.WeekEndSeats))</td>
+                        <td class="num">@Ui.Num(charged.Sum(l => l.ChargeSeats))</td>
+                        <td class="num">@Money(charged.Sum(l => l.Charge))</td>
+                        <td class="num">@Money(charged.Sum(l => l.Overage))</td>
+                        <td></td><td></td>
+                    </tr></tfoot>
+                }
+            </table>
+        </div>
+    </div>
+}

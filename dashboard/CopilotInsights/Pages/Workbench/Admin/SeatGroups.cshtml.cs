@@ -25,6 +25,8 @@ public class SeatGroupsModel(SeatQueries seats, SeatCommands commands, RegistryQ
     public IReadOnlyList<SettingRow> Settings { get; private set; } = Array.Empty<SettingRow>();
     public IReadOnlyList<Option> Lobs { get; private set; } = Array.Empty<Option>();
     public SeatGroupRow? Editing { get; private set; }
+    /// <summary>The job server's last read of the Microsoft groups for reporting, which the seat read does not read.</summary>
+    public IReadOnlyList<MicrosoftGroupReads.Read> MicrosoftReads { get; private set; } = Array.Empty<MicrosoftGroupReads.Read>();
     public bool CanEdit => Principal.Can(Permissions.AdminConfigure) || Principal.Can(Permissions.RegistryEdit);
 
     /* The page a part at a time. "First reservations" is offered while there is something to start from, and to the form
@@ -90,6 +92,12 @@ public class SeatGroupsModel(SeatQueries seats, SeatCommands commands, RegistryQ
             Groups = await seats.GroupsAsync();
             Lobs = await registry.FundingOwnerOptionsAsync();
             if (EditId is Guid g) Editing = Groups.FirstOrDefault(x => x.PublicId == g);
+            if (Groups.Any(x => x.Purpose == MicrosoftGroupReads.Purpose))
+            {
+                /* The list stands without them: those rows then say they are not read yet. */
+                try { MicrosoftReads = await MicrosoftGroupReads.AllAsync(insights); }
+                catch (Exception ex) { CopilotInsights.Infrastructure.Incident.Note(Log, ex, "reading the job server's read of the Microsoft groups for reporting"); }
+            }
         }
         if (OnTab("skus")) Skus = await seats.SkusAsync();
         if (OnTab("settings")) Settings = await seats.SeatSettingRowsAsync();
@@ -150,7 +158,9 @@ public class SeatGroupsModel(SeatQueries seats, SeatCommands commands, RegistryQ
 
     public Task<IActionResult> OnPostSaveAsync(Guid? id, string displayName, string purpose, int? fundingOwnerId, string? oimRoleName, string source, bool purposeConfirmed, string? notes, Guid? entraGroupId)
         => Act(() => commands.SaveGroupAsync(Idem, id, new SeatGroupInput(displayName, purpose, fundingOwnerId, oimRoleName, source, purposeConfirmed, notes, entraGroupId)),
-            id is null ? "Group added. The next license read finds it in Entra by name." : "Group mapping changed. The old mapping is kept in history.", () => Back());
+            id is not null ? "Group mapping changed. The old mapping is kept in history."
+            : purpose == MicrosoftGroupReads.Purpose ? "Group added. The job server reads its members from Entra in tonight's run; Ad hoc reporting lists it after that."
+            : entraGroupId is null ? "Group added. The next license read finds it in Entra by name." : "Group added. The next license read finds it in Entra by its object ID.", () => Back());
 
     public Task<IActionResult> OnPostEndAsync(Guid id) => Act(() => commands.EndGroupAsync(Idem, id), "Group mapping ended.");
 

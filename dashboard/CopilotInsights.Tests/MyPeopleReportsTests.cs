@@ -208,7 +208,7 @@ public class MyPeopleReportsTests
         var adhoc = Source("Pages", "Adhoc", "Adhoc.cs");
         var form = adhoc[adhoc.IndexOf("string OwnForm()", StringComparison.Ordinal)..adhoc.IndexOf("string Form(Dictionary<string, string> lobs", StringComparison.Ordinal)];
         Assert.Contains("ReportContext.DayChoices.Select(d => (d.ToString(CultureInfo.InvariantCulture), ReportContext.ChoiceLabel(d)))", form);
-        Assert.Contains("Select(\"d\", \"Period\", periods, _ownDates ? \"\" : Ctx.Choice.ToString(CultureInfo.InvariantCulture))", form);
+        Assert.Contains("Select(\"d\", \"Period\", periods, _ownDates ? \"\" : Ctx.Choice.ToString(CultureInfo.InvariantCulture), tipBeside: true)", form);
         Assert.Contains("Input(\"from\", \"From\",", form);
         Assert.Contains("Input(\"to\", \"To\",", form);
         Assert.Contains("Clear the dates and use the period", form);

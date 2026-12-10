@@ -143,6 +143,71 @@
     }
 </div>
 
+<div class="card mt" id="weekly">
+    <div class="card-head">
+        <h2>Weekly reservation <help>This line of business's seats each Saturday-to-Friday week, against the same reservation: it pays the larger of its peak in the week and its reservation, at the weekly rate (the monthly rate times 12, over 52). From the Monday after a week, its seat admins and business owners certify it here, or the Platform Owner certifies it; certified, it never changes. Every line of business's weeks are on Weekly reservation.</help></h2>
+        <a class="btn btn-small btn-ghost" href="/workbench/Registry/Seats/Weekly">Every line of business</a>
+    </div>
+    @if (Model.WeeksNote is not null) { <p class="small muted">The weeks could not be built: @Model.WeeksNote</p> }
+    else if (Model.Weeks.Count == 0 || Model.Weeks.All(w => !w.Week.Tracked)) { <p class="muted">No week is tracked yet: seats are recorded day by day from the tracking start (Seats.TrackingStart).</p> }
+    else
+    {
+        <div class="table-wrap">
+            <table class="stack">
+                <thead><tr>
+                    <partial name="_Th" model='("", "Week", "Saturday to Friday, as the weekly Copilot report counts weeks.")' />
+                    <partial name="_Th" model='("", "Reserved", "The reservation in effect on the Friday (today for the week in progress).")' />
+                    <partial name="_Th" model='("", "Peak", "The most seats on any day measured in the week.")' />
+                    <partial name="_Th" model='("", "Week-end", "Seats on the last day measured in the week.")' />
+                    <partial name="_Th" model='("", "Charged seats", "The larger of the peak and the reservation.")' />
+                    <partial name="_Th" model='("", "Weekly charge", "Charged seats at the weekly rate.")' />
+                    <partial name="_Th" model='("", "Overage", "The peak above the reservation, at the weekly rate.")' />
+                    <partial name="_Th" model='("", "Certified", "Who certified the week and when; Certify once the week is over, from the Monday after it.")' />
+                </tr></thead>
+                <tbody>
+                @foreach (var (wk, l) in Model.Weeks.Where(x => x.Week.Tracked))
+                {
+                    string WMoney(decimal x) => x.ToString("N2") + " " + (l?.Currency ?? wk.Currency);
+                    var wtext = wk.WeekEnding.ToString("yyyy-MM-dd");
+                    <tr>
+                        <td data-label="Week"><a href="/workbench/Registry/Seats/Weekly?week=@wtext">@wk.WeekStart.ToString("d MMM") to @wk.WeekEnding.ToString("d MMM yyyy")</a>@if (!wk.Ended) { <span class="pill">In progress</span> }</td>
+                        @if (l is null)
+                        {
+                            <td data-label="Reserved" class="num"></td><td data-label="Peak" class="num"></td><td data-label="Week-end" class="num"></td><td data-label="Charged seats" class="num"></td>
+                            <td data-label="Weekly charge" class="num"></td><td data-label="Overage" class="num"></td><td data-label="Certified" class="muted">No figures this week</td>
+                        }
+                        else
+                        {
+                            <td data-label="Reserved" class="num">@Ui.Num(l.Reserved)</td>
+                            <td data-label="Peak" class="num"><strong>@Ui.Num(l.PeakSeats)</strong></td>
+                            <td data-label="Week-end" class="num">@Ui.Num(l.WeekEndSeats)</td>
+                            <td data-label="Charged seats" class="num">@(l.Charged ? Ui.Num(l.ChargeSeats) : "")</td>
+                            <td data-label="Weekly charge" class="num">@(l.Charged ? WMoney(l.Charge) : "central cost")</td>
+                            <td data-label="Overage" class="num @(l.Overage > 0 ? "text-bad" : "")">@(l.Charged ? WMoney(l.Overage) : "")</td>
+                            <td data-label="Certified">
+                                @if (l.Certified) { @Ui.Pill("CERTIFIED") <div class="small muted">@(l.CertifiedByName ?? "someone"), @Ui.Local(l.CertifiedUtc)</div> }
+                                else if (wk.CertifyOpen && Model.CanCertifyWeek)
+                                {
+                                    <form method="post" asp-page-handler="CertifyWeek" asp-route-id="@d.PublicId" asp-route-week="@wtext" class="form-grid" data-confirm="Certify @d.LobName for the week to @wk.WeekEnding.ToString("d MMM")? Its figures will not change after this.">
+                                        <idem />
+                                        @if (l.DaysMeasured < wk.DaysExpected)
+                                        {
+                                            <div class="field full"><label for="ww-@wtext" class="req">Why certify with days missing <help>Only @l.DaysMeasured of @wk.DaysExpected days were measured. Recorded with the certification and in the audit trail.</help></label><input id="ww-@wtext" name="reason" maxlength="1000" required /></div>
+                                        }
+                                        <div><button class="btn btn-small btn-ok" type="submit">Certify</button></div>
+                                    </form>
+                                }
+                                else { @Ui.Pill("DRAFT") @if (wk.Ended && !wk.CertifyOpen) { <div class="small muted">from @Governance.Application.Seats.SeatWeeks.CertifyFrom(wk.WeekEnding).ToString("ddd d MMM")</div> } }
+                            </td>
+                        }
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
 @if (d.Findings.Count > 0)
 {
     <div class="card mt">
@@ -285,14 +350,41 @@
 
 <div class="card mt">
     <div class="card-head">
-        <h2>People in the tracking group <help>Everyone the tracking group lists, with their seat and its state. A person in the group without a seat may be waiting for provisioning, or the license may have failed.</help></h2>
+        <h2>People in the tracking group <help>Everyone the tracking group lists, with their seat and its state, and their Copilot use in the weeks chosen from AI Insights. A person in the group without a seat may be waiting for provisioning, or the license may have failed.</help></h2>
+        @{
+            var list = Model.HolderFilter is "inactive" or "low" or "noseat" or "all" ? Model.HolderFilter : "seat";
+            var (pfrom, pto) = Model.UsePeriod;
+            string ListTip(string key) => key switch
+            {
+                "inactive" => $"With a seat and no Copilot use from {pfrom:d MMM} to {pto:d MMM}: no interaction in AI Insights, and no activity in the usage report.",
+                "low" => $"With a seat and some Copilot use, but fewer than {Model.LowUse:N0} interactions from {pfrom:d MMM} to {pto:d MMM} (Seats.LowUseInteractions, on Seat groups' settings).",
+                "noseat" => "In the tracking group without an active seat.",
+                "all" => "Everyone in the tracking group.",
+                _ => "In the tracking group with an active seat.",
+            };
+        }
         <nav class="btn-row" aria-label="Filter people">
-            <a class="btn btn-small @(Model.HolderFilter is null or "seat" ? "" : "btn-ghost")" href="?holders=seat#people">With a seat</a>
-            <a class="btn btn-small @(Model.HolderFilter == "inactive" ? "" : "btn-ghost")" href="?holders=inactive#people">Inactive</a>
-            <a class="btn btn-small @(Model.HolderFilter == "noseat" ? "" : "btn-ghost")" href="?holders=noseat#people">No seat</a>
-            <a class="btn btn-small @(Model.HolderFilter == "all" ? "" : "btn-ghost")" href="?holders=all#people">Everyone</a>
+            @foreach (var (key, label) in Governance.Web.Pages.Registry.SeatLobModel.Lists)
+            {
+                <a class="btn btn-small @(list == key ? "" : "btn-ghost")" href="?holders=@key&weeks=@Model.UseWeeks#people" title="@ListTip(key)">@label</a>
+            }
         </nav>
     </div>
+    <nav class="btn-row mt" aria-label="Weeks of use">
+        <span class="small muted">Use over <help>The whole Saturday-to-Friday weeks the interactions, active days, Inactive and Low use are counted over, ending on the last Friday.</help></span>
+        @foreach (var w in SeatStudio.PeriodWeeks)
+        {
+            <a class="btn btn-small @(Model.UseWeeks == w ? "" : "btn-ghost")" href="?holders=@list&weeks=@w#people">@w weeks</a>
+        }
+        <span class="small muted">@pfrom.ToString("d MMM") to @pto.ToString("d MMM yyyy") · @ListTip(list)</span>
+    </nav>
+    @if (Model.UsageNote is not null) { <p class="small muted">The Copilot use could not be read: @Model.UsageNote</p> }
+    else if (!Model.UsageCovered) { <p class="small muted">AI Insights holds no Copilot use for these weeks yet, so the use columns are empty and Low use lists nobody; Inactive goes by the usage report alone.</p> }
+    else
+    {
+        if (Model.UsageTo < pto) { <p class="small muted">AI Insights' records reach the week to @Model.UsageTo.Value.ToString("d MMM"): later use is not counted yet.</p> }
+        if (Model.NotInInsights > 0) { <p class="small muted">@Ui.Num(Model.NotInInsights) seat holder@(Model.NotInInsights == 1 ? " is" : "s are") not in AI Insights' records (their sign-in was not found), so their use is not counted and they are never under Low use. <help>AI Insights knows a person once Copilot's audit records them. A sign-in that differs between the seat read and AI Insights' directory is not matched either.</help></p> }
+    }
     <div class="table-wrap" id="people">
         <table class="stack">
             <thead><tr>
@@ -300,9 +392,11 @@
                 <partial name="_Th" model='("seat", "Seat", "Whether the person holds an active Copilot add-on seat.")' />
                 <partial name="_Th" model='("state", "License state", "From Microsoft 365. An error such as not enough licenses or a missing usage location means the person has no working seat.")' />
                 <partial name="_Th" model='("last", "Last Copilot use", "From the Copilot usage report.")' />
+                <partial name="_Th" model='("n", "Interactions", "Copilot interactions in the weeks chosen, from AI Insights.")' />
+                <partial name="_Th" model='("days", "Active days", "Days with at least one Copilot interaction in the weeks chosen, from AI Insights.")' />
             </tr></thead>
             <tbody>
-            @if (holders.Count == 0) { <tr><td colspan="4" class="muted">Nobody in this list.</td></tr> }
+            @if (holders.Count == 0) { <tr><td colspan="6" class="muted">Nobody in this list.</td></tr> }
             @foreach (var h in holders)
             {
                 <tr>
@@ -310,6 +404,16 @@
                     <td data-label="Seat">@(h.HasSeat ? (h.Direct ? "Yes, assigned directly" : "Yes") : "No")</td>
                     <td data-label="License state">@(h.State ?? "")@if (h.Error is not null) { <span class="pill pill-bad">@Ui.Words(h.Error)</span> }</td>
                     <td data-label="Last Copilot use">@(h.LastActivityDate is null ? (h.HasSeat ? "None reported" : "") : Ui.Date(h.LastActivityDate))</td>
+                    @if (Model.UsageCovered && Model.UseOf(h) is SeatUsage.Use u)
+                    {
+                        <td data-label="Interactions" class="num">@Ui.Num(u.Interactions)</td>
+                        <td data-label="Active days" class="num">@Ui.Num(u.ActiveDays)</td>
+                    }
+                    else
+                    {
+                        <td data-label="Interactions" class="num">@if (Model.UsageCovered) { <span class="small muted" title="AI Insights has no record of this sign-in, so the use is not counted.">Not in AI Insights</span> }</td>
+                        <td data-label="Active days" class="num"></td>
+                    }
                 </tr>
             }
             </tbody>
@@ -320,6 +424,6 @@
         <span>@Model.HolderTotal.ToString("N0") @(Model.HolderTotal == 1 ? "person" : "people") · page @Model.HolderPageNo of @Model.HolderPages</span>
         @if (Model.HolderPageNo > 1) { <a class="btn btn-small btn-ghost" href="@Ui.PageHref(req, Model.HolderPageNo - 1)#people">Previous</a> }
         @if (Model.HolderPageNo < Model.HolderPages) { <a class="btn btn-small btn-ghost" href="@Ui.PageHref(req, Model.HolderPageNo + 1)#people">Next</a> }
-        <a class="btn btn-small btn-ghost" href="@Ui.CsvHref(req)">Export CSV <help>Every person in this list, all pages, with their seat, license state and last Copilot use.</help></a>
+        <a class="btn btn-small btn-ghost" href="@Ui.CsvHref(req)">Export CSV <help>Every person in this list, all pages, with their seat, license state, last Copilot use, and their interactions and active days in the weeks chosen.</help></a>
     </div>
 </div>

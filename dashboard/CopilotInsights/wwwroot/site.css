@@ -464,11 +464,13 @@ form.admin label { max-width: 100%; min-width: 0; }
 form.admin .field-grid { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; align-items: end; }   /* end: a label on two lines still leaves its box level with the one beside it */
 form.admin .field-grid input { width: 100%; box-sizing: border-box; }
 @media (max-width: 640px) { form.admin .field-grid { grid-template-columns: minmax(0, 1fr); } }
-form.admin > .or { align-self: center; font-size: 12px; color: var(--muted); }   /* "or" between two ways of giving one thing (a period, or two dates), level with their boxes */
+form.admin > .or { align-self: flex-end; line-height: 30px; font-size: 12px; color: var(--muted); }   /* "or" between two ways of giving one thing (a period, or two dates), level with the middle of their boxes */
 form.admin label.check { flex-direction: row; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); padding-bottom: 5px; }   /* A tick box with its words beside it */
 td .grant.all { margin-right: 0; }
 form.admin select { max-width: 100%; min-width: 0; }
 form.admin input, form.admin select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 4px 8px; }
+/* One height for a row's boxes: a date box drew 2px taller than a choice or a text box beside it, so their labels stood unevenly. */
+form.admin select, form.admin input:is([type=text], [type=date], [type=number], [type=search], [type=email], [type=url], :not([type])) { box-sizing: border-box; min-height: 30px; }
 /* A heading or a paragraph inside a form takes a line to itself, above the fields it is about (it sat beside them). */
 form.admin > h3, form.admin > p, form.admin > ul { flex: 0 0 100%; margin: 0; }
 .panel form.admin > p { max-width: none; box-sizing: border-box; padding-right: max(0px, calc(100% - 660px)); }   /* the whole line, the text at its usual measure */

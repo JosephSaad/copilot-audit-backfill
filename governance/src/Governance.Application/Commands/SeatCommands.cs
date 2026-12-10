@@ -231,6 +231,63 @@ public sealed class SeatCommands(CommandRunner run, IClock clock, OutboxWriter o
             return view.Month.ToString("yyyy-MM");
         });
 
+    /// <summary>The roles that certify their own line of business's week: its seat admins and business owners.</summary>
+    public static readonly string[] WeekCertifierRoles = { SeatAccess.LobSeatAdmin, Roles.LobBusinessOwner, Roles.SharedServiceOwner };
+
+    /// <summary>
+    /// Certifies an ended Saturday-to-Friday week, from the Monday after it: one line (FO:id, by that line of business's
+    /// seat admin or business owner, or the Platform Owner; NOLOB by the Platform Owner), or with no line every line not
+    /// yet certified (the Platform Owner). Each line's figures are frozen as they stand. With days not measured, a reason
+    /// is needed. Returns how many lines were certified.
+    /// </summary>
+    public Task<string?> CertifySeatWeekAsync(Guid idem, DateTime weekEnding, string? rowKey, string? reason)
+        => run.RunAsync(idem, "seat.week.certify", async uow =>
+        {
+            var key = rowKey is null ? null : SeatWeeks.RowKey(rowKey) ?? throw new DomainException("That line was not found.");
+            var platform = await IsPlatformOwnerAsync(uow);
+            if (key is null && !platform) throw new DomainException("Only the Platform Owner certifies every line of a week at once.");
+            if (key == SeatMonths.NoLobKey && !platform) throw new DomainException("Only the Platform Owner certifies the seats no line of business claims.");
+            if (key is not null && key != SeatMonths.NoLobKey && !platform)
+            {
+                var fo = int.Parse(key.AsSpan(3), System.Globalization.CultureInfo.InvariantCulture);
+                var mine = (await MyRolesAsync(uow, fo)).ToHashSet();
+                if (!WeekCertifierRoles.Any(mine.Contains)) throw new DomainException("A line of business's seat admin or business owner, or the Platform Owner, certifies its week.");
+            }
+            var view = await SeatWeeks.WeekAsync(uow, weekEnding, clock.UtcNow, await SeatSettings.LoadAsync(uow));
+            var label = $"the week {view.WeekStart:d MMM} to {view.WeekEnding:d MMM yyyy}";
+            if (!view.Tracked) throw new DomainException($"{char.ToUpperInvariant(label[0])}{label[1..]} is before the seats were tracked day by day (Seats.TrackingStart).");
+            if (!view.CertifyOpen) throw new DomainException($"{char.ToUpperInvariant(label[0])}{label[1..]} can be certified from {SeatWeeks.CertifyFrom(view.WeekEnding):dddd d MMMM}.");
+            var lines = view.Lines.Where(l => !l.Certified && (key is null || l.RowKey == key)).ToList();
+            if (lines.Count == 0) throw new DomainException(key is null ? $"Every line of {label} is already certified." : $"That line of {label} is already certified, or has no figures.");
+            var why = CommandRunner.TrimN(reason, 1000);
+            if (lines.Any(l => l.DaysMeasured < view.DaysExpected) && (why is null || why.Trim().Length < 5))
+                throw new DomainException($"Only {lines.Min(l => l.DaysMeasured)} of {view.DaysExpected} days were measured. Say why the week can be certified anyway.");
+            foreach (var l in lines) await SeatWeeks.FreezeAsync(uow, view, l, Me.PersonId, why);
+            await run.AuditAsync(uow, "seat.week.certify", "SeatWeek", view.WeekEnding.ToString("yyyy-MM-dd"),
+                $"{string.Join(", ", lines.Select(l => l.Name))}: charged {lines.Where(l => l.Charged).Sum(l => l.Charge):N2} {view.Currency} at {view.Rate:N4} a seat{(why is null ? "" : "; " + why)}");
+            return lines.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        });
+
+    /// <summary>Reopens a certified week (the Platform Owner, with a reason): one line, or every line; built from its days again.</summary>
+    public Task<string?> ReopenSeatWeekAsync(Guid idem, DateTime weekEnding, string? rowKey, string? reason)
+        => run.RunAsync(idem, "seat.week.reopen", async uow =>
+        {
+            if (!await IsPlatformOwnerAsync(uow)) throw new DomainException("Only the Platform Owner reopens a certified week.");
+            var why = CommandRunner.TrimN(reason, 1000);
+            if (why is null || why.Trim().Length < 5) throw new DomainException("Say why the week is reopened: it is kept in the audit trail.");
+            var key = rowKey is null ? null : SeatWeeks.RowKey(rowKey) ?? throw new DomainException("That line was not found.");
+            var w = SeatWeeks.WeekEnding(weekEnding);
+            var n = await uow.ExecuteAsync("DELETE core.SeatWeek WHERE WeekEnding = @w AND (@key IS NULL OR RowKey = @key);", new { w, key });
+            if (n == 0) throw new DomainException($"The week to {w:d MMMM yyyy} has no certified line{(key is null ? "" : " of that line of business")}.");
+            await run.AuditAsync(uow, "seat.week.reopen", "SeatWeek", w.ToString("yyyy-MM-dd"), $"{key ?? "every line"}: {why}");
+            return n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        });
+
+    private async Task<bool> IsPlatformOwnerAsync(Uow uow)
+        => (await uow.QueryAsync<string>(
+            "SELECT RoleCode FROM sec.RoleAssignment WHERE PersonId = @me AND RoleCode = 'PLATFORM_OWNER' AND ScopeType = 'TENANT' AND EffectiveFrom <= @today AND (EffectiveTo IS NULL OR EffectiveTo >= @today)",
+            new { me = Me.PersonId, today = Today })).Any();
+
     /// <summary>
     /// Adds or changes a period (the Platform Owner or FinOps): whole months, never overlapping another period. A period
     /// with certified months keeps them: its new start and end must still hold every certified month it had.

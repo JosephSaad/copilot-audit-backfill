@@ -209,6 +209,22 @@ public static class SeatMonths
         var end = month.AddMonths(1).AddDays(-1);
         var to = end < today ? end : today;
         var rate = s.RatePerSeatMonth;
+        var (lines, measured, purchased) = await LinesAsync(uow, from, to, rate);
+        var missing = new List<DateTime>();
+        for (var d = from; d <= to; d = d.AddDays(1)) if (!measured.Contains(d)) missing.Add(d);
+        return new SeatMonthView
+        {
+            Month = month, Status = "DRAFT", DaysMeasured = measured.Count, DaysExpected = to < from ? 0 : (int)(to - from).TotalDays + 1, MissingDays = missing,
+            Rate = rate, Currency = s.Currency, Purchased = purchased, Ended = end < today, Lines = lines,
+        };
+    }
+
+    /// <summary>
+    /// The lines of the days from <paramref name="from"/> to <paramref name="to"/>, each at <paramref name="rate"/>: a
+    /// month's, or a week's at the weekly rate. With the days the tenant was measured and the licenses bought.
+    /// </summary>
+    internal static async Task<(List<SeatMonthLine> Lines, HashSet<DateTime> Measured, int? Purchased)> LinesAsync(Uow uow, DateTime from, DateTime to, decimal rate)
+    {
         var days = (await uow.QueryAsync<DayRow>(
             """
             SELECT d.RowKey, MAX(d.FundingOwnerId) AS FundingOwnerId, MAX(d.Seats) AS Peak, MIN(d.Seats) AS Low, AVG(CAST(d.Seats AS decimal(12,2))) AS Avg,
@@ -239,14 +255,7 @@ public static class SeatMonths
             lines.Add(Line(LobKey(lob.FundingOwnerId), lob.FundingOwnerId, lob.PublicId, lob.Name, lob.TrackingGroup, lob.IsCentralCost, reserved.GetValueOrDefault(lob.FundingOwnerId), d, rate));
         }
         if (days.GetValueOrDefault(NoLobKey) is { } nl) lines.Add(Line(NoLobKey, null, null, "No LOB", null, false, 0, nl, rate));
-        var missing = new List<DateTime>();
-        for (var d = from; d <= to; d = d.AddDays(1)) if (!measured.Contains(d)) missing.Add(d);
-        return new SeatMonthView
-        {
-            Month = month, Status = "DRAFT", DaysMeasured = measured.Count, DaysExpected = to < from ? 0 : (int)(to - from).TotalDays + 1, MissingDays = missing,
-            Rate = rate, Currency = s.Currency, Purchased = purchased, Ended = end < today,
-            Lines = lines.OrderBy(l => l.IsNoLob ? 1 : 0).ThenBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase).ToList(),
-        };
+        return (lines.OrderBy(l => l.IsNoLob ? 1 : 0).ThenBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), measured, purchased);
     }
 
     /// <summary>One line's month: charged lines pay the larger of the peak and the reservation; the overage is the peak above it. Pure, for the tests.</summary>

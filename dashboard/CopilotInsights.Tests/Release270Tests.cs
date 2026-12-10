@@ -110,7 +110,8 @@ public class UsabilityAndPurviewTests
         Assert.StartsWith("What one unit costs a month", tips["price"]);   // this page's own meaning of price
         Assert.StartsWith("What one seat costs a month under this agreement", CopilotInsights.Infrastructure.FieldTips.For("/forecasting/budget", [])["price"]);
         /* After the field: a label's clicks go to its first control, which an icon before it would take. */
-        Assert.Contains("value=\\\"{E(value)}\\\" size=\\\"{size}\\\"/>{Tip(name, label)}</label>", Source.Read("Pages", "InsightsPage.cs"));
+        /* Or beside the label's words, for a row whose boxes all have theirs there. */
+        Assert.Contains("value=\\\"{E(value)}\\\" size=\\\"{size}\\\"/>{(tipBeside ? \"\" : Tip(name, label))}</label>", Source.Read("Pages", "InsightsPage.cs"));
         /* Every setting the installer seeds says what it is, so its field has a tip. */
         foreach (var m in Regex.Matches(Read("sql", "Create-CopilotDashboardSchema.sql"), @"\('(\w+)',\s*(?:N'[^']*'|CAST\(NULL[^)]*\)),\s*N'([^']*)'\)").Cast<Match>())
             Assert.False(string.IsNullOrWhiteSpace(m.Groups[2].Value), m.Groups[1].Value);

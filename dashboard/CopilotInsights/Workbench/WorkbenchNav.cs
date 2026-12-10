@@ -31,6 +31,7 @@ public static class WorkbenchNav
         [$"{P}/Registry/Workloads"] = "Each approved Copilot workload, its owner, funding and approved setting.",
         [$"{P}/Registry/Envelopes"] = "Each funding owner's approved consumption envelope and what it has committed.",
         [$"{P}/Registry/Seats"] = "Paid Microsoft 365 Copilot seats per line of business: reserved, assigned, over and unused.",
+        [$"{P}/Registry/Seats/Weekly"] = "Each line of business's seats Saturday to Friday against its reservation, certified each week by its seat admin or owner.",
         [$"{P}/Registry/Services"] = "The approved service catalog workloads are built from.",
         [$"{P}/Registry/Templates"] = "The control template each approved service must meet.",
         [$"{P}/Registry/CostCenters"] = "Cost centers chargeback lands on, by funding owner.",
@@ -110,7 +111,11 @@ public static class WorkbenchNav
     static IReadOnlyList<NavGroup> SeatsOnly(WebPrincipal me, bool operations, bool settings, bool auditor)
     {
         var pages = new List<NavPage>();
-        if (Governance.Web.Pages.Registry.SeatsModel.CanOpen(me)) pages.Add(new("Copilot seats", $"{P}/Registry/Seats"));
+        if (Governance.Web.Pages.Registry.SeatsModel.CanOpen(me))
+        {
+            pages.Add(new("Copilot seats", $"{P}/Registry/Seats"));
+            pages.Add(new("Weekly reservation", $"{P}/Registry/Seats/Weekly"));
+        }
         if (me.SeesRegistry) pages.Add(new("Lines of business", $"{P}/Registry/FundingOwners"));
         var reports = SeatReportHandler.Allows(me);
         if (reports) pages.Add(new("Reservation summary", $"{P}/Reports/ReservationSummary"));
@@ -171,7 +176,11 @@ public static class WorkbenchNav
                 new("Decisions", $"{P}/Queues/Decisions"), new("Fulfillment and verification", $"{P}/Queues/Fulfillment")]));
 
         var registry = new List<NavPage> { new("Funding owners", $"{P}/Registry/FundingOwners"), new("Workloads", $"{P}/Registry/Workloads"), new("Envelopes", $"{P}/Registry/Envelopes") };
-        if (Governance.Web.Pages.Registry.SeatsModel.CanOpen(me)) registry.Add(new("Copilot seats", $"{P}/Registry/Seats"));
+        if (Governance.Web.Pages.Registry.SeatsModel.CanOpen(me))
+        {
+            registry.Add(new("Copilot seats", $"{P}/Registry/Seats"));
+            registry.Add(new("Weekly reservation", $"{P}/Registry/Seats/Weekly"));
+        }
         registry.Add(new("Services", $"{P}/Registry/Services"));
         registry.Add(new("Control templates", $"{P}/Registry/Templates"));
         if (central)

@@ -570,6 +570,23 @@ public sealed class SeatQueries(Db db, ICurrentPrincipal principal, IClock clock
         return await db.InTransactionAsync(u => SeatMonths.PeriodAsync(u, period, clock.UtcNow, s));
     }
 
+    /// <summary>The Saturday-to-Friday weeks from the tracking start's week to this week, newest first.</summary>
+    public Task<IReadOnlyList<DateTime>> SeatWeeksAsync() => db.InTransactionAsync(u => SeatWeeks.WeeksAsync(u, clock.UtcNow));
+
+    /// <summary>One week: each line certified (frozen) or a draft built from its days.</summary>
+    public async Task<SeatWeekView> SeatWeekAsync(DateTime weekEnding)
+    {
+        var s = await SettingsAsync();
+        return await db.InTransactionAsync(u => SeatWeeks.WeekAsync(u, weekEnding, clock.UtcNow, s));
+    }
+
+    /// <summary>One line of business's latest weeks, newest first, for its page.</summary>
+    public async Task<IReadOnlyList<(SeatWeekView Week, SeatWeekLine? Line)>> LobWeeksAsync(int fundingOwnerId, int count)
+    {
+        var s = await SettingsAsync();
+        return await db.InTransactionAsync(u => SeatWeeks.LobWeeksAsync(u, fundingOwnerId, count, clock.UtcNow, s));
+    }
+
     /// <summary>One month: certified (frozen) or the draft built from its days, with cumulative overage and adjustments.</summary>
     public async Task<SeatMonthView> SeatMonthAsync(DateTime month)
     {

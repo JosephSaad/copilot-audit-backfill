@@ -20,6 +20,7 @@ public static class SeatPagesShown
     /// </summary>
     public static readonly IReadOnlyList<NavPage> Pages =
     [
+        new("Weekly reservation", $"{P}/Registry/Seats/Weekly"),
         new("Reservation summary", $"{P}/Reports/ReservationSummary"),
         new("Hierarchy audit", $"{P}/Reports/SeatAudit"),
         new("Exception report", $"{P}/Reports/SeatAudit/Exceptions"),

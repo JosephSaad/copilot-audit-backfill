@@ -4,6 +4,64 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.10] - 2026-12-09
+
+Copilot seats week by week, and who is using their seat. Each line of business's seats are counted Saturday to Friday,
+the weeks of the weekly Copilot report, against the same reservation as the months, and certified each week from the
+following Monday by the line's own seat admin or business owner. A line of business's people list adds Low use, and
+each person's Copilot interactions and active days, over the weeks picked above it. The months are unchanged.
+
+**Install over 3.9.3 to 3.9.9** (the change bundle runs from v3.9.3, so it serves all of them):
+1. On the Workbench database, in SSMS, run `governance\src\Governance.Database\Scripts\070-seats.sql` and then
+   `900-grants.sql`, from the split bundle. They add the table `core.SeatWeek`, the setting
+   Seats.LowUseInteractions (10) and the grant that lets the Platform Owner reopen a week; nothing else changes.
+   The AI Insights database does not change: if you are coming from 3.9.7 or earlier, run
+   `.\Install-CopilotAudit.ps1 -SqlServer <server> -Dashboard` once as 3.9.9 says.
+2. Build and deploy the dashboard to every web server (docs\BUILD-FROM-SOURCE.md). No project file and no
+   `Program.cs` change. The Workbench worker does not need to be rebuilt.
+
+### Added
+- **Weekly reservation** (Copilot Seat Management, and Ownership registry with the whole Workbench;
+  `/workbench/Registry/Seats/Weekly`). Each line of business over a Saturday-to-Friday week: reserved, peak, low,
+  average and week-end seats, charged seats (the larger of the peak and the reservation), the weekly charge and the
+  overage, at the weekly rate (Seats.RatePerSeatMonth times 12, over 52), and the days measured. Pick a week; the
+  last one ended shows first. Export CSV, and *Email me this report*.
+- **Certified each week.** From the Monday after the week, a line of business's seat admin or business owner
+  certifies its line, on this page or in the new *Weekly reservation* panel of the line's seats page (its last six
+  weeks); the Platform Owner certifies any line, or every line at once. With days missing a reason is asked for. A
+  certified line is frozen (`core.SeatWeek`) and never changes; only the Platform Owner reopens it, with a reason.
+  Both are in the audit trail. Everyone who opens Copilot seats opens the page, seeing the lines they see there.
+- **Low use**, a tab after Inactive on a line of business's *People in the tracking group*: a seat with some Copilot
+  use but fewer interactions than **Seats.LowUseInteractions** (10, on Seat groups' settings) in the weeks picked.
+- **Weeks of use** above the list: the last 4, 13 or 26 whole weeks (13 at first) decide Inactive and Low use there.
+- **Interactions and Active days** for each person in the weeks, from AI Insights' weekly records: columns of the
+  list, sortable, and in its CSV with the period. They are read for the whole tracking group in one query (5,000
+  people in about a quarter of a second on the test data). A seat holder AI Insights has no record of shows *Not in
+  AI Insights*, is counted in a note, and is never under Low use. The line's seat admins and business owners see it,
+  as they see the page.
+
+### Changed
+- **Inactive on a line of business's people list** goes by the weeks picked: no interaction in AI Insights and no
+  activity in the usage report in those weeks. Copilot seats' own figures still use Seats.InactiveDays.
+
+### Fixed
+- **Seat groups said "Not read yet" of a Microsoft group for reporting that the night had read.** Such a group is read
+  by the job server (tools\Import-MicrosoftGroups.ps1), not by the seat read. *Last read* now shows its members, its
+  kind and when the job server read it (by its Entra object ID, else by name), "Last members kept" where the delete
+  guard kept them, and "Not read yet" with who reads it until the first read.
+- **The Whose use row on User usage and Agent usage, and the time range on My people's usage and agents, did not line
+  up.** Every box has its information icon beside its label, all boxes are one height, and the "or" sits between.
+- **Help showed some guides' Markdown as text**: tables with `|--:|` dividers, bold or italic running onto the next
+  line of a list item, a code block in a quote. All three render; a test checks no article shows a mark.
+
+### Known limits
+- A reservation changed after a week was certified does not adjust that week (months get an adjustment; weeks do not).
+- A week's figures come from the same daily seat read as the months: a day not read is missing from the week too.
+- Tested on the local demo databases only, not on the client's servers, IIS or real seat and usage data. The Workbench
+  demo's people are not in the AI Insights demo, so the use columns were checked with the query itself against AI
+  Insights' data, not on the page with real people. Certify and Reopen were tested end to end in the integration
+  tests; on the site only the refusal for a week not yet over was tried, so nothing was saved there.
+
 ## [3.9.9] - 2026-12-09
 
 People find their way, and help themselves. The list of reports is in order by name; Admin moves out of it to a gear

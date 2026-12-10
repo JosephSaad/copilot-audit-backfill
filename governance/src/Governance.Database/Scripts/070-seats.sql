@@ -224,6 +224,35 @@ CREATE TABLE core.SeatAdjustment
     CreatedByPersonId  int           NULL,
     CreatedUtc         datetime2     NOT NULL CONSTRAINT DF_SeatAdjustment_Created DEFAULT SYSUTCDATETIME()
 );
+-- A Saturday-to-Friday week (WeekEnding: its Friday), certified line by line (RowKey as in intg.SeatDay) by the line of
+-- business's seat admin or business owner, or by the Platform Owner: the line's figures frozen, never changed afterwards
+-- until the Platform Owner reopens it. Rate is the weekly rate: the monthly rate times 12, over 52.
+IF OBJECT_ID('core.SeatWeek') IS NULL
+CREATE TABLE core.SeatWeek
+(
+    WeekEnding           date          NOT NULL CONSTRAINT CK_SeatWeek_Friday CHECK (DATEDIFF(DAY, '19000105', WeekEnding) % 7 = 0),
+    RowKey               varchar(40)   NOT NULL,
+    FundingOwnerId       int           NULL,
+    Name                 nvarchar(200) NOT NULL,
+    TrackingGroup        nvarchar(256) NULL,
+    IsCentralCost        bit           NOT NULL CONSTRAINT DF_SeatWeek_Central DEFAULT 0,
+    Reserved             int           NOT NULL,
+    PeakSeats            int           NOT NULL,
+    LowSeats             int           NOT NULL,
+    AvgSeats             decimal(12,2) NOT NULL,
+    WeekEndSeats         int           NOT NULL,
+    DaysMeasured         int           NOT NULL,
+    DaysInWeek           int           NOT NULL,
+    ChargeSeats          int           NOT NULL,
+    Rate                 decimal(18,4) NOT NULL,
+    Currency             char(3)       NOT NULL,
+    Charge               decimal(18,2) NOT NULL,
+    Overage              decimal(18,2) NOT NULL,
+    Reason               nvarchar(1000) NULL,      -- why it was certified with days missing
+    CertifiedByPersonId  int           NULL,
+    CertifiedUtc         datetime2     NOT NULL CONSTRAINT DF_SeatWeek_Certified DEFAULT SYSUTCDATETIME(),
+    CONSTRAINT PK_SeatWeek PRIMARY KEY (WeekEnding, RowKey)
+);
 
 -- Seats proposed for reclaim (no Copilot activity for Seats.InactiveDays) and the business owner's answer.
 -- RECLAIM opens an ITSM task to remove the OIM role; REMOVED is set when the read-back shows the seat gone.
@@ -351,6 +380,7 @@ USING (VALUES
     ('Seats.IncreaseEffective',      N'DECISION_DATE', N'When an approved increase takes effect: DECISION_DATE or NEXT_MONTH. Open Finance parameter (Section 6.10).'),
     ('Seats.ChargebackYear',         N'CALENDAR', N'Chargeback commitment period: CALENDAR (January to December). Open Finance parameter: how it lines up with the April EA cycle (Section 6.10).'),
     ('Seats.InactiveDays',           N'60',    N'A seat with no Copilot activity for this many days is proposed for reclaim.'),
+    ('Seats.LowUseInteractions',     N'10',    N'A line of business''s people list: a seat holder with some Copilot use but fewer interactions than this in the weeks chosen is under Low use.'),
     ('Seats.UsagePeriod',            N'D90',   N'Period read from the Copilot usage report (D7, D30, D90, D180).'),
     ('Seats.NoLobChargedTo',         N'',      N'Who pays for seats no line of business claims: a funding owner''s code, or empty for a row of their own, charged to no line of business. Open Finance decision.'),
     ('Seats.PurchaseGatePercent',    N'95',    N'Purchase gate: the share of the unassigned seats counted at the baseline to assign before more seats are bought.'),
