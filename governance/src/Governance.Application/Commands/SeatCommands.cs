@@ -264,7 +264,7 @@ public sealed class SeatCommands(CommandRunner run, IClock clock, OutboxWriter o
                 throw new DomainException($"Only {lines.Min(l => l.DaysMeasured)} of {view.DaysExpected} days were measured. Say why the week can be certified anyway.");
             foreach (var l in lines) await SeatWeeks.FreezeAsync(uow, view, l, Me.PersonId, why);
             await run.AuditAsync(uow, "seat.week.certify", "SeatWeek", view.WeekEnding.ToString("yyyy-MM-dd"),
-                $"{string.Join(", ", lines.Select(l => l.Name))}: charged {lines.Where(l => l.Charged).Sum(l => l.Charge):N2} {view.Currency}{(why is null ? "" : "; " + why)}");
+                $"{string.Join(", ", lines.Select(l => l.Name))}: charged {lines.Where(l => l.Charged).Sum(l => l.Charge):N2} {view.Currency} at {view.Rate:N4} a seat{(why is null ? "" : "; " + why)}");
             return lines.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
         });
 

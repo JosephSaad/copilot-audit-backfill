@@ -66,7 +66,7 @@ public class SeatWeeklyModel(SeatQueries seats, SeatCommands commands) : GovPage
             WeekStart = v!.WeekStart.ToString("yyyy-MM-dd"), WeekEnding = v.WeekEnding.ToString("yyyy-MM-dd"), l.Status, Lob = l.Name, l.TrackingGroup,
             Kind = l.IsNoLob ? "No LOB" : l.IsCentralCost ? "Central cost" : "Charged",
             ReservedLicenses = l.Reserved, PeakSeats = l.PeakSeats, LowSeats = l.LowSeats, AverageSeats = l.AvgSeats, WeekEndSeats = l.WeekEndSeats,
-            ChargedSeats = l.ChargeSeats, WeeklyCharge = l.Charge, Overage = l.Overage, DaysMeasured = l.DaysMeasured, WeeklyRate = v.Rate, v.Currency,
+            ChargedSeats = l.ChargeSeats, WeeklyCharge = l.Charge, Overage = l.Overage, DaysMeasured = l.DaysMeasured, WeeklyRate = l.Rate, l.Currency,
             CertifiedBy = l.CertifiedByName, Certified = l.CertifiedUtc?.ToString("yyyy-MM-dd HH:mm"),
         }), v is null ? "weekly-reservation" : $"weekly-reservation-{v.WeekEnding:yyyy-MM-dd}");
     }

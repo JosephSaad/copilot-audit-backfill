@@ -51,8 +51,17 @@ public class SeatWeekRulesTests
     public void A_draft_week_rounds_its_charge_to_cents()
     {
         var l = SeatWeeks.Draft(new SeatMonthLine { RowKey = "FO:1", FundingOwnerId = 1, Name = "Contoso line", Reserved = 50, PeakSeats = 60, LowSeats = 40,
-            ChargeSeats = 60, Charge = 415.386m, Overage = 69.231m });
-        Assert.Equal((415.39m, 69.23m, "DRAFT", false), (l.Charge, l.Overage, l.Status, l.Certified));
+            ChargeSeats = 60, Charge = 415.386m, Overage = 69.231m }, 6.9231m, "CAD");
+        Assert.Equal((415.39m, 69.23m, "DRAFT", false, 6.9231m, "CAD"), (l.Charge, l.Overage, l.Status, l.Certified, l.Rate, l.Currency));
+    }
+
+    [Fact]
+    public void Central_cost_and_no_lob_cost_their_peak_at_their_own_rate()
+    {
+        var central = SeatWeeks.Draft(new SeatMonthLine { RowKey = "FO:2", FundingOwnerId = 2, Name = "Central", IsCentralCost = true, PeakSeats = 10, Charge = 0m }, 6.9231m, "USD");
+        Assert.Equal(69.23m, central.Cost());
+        var certified = new SeatWeekLine { RowKey = "NOLOB", Name = "No LOB", PeakSeats = 10, Rate = 5m, Status = "CERTIFIED" };
+        Assert.Equal(50m, certified.Cost());   // the rate it was certified at, whatever the rate is now
     }
 
     [Fact]

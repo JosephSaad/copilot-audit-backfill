@@ -30,7 +30,11 @@ public sealed class SeatWeekLine
     public DateTime? CertifiedUtc { get; init; }
     public string? Reason { get; init; }
     /// <summary>What the seats cost at the rate even where nobody is charged: the peak for central cost and No LOB.</summary>
-    public decimal Cost(decimal rate) => Charged ? Charge : Math.Round(PeakSeats * rate, 2);
+    /// <summary>The weekly rate a seat this line is charged at: the one it was certified at, else today's.</summary>
+    public decimal Rate { get; init; }
+    public string Currency { get; init; } = "USD";
+    /// <summary>What the line costs at its own rate: its charge, or for central cost and No LOB its peak at the rate.</summary>
+    public decimal Cost() => Charged ? Charge : Math.Round(PeakSeats * Rate, 2);
 }
 
 /// <summary>A Saturday-to-Friday week of seats: each line certified (frozen) or a draft built from the days measured so far.</summary>
@@ -114,11 +118,11 @@ public static class SeatWeeks
         var frozen = (await uow.QueryAsync<SeatWeekLine>(
             """
             SELECT w.RowKey, w.FundingOwnerId, fo.PublicId, w.Name, w.TrackingGroup, w.IsCentralCost, w.Reserved, w.PeakSeats, w.LowSeats, w.AvgSeats,
-                   w.WeekEndSeats, w.DaysMeasured, w.ChargeSeats, w.Charge, w.Overage, 'CERTIFIED' AS Status, p.DisplayName AS CertifiedByName, w.CertifiedUtc, w.Reason
+                   w.WeekEndSeats, w.DaysMeasured, w.ChargeSeats, w.Charge, w.Overage, w.Rate, w.Currency, 'CERTIFIED' AS Status, p.DisplayName AS CertifiedByName, w.CertifiedUtc, w.Reason
             FROM core.SeatWeek w LEFT JOIN core.FundingOwner fo ON fo.FundingOwnerId = w.FundingOwnerId LEFT JOIN sec.Person p ON p.PersonId = w.CertifiedByPersonId
             WHERE w.WeekEnding = @weekEnding
             """, new { weekEnding })).ToDictionary(l => l.RowKey);
-        var lines = drafts.Select(d => frozen.GetValueOrDefault(d.RowKey) ?? Draft(d))
+        var lines = drafts.Select(d => frozen.GetValueOrDefault(d.RowKey) ?? Draft(d, rate, settings.Currency))
             .Concat(frozen.Values.Where(f => drafts.All(d => d.RowKey != f.RowKey)))
             .OrderBy(l => l.IsNoLob ? 1 : 0).ThenBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         var missing = new List<DateTime>();
@@ -131,12 +135,12 @@ public static class SeatWeeks
         };
     }
 
-    /// <summary>A draft line of a week from its days: the charge and overage to the cent. Pure.</summary>
-    public static SeatWeekLine Draft(SeatMonthLine d) => new()
+    /// <summary>A draft line of a week from its days, at today's weekly rate: the charge and overage to the cent. Pure.</summary>
+    public static SeatWeekLine Draft(SeatMonthLine d, decimal rate, string currency) => new()
     {
         RowKey = d.RowKey, FundingOwnerId = d.FundingOwnerId, PublicId = d.PublicId, Name = d.Name, TrackingGroup = d.TrackingGroup, IsCentralCost = d.IsCentralCost,
         Reserved = d.Reserved, PeakSeats = d.PeakSeats, LowSeats = d.LowSeats, AvgSeats = d.AvgSeats, WeekEndSeats = d.MonthEndSeats, DaysMeasured = d.DaysMeasured,
-        ChargeSeats = d.ChargeSeats, Charge = Math.Round(d.Charge, 2), Overage = Math.Round(d.Overage, 2),
+        ChargeSeats = d.ChargeSeats, Charge = Math.Round(d.Charge, 2), Overage = Math.Round(d.Overage, 2), Rate = rate, Currency = currency,
     };
 
     /// <summary>One line of business's weeks, newest first, each as the week shows it: for its own page.</summary>
@@ -164,6 +168,6 @@ public static class SeatWeeks
             new
             {
                 view.WeekEnding, l.RowKey, l.FundingOwnerId, l.Name, l.TrackingGroup, l.IsCentralCost, l.Reserved, l.PeakSeats, l.LowSeats, l.AvgSeats, l.WeekEndSeats,
-                l.DaysMeasured, view.DaysExpected, l.ChargeSeats, view.Rate, view.Currency, l.Charge, l.Overage, reason, personId,
+                l.DaysMeasured, view.DaysExpected, l.ChargeSeats, l.Rate, l.Currency, l.Charge, l.Overage, reason, personId,
             });
 }

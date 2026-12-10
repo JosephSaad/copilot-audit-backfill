@@ -96,6 +96,14 @@ public sealed class SeatWeekTests(SeededFixture fx) : IClassFixture<SeededFixtur
             week = await db.InTransactionAsync(u => SeatWeeks.WeekAsync(u, friday, monday.UtcNow, settings));
             Assert.Equal((60, 415.39m, "CERTIFIED"), (week.Lines.Single(l => l.RowKey == key).PeakSeats, week.Lines.Single(l => l.RowKey == key).Charge, week.Lines.Single(l => l.RowKey == key).Status));
             await Assert.ThrowsAsync<DomainException>(() => seatAdmin.CertifySeatWeekAsync(Guid.NewGuid(), friday, key, null));
+
+            // A rate changed later leaves the certified line at the rate it was certified at.
+            c.Execute("UPDATE ref.Setting SET SettingValue = '60.00' WHERE SettingKey = 'Seats.RatePerSeatMonth'");
+            var later = await db.InTransactionAsync(SeatSettings.LoadAsync);
+            week = await db.InTransactionAsync(u => SeatWeeks.WeekAsync(u, friday, monday.UtcNow, later));
+            Assert.Equal(13.8462m, week.Rate);
+            Assert.Equal((6.9231m, 415.39m), (week.Lines.Single(l => l.RowKey == key).Rate, week.Lines.Single(l => l.RowKey == key).Charge));
+            c.Execute("UPDATE ref.Setting SET SettingValue = '30.00' WHERE SettingKey = 'Seats.RatePerSeatMonth'");
             Assert.Equal(1, c.ExecuteScalar<int>("SELECT COUNT(*) FROM aud.AuditLog WHERE Action = 'seat.week.certify' AND EntityId = '2026-12-11'"));
 
             // Only the Platform Owner reopens it, with a reason; the line is then built from its days again.

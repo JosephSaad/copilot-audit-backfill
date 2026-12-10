@@ -5,6 +5,7 @@
     var v = Model.View;
     var cur = v?.Currency ?? "USD";
     string Money(decimal x) => x.ToString("N2") + " " + cur;
+    string LineMoney(Governance.Application.Seats.SeatWeekLine l, decimal x) => x.ToString("N2") + " " + l.Currency;
     var lines = Model.Lines;
     var charged = lines.Where(l => l.Charged).ToList();
     var open = lines.Where(l => !l.Certified).ToList();
@@ -52,13 +53,17 @@ else
             · weekly rate @v.Rate.ToString("N2") @cur a seat
         </p>
         @if (!v.CertifyOpen && open.Count > 0) { <p class="small muted">It can be certified from @Governance.Application.Seats.SeatWeeks.CertifyFrom(v.WeekEnding).ToString("dddd d MMMM"), the Monday after the week.</p> }
+        @if (lines.Any(l => l.Certified && (l.Rate != v.Rate || l.Currency != v.Currency)))
+        {
+            <p class="small muted">Certified lines keep the rate and currency they were certified at; the rest are at today's.</p>
+        }
         @if (v.CertifyOpen && Model.IsPlatformOwner && open.Count > 1)
         {
             <form method="post" asp-page-handler="Certify" asp-route-week="@week" class="form-grid mt" data-confirm="Certify every line of this week not certified yet? Their figures will not change after this.">
                 <idem />
-                @if (v.DaysMeasured < v.DaysExpected)
+                @if (open.Any(l => l.DaysMeasured < v.DaysExpected))
                 {
-                    <div class="field full"><label for="why-all" class="req">Why certify with days missing <help>Recorded with the certification and in the audit trail.</help></label><input id="why-all" name="reason" maxlength="1000" required /></div>
+                    <div class="field full"><label for="why-all" class="req">Why certify with days missing <help>@open.Count(l => l.DaysMeasured < v.DaysExpected) of the lines were measured on fewer than @v.DaysExpected days. Recorded with the certification and in the audit trail.</help></label><input id="why-all" name="reason" maxlength="1000" required /></div>
                 }
                 <div><button class="btn btn-ok" type="submit">Certify every line (@open.Count)</button></div>
             </form>
@@ -103,8 +108,9 @@ else
                         <td data-label="Average" class="num">@l.AvgSeats.ToString("N1")</td>
                         <td data-label="Week-end" class="num">@Ui.Num(l.WeekEndSeats)</td>
                         <td data-label="Charged seats" class="num">@(l.Charged ? Ui.Num(l.ChargeSeats) : "")</td>
-                        <td data-label="Weekly charge" class="num @state">@if (l.Charged) { <strong>@Money(l.Charge)</strong> } else { <span class="small muted">@(l.IsNoLob ? "charged to nobody" : "central cost") · @Money(l.Cost(v.Rate))</span> }</td>
-                        <td data-label="Overage" class="num @(l.Overage > 0 ? "text-bad" : "")">@(l.Charged ? Money(l.Overage) : "")</td>
+                        <td data-label="Weekly charge" class="num @state">@if (l.Charged) { <strong>@LineMoney(l, l.Charge)</strong> } else { <span class="small muted">@(l.IsNoLob ? "charged to nobody" : "central cost") · @LineMoney(l, l.Cost())</span> }
+                            @if (l.Certified && l.Rate != v.Rate) { <div class="small muted">at @l.Rate.ToString("N2") a seat</div> }</td>
+                        <td data-label="Overage" class="num @(l.Overage > 0 ? "text-bad" : "")">@(l.Charged ? LineMoney(l, l.Overage) : "")</td>
                         <td data-label="Days" class="num">@l.DaysMeasured</td>
                         <td data-label="Certified">
                             @if (l.Certified)

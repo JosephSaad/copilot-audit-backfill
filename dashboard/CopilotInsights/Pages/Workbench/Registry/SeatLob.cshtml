@@ -167,7 +167,7 @@
                 <tbody>
                 @foreach (var (wk, l) in Model.Weeks.Where(x => x.Week.Tracked))
                 {
-                    string WMoney(decimal x) => x.ToString("N2") + " " + wk.Currency;
+                    string WMoney(decimal x) => x.ToString("N2") + " " + (l?.Currency ?? wk.Currency);
                     var wtext = wk.WeekEnding.ToString("yyyy-MM-dd");
                     <tr>
                         <td data-label="Week"><a href="/workbench/Registry/Seats/Weekly?week=@wtext">@wk.WeekStart.ToString("d MMM") to @wk.WeekEnding.ToString("d MMM yyyy")</a>@if (!wk.Ended) { <span class="pill">In progress</span> }</td>
