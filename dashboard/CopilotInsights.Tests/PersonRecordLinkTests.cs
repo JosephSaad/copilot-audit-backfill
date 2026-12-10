@@ -1,0 +1,74 @@
+using CopilotInsights.Infrastructure;
+using CopilotInsights.Pages;
+using CopilotInsights.Pages.Adhoc;
+using Xunit;
+
+namespace CopilotInsights.Tests;
+
+/// <summary>
+/// From the list to the person: a name on Ad hoc reporting's User usage opens that person's Person record for the
+/// list's dates, and the lists of named people kept for investigations (Access to labeled content, Flagged
+/// interactions, an agent's People who used it) open it for their period. Only where the viewer may open Person record:
+/// the Compliance or Ad hoc reporting role, the page not turned off or in beta for them. The CSV keeps the name as text.
+/// </summary>
+public class PersonRecordLinkTests
+{
+    static string Root()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
+            if (Directory.Exists(Path.Combine(d.FullName, "dashboard", "CopilotInsights", "Pages"))) return Path.Combine(d.FullName, "dashboard", "CopilotInsights");
+        throw new DirectoryNotFoundException("dashboard/CopilotInsights");
+    }
+
+    static string Source(params string[] path) => File.ReadAllText(Path.Combine([Root(), .. path])).Replace("\r\n", "\n");
+
+    static Viewer V(params string[] roles) =>
+        new() { WindowsName = @"CONTOSO\me", Upn = "me@contoso.com", Level = 4, InDirectory = true, Roles = new HashSet<string>(roles, StringComparer.OrdinalIgnoreCase),
+                SectionKeys = Granted.Sections(roles, []) };
+
+    static bool OpensRecord(Viewer v) =>
+        Nav.For(v, false).SelectMany(g => g.Pages).Any(p => p.Path == InsightsPage.PersonRecordPath);
+
+    [Fact]
+    public void The_lists_dates_go_with_the_link()
+    {
+        Assert.Equal("&from=2026-10-01&to=2026-10-31", new AdhocScope("manager", "m@contoso.com", false, null, null, new DateTime(2026, 10, 1), new DateTime(2026, 10, 31)).DatesQuery());
+        Assert.Equal("&from=2026-10-01", new AdhocScope("manager", "m@contoso.com", false, null, null, new DateTime(2026, 10, 1), null).DatesQuery());
+        Assert.Equal("", new AdhocScope("manager", "m@contoso.com", false, null, null, null, null).DatesQuery());
+        /* No dates is all the data: the record is opened over all of it, not the period at the top. */
+        Assert.Contains("PersonRecordCell(name, upn, Scope.From is null && Scope.To is null ? ReportContext.AllData : null, Scope.DatesQuery());",
+            Source("Pages", "Adhoc", "UserUsage.cs"));
+    }
+
+    [Fact]
+    public void Only_a_viewer_who_may_open_person_record_gets_the_link()
+    {
+        Assert.Equal("/compliance/person", InsightsPage.PersonRecordPath);
+        Assert.True(OpensRecord(V(Roles.Compliance)));
+        Assert.True(OpensRecord(V(Roles.AdhocReporting)));
+        Assert.False(OpensRecord(V(Roles.Security)));
+        Assert.False(OpensRecord(V(Roles.Agents)));
+
+        var page = Source("Pages", "InsightsPage.cs");
+        /* The menu's test (Open) and the page turned off or in beta: the link only where the page would open. */
+        Assert.Contains("CopilotInsights.Pages.HiddenReports.IsOff(HiddenReports, PersonRecordPath, Viewer)", page);
+        Assert.Contains("|| Open(PersonRecordPath, \"upn=\" + Uri.EscapeDataString(upn) + dates, keepOrg: false, days) is not { } href ? name", page);
+    }
+
+    [Theory]
+    [InlineData("Compliance/Compliance.cs", "t.Rows.Add([PersonRecordCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName,")]
+    [InlineData("Security/Security.cs", "t.Rows.Add([r.ActivityHour, PersonRecordCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName,")]
+    [InlineData("Agents/Agents.cs", "t.Rows.Add([PersonRecordCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName,")]
+    public void The_investigation_lists_open_the_record_for_their_period(string file, string row) =>
+        Assert.Contains(row, Source(["Pages", .. file.Split('/')]));
+
+    [Fact]
+    public void The_CSV_keeps_the_name_as_text()
+    {
+        var t = new Table { Headers = ["Person", "Sign-in"] };
+        t.Rows.Add([new Link("Avery Morgan", "/compliance/person?d=0&upn=avery%40contoso.com&from=2026-10-01"), "avery@contoso.com"]);
+        var csv = t.ToCsv();
+        Assert.Contains("Avery Morgan", csv);
+        Assert.DoesNotContain("/compliance/person", csv);
+    }
+}

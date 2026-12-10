@@ -250,11 +250,13 @@ public class LeadershipPeopleTweaksTests
         Assert.Contains("public override CopilotInsights.Data.LookupKind Lookup => CopilotInsights.Data.LookupKind.None;", page);
         /* The viewer is the signed-in account; the address gives only the person. */
         Assert.Contains("Viewer.Upn is not { } me ? null", page);
-        /* The address also gives the dates the list was shown with, and nothing else. */
-        Assert.Equal(3, Count(page, "Request.Query["));
+        /* The address gives the person here; the dates the list was shown with are read by Person record, which it is
+           built on, and nothing else. */
+        Assert.Equal(1, Count(page, "Request.Query["));
         Assert.Contains("Request.Query[\"upn\"]", page);
-        Assert.Contains("Request.Query[\"from\"]", page);
-        Assert.Contains("Request.Query[\"to\"]", page);
+        var record = Source("Pages", "PeopleReports.cs");
+        Assert.Contains("Request.Query[\"from\"]", record);
+        Assert.Contains("Request.Query[\"to\"]", record);
         foreach (var key in new[] { "me", "manager", "viewer", "org" })
             Assert.DoesNotContain($"Request.Query[\"{key}\"]", page);
         /* The record's own page reads the person once, from the address, and nothing else of it. */
@@ -363,11 +365,11 @@ public class LeadershipPeopleTweaksTests
     [Fact]
     public void A_name_on_my_peoples_usage_opens_person_details_and_stays_text_in_the_CSV()
     {
-        Assert.Contains("protected virtual object? PersonCell(string? name, string upn) => name;", Source("Pages", "Adhoc", "UserUsage.cs"));
+        Assert.Contains("protected virtual object? PersonCell(string? name, string upn) =>", Source("Pages", "Adhoc", "UserUsage.cs"));
         Assert.Contains("t.Rows.Add([PersonCell(r.Name, r.Upn), r.Upn,", Source("Pages", "Adhoc", "UserUsage.cs"));
         var mine = Source("Pages", "Leadership", "MyPeople.cs");
         Assert.Contains(": new Link(name ?? upn, Ctx.Url(PersonDetailsModel.PagePath, extra: \"upn=\" + Uri.EscapeDataString(upn) + OwnDatesQuery));", mine);
-        /* Only My people's usage overrides it: Ad hoc User usage shows the name as it did. */
+        /* Only My people's usage overrides it, to Person details; Ad hoc User usage opens Person record. */
         Assert.Equal(1, Count(mine, "PersonCell"));
         var t = new Table { Headers = ["Person", "Sign-in"] };
         t.Rows.Add([new Link("Avery Morgan", "/leadership/person?d=30&upn=avery%40contoso.com"), "avery@contoso.com"]);
@@ -378,10 +380,11 @@ public class LeadershipPeopleTweaksTests
 
     /// <summary>
     /// A list shown with dates of the viewer's own opens Person details on the same days: the link carries them and the
-    /// page reads the person's figures, trend and interactions between them. Person record takes no dates, as before.
+    /// page reads the person's figures, trend and interactions between them. Person record follows them too, for Ad hoc
+    /// reporting's User usage, whose names open it.
     /// </summary>
     [Fact]
-    public void Person_details_follows_the_lists_own_dates_and_person_record_does_not()
+    public void Person_details_and_person_record_follow_the_lists_own_dates()
     {
         /* The link: the dates only while they are in force. */
         Assert.Contains("protected string OwnDatesQuery => OwnQuery(true)[(\"d=\" + Ctx.Choice.ToString(CultureInfo.InvariantCulture)).Length..];", Source("Pages", "Adhoc", "Adhoc.cs"));
@@ -394,11 +397,14 @@ public class LeadershipPeopleTweaksTests
         Assert.Equal(((DateTime?)new DateTime(2026, 10, 1), (DateTime?)null),
             (((DateTime?, DateTime?)?)Get(Model<CopilotInsights.Pages.Leadership.PersonDetailsModel>("?upn=a%40contoso.com&from=2026-10-01"), "OwnDates"))!.Value);
         Assert.Null(Get(Model<CopilotInsights.Pages.Leadership.PersonDetailsModel>("?upn=a%40contoso.com&from=yesterday"), "OwnDates"));
-        /* Person record never takes them, whatever the address says. */
-        Assert.Null(Get(Model<CopilotInsights.Pages.Compliance.PersonModel>("?upn=a%40contoso.com&from=2026-10-01&to=2026-10-31"), "OwnDates"));
+        /* Person record reads them the same way: one page, Person details built on it. */
+        Assert.Equal(((DateTime?)new DateTime(2026, 10, 1), (DateTime?)new DateTime(2026, 10, 31)),
+            (((DateTime?, DateTime?)?)Get(Model<CopilotInsights.Pages.Compliance.PersonModel>("?upn=a%40contoso.com&from=2026-10-01&to=2026-10-31"), "OwnDates"))!.Value);
+        Assert.Null(Get(Model<CopilotInsights.Pages.Compliance.PersonModel>("?upn=a%40contoso.com&d=30"), "OwnDates"));
 
         var record = Source("Pages", "PeopleReports.cs");
-        Assert.Contains("protected virtual (DateTime? From, DateTime? To)? OwnDates => null;", record);
+        Assert.Contains("protected (DateTime? From, DateTime? To)? OwnDates =>", record);
+        Assert.DoesNotContain("OwnDates", Source("Pages", "Leadership", "PersonDetails.cs"));
         /* Both queries read between the same keys, and the dates replace the period's: the keys the list itself
            reads between for those dates (a blank one open, a To before the From taken as the From), so the person's
            figures are their row's. Nothing about the person (when they were first loaded, say) narrows them. */

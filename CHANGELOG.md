@@ -13,6 +13,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   license counts in both, and Copilot Studio agents or Copilot in the apps on days without a license in neither. The
   list's help and the Interactions card now say so; the figures and the CSV's columns are unchanged.
 
+### Added
+
+- **From a list to the person.** A name on Ad hoc reporting's User usage opens that person's Person record for the
+  list's dates (all the data where none were given), so the record's figures are the row's. The lists kept for
+  investigations do the same for their period: Compliance's Access to labeled content, Security's Flagged
+  interactions and an agent's People who used it. The link shows only to someone who may open Person record (the
+  Compliance or Ad hoc reporting role, the page not turned off or in beta for them); others see the name as before,
+  and the CSV keeps it as text. Person record now follows dates in its address, as Person details already did.
+  Licensing, enablement and forecasting lists were left as they are: their readers seldom hold those roles, and
+  their rows are about licenses rather than a person's use.
+
 ## [3.9.11] - 2026-12-10
 
 Each line of business sees its own. A line's seat admins, business owner, delegated approvers and finance partner

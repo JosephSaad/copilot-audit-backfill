@@ -849,6 +849,20 @@ SELECT DB_NAME(), USER_NAME(), STRING_AGG(n, N'|') FROM (VALUES {names}) AS o(n)
         return listed ? null : Ctx.Url(bare, days: days, keepOrg: keepOrg, extra: extra);
     }
 
+    /// <summary>Compliance's Person record: everything recorded about one person's Copilot use.</summary>
+    public const string PersonRecordPath = "/compliance/person";
+
+    /// <summary>
+    /// A person's name in a list, linked to their Person record where this viewer may open it (the Compliance or Ad hoc
+    /// reporting role, as the menu says, and the page neither turned off nor in beta for them); otherwise the name as
+    /// text, as it always is in the CSV. days and dates: the period, or a list's own dates ("&amp;from=...&amp;to=..."),
+    /// so the record covers the days of the row; neither, the page's period.
+    /// </summary>
+    protected object? PersonRecordCell(string? name, string? upn, int? days = null, string? dates = null) =>
+        string.IsNullOrEmpty(upn) || CopilotInsights.Pages.HiddenReports.IsOff(HiddenReports, PersonRecordPath, Viewer)
+        || Open(PersonRecordPath, "upn=" + Uri.EscapeDataString(upn) + dates, keepOrg: false, days) is not { } href ? name
+        : new Link(name ?? upn, href);
+
     /// <summary>A form that posts to one of the page's handlers. On a page with tabs it carries the tab shown, so the page comes back to it.</summary>
     protected string Form(string handler, string body, string? extraQuery = null) =>
         $"<form class=\"admin\" method=\"post\" action=\"{E(Request.Path + "?handler=" + handler + (extraQuery is null ? "" : "&" + extraQuery) + TabQuery + TenantQuery)}\">{Token()}{body}</form>";

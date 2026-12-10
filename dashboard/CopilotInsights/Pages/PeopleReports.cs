@@ -149,9 +149,11 @@ namespace CopilotInsights.Pages.Compliance
 
         /// <summary>
         /// Dates of the viewer's own, both included, in place of the period: for a page opened from a list that was
-        /// shown with them, so the person's figures cover the same days as their row. Null: the period, as here.
+        /// shown with them (Ad hoc reporting's User usage, My people's usage), whose link carries them as from and to,
+        /// so the person's figures cover the same days as their row. One of them is enough; neither, the period.
         /// </summary>
-        protected virtual (DateTime? From, DateTime? To)? OwnDates => null;
+        protected (DateTime? From, DateTime? To)? OwnDates =>
+            (Adhoc.AdhocScope.Date(Request.Query["from"].FirstOrDefault()), Adhoc.AdhocScope.Date(Request.Query["to"].FirstOrDefault())) is var (f, t) && (f is not null || t is not null) ? (f, t) : null;
 
         /// <summary>What is said when the person is not found by <see cref="WhoQuery"/>.</summary>
         protected virtual Task<string> NotFoundAsync(string upn) =>

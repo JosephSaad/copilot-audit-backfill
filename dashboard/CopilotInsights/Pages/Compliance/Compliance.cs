@@ -302,13 +302,13 @@ ORDER BY {pg.OrderBy};", WithRanks(Ctx.Args(new { q = pg.Like, label })));
             Numeric = new HashSet<int> { 3, 4, 6, 7 }, EmptyText = "Nobody read labeled content through Copilot in the period.",
             Server = new(pg, Request, ["name", "upn", "dept", "most", "days", "sens", "sites", "blocked"], new HashSet<int> { 3, 4, 5, 6, 7 }),
         };
-        foreach (var r in rows) t.Rows.Add([r.DisplayName, r.UserPrincipalName, r.Department, r.N, r.Days, r.TopLabel, r.Sites, r.Blocked]);
+        foreach (var r in rows) t.Rows.Add([PersonRecordCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.N, r.Days, r.TopLabel, r.Sites, r.Blocked]);
         CsvTable = t;
         Kpis.Add(new("People", Num(pg.Total), label is null ? "read labeled content or were blocked from content" : "read content with this label"));
         var choices = "<a href=\"" + System.Net.WebUtility.HtmlEncode(Ctx.Url(Request.Path)) + "\"" + (label is null ? " class=\"on\"" : "") + ">All labels</a>" +
             string.Concat(labels.OrderBy(x => x.Name).Select(x =>
                 $" · <a href=\"{System.Net.WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: "label=" + Uri.EscapeDataString(x.Id)))}\"{(x.Id == label ? " class=\"on\"" : "")}>{System.Net.WebUtility.HtmlEncode(x.Name)}</a>"));
         Panels.Add(new("People", new HtmlString($"<p class=\"sub\">Label: {choices}</p>" + pg.Controls(Request, SortLabels).Value + t.Render().Value),
-            "Labeled interactions: interactions that read content with a label (or the label chosen). Sites reached: the sites of that labeled content. Times blocked: interactions where a Purview policy stopped Copilot reading content.", "full", CsvUrl()));
+            "Labeled interactions: interactions that read content with a label (or the label chosen). Sites reached: the sites of that labeled content. Times blocked: interactions where a Purview policy stopped Copilot reading content. A name opens the person's record for the period, where you may open Person record (the Compliance or Ad hoc reporting role).", "full", CsvUrl()));
     }
 }

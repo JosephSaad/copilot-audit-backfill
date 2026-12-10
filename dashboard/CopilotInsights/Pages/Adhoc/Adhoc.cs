@@ -62,6 +62,11 @@ public sealed record AdhocScope(string Kind, string? Manager, bool WithManager, 
         ({ } f, { } t) => $"{f:d MMM yyyy} to {(t < f ? f : t):d MMM yyyy}",
     };
 
+    /// <summary>The dates as query values ("&amp;from=...&amp;to=..."), for a link to a page that follows them; empty for all the data.</summary>
+    public string DatesQuery() =>
+        (From is { } f ? "&from=" + f.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "") +
+        (To is { } t ? "&to=" + t.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "");
+
     /// <summary>The query values that carry this scope onto the page's own links.</summary>
     public string Query()
     {
