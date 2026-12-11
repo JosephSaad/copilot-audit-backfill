@@ -22,7 +22,9 @@ dashboard (docs\BUILD-FROM-SOURCE.md), or apply the change bundle from 3.9.3 wit
   at*, and keeps what was saved. The weekly Copilot report quotes no story, has no *Stories* sheet and sends no
   curators' reminder. The stories entered so far stay in `dash.SuccessStory`, untouched. Nor can the role be added
   to an access profile, offered from today's grants, or granted with `Invoke-CopilotMaintenance.ps1 -Task GrantRole`
-  (`-Task RevokeRole -Role Stories` still takes it away), and the morning pre-cache no longer reads the stories.
+  (`-Task RevokeRole -Role Stories` still takes it away), and the morning pre-cache no longer reads the stories. Help no longer describes them to anyone who does not
+  administer: the dashboard guide's *Beta reports* article is about beta reports only, and the administrators' guides
+  say success stories are no longer offered.
 
 ### Grants to groups only, made clear (3.9.13, unchanged)
 

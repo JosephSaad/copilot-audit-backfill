@@ -86,6 +86,20 @@ public class StoriesHiddenTests
     }
 
     [Fact]
+    public void Help_describes_success_stories_to_no_one_who_does_not_administer()
+    {
+        /* Every article open to someone with every section and seat management but no Admin page. */
+        var library = HelpLibrary.Current;
+        var reader = new HelpReader(library.Articles.SelectMany(a => a.Sections).ToHashSet(StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase), Seats: true, AnyAdmin: false, FullAdmin: false);
+        var open = library.Articles.Where(a => HelpLibrary.Open(a, reader)).ToList();
+        Assert.NotEmpty(open);
+        foreach (var a in open)
+            Assert.False(a.Lines.Any(l => l.Contains("success stor", StringComparison.OrdinalIgnoreCase) || l.Contains("/stories", StringComparison.OrdinalIgnoreCase)), a.Address);
+        Assert.Contains(open, a => a.Title == "Beta reports");
+    }
+
+    [Fact]
     public void The_roles_description_says_it_is_no_longer_offered() =>
         Assert.StartsWith("No longer offered", Roles.Describe[Roles.Stories]);
 
