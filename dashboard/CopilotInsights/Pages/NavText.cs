@@ -84,6 +84,8 @@ public static class NavText
         ["/licensing/departures"] = ("License holders due to leave: reclaim each license on the last day.", "Changes ahead"),
 
         ["/security"] = ("Jailbreak attempts, prompt injection and blocked resources: how many, when, and in which units.", null),
+        ["/security/content"] = ("Labeled answers, web searches with labeled content, and where injected content came from.", null),
+        ["/security/agents"] = ("Agent sign-in changes, shares, admin unblocks and setting changes, and signals by agent.", null),
         ["/security/guests"] = ("Copilot use by guest accounts, and the organizations they come from.", null),
         ["/security/flags"] = ("Each flagged interaction, who and where, with its triage.", null),
 

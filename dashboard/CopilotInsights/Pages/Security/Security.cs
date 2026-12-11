@@ -10,7 +10,7 @@ public sealed class IndexModel(PageServices s, Metrics m) : InsightsPage(s)
 {
     public override string Title => "Security signals";
     public override string Persona => "Security";
-    public override string Intro => "Security signals are interactions (one prompt and Copilot's answer) with a jailbreak attempt, a prompt injection in content Copilot read, or a blocked resource. This page shows how many, when, in which apps, which policies blocked content, and in which parts of the organization, with web searches beside them as use. Totals only: no one is named. The panel at the end says which Purview signals are here, which are on Compliance, and which the audit log does not carry.";
+    public override string Intro => "Security signals are interactions (one prompt and Copilot's answer) with a jailbreak attempt, a prompt injection in content Copilot read, or a blocked resource. This page shows how many, when, in which apps, which policies blocked content, and in which parts of the organization, with web searches beside them as use, deferred data loss checks and the model providers that answered. Content signals and Agent signals show the rest of what the audit records carry. Totals only: no one is named. The panel at the end says which Purview signals are here, which are on Compliance, and which the audit log does not carry.";
 
     protected override async Task BuildAsync()
     {
@@ -52,7 +52,18 @@ FROM dash.FlaggedInteraction AS f {Ctx.Scope("f.UserKey")}
 LEFT JOIN dash.FlaggedItem AS p ON p.DateKey = f.DateKey AND p.UserKey = f.UserKey AND p.RecordId = f.RecordId AND p.Kind = 'P'
 WHERE f.DateKey BETWEEN @k0 AND @k1 AND f.HasBlockedResource = 1
 GROUP BY p.Item;", Ctx.Args()) : Task.FromResult(new List<(string? Policy, int N)>());
-        await Task.WhenAll(trTask, peopleTask, hoursTask, appsTask, unitsTask, seriesTask, policyTask);
+        /* 3.9.13: deferred data loss prevention checks (the refresh's flag 3, as Models and controls reads it) and the
+           providers of the models that answered (kind M), from each person's rollups: no fact is read. */
+        var deferredTask = Db.ScalarAsync<long>($@"
+SELECT ISNULL(SUM(CAST(u.Interactions AS BIGINT)), 0) FROM {Ctx.PerItemPoint('F')} AS u {Ctx.Scope("u.UserKey")} WHERE u.Item = 3;", Ctx.Args());
+        var providersTask = Db.QueryAsync<(string Provider, long N)>($@"
+WITH g AS (SELECT u.Item AS ModelKey, SUM(CAST(u.Interactions AS BIGINT)) AS N
+           FROM {Ctx.PerItemPoint('M')} AS u {Ctx.Scope("u.UserKey")}
+           GROUP BY u.Item)
+SELECT CASE WHEN mo.ModelName IS NULL OR mo.ModelName IN (N'', N'(not reported)') THEN N'(not recorded)' ELSE mo.ModelProvider END, SUM(g.N)
+FROM g LEFT JOIN bi.DimModel AS mo ON mo.ModelKey = g.ModelKey
+GROUP BY CASE WHEN mo.ModelName IS NULL OR mo.ModelName IN (N'', N'(not reported)') THEN N'(not recorded)' ELSE mo.ModelProvider END;", Ctx.Args());
+        await Task.WhenAll(trTask, peopleTask, hoursTask, appsTask, unitsTask, seriesTask, policyTask, deferredTask, providersTask);
         var unitRows = Metrics.WithUse(await unitsTask, await seriesTask);
         var tr = await trTask;
         long jb = tr.Sum(w => w.Jailbreak), inj = tr.Sum(w => w.Injection), blk = tr.Sum(w => w.Blocked), web = tr.Sum(w => w.Web), all = tr.Sum(w => w.Interactions);
@@ -61,6 +72,8 @@ GROUP BY p.Item;", Ctx.Args()) : Task.FromResult(new List<(string? Policy, int N
         Kpis.Add(new("Prompt injections", Num(inj), all > 0 ? $"{inj * 1000.0 / all:0.00} per 1,000 interactions" : null, inj > 0 ? "crit" : null, Href: Open("/security/flags", extra: "kind=injection&status=any")));
         Kpis.Add(new("Blocked resources", Num(blk), "interactions where a Purview policy stopped Copilot reading content"));
         Kpis.Add(new("People involved", Num(people), "with a jailbreak attempt or prompt injection in the period, accounts since disabled included"));
+        var deferred = await deferredTask;
+        Kpis.Add(new("Data loss checks deferred", Num(deferred), (all > 0 ? $"{Pct(Ratio(deferred, all))} of interactions; " : "") + "Purview could not check the prompt, answer or grounding for data loss prevention before Copilot answered", deferred > 0 ? "warn" : null));
         /* Use, not a threat: apart from the three signals, never added to them. */
         Kpis.Add(new("Web searches", Num(web), (all > 0 ? $"{Pct(Ratio(web, all))} of interactions; " : "") + "answers grounded in a public web search. Use, not a threat: not counted in the signals above"));
 
@@ -87,6 +100,12 @@ GROUP BY p.Item;", Ctx.Args()) : Task.FromResult(new List<(string? Policy, int N
             Chart.Columns(Labels(), [new Series("Web search", tr.Select(w => (double?)w.Web).ToList(), 4)], Fmt.Count, "Interactions grounded in a web search"),
             "Interactions where Copilot searched the public web (Bing) for its answer. Shown as use beside the security signals, not as one: a web search is allowed unless an administrator turns it off. " +
             $"Kept apart from the chart above and from every signal total on this page. The Apps page shows the same count by app. {TrendNote}", policies ? "half" : "full"));
+
+        var providers = await providersTask;
+        Panels.Add(new("Answers by model provider",
+            Chart.Bars(providers.OrderByDescending(p => p.N).Select(p => new Bar(p.Provider, p.N, Slot: 5)).ToList(), Fmt.Count, "Interactions by model provider"),
+            "Who provided the model that answered (ModelTransparencyDetails in the audit record). A provider other than the one your data protection review covers handles your content as a subprocessor. " +
+            "Models and controls names each model. Not recorded: the audit record names no model.", "full"));
 
         var hours = await hoursTask;
         var days = new[] { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
@@ -137,6 +156,14 @@ GROUP BY p.Item;", Ctx.Args()) : Task.FromResult(new List<(string? Policy, int N
         ("Resources a policy blocked, with the policy and rule", "This page; Flagged interactions", "Nothing more: in Copilot's audit records. A record purged from the audit tables keeps its block, not its policy"),
         ("Sensitivity label on flagged interactions", "Flagged interactions (most sensitive label, and a filter)", "Labels named and ranked on Admin › Reference data"),
         ("Web search", "This page and Apps, as use", "Nothing more: in Copilot's audit records"),
+        ("Data loss checks deferred", "This page; Models and controls", "Nothing more: in Copilot's audit records (DLPEvaluationDeferred)"),
+        ("Model provider of each answer", "This page; Models and controls", "Nothing more: in Copilot's audit records (ModelTransparencyDetails)"),
+        ("Labeled answers (the interaction's own label)", "Content signals", "Nothing more: in Copilot's audit records"),
+        ("Web search with labeled content in hand", "Content signals", "Nothing more: in Copilot's audit records. The record does not carry the query"),
+        ("Injected and blocked content by type and site", "Content signals", "Nothing more: in Copilot's audit records"),
+        ("Agent sign-in settings changed; agents shared and published; agents changed by guests or disabled accounts", "Agent signals", "Nothing more: Copilot Studio's audit records, loaded with the license events"),
+        ("Agents unblocked, deployed or blocked by an administrator; tenant agent settings changed", "Agent signals; Agents › Build and publish", "Nothing more: the admin center's audit records (CopilotAgentManagement), loaded with the license events"),
+        ("Security signals by agent", "Agent signals; Flagged interactions", "Nothing more: in Copilot's audit records"),
         ("Labeled content Copilot read; sites it was blocked from", "Compliance › Sensitive content, Access to labeled content", "Nothing more"),
         ("Data loss prevention rule matches", "Compliance › Sensitive content", "A setting: ComplianceDLPSharePoint, ComplianceDLPExchange and DLPEndpoint named in ActivityRecordTypes"),
         ("Connected AI apps; Teams meeting AI notes; administrators' actions on agents", "AI apps beyond Copilot; Apps; Agents › Build and publish, Agent policies", "The activity database, where it is set up"),

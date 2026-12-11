@@ -542,6 +542,17 @@ public sealed partial class AccessModel(PageServices s) : AdminPage(s)
             "Lists of accounts nobody can use keep everyone: disabled and departed accounts, departures ahead and non-human accounts." +
             $" Now: {(keep == 0 ? "none" : $"levels 1 to {keep}")}. Default: levels 1 to 5."));
 
+        /* Grants to groups only (3.9.13), for an identity governance tool that governs groups. */
+        var groupsOnly = await GroupGrants.OnlyAsync(S.Settings);
+        Panels.Add(new("Grants to groups only", new HtmlString(Form("groupsonly",
+            $"<label>Grants to single people<select name=\"GroupGrantsOnly\">" +
+            $"<option value=\"0\"{(groupsOnly ? "" : " selected")}>Allowed</option><option value=\"1\"{(groupsOnly ? " selected" : "")}>Refused: groups only</option></select></label>" +
+            Button("Save", "Change whether access can be granted to single people? It applies to Access and Profiles at once."))),
+            "On, Access and Profiles grant sections, roles and profiles to AD or Entra groups only, so an identity governance tool (Oracle Identity Governance, Entra ID Governance and the like) " +
+            "that requests, approves, reviews and removes group membership sees all of who has access. What people hold already is kept, and can be narrowed or removed, not widened. " +
+            "Invoke-CopilotMaintenance.ps1 -Task GrantRole still grants to a person, for a break-glass account. dash.vGovernedGrant lists every grant for the tool to read (role CopilotGovernanceReader)." +
+            $" People holding a grant of their own today: {Grants("User"):#,0}." + (groupsOnly ? " Now: groups only." : " Now: allowed.") + " Default: allowed."));
+
         var lt = new Table { Headers = ["Level", "People", "Sees"], Numeric = new HashSet<int> { 1 }, Sortable = false };
         foreach (var l in levels)
             lt.Rows.Add([l.Level?.ToString() ?? "Not under the top", l.N,
@@ -1120,6 +1131,21 @@ IF @@ROWCOUNT = 0 INSERT INTO dash.Setting (Name, Value, UpdatedBy) VALUES (N'Ma
         return $"The dashboard was open to {Say(before)}; it is now open to {Say(MaxViewerLevel)}, and to anyone granted a role.";
     });
 
+    public Task<IActionResult> OnPostGroupsOnlyAsync(int GroupGrantsOnly) => AdminChangeAsync(async () =>
+    {
+        if (GroupGrantsOnly is not (0 or 1)) throw new ArgumentException("choose allowed or groups only.");
+        var before = await GroupGrants.OnlyAsync(S.Settings);
+        if (before == (GroupGrantsOnly == 1)) return "Grants to single people are unchanged.";
+        await Db.ExecuteAsync(@"
+UPDATE dash.Setting SET Value = @v, UpdatedBy = @by, UpdatedUtc = SYSUTCDATETIME() WHERE Name = N'GroupGrantsOnly';
+IF @@ROWCOUNT = 0 INSERT INTO dash.Setting (Name, Value, UpdatedBy) VALUES (N'GroupGrantsOnly', @v, @by);",
+            new { v = GroupGrantsOnly.ToString(), by = Viewer.Upn ?? Viewer.WindowsName });
+        S.Settings.Invalidate();
+        return GroupGrantsOnly == 1
+            ? "Access is now granted to groups only: a new or wider grant to a single person is refused. What people hold already is kept."
+            : "Access can again be granted to single people.";
+    });
+
     public Task<IActionResult> OnPostProtectAsync(int ProtectedLevels) => AdminChangeAsync(async () =>
     {
         if (ProtectedLevels is < 0 or > 15) throw new ArgumentException("choose none, or levels 1 to 15.");
@@ -1174,6 +1200,8 @@ IF @@ROWCOUNT = 0 INSERT INTO dash.Setting (Name, Value, UpdatedBy) VALUES (N'Pr
         var by = Viewer.Upn ?? Viewer.WindowsName;
         var why = string.IsNullOrWhiteSpace(note) ? null : note.Trim()[..Math.Min(400, note.Trim().Length)];
         var did = new List<string>();
+        /* Grants to groups only (3.9.13): nothing new or wider for a person; narrowing and removing still work. */
+        var groupsOnly = await GroupGrants.OnlyAsync(S.Settings);
 
         /* Profiles: granted as the Profiles tab grants them; taken away only by whoever may there. */
         var wanted = (profile ?? []).Distinct().ToList();
@@ -1186,6 +1214,7 @@ IF @@ROWCOUNT = 0 INSERT INTO dash.Setting (Name, Value, UpdatedBy) VALUES (N'Pr
             {
                 if (!all.TryGetValue(id, out var p)) throw new ArgumentException("that profile is gone.");
                 if (p.Admin > 0 && !Viewer.IsAdmin) throw new ArgumentException("only a full administrator can grant a profile that gives Admin.");
+                GroupGrants.Check(groupsOnly, type, principal);
                 await Db.ExecuteAsync(@"INSERT INTO dash.ProfileGrant (Principal, PrincipalType, PrincipalObjectId, PrincipalName, ProfileId, Note, GrantedBy)
 VALUES (@principal, @type, @objectId, @groupName, @id, @why, @by);", new { principal, type, objectId, groupName, id, why, by });
                 did.Add($"granted the profile {p.Name}");
@@ -1221,11 +1250,15 @@ VALUES (@principal, @type, @objectId, @groupName, @id, @why, @by);", new { princ
         }
         else if (before is null)
         {
+            GroupGrants.Check(groupsOnly, type, principal);
             await InsertGrantAsync(principal, type, Roles.Sections, why, by, objectId, groupName, orgWide: orgWide, sections: sections, named: named);
             did.Add($"granted the sections {Say(sections, orgWide, named)}");
         }
         else if (had != sections || before.OrgWide != orgWide || before.NamedPeople != named)
         {
+            /* Narrower is allowed: fewer sections, their own team, no names. */
+            if (Sections.Parse(sections).Except(Sections.Parse(had), StringComparer.OrdinalIgnoreCase).Any() || (orgWide && !before.OrgWide) || (named && !before.NamedPeople))
+                GroupGrants.Check(groupsOnly, type, principal);
             await Db.ExecuteAsync(@"
 UPDATE dash.RoleGrant SET Sections = @sections, OrgWide = @orgWide, NamedPeople = @named, Note = COALESCE(@why, Note), GrantedBy = @by, GrantedUtc = SYSUTCDATETIME()
 WHERE GrantId = @id;", new { sections, orgWide, named, why, by, id = before.GrantId });
@@ -1249,6 +1282,7 @@ WHERE GrantId = @id;", new { sections, orgWide, named, why, by, id = before.Gran
             if (want && have is null)
             {
                 if (r == Roles.Admin && pages is not null && IsMe(principal)) throw new ArgumentException("you cannot limit your own Admin role; another administrator can.");
+                GroupGrants.Check(groupsOnly, type, principal);
                 await InsertGrantAsync(principal, type, r, why, by, objectId, groupName, pages: r == Roles.Admin ? pages : null);
                 did.Add($"granted {Roles.Title(r, _seatsOnly)}" + (r == Roles.Admin && pages is not null ? $", limited to: {AdminPages.Names(pages)}" : ""));
             }
@@ -1260,12 +1294,16 @@ WHERE GrantId = @id;", new { sections, orgWide, named, why, by, id = before.Gran
             else if (want && r == Roles.Admin && _hasPages && AdminPages.Format(AdminPages.Parse(have!.Pages)) != pages)
             {
                 if (pages is not null && IsMe(principal)) throw new ArgumentException("you cannot limit your own Admin role; another administrator can.");
+                /* The whole role, or a page a limited grant did not cover, is wider. */
+                if (pages is null || (!string.IsNullOrEmpty(have.Pages) && AdminPages.Parse(pages).Except(AdminPages.Parse(have.Pages), StringComparer.OrdinalIgnoreCase).Any()))
+                    GroupGrants.Check(groupsOnly, type, principal);
                 await Db.ExecuteAsync("UPDATE dash.RoleGrant SET Pages = @pages, GrantedBy = @by, GrantedUtc = SYSUTCDATETIME() WHERE GrantId = @id;", new { pages, by, id = have.GrantId });
                 did.Add($"Admin now covers: {AdminPages.Names(pages)}");
             }
             else if (want && r == Roles.Preview && previewAll && _hasPages && !string.IsNullOrEmpty(have!.Pages))
             {
                 /* A Preview granted before names some beta reports: asked for, it opens every one. */
+                GroupGrants.Check(groupsOnly, type, principal);
                 await Db.ExecuteAsync("UPDATE dash.RoleGrant SET Pages = NULL, GrantedBy = @by, GrantedUtc = SYSUTCDATETIME() WHERE GrantId = @id;", new { by, id = have.GrantId });
                 did.Add("Preview now of every beta report");
             }
