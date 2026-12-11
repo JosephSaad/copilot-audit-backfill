@@ -132,17 +132,48 @@ public class Release3913Tests
     }
 
     [Fact]
+    public void Grants_to_groups_only_refuse_an_AD_name_marked_Group_that_AD_does_not_call_a_group()
+    {
+        var was = CopilotInsights.Data.GroupGrants.AdGroup;
+        try
+        {
+            CopilotInsights.Data.GroupGrants.AdGroup = p => p == @"CONTOSO\Dashboard-Security";
+            CopilotInsights.Data.GroupGrants.Check(true, "Group", @"CONTOSO\Dashboard-Security");
+            Assert.Throws<ArgumentException>(() => CopilotInsights.Data.GroupGrants.Check(true, "Group", @"CONTOSO\alice"));
+            CopilotInsights.Data.GroupGrants.Check(false, "Group", @"CONTOSO\alice");
+            CopilotInsights.Data.GroupGrants.Check(true, "Group", "entra:00000000-0000-0000-0000-000000000001");
+            Assert.Throws<ArgumentException>(() => CopilotInsights.Data.GroupGrants.Check(true, "User", "alice@contoso.test"));
+        }
+        finally { CopilotInsights.Data.GroupGrants.AdGroup = was; }
+    }
+
+    [Fact]
+    public void A_profile_edit_widens_only_when_it_gives_more()
+    {
+        static CopilotInsights.Data.ProfileRole R(string role, bool wide = false, string? pages = null, string? sections = null, bool named = false) => new(role, wide, pages, sections, named);
+        var before = new List<CopilotInsights.Data.ProfileRole> { R("Security"), R("Admin", pages: "/admin/health") };
+        Assert.False(CopilotInsights.Data.GroupGrants.Widens(before, before));
+        Assert.False(CopilotInsights.Data.GroupGrants.Widens(before, [R("Security")]));
+        Assert.True(CopilotInsights.Data.GroupGrants.Widens(before, [R("Security"), R("Compliance")]));
+        Assert.True(CopilotInsights.Data.GroupGrants.Widens(before, [R("Security", wide: true)]));
+        Assert.True(CopilotInsights.Data.GroupGrants.Widens(before, [R("Admin")]));
+        Assert.True(CopilotInsights.Data.GroupGrants.Widens(before, [R("Admin", pages: "/admin/health,/admin/audit")]));
+        Assert.False(CopilotInsights.Data.GroupGrants.Widens([R("Admin")], [R("Admin", pages: "/admin/health")]));
+    }
+
+    [Fact]
     public void Every_way_Access_and_Profiles_give_or_widen_a_grant_checks_groups_only_first()
     {
         var access = Source.Read("Pages", "Admin", "Admin.cs");
         /* A profile, a new sections grant, wider sections, a new role, wider Admin pages, Preview of every beta report. */
-        Assert.Equal(6, System.Text.RegularExpressions.Regex.Matches(access, @"GroupGrants\.Check\(groupsOnly, type\);").Count);
+        Assert.Equal(6, System.Text.RegularExpressions.Regex.Matches(access, @"GroupGrants\.Check\(groupsOnly, type, principal\);").Count);
         Assert.Contains("var groupsOnly = await GroupGrants.OnlyAsync(S.Settings);", access);
         Assert.Contains("public Task<IActionResult> OnPostGroupsOnlyAsync(int GroupGrantsOnly)", access);
         Assert.Contains("Panels.Add(new(\"Grants to groups only\"", access);
         var profiles = Source.Read("Pages", "Admin", "Profiles.cs");
-        Assert.Contains("GroupGrants.Check(await GroupGrants.OnlyAsync(S.Settings), type);", profiles);
-        Assert.Contains("if (groupsOnly && (t.Type ?? \"User\") == \"User\") continue;", profiles);
+        Assert.Contains("GroupGrants.Check(await GroupGrants.OnlyAsync(S.Settings), type, principal);", profiles);
+        Assert.Contains("!GroupGrants.AdGroup(who)", profiles);
+        Assert.Contains("GroupGrants.Widens(await RolesOfAsync(pid), roles)", profiles);
     }
 
     [Fact]

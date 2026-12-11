@@ -1214,7 +1214,7 @@ IF @@ROWCOUNT = 0 INSERT INTO dash.Setting (Name, Value, UpdatedBy) VALUES (N'Pr
             {
                 if (!all.TryGetValue(id, out var p)) throw new ArgumentException("that profile is gone.");
                 if (p.Admin > 0 && !Viewer.IsAdmin) throw new ArgumentException("only a full administrator can grant a profile that gives Admin.");
-                GroupGrants.Check(groupsOnly, type);
+                GroupGrants.Check(groupsOnly, type, principal);
                 await Db.ExecuteAsync(@"INSERT INTO dash.ProfileGrant (Principal, PrincipalType, PrincipalObjectId, PrincipalName, ProfileId, Note, GrantedBy)
 VALUES (@principal, @type, @objectId, @groupName, @id, @why, @by);", new { principal, type, objectId, groupName, id, why, by });
                 did.Add($"granted the profile {p.Name}");
@@ -1250,7 +1250,7 @@ VALUES (@principal, @type, @objectId, @groupName, @id, @why, @by);", new { princ
         }
         else if (before is null)
         {
-            GroupGrants.Check(groupsOnly, type);
+            GroupGrants.Check(groupsOnly, type, principal);
             await InsertGrantAsync(principal, type, Roles.Sections, why, by, objectId, groupName, orgWide: orgWide, sections: sections, named: named);
             did.Add($"granted the sections {Say(sections, orgWide, named)}");
         }
@@ -1258,7 +1258,7 @@ VALUES (@principal, @type, @objectId, @groupName, @id, @why, @by);", new { princ
         {
             /* Narrower is allowed: fewer sections, their own team, no names. */
             if (Sections.Parse(sections).Except(Sections.Parse(had), StringComparer.OrdinalIgnoreCase).Any() || (orgWide && !before.OrgWide) || (named && !before.NamedPeople))
-                GroupGrants.Check(groupsOnly, type);
+                GroupGrants.Check(groupsOnly, type, principal);
             await Db.ExecuteAsync(@"
 UPDATE dash.RoleGrant SET Sections = @sections, OrgWide = @orgWide, NamedPeople = @named, Note = COALESCE(@why, Note), GrantedBy = @by, GrantedUtc = SYSUTCDATETIME()
 WHERE GrantId = @id;", new { sections, orgWide, named, why, by, id = before.GrantId });
@@ -1282,7 +1282,7 @@ WHERE GrantId = @id;", new { sections, orgWide, named, why, by, id = before.Gran
             if (want && have is null)
             {
                 if (r == Roles.Admin && pages is not null && IsMe(principal)) throw new ArgumentException("you cannot limit your own Admin role; another administrator can.");
-                GroupGrants.Check(groupsOnly, type);
+                GroupGrants.Check(groupsOnly, type, principal);
                 await InsertGrantAsync(principal, type, r, why, by, objectId, groupName, pages: r == Roles.Admin ? pages : null);
                 did.Add($"granted {Roles.Title(r, _seatsOnly)}" + (r == Roles.Admin && pages is not null ? $", limited to: {AdminPages.Names(pages)}" : ""));
             }
@@ -1296,14 +1296,14 @@ WHERE GrantId = @id;", new { sections, orgWide, named, why, by, id = before.Gran
                 if (pages is not null && IsMe(principal)) throw new ArgumentException("you cannot limit your own Admin role; another administrator can.");
                 /* The whole role, or a page a limited grant did not cover, is wider. */
                 if (pages is null || (!string.IsNullOrEmpty(have.Pages) && AdminPages.Parse(pages).Except(AdminPages.Parse(have.Pages), StringComparer.OrdinalIgnoreCase).Any()))
-                    GroupGrants.Check(groupsOnly, type);
+                    GroupGrants.Check(groupsOnly, type, principal);
                 await Db.ExecuteAsync("UPDATE dash.RoleGrant SET Pages = @pages, GrantedBy = @by, GrantedUtc = SYSUTCDATETIME() WHERE GrantId = @id;", new { pages, by, id = have.GrantId });
                 did.Add($"Admin now covers: {AdminPages.Names(pages)}");
             }
             else if (want && r == Roles.Preview && previewAll && _hasPages && !string.IsNullOrEmpty(have!.Pages))
             {
                 /* A Preview granted before names some beta reports: asked for, it opens every one. */
-                GroupGrants.Check(groupsOnly, type);
+                GroupGrants.Check(groupsOnly, type, principal);
                 await Db.ExecuteAsync("UPDATE dash.RoleGrant SET Pages = NULL, GrantedBy = @by, GrantedUtc = SYSUTCDATETIME() WHERE GrantId = @id;", new { by, id = have.GrantId });
                 did.Add("Preview now of every beta report");
             }

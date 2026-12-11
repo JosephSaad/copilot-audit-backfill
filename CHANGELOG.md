@@ -30,8 +30,9 @@ the change bundle from 3.9.3 with Split-ChangeBundle.ps1 and build. The Workbenc
 - **Grants to groups only** (Admin › Access › Rules, setting `GroupGrantsOnly`, off by default). On, Access and
   Profiles refuse a new grant to a single person and refuse to widen one a person holds, so access is given through
   AD or Entra groups that an identity governance tool requests, approves, reviews and removes. What people hold is
-  kept and can be narrowed or removed. `Invoke-CopilotMaintenance.ps1 -Task GrantRole` still grants to a person, for
-  a break-glass account.
+  kept and can be narrowed or removed; a profile a person holds directly can be narrowed, not widened. A DOMAIN\name
+  marked Group must be a group in AD, or the grant is refused. `Invoke-CopilotMaintenance.ps1 -Task GrantRole` still
+  grants to a person, for a break-glass account.
 - **What a governance tool reads.** `dash.vGovernedGrant` lists every role each person or group holds, given directly
   or through an access profile, with its sections, scope and who granted it when; `dash.vGovernedProfile` lists each
   profile with its owner, approver, longest grant and holders. Role `CopilotGovernanceReader` reads these two views

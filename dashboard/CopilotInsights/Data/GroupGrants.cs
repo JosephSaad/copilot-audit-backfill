@@ -22,4 +22,54 @@ public static class GroupGrants
     {
         if (only && string.Equals(principalType, "User", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException(Refusal);
     }
+
+    /// <summary>
+    /// As <see cref="Check(bool, string?)"/>, and a DOMAIN\name marked Group must be a group in AD: a grant matches the
+    /// signed-in account by name whatever type it records, so DOMAIN\alice marked Group would give Alice the access
+    /// herself. An Entra group is already looked up by its object ID when it is chosen. When AD cannot confirm it, the
+    /// grant is refused.
+    /// </summary>
+    public static void Check(bool only, string? principalType, string? principal)
+    {
+        Check(only, principalType);
+        if (only && principal is not null && principal.Contains('\\') && !AdGroup(principal))
+            throw new ArgumentException($"{principal} is not a group in AD, or AD could not be asked: {Refusal}");
+    }
+
+    /// <summary>Whether DOMAIN\name is a group in that AD domain. Settable so tests need no directory.</summary>
+    public static Func<string, bool> AdGroup { get; set; } = InDirectory;
+
+    static bool InDirectory(string principal)
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        var i = principal.IndexOf('\\');
+        if (i <= 0 || i == principal.Length - 1) return false;
+        try
+        {
+            using var pc = new System.DirectoryServices.AccountManagement.PrincipalContext(System.DirectoryServices.AccountManagement.ContextType.Domain, principal[..i]);
+            using var g = System.DirectoryServices.AccountManagement.GroupPrincipal.FindByIdentity(
+                pc, System.DirectoryServices.AccountManagement.IdentityType.SamAccountName, principal[(i + 1)..]);
+            return g is not null;
+        }
+        catch (Exception) { return false; }
+    }
+
+    /// <summary>
+    /// Whether a profile's new roles give anything its old ones did not: a new role, organization-wide or named people
+    /// turned on, a new section, or more Admin pages. Narrowing, and changing nothing, is not widening.
+    /// </summary>
+    public static bool Widens(IReadOnlyList<ProfileRole> before, IReadOnlyList<ProfileRole> after)
+    {
+        foreach (var r in after)
+        {
+            var was = before.FirstOrDefault(b => string.Equals(b.Role, r.Role, StringComparison.OrdinalIgnoreCase));
+            if (was is null) return true;
+            if (r.OrgWide && !was.OrgWide) return true;
+            if (r.NamedPeople && !was.NamedPeople) return true;
+            if (Infrastructure.Sections.Parse(r.Sections).Except(Infrastructure.Sections.Parse(was.Sections), StringComparer.OrdinalIgnoreCase).Any()) return true;
+            if (!string.IsNullOrEmpty(was.Pages) &&
+                (string.IsNullOrEmpty(r.Pages) || AdminPages.Parse(r.Pages).Except(AdminPages.Parse(was.Pages), StringComparer.OrdinalIgnoreCase).Any())) return true;
+        }
+        return false;
+    }
 }

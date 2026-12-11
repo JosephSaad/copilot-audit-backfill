@@ -248,6 +248,11 @@ ORDER BY g.ProfileId, g.Principal;");
                 new { id, role = r.Role, wide = r.OrgWide, pages = r.Pages, sections = r.Sections, named = r.NamedPeople });
     }
 
+    async Task<List<ProfileRole>> RolesOfAsync(int id) => (await Db.QueryAsync<(string Role, bool OrgWide, string? Pages, string? Sections, bool NamedPeople)>(await ProfileSectionsAsync()
+            ? "SELECT Role, OrgWide, Pages, Sections, NamedPeople FROM dash.AccessProfileRole WHERE ProfileId = @id;"
+            : "SELECT Role, OrgWide, Pages, CAST(NULL AS NVARCHAR(1000)), CAST(0 AS BIT) FROM dash.AccessProfileRole WHERE ProfileId = @id;", new { id }))
+        .Select(r => new ProfileRole(r.Role, r.OrgWide, r.Pages, r.Sections, r.NamedPeople)).ToList();
+
     async Task<bool> GivesAdminAsync(int id) => await Db.ScalarAsync<int>("SELECT COUNT(*) FROM dash.AccessProfileRole WHERE ProfileId = @id AND Role = 'Admin';", new { id }) > 0;
 
     public Task<IActionResult> OnPostProfileSaveAsync(int? id, string? name, string? description, string[]? role, string[]? wide, string[]? adminPage,
@@ -265,6 +270,13 @@ ORDER BY g.ProfileId, g.Principal;");
         if (id is { } pid)
         {
             if (await GivesAdminAsync(pid) && !Viewer.IsAdmin) throw new ArgumentException("only a full administrator can change a profile that gives Admin.");
+            /* Grants to groups only (3.9.13): a profile a person holds directly may be narrowed, not widened. */
+            if (await GroupGrants.OnlyAsync(S.Settings))
+            {
+                var people = await Db.ScalarAsync<int>("SELECT COUNT(*) FROM dash.ProfileGrant WHERE ProfileId = @pid AND PrincipalType = 'User';", new { pid });
+                if (people > 0 && GroupGrants.Widens(await RolesOfAsync(pid), roles))
+                    throw new ArgumentException($"{people} people hold this profile directly, so it can be narrowed but not widened: {GroupGrants.Refusal}");
+            }
             if (await Db.ExecuteAsync(@"UPDATE dash.AccessProfile SET Name = @name, Description = @description, OwnerUpn = @owner, ApproverPrincipal = @approver,
        MaxDays = @maxDays, RequestUrl = @url, UpdatedBy = @by, UpdatedUtc = SYSUTCDATETIME() WHERE ProfileId = @id;", args) == 0)
                 throw new ArgumentException("that profile is gone.");
@@ -306,7 +318,7 @@ OUTPUT inserted.ProfileId VALUES (@name, @description, @owner, @approver, @maxDa
                          .Where(g => AccessProfiles.Key(g.Select(x => new ProfileRole(x.Role, x.OrgWide, x.Pages, x.Sections, x.NamedPeople))) == want).Select(g => g.Key))
             {
                 var t = types.GetValueOrDefault(who);
-                if (groupsOnly && (t.Type ?? "User") == "User") continue;
+                if (groupsOnly && ((t.Type ?? "User") == "User" || (who.Contains('\\') && !GroupGrants.AdGroup(who)))) continue;
                 granted += await Db.ExecuteAsync(@"
 IF NOT EXISTS (SELECT 1 FROM dash.ProfileGrant WHERE Principal = @who AND ProfileId = @id)
     INSERT INTO dash.ProfileGrant (Principal, PrincipalType, PrincipalObjectId, PrincipalName, ProfileId, Note, GrantedBy)
@@ -340,7 +352,7 @@ IF NOT EXISTS (SELECT 1 FROM dash.ProfileGrant WHERE Principal = @who AND Profil
         if (objectId is { } oid) principal = EntraPrincipal.Of(oid);
         var name = await Db.ScalarAsync<string?>("SELECT Name FROM dash.AccessProfile WHERE ProfileId = @profile;", new { profile }) ?? throw new ArgumentException("that profile is gone.");
         if (await GivesAdminAsync(profile) && !Viewer.IsAdmin) throw new ArgumentException("only a full administrator can grant a profile that gives Admin.");
-        GroupGrants.Check(await GroupGrants.OnlyAsync(S.Settings), type);
+        GroupGrants.Check(await GroupGrants.OnlyAsync(S.Settings), type, principal);
         if (await GivesAdminAsync(profile) && IsMe(principal) && !Viewer.IsAdmin) throw new ArgumentException("you cannot widen your own Admin pages; another administrator can.");
         var n = await Db.ExecuteAsync(@"
 IF NOT EXISTS (SELECT 1 FROM dash.ProfileGrant WHERE Principal = @principal AND ProfileId = @profile)
