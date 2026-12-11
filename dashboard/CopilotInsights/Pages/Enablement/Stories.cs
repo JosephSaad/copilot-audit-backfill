@@ -2,6 +2,7 @@ using CopilotInsights.Data;
 using CopilotInsights.Infrastructure;
 using Microsoft.AspNetCore.Html;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace CopilotInsights.Pages.Enablement;
 
@@ -21,6 +22,15 @@ public sealed class StoriesModel(PageServices s) : InsightsPage(s)
     public override string Intro => "Tell us what Copilot did for you, in your own words. Approved stories may be quoted in the weekly Copilot report: by your name only if you tick that you agree, otherwise as a colleague in your department.";
 
     bool Curator => Viewer.Has(Roles.Stories);
+
+    /// <summary>While success stories are not offered (<see cref="SuccessStories.Offered"/>), every visit and every
+    /// change goes to Start: nothing is shown, entered or changed.</summary>
+    public override Task OnPageHandlerExecutionAsync(PageHandlerExecutingContext context, PageHandlerExecutionDelegate next)
+    {
+        if (SuccessStories.Offered) return base.OnPageHandlerExecutionAsync(context, next);
+        context.Result = LocalRedirect("~/");
+        return Task.CompletedTask;
+    }
 
     sealed class Row
     {

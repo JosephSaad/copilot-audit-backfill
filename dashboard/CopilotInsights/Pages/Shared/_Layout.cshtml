@@ -132,10 +132,13 @@
        each with what it answers; the box at the top finds a report. Without script every section is open. *@
     <nav class="side" aria-label="Reports">
         <a class="home @(path == "/" ? "on" : "")" href="/?home=1">Start</a>
-        @* Success stories: open to everyone the dashboard lets in, so not in a section. *@
+        @* Success stories: open to everyone the dashboard lets in, so not in a section; only while they are offered. *@
         @if (viewer is not null && viewer.Admitted)
         {
-            <a class="home @(path == "/stories" ? "on" : "")" href="/stories">Success stories</a>
+            @if (CopilotInsights.Data.SuccessStories.Offered)
+            {
+                <a class="home @(path == "/stories" ? "on" : "")" href="/stories">Success stories</a>
+            }
             @* My subscriptions: the reports this person gets by email (3.2.0). *@
             <a class="home @(path == "/subscriptions" ? "on" : "")" href="/subscriptions">My subscriptions</a>
         }

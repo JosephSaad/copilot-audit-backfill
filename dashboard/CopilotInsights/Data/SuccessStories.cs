@@ -7,6 +7,14 @@ namespace CopilotInsights.Data;
 /// </summary>
 public static class SuccessStories
 {
+    /// <summary>
+    /// Whether the dashboard offers success stories at all. Off: the menu has no Success stories, its address goes to
+    /// Start, the Stories role is not offered (someone who holds it can still have it removed), Admin › Email has no story
+    /// settings, and the weekly report quotes none and sends no curators' reminder (Send-CopilotWeeklyReport.ps1 has the
+    /// same switch). The stories entered so far stay in dash.SuccessStory, untouched.
+    /// </summary>
+    public static readonly bool Offered = false;
+
     public const string Entered = "Entered", Approved = "Approved", Sent = "Sent", Declined = "Declined", Withdrawn = "Withdrawn";
 
     public static readonly IReadOnlyList<string> Statuses = [Entered, Approved, Sent, Declined, Withdrawn];

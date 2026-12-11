@@ -63,7 +63,7 @@ public class Release320Tests
     public void Preview_is_ticked_with_the_other_roles_and_the_per_report_step_is_gone()
     {
         var admin = Repo("dashboard", "CopilotInsights", "Pages", "Admin", "Admin.cs");
-        Assert.Contains("r == Roles.Organization || r == Roles.AdhocReporting || r == Roles.Preview || r == Roles.Stories ||", admin);
+        Assert.Contains("r == Roles.Organization || r == Roles.AdhocReporting || r == Roles.Preview\n            || (r == Roles.Stories && (SuccessStories.Offered || rows.Any(x => Is(x.Role, r)))) ||", admin.Replace("\r\n", "\n"));
         Assert.DoesNotContain("Step(\"Beta reports they preview (optional)\"", admin);
         /* For someone whose older grant names some reports, a box in their editor opens every one. */
         Assert.Contains("name=\\\"previewAll\\\"", admin);

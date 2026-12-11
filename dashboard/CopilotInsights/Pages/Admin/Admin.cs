@@ -806,7 +806,8 @@ ORDER BY c.Kind, c.Holder;", new { older = AccessRules.OlderRoles });
 
         /* 4. The other roles. An older role is listed only where it is held: unticking removes it, and it is no longer
            granted. Admin is given, limited and removed by a full administrator only. */
-        var offered = Roles.All.Where(r => r == Roles.Organization || r == Roles.AdhocReporting || r == Roles.Preview || r == Roles.Stories).ToList();
+        var offered = Roles.All.Where(r => r == Roles.Organization || r == Roles.AdhocReporting || r == Roles.Preview
+            || (r == Roles.Stories && (SuccessStories.Offered || rows.Any(x => Is(x.Role, r))))).ToList();
         var other = "<fieldset class=\"roles\"><legend>Roles</legend>" + string.Concat(offered.Select(r => RoleBox(r))) + "</fieldset>";
         var previewRow = rows.FirstOrDefault(r => Is(r.Role, Roles.Preview));
         if (previewRow is not null && !string.IsNullOrEmpty(previewRow.Pages))
@@ -1270,7 +1271,8 @@ WHERE GrantId = @id;", new { sections, orgWide, named, why, by, id = before.Gran
         if (asked.Contains(Roles.Admin) && !Viewer.IsAdmin) throw new ArgumentException("only a full administrator can grant Admin.");
         /* What this form gives or takes: the roles it offers; an older role only where it is held (it is no longer
            granted); Admin for a full administrator. */
-        var editable = Roles.All.Where(r => r == Roles.Organization || r == Roles.AdhocReporting || r == Roles.Preview || r == Roles.Stories || (workbenchOn && Roles.IsWorkbench(r))
+        var editable = Roles.All.Where(r => r == Roles.Organization || r == Roles.AdhocReporting || r == Roles.Preview
+            || (r == Roles.Stories && (SuccessStories.Offered || rows.Any(x => Is(x.Role, r)))) || (workbenchOn && Roles.IsWorkbench(r))
             || (AccessRules.IsOlder(r) && rows.Any(x => Is(x.Role, r))) || (r == Roles.Admin && Viewer.IsAdmin)).ToList();
         /* Admin limited to the pages ticked; none, or all of them, is the whole role. */
         var pages = asked.Contains(Roles.Admin) ? AdminPages.Format(adminPage) : null;
