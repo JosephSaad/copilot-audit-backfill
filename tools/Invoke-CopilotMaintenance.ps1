@@ -221,6 +221,7 @@ IF @@ROWCOUNT = 0 INSERT INTO audit.SessionAppCategory (App, AppCategory) VALUES
         if ($Sections -and -not $Role) { $Role = 'Sections' }
         Need 'Principal' $Principal; Need 'Role' $Role
         if ($Role -eq 'Sections' -and -not $Sections) { throw '-Role Sections needs -Sections: the menu sections to grant.' }
+        if ($Role -eq 'Stories') { throw 'Success stories are no longer offered, so the Stories role is not granted. -Task RevokeRole -Role Stories takes it away.' }
         if ($Sections -and $Role -ne 'Sections') { throw '-Sections is a grant of its own: leave out -Role, or give -Role Sections.' }
         if (-not $Principal.Contains('@') -and -not $Principal.Contains('\')) { throw '-Principal is a UPN, DOMAIN\user or DOMAIN\Group.' }
         # DOMAIN\name: a group if AD says so, else a user.

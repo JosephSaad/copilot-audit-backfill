@@ -33,7 +33,7 @@ without the Compliance role or in privacy mode.
 |---|---|---|
 | Labeled answers (the interaction's own label) | *Labeled answers* figure; *Labeled answers by label* | The label on the interaction itself, named and ranked as Admin › Reference data has them. Not the labels on what it read, which Compliance shows. |
 | Web search with labeled content in hand | *Web search with labeled content* figure and trend | Interactions that searched the web and also read labeled content. The record does not carry the query, so this is a count to look into, not a leak. |
-| Injected and blocked content by type and site | *Injected content by type*, *Sites holding injected content*, *Blocked content by type* | From the resources each interaction read. The injected and blocked figures open *Flagged interactions*. |
+| Injected and blocked content by type and site | *Injected content by type*, *Sites holding injected content*, *Blocked content by type* | From the resources each interaction read. The injected and blocked figures count resources, not interactions, so from 3.9.14 they open nothing: *Flagged interactions* and *Security signals* count the interactions. |
 
 ## Covered on Agent signals (3.9.13)
 

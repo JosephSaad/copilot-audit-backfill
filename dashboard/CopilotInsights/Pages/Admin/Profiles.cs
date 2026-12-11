@@ -109,7 +109,8 @@ FROM dash.AccessProfile AS p ORDER BY p.Name;");
            and a persona role the profile gives already (granted before 3.1.0), so it can be kept or taken off. The
            Workbench's three central roles are in its own step, beside its section. */
         var offered = Roles.All.Where(r => r != Roles.Sections && (Viewer.IsAdmin || r != Roles.Admin) && !Roles.IsWorkbench(r)
-                                           && (!AccessRules.IsPersona(r) || r == Roles.Organization || r == Roles.AdhocReporting || current.Any(c => c.Role == r))).ToList();
+                                           && (!AccessRules.IsPersona(r) || r == Roles.Organization || r == Roles.AdhocReporting || current.Any(c => c.Role == r))
+                                           && (r != Roles.Stories || SuccessStories.Offered || current.Any(c => c.Role == r))).ToList();
         var hasSections = await ProfileSectionsAsync();
         var sectionRow = current.FirstOrDefault(c => c.Role == Roles.Sections);
         var form = new StringBuilder();
@@ -194,7 +195,7 @@ ORDER BY g.ProfileId, g.Principal;");
     /// <summary>Offered: the bundles held today role by role, and the starters.</summary>
     async Task ProfilesOfferedAsync(IReadOnlyList<ProfileRow> profiles, Func<int, List<ProfileRole>> Of)
     {
-        var grants = (await ViewerService.GrantsAsync(Db)).Where(g => g.ProfileId is null).Select(g => (g.Principal, new ProfileRole(g.Role, g.OrgWide, g.Pages, g.Sections, g.NamedPeople)));
+        var grants = (await ViewerService.GrantsAsync(Db)).Where(g => g.ProfileId is null && (SuccessStories.Offered || g.Role != Roles.Stories)).Select(g => (g.Principal, new ProfileRole(g.Role, g.OrgWide, g.Pages, g.Sections, g.NamedPeople)));
         var proposals = AccessProfiles.Proposals(grants, profiles.Select(p => (IEnumerable<ProfileRole>)Of(p.ProfileId)), profiles.Select(p => p.Name), _workbenchOn, _seatsOnly)
             .Where(p => Viewer.IsAdmin || p.Roles.All(r => r.Role != Roles.Admin)).Take(12).ToList();
         var pt = new Table { Headers = ["Offered as", "Gives", "Held today by", ""], Numeric = new HashSet<int> { 2 }, Sortable = false, EmptyText = "Nothing to offer: every bundle held today is a profile already." };
@@ -215,6 +216,14 @@ ORDER BY g.ProfileId, g.Principal;");
 
     /// <summary>The field's information icon, for a field the page writes itself.</summary>
     string TipFor(string name, string label) => FieldTip(name, label);
+
+    /// <summary>While success stories are not offered, a profile cannot be given the Stories role; one that gives it
+    /// already keeps it until it is unticked.</summary>
+    internal static void NoNewStories(IReadOnlyList<ProfileRole> roles, IReadOnlyList<ProfileRole> before)
+    {
+        if (!SuccessStories.Offered && roles.Any(r => r.Role == Roles.Stories) && before.All(r => r.Role != Roles.Stories))
+            throw new ArgumentException("success stories are no longer offered, so a profile cannot be given the Stories role.");
+    }
 
     List<ProfileRole> Posted(string[]? role, string[]? wide, string[]? adminPage, string[]? section = null, bool orgWide = false, bool named = false)
     {
@@ -263,6 +272,7 @@ ORDER BY g.ProfileId, g.Principal;");
         if (string.IsNullOrEmpty(name) || name.Length > 100) throw new ArgumentException("give the profile a name of up to 100 characters.");
         if (maxDays is < 1 or > 3650) throw new ArgumentException("access lasts 1 to 3,650 days, or leave it empty.");
         var roles = Posted(role, wide, adminPage, section, orgWide, named);
+        NoNewStories(roles, id is { } had ? await RolesOfAsync(had) : []);
         var url = AccessProfiles.RequestUrl(requestUrl);
         static string? Cut(string? s, int n) => string.IsNullOrWhiteSpace(s) ? null : s.Trim()[..Math.Min(n, s.Trim().Length)];
         var by = Viewer.Upn ?? Viewer.WindowsName;
@@ -273,9 +283,12 @@ ORDER BY g.ProfileId, g.Principal;");
             /* Grants to groups only: a profile a person holds directly may be narrowed, not widened. */
             if (await GroupGrants.OnlyAsync(S.Settings))
             {
-                var people = await Db.ScalarAsync<int>("SELECT COUNT(*) FROM dash.ProfileGrant WHERE ProfileId = @pid AND PrincipalType = 'User';", new { pid });
+                /* A person: recorded as one, or a DOMAIN\name that AD does not confirm is a group (before 3.9.13 a name
+                   could be marked Group unchecked, and a grant matches the signed-in account by name whatever its type). */
+                var people = (await Db.QueryAsync<(string Principal, string? Type)>("SELECT Principal, PrincipalType FROM dash.ProfileGrant WHERE ProfileId = @pid;", new { pid }))
+                    .Count(h => !string.Equals(h.Type, "Group", StringComparison.OrdinalIgnoreCase) || (h.Principal.Contains('\\') && !GroupGrants.AdGroup(h.Principal)));
                 if (people > 0 && GroupGrants.Widens(await RolesOfAsync(pid), roles))
-                    throw new ArgumentException($"{people} people hold this profile directly, so it can be narrowed but not widened: {GroupGrants.Refusal}");
+                    throw new ArgumentException($"{people} people (or names AD does not confirm are groups) hold this profile directly, so it can be narrowed but not widened: {GroupGrants.Refusal}");
             }
             if (await Db.ExecuteAsync(@"UPDATE dash.AccessProfile SET Name = @name, Description = @description, OwnerUpn = @owner, ApproverPrincipal = @approver,
        MaxDays = @maxDays, RequestUrl = @url, UpdatedBy = @by, UpdatedUtc = SYSUTCDATETIME() WHERE ProfileId = @id;", args) == 0)
@@ -297,6 +310,7 @@ OUTPUT inserted.ProfileId VALUES (@name, @description, @owner, @approver, @maxDa
         await NeedInstalledAsync();
         var roles = AccessProfiles.FromKey(key);
         if (roles.Count == 0) throw new ArgumentException("that bundle gives nothing.");
+        NoNewStories(roles, []);
         if (roles.Any(r => r.Role == Roles.Admin) && !Viewer.IsAdmin) throw new ArgumentException("only a full administrator can make a profile that gives Admin.");
         name = string.IsNullOrWhiteSpace(name) ? AccessProfiles.SuggestName(roles, _seatsOnly) : name.Trim()[..Math.Min(100, name.Trim().Length)];
         for (var n = 2; await Db.ScalarAsync<int>("SELECT COUNT(*) FROM dash.AccessProfile WHERE Name = @name;", new { name }) > 0; n++)

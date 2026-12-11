@@ -1,4 +1,12 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using CopilotInsights.Data;
+using CopilotInsights.Infrastructure;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Mvc.RazorPages;
 using Xunit;
 
 namespace CopilotInsights.Tests;
@@ -21,6 +29,62 @@ public class StoriesHiddenTests
 
     [Fact]
     public void Stories_are_not_offered() => Assert.False(SuccessStories.Offered);
+
+    static CopilotInsights.Pages.Enablement.StoriesModel Page()
+    {
+        /* Nothing run and no services: whatever the page tried to read would fail the test. */
+        var m = (CopilotInsights.Pages.Enablement.StoriesModel)RuntimeHelpers.GetUninitializedObject(typeof(CopilotInsights.Pages.Enablement.StoriesModel));
+        m.PageContext = new PageContext(new ActionContext(new DefaultHttpContext(), new Microsoft.AspNetCore.Routing.RouteData(), new Microsoft.AspNetCore.Mvc.RazorPages.CompiledPageActionDescriptor()));
+        return m;
+    }
+
+    [Theory]
+    [InlineData("GET", null)]
+    [InlineData("POST", "Add")]
+    [InlineData("POST", "Approve")]
+    [InlineData("GET", "Csv")]
+    public async Task Every_visit_and_change_goes_to_Start_and_runs_no_handler(string method, string? handler)
+    {
+        var page = Page();
+        page.HttpContext.Request.Method = method;
+        if (handler is not null) page.HttpContext.Request.QueryString = new QueryString("?handler=" + handler);
+        var context = new PageHandlerExecutingContext(page.PageContext, [], new Microsoft.AspNetCore.Mvc.RazorPages.Infrastructure.HandlerMethodDescriptor(),
+            new Dictionary<string, object?>(), page);
+        var ran = false;
+        await page.OnPageHandlerExecutionAsync(context, () => { ran = true; return Task.FromResult<PageHandlerExecutedContext>(null!); });
+        Assert.False(ran);
+        Assert.Equal("~/", Assert.IsType<LocalRedirectResult>(context.Result).Url);
+    }
+
+    [Fact]
+    public async Task The_page_reads_nothing_even_when_built_without_its_filter()
+    {
+        /* The morning pre-cache builds pages directly. With no database behind it, any read would throw. */
+        var build = typeof(CopilotInsights.Pages.Enablement.StoriesModel).GetMethod("BuildAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        await (Task)build.Invoke(Page(), null)!;
+    }
+
+    [Fact]
+    public void A_profile_is_not_given_Stories_but_one_that_has_it_keeps_it_until_unticked()
+    {
+        var check = typeof(CopilotInsights.Pages.Admin.AccessModel).GetMethod("NoNewStories", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+        void Run(ProfileRole[] roles, ProfileRole[] before)
+        {
+            try { check.Invoke(null, [roles, before]); }
+            catch (TargetInvocationException e) when (e.InnerException is not null) { throw e.InnerException; }
+        }
+        var stories = new ProfileRole(Roles.Stories, false, null);
+        var org = new ProfileRole(Roles.Organization, false, null);
+        Assert.Throws<ArgumentException>(() => Run([org, stories], []));
+        Assert.Throws<ArgumentException>(() => Run([org, stories], [org]));
+        Run([org, stories], [stories]);   // held already: kept
+        Run([org], [stories]);            // unticked: removed
+        Run([org], []);
+    }
+
+    [Fact]
+    public void The_roles_description_says_it_is_no_longer_offered() =>
+        Assert.StartsWith("No longer offered", Roles.Describe[Roles.Stories]);
 
     [Fact]
     public void The_menu_has_no_Success_stories_and_the_page_goes_to_Start()

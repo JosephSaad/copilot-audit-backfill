@@ -85,7 +85,7 @@ public static class Roles
         [GovernanceAuditor] = "The seat reports and the audit trail, read only, with exports. Copilot seats itself needs the Copilot Seat Management section ticked as well. (Stored as GovernanceAuditor.)",
         [Sections] = "The menu sections ticked on the grant, for the holder's own part of the organization or the whole of it, with or without the lists that name people.",
         [Preview] = "Every beta report and beta Copilot seat page (Admin › Reports shown sets which are beta), in the sections and seat pages the holder sees already, as those show them. Shows nothing else.",
-        [Stories] = "Curates the success stories: sees every story entered, edits, approves or declines them, and ticks the ones the weekly report quotes. Shows no usage data.",
+        [Stories] = (CopilotInsights.Data.SuccessStories.Offered ? "" : "No longer offered: success stories are not shown, and this role opens nothing; untick it to remove it. Was: ") + "Curates the success stories: sees every story entered, edits, approves or declines them, and ticks the ones the weekly report quotes. Shows no usage data.",
         [Platforms] = "The AI platforms section, and in it the named holders of GitHub Copilot seats, idle seats and seats held by people who have left.",
         [AdhocReporting] = "The Ad hoc reporting section: Agent usage, User usage, Compare two teams and Person record, for any manager's organization, line of business or group, with dates of their choosing and CSV exports. It sees the whole organization.",
     };

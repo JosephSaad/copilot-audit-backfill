@@ -4075,7 +4075,7 @@ Indexes and constraints:
 
 ### dash.SuccessStory
 
-*Table.* What people say Copilot did for them, in their own words (3.1.6): entered on the dashboard's Success stories page by anyone it lets in, approved or declined by the Stories role, and quoted by the weekly Copilot report ("In their words") when a curator ticks it. A story only moves forward: Entered, then Approved, then Sent; Declined and Withdrawn end it. Deleting sets Deleted; a full administrator purges a row for good.
+*Table.* What people say Copilot did for them, in their own words (3.1.6; not offered from 3.9.14, when the dashboard stopped showing, adding or changing stories and the weekly report stopped quoting them; the rows are kept): entered on the dashboard's Success stories page by anyone it lets in, approved or declined by the Stories role, and quoted by the weekly Copilot report ("In their words") when a curator ticks it. A story only moves forward: Entered, then Approved, then Sent; Declined and Withdrawn end it. Deleting sets Deleted; a full administrator purges a row for good.
 
 **Script** `Create-CopilotDashboardSchema.sql` · **In** Copilot database
 

@@ -63,9 +63,8 @@ LEFT JOIN dash.ValueName AS vn ON vn.ColumnId = 31 AND vn.Value = t.ResourceType
 
         Kpis.Add(new("Labeled answers", Num(own), (all > 0 ? $"{Pct(Ratio(own, all))} of interactions; " : "") + "the prompt or Copilot's answer carries a sensitivity label of its own"));
         Kpis.Add(new("Web search with labeled content", Num(webLabeled), "interactions that searched the public web while Copilot had labeled content in hand: a lead to check, not a leak", webLabeled > 0 ? "warn" : null));
-        Kpis.Add(new("Injected resources", Num(injected.Sum(r => r.N)), $"files, emails and pages with a prompt injection, in {injected.Select(r => r.Site).Distinct().Count():#,0} sites", injected.Count > 0 ? "crit" : null,
-            Href: Open("/security/flags", extra: "kind=injection&status=any")));
-        Kpis.Add(new("Blocked resources", Num(blocked.Sum(r => r.N)), "items a Purview policy stopped Copilot reading; Security signals counts the interactions", Href: Open("/security/flags", extra: "kind=blocked&status=any")));
+        Kpis.Add(new("Injected resources", Num(injected.Sum(r => r.N)), $"files, emails and pages with a prompt injection, in {injected.Select(r => r.Site).Distinct().Count():#,0} sites; Flagged interactions lists the interactions", injected.Count > 0 ? "crit" : null));
+        Kpis.Add(new("Blocked resources", Num(blocked.Sum(r => r.N)), "items a Purview policy stopped Copilot reading; Security signals and Flagged interactions count the interactions"));
 
         Panels.Add(new("Labeled answers and web searches with labeled content over time",
             Chart.Columns(Labels(), [

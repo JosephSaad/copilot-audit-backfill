@@ -63,6 +63,8 @@ public sealed class StoriesModel(PageServices s) : InsightsPage(s)
 
     protected override async Task BuildAsync()
     {
+        /* Not offered: nothing is read, not even by the morning pre-cache, which builds pages without their filter. */
+        if (!SuccessStories.Offered) return;
         ShowDone();
         if (!await ReadyAsync())
         {
