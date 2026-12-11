@@ -6,14 +6,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [3.9.13] - 2026-12-11
 
-Every security signal the loaded Purview records carry, each on its own. Two pages join Security signals: *Content
-signals* (labeled answers, web searches made with labeled content in hand, and the types and sites of injected and
-blocked content) and *Agent signals* (agent sign-in changes, shares, publishing, administrators' unblocks and tenant
-setting changes, agents changed by guests or disabled accounts, and security signals by agent). Security signals
-gains deferred data loss checks and answers by model provider. Nothing new is loaded.
+Every security signal the loaded Purview records carry, each on its own, and access that an identity governance tool
+can govern. Two pages join Security signals: *Content signals* (labeled answers, web searches made with labeled
+content in hand, and the types and sites of injected and blocked content) and *Agent signals* (agent sign-in changes,
+shares, publishing, administrators' unblocks and tenant setting changes, agents changed by guests or disabled
+accounts, and security signals by agent). Security signals gains deferred data loss checks and answers by model
+provider. A new rule grants access to groups only, and two read-only views list every grant for a tool such as Oracle
+Identity Governance to reconcile and review. Nothing new is loaded.
 
-**Install over 3.9.12:** nothing in the database changes, and no SQL script needs running. Build and deploy the
-dashboard (docs\BUILD-FROM-SOURCE.md), or apply the change bundle from 3.9.3 with Split-ChangeBundle.ps1 and build.
+**Install over 3.9.12:** run `Install-CopilotAudit.ps1 -Dashboard` on the job server (two new views and a role in the
+dashboard database; nothing is taken away). Then build and deploy the dashboard (docs\BUILD-FROM-SOURCE.md), or apply
+the change bundle from 3.9.3 with Split-ChangeBundle.ps1 and build. The Workbench worker does not need to be rebuilt.
 
 ### Added
 
@@ -24,6 +27,15 @@ dashboard (docs\BUILD-FROM-SOURCE.md), or apply the change bundle from 3.9.3 wit
   unblocks and deployments, blocks and tenant agent setting changes; agents changed by guests or disabled accounts;
   security signals by agent; and a list of the changes to review. Who made each change shows only to the Security
   role, for the whole organization, with privacy mode off.
+- **Grants to groups only** (Admin › Access › Rules, setting `GroupGrantsOnly`, off by default). On, Access and
+  Profiles refuse a new grant to a single person and refuse to widen one a person holds, so access is given through
+  AD or Entra groups that an identity governance tool requests, approves, reviews and removes. What people hold is
+  kept and can be narrowed or removed. `Invoke-CopilotMaintenance.ps1 -Task GrantRole` still grants to a person, for
+  a break-glass account.
+- **What a governance tool reads.** `dash.vGovernedGrant` lists every role each person or group holds, given directly
+  or through an access profile, with its sections, scope and who granted it when; `dash.vGovernedProfile` lists each
+  profile with its owner, approver, longest grant and holders. Role `CopilotGovernanceReader` reads these two views
+  and nothing else. docs\OPERATIONS.md says how to add a tool's account to it.
 
 ### Changed
 
@@ -32,11 +44,12 @@ dashboard (docs\BUILD-FROM-SOURCE.md), or apply the change bundle from 3.9.3 wit
 
 ### Known limits
 
-- Not yet run against SQL Server, IIS or the demo data: the queries were checked by reading and by the source tests.
 - Content signals reads bi.FactInteraction and bi.FactAccessedResource for the period, which may be slow over long
   periods on large tenants.
 - *Disabled* on Agent signals is the account's state now. A sign-in change record says a change was made, not what
   it was.
+- The Governance Workbench's schema baseline was carried over from 3.9.12 with its release line changed: nothing in
+  the Workbench changed, and its baseline can only be taken with Windows sign-in.
 
 ## [3.9.12] - 2026-12-10
 

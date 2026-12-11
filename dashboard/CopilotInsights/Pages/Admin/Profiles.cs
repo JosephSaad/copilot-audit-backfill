@@ -298,12 +298,15 @@ OUTPUT inserted.ProfileId VALUES (@name, @description, @owner, @approver, @maxDa
             /* Who holds exactly this bundle today, role by role: each is given the profile, and keeps their grants. */
             var all = (await ViewerService.GrantsAsync(Db)).Where(g => g.ProfileId is null).ToList();
             var want = AccessProfiles.Key(roles);
+            /* Grants to groups only (3.9.13): people keep their role-by-role grants and are not given the profile. */
+            var groupsOnly = await GroupGrants.OnlyAsync(S.Settings);
             var types = (await Db.QueryAsync<(string Principal, string Type, string? Name)>(
                 "SELECT Principal, MAX(PrincipalType), MAX(PrincipalName) FROM dash.RoleGrant GROUP BY Principal;")).ToDictionary(x => x.Principal, StringComparer.OrdinalIgnoreCase);
             foreach (var who in all.GroupBy(g => g.Principal, StringComparer.OrdinalIgnoreCase)
                          .Where(g => AccessProfiles.Key(g.Select(x => new ProfileRole(x.Role, x.OrgWide, x.Pages, x.Sections, x.NamedPeople))) == want).Select(g => g.Key))
             {
                 var t = types.GetValueOrDefault(who);
+                if (groupsOnly && (t.Type ?? "User") == "User") continue;
                 granted += await Db.ExecuteAsync(@"
 IF NOT EXISTS (SELECT 1 FROM dash.ProfileGrant WHERE Principal = @who AND ProfileId = @id)
     INSERT INTO dash.ProfileGrant (Principal, PrincipalType, PrincipalObjectId, PrincipalName, ProfileId, Note, GrantedBy)
@@ -337,6 +340,7 @@ IF NOT EXISTS (SELECT 1 FROM dash.ProfileGrant WHERE Principal = @who AND Profil
         if (objectId is { } oid) principal = EntraPrincipal.Of(oid);
         var name = await Db.ScalarAsync<string?>("SELECT Name FROM dash.AccessProfile WHERE ProfileId = @profile;", new { profile }) ?? throw new ArgumentException("that profile is gone.");
         if (await GivesAdminAsync(profile) && !Viewer.IsAdmin) throw new ArgumentException("only a full administrator can grant a profile that gives Admin.");
+        GroupGrants.Check(await GroupGrants.OnlyAsync(S.Settings), type);
         if (await GivesAdminAsync(profile) && IsMe(principal) && !Viewer.IsAdmin) throw new ArgumentException("you cannot widen your own Admin pages; another administrator can.");
         var n = await Db.ExecuteAsync(@"
 IF NOT EXISTS (SELECT 1 FROM dash.ProfileGrant WHERE Principal = @principal AND ProfileId = @profile)

@@ -122,6 +122,40 @@ public class Release3913Tests
         Assert.Contains("Model provider of each answer", doc);
     }
 
+    [Fact]
+    public void Grants_to_groups_only_refuse_a_person_and_pass_a_group()
+    {
+        Assert.Throws<ArgumentException>(() => CopilotInsights.Data.GroupGrants.Check(true, "User"));
+        CopilotInsights.Data.GroupGrants.Check(true, "Group");
+        CopilotInsights.Data.GroupGrants.Check(false, "User");
+        Assert.Equal("GroupGrantsOnly", CopilotInsights.Data.GroupGrants.Setting);
+    }
+
+    [Fact]
+    public void Every_way_Access_and_Profiles_give_or_widen_a_grant_checks_groups_only_first()
+    {
+        var access = Source.Read("Pages", "Admin", "Admin.cs");
+        /* A profile, a new sections grant, wider sections, a new role, wider Admin pages, Preview of every beta report. */
+        Assert.Equal(6, System.Text.RegularExpressions.Regex.Matches(access, @"GroupGrants\.Check\(groupsOnly, type\);").Count);
+        Assert.Contains("var groupsOnly = await GroupGrants.OnlyAsync(S.Settings);", access);
+        Assert.Contains("public Task<IActionResult> OnPostGroupsOnlyAsync(int GroupGrantsOnly)", access);
+        Assert.Contains("Panels.Add(new(\"Grants to groups only\"", access);
+        var profiles = Source.Read("Pages", "Admin", "Profiles.cs");
+        Assert.Contains("GroupGrants.Check(await GroupGrants.OnlyAsync(S.Settings), type);", profiles);
+        Assert.Contains("if (groupsOnly && (t.Type ?? \"User\") == \"User\") continue;", profiles);
+    }
+
+    [Fact]
+    public void A_governance_tool_reads_two_views_and_nothing_else()
+    {
+        var sql = File.ReadAllText(Path.Combine(Repo(), "sql", "Create-CopilotOperationsSchema.sql"));
+        Assert.Contains("CREATE OR ALTER VIEW dash.vGovernedGrant", sql);
+        Assert.Contains("CREATE OR ALTER VIEW dash.vGovernedProfile", sql);
+        Assert.Contains("CREATE ROLE CopilotGovernanceReader AUTHORIZATION dbo;", sql);
+        var grants = System.Text.RegularExpressions.Regex.Matches(sql, @"GRANT [A-Z, ]+ ON [^\s']+ TO CopilotGovernanceReader;").Select(m => m.Value).ToList();
+        Assert.Equal(["GRANT SELECT ON dash.vGovernedGrant TO CopilotGovernanceReader;", "GRANT SELECT ON dash.vGovernedProfile TO CopilotGovernanceReader;"], grants);
+    }
+
     static string Repo()
     {
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)

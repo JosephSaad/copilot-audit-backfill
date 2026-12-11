@@ -1,4 +1,4 @@
-# release 3.9.12
+# release 3.9.13
 # The shape of the schema this release installs: with the dashboard, the first load's tables and a reporting account.
 # The next release must stay compatible with it; tests/SchemaCompatibility.ps1 has the rules and the columns.
 # Written by tools/dev/schema/Update-SchemaBaseline.ps1. Do not edit it by hand.
@@ -2065,6 +2065,32 @@ C	copilot	dash.fnReservationMember	IF	1	ReservationId	int	0
 C	copilot	dash.fnReservationMember	IF	2	UserKey	int	0	
 C	copilot	dash.fnReservationMember	IF	3	Upn	nvarchar(512)	0	
 C	copilot	dash.fnScopeUsers	IF	1	UserKey	int	1	
+C	copilot	dash.vGovernedGrant	V	1	GrantSource	varchar(8)	1	
+C	copilot	dash.vGovernedGrant	V	10	Sections	nvarchar(1000)	1	
+C	copilot	dash.vGovernedGrant	V	11	OrgWide	bit	0	
+C	copilot	dash.vGovernedGrant	V	12	NamedPeople	bit	0	
+C	copilot	dash.vGovernedGrant	V	13	Pages	nvarchar(1000)	1	
+C	copilot	dash.vGovernedGrant	V	14	Note	nvarchar(400)	1	
+C	copilot	dash.vGovernedGrant	V	15	GrantedBy	nvarchar(256)	0	
+C	copilot	dash.vGovernedGrant	V	16	GrantedUtc	datetime2(0)	0	
+C	copilot	dash.vGovernedGrant	V	2	GrantId	int	0	
+C	copilot	dash.vGovernedGrant	V	3	Principal	nvarchar(256)	0	
+C	copilot	dash.vGovernedGrant	V	4	PrincipalType	varchar(8)	0	
+C	copilot	dash.vGovernedGrant	V	5	PrincipalObjectId	uniqueidentifier	1	
+C	copilot	dash.vGovernedGrant	V	6	PrincipalName	nvarchar(256)	1	
+C	copilot	dash.vGovernedGrant	V	7	ProfileId	int	1	
+C	copilot	dash.vGovernedGrant	V	8	ProfileName	nvarchar(100)	1	
+C	copilot	dash.vGovernedGrant	V	9	Role	varchar(32)	0	
+C	copilot	dash.vGovernedProfile	V	1	ProfileId	int	0	I
+C	copilot	dash.vGovernedProfile	V	10	Holders	int	1	
+C	copilot	dash.vGovernedProfile	V	2	Name	nvarchar(100)	0	
+C	copilot	dash.vGovernedProfile	V	3	Description	nvarchar(400)	1	
+C	copilot	dash.vGovernedProfile	V	4	OwnerUpn	nvarchar(256)	1	
+C	copilot	dash.vGovernedProfile	V	5	ApproverPrincipal	nvarchar(256)	1	
+C	copilot	dash.vGovernedProfile	V	6	MaxDays	int	1	
+C	copilot	dash.vGovernedProfile	V	7	RequestUrl	nvarchar(1000)	1	
+C	copilot	dash.vGovernedProfile	V	8	UpdatedBy	nvarchar(256)	0	
+C	copilot	dash.vGovernedProfile	V	9	UpdatedUtc	datetime2(0)	0	
 C	license	audit.AgentEvent	U	1	RecordId	varchar(64)	0	
 C	license	audit.AgentEvent	U	10	ResultStatus	nvarchar(50)	1	
 C	license	audit.AgentEvent	U	11	UpdateDetails	nvarchar(4000)	1	
@@ -2273,6 +2299,8 @@ C	license	audit.vLicenseSkuChangeFromRecords	V	5	TargetUpn	nvarchar(512)	1
 C	license	audit.vLicenseSkuChangeFromRecords	V	6	FromChunks	int	0	
 C	license	audit.vLicenseSkuChangeFromRecords	V	7	Sku	nvarchar(max)	1	
 C	license	audit.vLicenseSkuChangeFromRecords	V	8	Change	nvarchar(7)	0	
+G	copilot	CopilotGovernanceReader	SELECT	dash.vGovernedGrant
+G	copilot	CopilotGovernanceReader	SELECT	dash.vGovernedProfile
 G	copilot	CopilotInsightsApp	DELETE	dash.AccessProfile
 G	copilot	CopilotInsightsApp	DELETE	dash.AccessProfileRole
 G	copilot	CopilotInsightsApp	DELETE	dash.AgentAlias
@@ -2729,6 +2757,8 @@ O	copilot	dash.usp_SetSecret	P
 O	copilot	dash.usp_SyncSpendLimits	P
 O	copilot	dash.usp_TakeCreditChargeSnapshot	P
 O	copilot	dash.usp_TakeReservationSnapshot	P
+O	copilot	dash.vGovernedGrant	V
+O	copilot	dash.vGovernedProfile	V
 O	license	audit.AgentEvent	U
 O	license	audit.CopilotAuditStage	U
 O	license	audit.CopilotBackfillRange	U

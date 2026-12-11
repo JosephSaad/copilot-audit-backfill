@@ -1371,3 +1371,35 @@ BEGIN
     CLOSE rv;
     DEALLOCATE rv;
 END;
+
+/* ---- What an identity governance tool reads (3.9.13) ------------------------
+   Every grant the dashboard holds, one row a role, whether given directly (dash.RoleGrant) or through an access
+   profile (dash.ProfileGrant and the profile's roles), and every profile with who answers for it. For a tool such as
+   Oracle Identity Governance, Entra ID Governance or SailPoint to reconcile and review, or for a quarterly export.
+   Read through role CopilotGovernanceReader, which reads these two views and nothing else. */
+IF OBJECT_ID(N'dash.ProfileGrant', N'U') IS NOT NULL AND COL_LENGTH(N'dash.RoleGrant', N'Sections') IS NOT NULL
+   AND COL_LENGTH(N'dash.AccessProfileRole', N'Sections') IS NOT NULL
+BEGIN
+    EXEC (N'CREATE OR ALTER VIEW dash.vGovernedGrant
+AS
+SELECT CAST(''Direct'' AS VARCHAR(8)) AS GrantSource, g.GrantId, g.Principal, g.PrincipalType, g.PrincipalObjectId, g.PrincipalName,
+       CAST(NULL AS INT) AS ProfileId, CAST(NULL AS NVARCHAR(100)) AS ProfileName,
+       g.Role, g.Sections, g.OrgWide, g.NamedPeople, g.Pages, g.Note, g.GrantedBy, g.GrantedUtc
+FROM dash.RoleGrant AS g
+UNION ALL
+SELECT CAST(''Profile'' AS VARCHAR(8)), pg.GrantId, pg.Principal, pg.PrincipalType, pg.PrincipalObjectId, pg.PrincipalName,
+       p.ProfileId, p.Name,
+       r.Role, r.Sections, r.OrgWide, r.NamedPeople, r.Pages, pg.Note, pg.GrantedBy, pg.GrantedUtc
+FROM dash.ProfileGrant AS pg
+JOIN dash.AccessProfile AS p ON p.ProfileId = pg.ProfileId
+JOIN dash.AccessProfileRole AS r ON r.ProfileId = pg.ProfileId;');
+    EXEC (N'CREATE OR ALTER VIEW dash.vGovernedProfile
+AS
+SELECT p.ProfileId, p.Name, p.Description, p.OwnerUpn, p.ApproverPrincipal, p.MaxDays, p.RequestUrl, p.UpdatedBy, p.UpdatedUtc,
+       (SELECT COUNT(*) FROM dash.ProfileGrant AS g WHERE g.ProfileId = p.ProfileId) AS Holders
+FROM dash.AccessProfile AS p;');
+    IF DATABASE_PRINCIPAL_ID(N'CopilotGovernanceReader') IS NULL
+        CREATE ROLE CopilotGovernanceReader AUTHORIZATION dbo;
+    EXEC (N'GRANT SELECT ON dash.vGovernedGrant TO CopilotGovernanceReader;');
+    EXEC (N'GRANT SELECT ON dash.vGovernedProfile TO CopilotGovernanceReader;');
+END;
