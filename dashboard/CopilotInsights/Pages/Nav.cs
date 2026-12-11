@@ -75,7 +75,7 @@ public static class Nav
             new("Licenses on disabled accounts", "/licensing/leavers", Roles.Licensing), new("Copilot on non-human accounts", NonHuman, Roles.Licensing),
             new("Departures ahead", "/licensing/departures", Roles.Licensing)], Roles.Licensing, Sections.Licensing),
         new("Security", "Security operations", [
-            new("Security signals", "/security"), new("Guests and external users", "/security/guests"),
+            new("Security signals", "/security"), new("Content signals", "/security/content"), new("Agent signals", "/security/agents"), new("Guests and external users", "/security/guests"),
             new("Flagged interactions", "/security/flags", Roles.Security), new("Copilot on non-human accounts", NonHuman, Roles.Security)], Roles.Security, Sections.Security),
         new("Compliance", "Data protection and compliance", [
             new("Sensitive content", "/compliance"), new("Labeled content by unit", "/compliance/units"), new("Oversharing hotspots", "/compliance/sites"),

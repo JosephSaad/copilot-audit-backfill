@@ -65,6 +65,8 @@ public static class Guidance
 
         // Security
         ["/security"] = new("Watch jailbreak attempts, prompt injection and blocked resources.", "Look into a rise, and adjust policy where it clusters."),
+        ["/security/content"] = new("Watch labeled answers and where injected content comes from.", "Clean up the sites holding injected content, and check web searches made with labeled content."),
+        ["/security/agents"] = new("Watch changes that widen or weaken agents.", "Check each sign-in change, unblock and tenant setting change, and give agents built by guests an owner."),
         ["/security/guests"] = new("Watch how guest accounts use Copilot.", "Check the home organizations with signals, and review their access."),
         ["/security/flags"] = new("Triage each flagged interaction.", "Mark each one investigating, closed or a false positive."),
 

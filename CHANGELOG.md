@@ -4,6 +4,40 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.13] - 2026-12-11
+
+Every security signal the loaded Purview records carry, each on its own. Two pages join Security signals: *Content
+signals* (labeled answers, web searches made with labeled content in hand, and the types and sites of injected and
+blocked content) and *Agent signals* (agent sign-in changes, shares, publishing, administrators' unblocks and tenant
+setting changes, agents changed by guests or disabled accounts, and security signals by agent). Security signals
+gains deferred data loss checks and answers by model provider. Nothing new is loaded.
+
+**Install over 3.9.12:** nothing in the database changes, and no SQL script needs running. Build and deploy the
+dashboard (docs\BUILD-FROM-SOURCE.md), or apply the change bundle from 3.9.3 with Split-ChangeBundle.ps1 and build.
+
+### Added
+
+- **Content signals** (`/security/content`): labeled answers by label, web searches with labeled content over time,
+  injected content by type and by site, and blocked content by type. The injected and blocked figures open Flagged
+  interactions. Personal OneDrive sites are grouped without the Compliance role or in privacy mode.
+- **Agent signals** (`/security/agents`): figures and a trend for agent sign-in changes, shares, publishing,
+  unblocks and deployments, blocks and tenant agent setting changes; agents changed by guests or disabled accounts;
+  security signals by agent; and a list of the changes to review. Who made each change shows only to the Security
+  role, for the whole organization, with privacy mode off.
+
+### Changed
+
+- **Security signals** shows interactions whose data loss check was deferred and the answers by model provider,
+  apart from the three signals' totals. Its coverage panel and docs\SECURITY-COVERAGE.md list the new signals.
+
+### Known limits
+
+- Not yet run against SQL Server, IIS or the demo data: the queries were checked by reading and by the source tests.
+- Content signals reads bi.FactInteraction and bi.FactAccessedResource for the period, which may be slow over long
+  periods on large tenants.
+- *Disabled* on Agent signals is the account's state now. A sign-in change record says a change was made, not what
+  it was.
+
 ## [3.9.12] - 2026-12-10
 
 From a list to the person. A name on Ad hoc reporting's User usage opens that person's Person record for the list's
