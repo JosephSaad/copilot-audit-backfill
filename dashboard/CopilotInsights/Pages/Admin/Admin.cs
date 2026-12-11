@@ -542,7 +542,7 @@ public sealed partial class AccessModel(PageServices s) : AdminPage(s)
             "Lists of accounts nobody can use keep everyone: disabled and departed accounts, departures ahead and non-human accounts." +
             $" Now: {(keep == 0 ? "none" : $"levels 1 to {keep}")}. Default: levels 1 to 5."));
 
-        /* Grants to groups only (3.9.13), for an identity governance tool that governs groups. */
+        /* Grants to groups only, for an identity governance tool that governs groups. */
         var groupsOnly = await GroupGrants.OnlyAsync(S.Settings);
         Panels.Add(new("Grants to groups only", new HtmlString(Form("groupsonly",
             $"<label>Grants to single people<select name=\"GroupGrantsOnly\">" +
@@ -1200,7 +1200,7 @@ IF @@ROWCOUNT = 0 INSERT INTO dash.Setting (Name, Value, UpdatedBy) VALUES (N'Pr
         var by = Viewer.Upn ?? Viewer.WindowsName;
         var why = string.IsNullOrWhiteSpace(note) ? null : note.Trim()[..Math.Min(400, note.Trim().Length)];
         var did = new List<string>();
-        /* Grants to groups only (3.9.13): nothing new or wider for a person; narrowing and removing still work. */
+        /* Grants to groups only: nothing new or wider for a person; narrowing and removing still work. */
         var groupsOnly = await GroupGrants.OnlyAsync(S.Settings);
 
         /* Profiles: granted as the Profiles tab grants them; taken away only by whoever may there. */

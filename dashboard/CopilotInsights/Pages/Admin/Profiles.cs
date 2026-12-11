@@ -270,7 +270,7 @@ ORDER BY g.ProfileId, g.Principal;");
         if (id is { } pid)
         {
             if (await GivesAdminAsync(pid) && !Viewer.IsAdmin) throw new ArgumentException("only a full administrator can change a profile that gives Admin.");
-            /* Grants to groups only (3.9.13): a profile a person holds directly may be narrowed, not widened. */
+            /* Grants to groups only: a profile a person holds directly may be narrowed, not widened. */
             if (await GroupGrants.OnlyAsync(S.Settings))
             {
                 var people = await Db.ScalarAsync<int>("SELECT COUNT(*) FROM dash.ProfileGrant WHERE ProfileId = @pid AND PrincipalType = 'User';", new { pid });
@@ -310,7 +310,7 @@ OUTPUT inserted.ProfileId VALUES (@name, @description, @owner, @approver, @maxDa
             /* Who holds exactly this bundle today, role by role: each is given the profile, and keeps their grants. */
             var all = (await ViewerService.GrantsAsync(Db)).Where(g => g.ProfileId is null).ToList();
             var want = AccessProfiles.Key(roles);
-            /* Grants to groups only (3.9.13): people keep their role-by-role grants and are not given the profile. */
+            /* Grants to groups only: people keep their role-by-role grants and are not given the profile. */
             var groupsOnly = await GroupGrants.OnlyAsync(S.Settings);
             var types = (await Db.QueryAsync<(string Principal, string Type, string? Name)>(
                 "SELECT Principal, MAX(PrincipalType), MAX(PrincipalName) FROM dash.RoleGrant GROUP BY Principal;")).ToDictionary(x => x.Principal, StringComparer.OrdinalIgnoreCase);

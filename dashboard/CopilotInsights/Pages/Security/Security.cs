@@ -52,7 +52,7 @@ FROM dash.FlaggedInteraction AS f {Ctx.Scope("f.UserKey")}
 LEFT JOIN dash.FlaggedItem AS p ON p.DateKey = f.DateKey AND p.UserKey = f.UserKey AND p.RecordId = f.RecordId AND p.Kind = 'P'
 WHERE f.DateKey BETWEEN @k0 AND @k1 AND f.HasBlockedResource = 1
 GROUP BY p.Item;", Ctx.Args()) : Task.FromResult(new List<(string? Policy, int N)>());
-        /* 3.9.13: deferred data loss prevention checks (the refresh's flag 3, as Models and controls reads it) and the
+        /* Deferred data loss prevention checks (the refresh's flag 3, as Models and controls reads it) and the
            providers of the models that answered (kind M), from each person's rollups: no fact is read. */
         var deferredTask = Db.ScalarAsync<long>($@"
 SELECT ISNULL(SUM(CAST(u.Interactions AS BIGINT)), 0) FROM {Ctx.PerItemPoint('F')} AS u {Ctx.Scope("u.UserKey")} WHERE u.Item = 3;", Ctx.Args());

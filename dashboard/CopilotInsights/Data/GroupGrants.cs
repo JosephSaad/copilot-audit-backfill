@@ -1,7 +1,7 @@
 namespace CopilotInsights.Data;
 
 /// <summary>
-/// Grants to groups only (3.9.13). With the GroupGrantsOnly setting on (Admin › Access › Rules), Access and Profiles
+/// Grants to groups only. With the GroupGrantsOnly setting on (Admin › Access › Rules), Access and Profiles
 /// refuse a new grant to a single person, and refuse to widen one a person holds: access is then given through AD or
 /// Entra groups, which an identity governance tool (Oracle Identity Governance, Entra ID Governance, SailPoint) requests,
 /// approves, reviews and takes away. What a person holds already is kept and can still be narrowed or removed.
