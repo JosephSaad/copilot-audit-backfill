@@ -4,6 +4,66 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.14] - 2026-12-11
+
+Success stories are no longer offered to anyone, and how *Grants to groups only* (3.9.13) works is said plainly:
+installing 3.9.13 or 3.9.14 changes no one's access, and people can still be granted access one by one until you
+choose otherwise.
+
+**Install over 3.9.13:** nothing in the database changes, and no SQL script needs running. Build and deploy the
+dashboard (docs\BUILD-FROM-SOURCE.md), or apply the change bundle from 3.9.3 with Split-ChangeBundle.ps1 and build.
+`tools\Send-CopilotWeeklyReport.ps1` changed: the job server takes it from the bundle; its scheduled task stays as it is.
+
+### Changed
+
+- **Success stories are no longer offered.** The menu has no *Success stories*; its address goes to Start, for a
+  visit and for any change. The Stories role is no longer offered in Admin › Access (someone who holds it still sees
+  it there, so it can be unticked). Admin › Email no longer shows *Success stories quoted* or *Remind the curators
+  at*, and keeps what was saved. The weekly Copilot report quotes no story, has no *Stories* sheet and sends no
+  curators' reminder. The stories entered so far stay in `dash.SuccessStory`, untouched. Nor can the role be added
+  to an access profile, offered from today's grants, or granted with `Invoke-CopilotMaintenance.ps1 -Task GrantRole`
+  (`-Task RevokeRole -Role Stories` still takes it away), and the morning pre-cache no longer reads the stories. Help no longer describes them to anyone who does not
+  administer: the dashboard guide's *Beta reports* article is about beta reports only, and the administrators' guides
+  say success stories are no longer offered.
+
+### Grants to groups only, made clear (3.9.13, unchanged)
+
+- **Off after installing.** Admin › Access › Rules › *Grants to groups only* starts at *Allowed*: after installing
+  3.9.13 or 3.9.14, Access and Profiles grant sections, roles and profiles to single people exactly as before.
+- **Moving to groups at your own pace.** Keep granting people one by one for as long as you need, move them into AD
+  or Entra groups as you can (the panel counts the people who hold a grant of their own), and choose *Refused: groups
+  only* when they are all moved.
+- **Turning it on removes no one's access.** What people hold stays and can still be narrowed or removed; only a new
+  or wider grant to a single person is refused. Choosing *Allowed* again takes effect at once.
+  `Invoke-CopilotMaintenance.ps1 -Task GrantRole` still grants to a person, for a break-glass account.
+
+### Fixed
+
+Found by an adversarial review of 3.9.13:
+
+- **Only a full administrator turns *Grants to groups only* on or off.** An administrator limited to the Access page
+  could turn it off, grant someone, and turn it on again. They now see the setting but cannot change it.
+- **Widening a profile held by a name AD does not confirm is a group is refused** while groups only is on. Before
+  3.9.13 a `DOMAIN\name` could be marked Group without a check; it was not counted as a person, so its profile could
+  be widened.
+- **Content signals' *Injected resources* and *Blocked resources* no longer open Flagged interactions.** They count
+  resources, and Flagged interactions lists interactions, so the numbers differed. Their notes say where the
+  interactions are counted.
+- docs\OPERATIONS.md says what `dash.vGovernedGrant` leaves out (administrators from the settings or an Entra app
+  role, and people the level rule lets in without a grant), that `GrantId` repeats (key a row by source, id and
+  role), and that `Note` is an administrator's free text.
+
+### Known limits
+
+- Success stories are hidden by a switch in the code (`SuccessStories.Offered` in the dashboard and
+  `$script:StoriesOffered` in the weekly report), not by a setting: offering them again takes a release.
+- From the same review, not changed in 3.9.14: with groups only on, each `DOMAIN\name` is looked up in AD while
+  the save holds its database transaction, one lookup a name, so a slow domain controller slows that save (and, on a
+  server off Windows, every `DOMAIN\name` is refused as not a group). Content signals reads the fact tables for the
+  period on each visit, which may be slow over long periods. A profile that gives an older per-report Preview cannot
+  be saved while a person holds it with groups only on. A real AD group recorded as a person (by
+  `-Task GrantRole` when AD could not be asked) cannot be widened or retyped there while groups only is on.
+
 ## [3.9.13] - 2026-12-11
 
 Every security signal the loaded Purview records carry, each on its own, and access that an identity governance tool

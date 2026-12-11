@@ -544,10 +544,12 @@ public sealed partial class AccessModel(PageServices s) : AdminPage(s)
 
         /* Grants to groups only, for an identity governance tool that governs groups. */
         var groupsOnly = await GroupGrants.OnlyAsync(S.Settings);
-        Panels.Add(new("Grants to groups only", new HtmlString(Form("groupsonly",
+        /* Only a full administrator changes it: an Admin role limited to Access is what it constrains. */
+        Panels.Add(new("Grants to groups only", new HtmlString(Viewer.IsAdmin ? Form("groupsonly",
             $"<label>Grants to single people<select name=\"GroupGrantsOnly\">" +
             $"<option value=\"0\"{(groupsOnly ? "" : " selected")}>Allowed</option><option value=\"1\"{(groupsOnly ? " selected" : "")}>Refused: groups only</option></select></label>" +
-            Button("Save", "Change whether access can be granted to single people? It applies to Access and Profiles at once."))),
+            Button("Save", "Change whether access can be granted to single people? It applies to Access and Profiles at once."))
+            : $"<p class=\"sub\">Grants to single people: {(groupsOnly ? "refused, groups only" : "allowed")}. Only a full administrator changes this.</p>"),
             "On, Access and Profiles grant sections, roles and profiles to AD or Entra groups only, so an identity governance tool (Oracle Identity Governance, Entra ID Governance and the like) " +
             "that requests, approves, reviews and removes group membership sees all of who has access. What people hold already is kept, and can be narrowed or removed, not widened. " +
             "Invoke-CopilotMaintenance.ps1 -Task GrantRole still grants to a person, for a break-glass account. dash.vGovernedGrant lists every grant for the tool to read (role CopilotGovernanceReader)." +
@@ -806,7 +808,8 @@ ORDER BY c.Kind, c.Holder;", new { older = AccessRules.OlderRoles });
 
         /* 4. The other roles. An older role is listed only where it is held: unticking removes it, and it is no longer
            granted. Admin is given, limited and removed by a full administrator only. */
-        var offered = Roles.All.Where(r => r == Roles.Organization || r == Roles.AdhocReporting || r == Roles.Preview || r == Roles.Stories).ToList();
+        var offered = Roles.All.Where(r => r == Roles.Organization || r == Roles.AdhocReporting || r == Roles.Preview
+            || (r == Roles.Stories && (SuccessStories.Offered || rows.Any(x => Is(x.Role, r))))).ToList();
         var other = "<fieldset class=\"roles\"><legend>Roles</legend>" + string.Concat(offered.Select(r => RoleBox(r))) + "</fieldset>";
         var previewRow = rows.FirstOrDefault(r => Is(r.Role, Roles.Preview));
         if (previewRow is not null && !string.IsNullOrEmpty(previewRow.Pages))
@@ -1133,6 +1136,7 @@ IF @@ROWCOUNT = 0 INSERT INTO dash.Setting (Name, Value, UpdatedBy) VALUES (N'Ma
 
     public Task<IActionResult> OnPostGroupsOnlyAsync(int GroupGrantsOnly) => AdminChangeAsync(async () =>
     {
+        if (!Viewer.IsAdmin) throw new ArgumentException("only a full administrator changes whether access is granted to groups only.");
         if (GroupGrantsOnly is not (0 or 1)) throw new ArgumentException("choose allowed or groups only.");
         var before = await GroupGrants.OnlyAsync(S.Settings);
         if (before == (GroupGrantsOnly == 1)) return "Grants to single people are unchanged.";
@@ -1270,7 +1274,8 @@ WHERE GrantId = @id;", new { sections, orgWide, named, why, by, id = before.Gran
         if (asked.Contains(Roles.Admin) && !Viewer.IsAdmin) throw new ArgumentException("only a full administrator can grant Admin.");
         /* What this form gives or takes: the roles it offers; an older role only where it is held (it is no longer
            granted); Admin for a full administrator. */
-        var editable = Roles.All.Where(r => r == Roles.Organization || r == Roles.AdhocReporting || r == Roles.Preview || r == Roles.Stories || (workbenchOn && Roles.IsWorkbench(r))
+        var editable = Roles.All.Where(r => r == Roles.Organization || r == Roles.AdhocReporting || r == Roles.Preview
+            || (r == Roles.Stories && (SuccessStories.Offered || rows.Any(x => Is(x.Role, r)))) || (workbenchOn && Roles.IsWorkbench(r))
             || (AccessRules.IsOlder(r) && rows.Any(x => Is(x.Role, r))) || (r == Roles.Admin && Viewer.IsAdmin)).ToList();
         /* Admin limited to the pages ticked; none, or all of them, is the whole role. */
         var pages = asked.Contains(Roles.Admin) ? AdminPages.Format(adminPage) : null;

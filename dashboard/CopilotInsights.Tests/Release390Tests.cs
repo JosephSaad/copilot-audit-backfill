@@ -485,7 +485,7 @@ public class Release390Tests
         /* Nothing about the Workbench is ticked in two places: not among Insights' sections, not among the other roles. */
         Assert.DoesNotContain("wb-", CopilotInsights.Pages.Admin.SectionPicker.Boxes(Ticked(Sections.WorkbenchRegistry, Sections.WorkbenchOwnership)));
         var editor = Read("Pages", "Admin", "Admin.cs");
-        Assert.Contains("var offered = Roles.All.Where(r => r == Roles.Organization || r == Roles.AdhocReporting || r == Roles.Preview || r == Roles.Stories).ToList();", editor);
+        Assert.Contains("var offered = Roles.All.Where(r => r == Roles.Organization || r == Roles.AdhocReporting || r == Roles.Preview\n            || (r == Roles.Stories && (SuccessStories.Offered || rows.Any(x => Is(x.Role, r))))).ToList();", editor.Replace("\r\n", "\n"));
         Assert.Contains("SectionPicker.WorkbenchStep(ticked, _seatsOnly, _has31, string.Concat(Roles.Workbench.Select(r => RoleBox(r))))", editor);
         var profile = Read("Pages", "Admin", "Profiles.cs");
         Assert.Contains("SectionPicker.WorkbenchStep(ticked, _seatsOnly, hasSections,", profile);

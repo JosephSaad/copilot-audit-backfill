@@ -23,7 +23,10 @@
     are in. A week already sent is not sent again; a failed send is tried again
     on the next run, up to MaxAttempts. Every send and failure is recorded in
     audit.WeeklyReportSend.
-    In their words (3.1.6): the success stories a curator ticked on the
+    In their words (3.1.6): not sent while $script:StoriesOffered is off (as
+    the dashboard's SuccessStories.Offered is): no story is quoted, the
+    workbook has no Stories sheet and no curators' reminder goes. When on:
+    the success stories a curator ticked on the
     dashboard's Success stories page, approved, up to StoriesPerReport (3 by
     default, oldest approved first), are quoted in the email and listed in the
     workbook's Stories sheet. A sent report stamps each with the week and
@@ -103,6 +106,8 @@ Set-StrictMode -Version 2.0
 $script:Root = Split-Path $PSScriptRoot -Parent
 $script:EnDash = [string] [char] 0x2013
 $script:LogPath = $null
+# Success stories are not offered (the dashboard's SuccessStories.Offered): none is quoted, none is stamped, no reminder.
+$script:StoriesOffered = $false
 
 $modules = Join-Path $script:Root 'Modules'
 if (Test-Path -LiteralPath $modules) { $env:PSModulePath = $modules + [IO.Path]::PathSeparator + $env:PSModulePath }
@@ -545,6 +550,7 @@ function Get-ReportStory {
         database has no dash.SuccessStory (before 3.1.6) or StoriesPerReport is 0.
     #>
     param($Connection, [switch] $All)
+    if (-not $script:StoriesOffered) { return }
     $sql = @"
 IF OBJECT_ID(N'dash.SuccessStory', N'U') IS NULL BEGIN SELECT TOP (0) 1 AS StoryId; RETURN; END;
 DECLARE @n INT = TRY_CAST((SELECT Value FROM dash.Setting WHERE Name = N'StoriesPerReport') AS INT);
@@ -610,6 +616,7 @@ function Send-StoryReminder {
         stories wait for review or none is ticked. Recorded in dash.Setting StoriesReminderWeek, so it goes once a week.
     #>
     param($Connection, [datetime] $Week)
+    if (-not $script:StoriesOffered) { return }
     $ds = Invoke-ReportQuery $Connection @'
 IF OBJECT_ID(N'dash.SuccessStory', N'U') IS NULL BEGIN SELECT CAST(NULL AS NVARCHAR(400)) AS ToList, 0 AS Waiting, 0 AS Ticked, CAST(NULL AS NVARCHAR(400)) AS Done; RETURN; END;
 SELECT (SELECT Value FROM dash.Setting WHERE Name = N'StoriesReminderTo') AS ToList,
