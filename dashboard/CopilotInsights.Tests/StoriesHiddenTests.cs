@@ -27,6 +27,9 @@ public class StoriesHiddenTests
 
     static string Source(params string[] path) => File.ReadAllText(Path.Combine([Repo(), .. path])).Replace("\r\n", "\n");
 
+    /* This file may be checked out with CRLF, so its multi-line text is compared as LF, as the source is. */
+    static void Has(string expected, string text) => Assert.Contains(expected.Replace("\r\n", "\n"), text);
+
     [Fact]
     public void Stories_are_not_offered() => Assert.False(SuccessStories.Offered);
 
@@ -95,7 +98,7 @@ public class StoriesHiddenTests
         Assert.Contains("@if (CopilotInsights.Data.SuccessStories.Offered)", layout[Math.Max(0, at - 300)..at]);
         /* Every handler, a visit or a change, runs through the filter: none is reached while stories are not offered. */
         var page = Source("dashboard", "CopilotInsights", "Pages", "Enablement", "Stories.cs");
-        Assert.Contains("""
+        Has("""
             public override Task OnPageHandlerExecutionAsync(PageHandlerExecutingContext context, PageHandlerExecutionDelegate next)
                 {
                     if (SuccessStories.Offered) return base.OnPageHandlerExecutionAsync(context, next);
@@ -121,7 +124,7 @@ public class StoriesHiddenTests
     public void Admin_email_keeps_the_story_settings_as_saved_and_does_not_show_them()
     {
         var ops = Source("dashboard", "CopilotInsights", "Pages", "Admin", "Operations.cs");
-        Assert.Contains("""
+        Has("""
                     if (!CopilotInsights.Data.SuccessStories.Offered)
                         return SettingWriter.Saved(await SettingWriter.SaveAsync(Db, S.Settings, Viewer.Upn ?? Viewer.WindowsName,
                             new Dictionary<string, string?> { ["WeeklyReportGroupCount"] = WeeklyReportGroupCount }, showValues: true));
