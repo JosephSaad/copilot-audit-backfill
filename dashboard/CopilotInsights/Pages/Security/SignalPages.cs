@@ -6,7 +6,7 @@ using Sites = CopilotInsights.Pages.Compliance.Sites;
 namespace CopilotInsights.Pages.Security;
 
 /// <summary>
-/// 3.9.13: the security signals in the content Copilot read and wrote, each on its own: answers that carry a
+/// The security signals in the content Copilot read and wrote, each on its own: answers that carry a
 /// sensitivity label of their own, web searches made with labeled content in hand, and where injected and blocked
 /// content came from. Read from tables the dashboard already has (bi.FactInteraction, bi.FactAccessedResource): no
 /// record type, column or Graph permission is added. Totals and sites only: no one is named.
@@ -93,7 +93,7 @@ LEFT JOIN dash.ValueName AS vn ON vn.ColumnId = 31 AND vn.Value = t.ResourceType
 }
 
 /// <summary>
-/// 3.9.13: the security signals in how agents are built and run, from Copilot Studio's and the Microsoft 365 admin
+/// The security signals in how agents are built and run, from Copilot Studio's and the Microsoft 365 admin
 /// center's own audit records (bi.FactAgentEvent, loaded with the license events) and the flagged interactions: no
 /// record type or permission is added. Who made each change is named for the Security role, with the whole
 /// organization in view and privacy mode off, as Agents › Build and publish names makers for the Agents role.
