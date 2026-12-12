@@ -108,15 +108,14 @@ public class Release340Tests
         Assert.DoesNotContain("ExecuteScalarAsync<T>(sql, args)", db);
     }
     [Fact]
-    public void The_weekly_email_says_the_AI_bill_when_it_is_loaded()
+    public void The_weekly_email_has_no_amounts_of_money()
     {
+        /* The bill is for those who may open AI spend across Azure, not for everyone the email goes to. */
         var weekly = Repo("tools", "Send-CopilotWeeklyReport.ps1");
-        Assert.Contains("function Get-ReportAiBill", weekly);
-        Assert.Contains("<b>AI bill (Azure):</b>", weekly);
-        Assert.Contains("-AiBill $aiBill", weekly);
-        /* The table is named only once it is known to be there. */
-        Assert.Contains("IF OBJECT_ID(N'audit.AiCostDay', N'U') IS NULL OR (SELECT Value FROM dash.Setting WHERE Name = N'WeeklyReportSavings') = N'0'", weekly);
-        Assert.DoesNotContain("IS NULL OR NOT EXISTS (SELECT 1 FROM audit.AiCostDay)", weekly);
+        Assert.DoesNotContain("AiCostDay", weekly);
+        Assert.DoesNotContain("AI bill", weekly);
+        Assert.DoesNotContain("WeeklyReportSavings", weekly);
+        Assert.DoesNotContain("Currency", weekly);
     }
     [Fact]
     public void The_briefs_sentences_are_emailed_and_tables_never_are()
