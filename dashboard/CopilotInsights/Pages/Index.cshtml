@@ -46,7 +46,7 @@
     }
     @if (Model.Viewer.IsAdmin && Model.OrgTop is null)
     {
-        <div class="denied"><b>Set the top of the organization.</b> Nobody sees the whole organization by level until the CEO's sign-in (UPN) is set in <a href="/admin/access?tab=rules">Admin › Access › Rules</a>. Until then only people granted Organization do.</div>
+        <div class="denied"><b>Set the top of the organization.</b> Nobody sees the whole organization by level until the CEO's sign-in (UPN) is set in <a href="/admin/access?tab=rules">Admin › Access › Rules</a>. Until then only people given it by a grant do.</div>
     }
     /* The menu's sections as the menu has them: the Workbench's sections (Copilot Seat Management) are areas like the
        others, each with its card, and Admin is its few entries. */

@@ -54,15 +54,15 @@ public static class AccessProfiles
             return new ProfileRole(head.TrimEnd('*'), head.EndsWith('*'), pages, sections, named);
         }));
 
-    /// <summary>What a bundle gives, in words: "Agents across the organization; Admin (Health, Audit log)".</summary>
+    /// <summary>What a bundle gives, in words: "Agents across the company; Admin (Health, Audit log)".</summary>
     /// <param name="seatsOnly">What the Workbench is used for, which names its sections and roles as its menu does.</param>
     public static string Describe(IEnumerable<ProfileRole> roles, bool seatsOnly = true)
     {
         var list = Normalize(roles);
         return list.Count == 0 ? "nothing" : string.Join("; ", list.Select(r =>
             r.Role == Infrastructure.Roles.Sections
-                ? Infrastructure.Sections.Names(r.Sections, seatsOnly) + (Infrastructure.Sections.OnlyWorkbench(r.Sections) ? "" : r.OrgWide ? " for the whole organization" : " for their own team" + Infrastructure.Sections.AlwaysWideNote(r.Sections)) + (r.NamedPeople ? ", with named people" : "")
-                : Infrastructure.Roles.Title(r.Role, seatsOnly) + (r.OrgWide ? " across the organization" : "") + (r.Role == Infrastructure.Roles.Admin ? $" ({AdminPages.Names(r.Pages)})" : "")));
+                ? Infrastructure.Sections.Names(r.Sections, seatsOnly) + (Infrastructure.Sections.OnlyWorkbench(r.Sections) ? "" : r.OrgWide ? " for the whole company" : " for their own team" + Infrastructure.Sections.AlwaysWideNote(r.Sections)) + (r.NamedPeople ? ", with named people" : "")
+                : Infrastructure.Roles.Title(r.Role, seatsOnly) + (r.OrgWide ? " across the company" : "") + (r.Role == Infrastructure.Roles.Admin ? $" ({AdminPages.Names(r.Pages)})" : "")));
     }
 
     /// <summary>A name for a bundle nobody has named: its roles.</summary>
@@ -72,7 +72,7 @@ public static class AccessProfiles
         var names = list.SelectMany(r => r.Role == Infrastructure.Roles.Sections ? Infrastructure.Sections.Parse(r.Sections).Select(k => Infrastructure.Sections.NameOf(k, seatsOnly))
                                          : [r.Role == Infrastructure.Roles.Admin && r.Pages is not null ? "Admin pages" : Infrastructure.Roles.Title(r.Role, seatsOnly)]).ToList();
         var name = names.Count switch { 0 => "Profile", 1 => names[0], _ => string.Join(", ", names[..^1]) + " and " + names[^1] };
-        if (list.Any(r => r.OrgWide)) name += list.All(r => r.OrgWide || !(AccessRules.IsPersona(r.Role) || r.Role == Infrastructure.Roles.Sections)) ? ", whole organization" : ", partly whole organization";
+        if (list.Any(r => r.OrgWide)) name += list.All(r => r.OrgWide || !(AccessRules.IsPersona(r.Role) || r.Role == Infrastructure.Roles.Sections)) ? ", whole company" : ", partly whole company";
         return name.Length <= 100 ? name : name[..100];
     }
 

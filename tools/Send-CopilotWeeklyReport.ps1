@@ -427,12 +427,6 @@ function Test-GroupCountAll {
     $Meta.Table.Columns.Contains('GroupCount') -and -not ($Meta.GroupCount -is [DBNull]) -and [string] $Meta.GroupCount -eq 'All'
 }
 
-function Get-GroupMembersPhrase {
-    <# How Users Enabled counts the groups' members, for the notes. #>
-    param($Meta)
-    if (Test-GroupCountAll $Meta) { 'every member, disabled accounts included,' } else { 'the members whose AD account is enabled' }
-}
-
 function Get-MetaText {
     <# A text column of the week's row, or '' when it is NULL or an older procedure does not return it. #>
     param($Meta, [string] $Name)
@@ -440,58 +434,16 @@ function Get-MetaText {
     ([string] $Meta.$Name).Trim()
 }
 
-function Get-DisabledCallout {
-    <# The warning under the table (3.1.3): which numbers leave out accounts that are disabled or gone, and which keep their use. #>
-    param($Meta)
-    if (Test-GroupCountAll $Meta) {
-        return @(
-            'This report counts disabled accounts and people who have left in every row.',
-            'Users Enabled counts every member of the AD groups, disabled accounts included, and Active Users everyone who used Copilot that week, including people whose account is disabled today or who are gone from the directory (set on the dashboard, Admin > Alerts and digests, or -IncludeDisabled for this run).',
-            'Actions taken and Security Alerts count every interaction of the week, whoever made it, as always.',
-            'So these figures are higher than a report of enabled accounts only, and Active Users can include people who no longer work here.'
-        )
-    }
-    @(
-        'Disabled accounts and people who have left are counted differently in each row.',
-        'Users Enabled leaves out members of the AD groups whose account is disabled. Active Users leaves out everyone whose AD account is disabled today or who is gone from the directory, even if they used Copilot that week.',
-        'Actions taken and Security Alerts count every interaction of the week, whoever made it: they do not drop when someone leaves or is disabled.',
-        'So the rows answer different questions. Active Users counts people, while actions taken and Security Alerts count interactions, which can include use by people who are no longer counted in Active Users.'
-    )
-}
-
-function Get-ValueDefinition {
-    <# The definitions of the 8 values, one per row and column, with whether accounts that are disabled or gone count. #>
-    param($Meta)
-    $m365Group = Get-MetaText $Meta 'M365Group'; $chatGroup = Get-MetaText $Meta 'ChatGroup'
-    if (-not $m365Group) { $m365Group = 'CopilotLicenseGroup' }
-    if (-not $chatGroup) { $chatGroup = 'CopilotChatGroup' }
-    $day = if ($Meta.GroupsCounted -is [DBNull]) { 'not counted this week' } else { 'counted ' + ([datetime] $Meta.GroupsCounted).ToString('M/d/yyyy', [Globalization.CultureInfo]::InvariantCulture) }
-    $who = if (Test-GroupCountAll $Meta) { 'All members' } else { 'Members with an enabled account' }
-    $disabledPeople = if (Test-GroupCountAll $Meta) { 'Counted (set to count everyone)' } else { 'Not counted' }
-    $m365Users = "$who of $m365Group, nested groups included ($day)."
-    $activeWho = if (Test-GroupCountAll $Meta) { 'Everyone who' } else { 'People with an account enabled today who' }
-    if (Test-M365Estimated $Meta) {
-        $holders = if (Test-GroupCountAll $Meta) { 'People' } else { 'People with an enabled account' }
-        $m365Users = "ESTIMATED: $holders holding a Microsoft 365 Copilot license on $(([datetime] $Meta.WeekEnding).ToString('M/d/yyyy', [Globalization.CultureInfo]::InvariantCulture)). The AD group was not counted yet that week."
-    }
-    @(
-        [pscustomobject] @{ Metric = 'Number of Users Enabled'; Kind = 'people, from AD'
-            M365 = $m365Users
-            Chat = "$who of $chatGroup, nested groups included ($day)."
-            Disabled = $disabledPeople },
-        [pscustomobject] @{ Metric = 'Active Users'; Kind = 'people, from use'
-            M365 = "$activeWho used Copilot with a Microsoft 365 Copilot license at the time, in the week. Each person once."
-            Chat = "$activeWho used Copilot Chat without a license, in the week. Each person once; someone licensed mid-week can be in both columns."
-            Disabled = $disabledPeople },
-        [pscustomobject] @{ Metric = 'Number of actions taken'; Kind = 'interactions'
-            M365 = 'Interactions made with a license: one per prompt and its answer (one Copilot audit record). Not sessions, not people.'
-            Chat = 'Interactions made without a license, counted the same way.'
-            Disabled = 'Counted: all use' },
-        [pscustomobject] @{ Metric = 'Security Alerts'; Kind = 'flags'
-            M365 = 'One per flag, in interactions made with a license: jailbreak attempts, plus prompt injections, plus resources a Purview policy blocked.'
-            Chat = 'The same, for interactions made without a license.'
-            Disabled = 'Counted: all use' }
-    )
+function Get-ReportLine {
+    <# The one line under the table: who the two people rows count, that the other two count all use, and a gap in this week's Users Enabled. The workbook's Notes sheet has the rest. #>
+    param($Meta, [System.Data.DataTable] $Table)
+    $line = if (Test-GroupCountAll $Meta) { 'Users include disabled accounts and people who have left.' } else { 'Users leave out disabled accounts.' }
+    $line += ' Actions and alerts count all use in the week.'
+    $noM365 = $Table.Rows[0].WeekM365 -is [DBNull]; $noChat = $Table.Rows[0].WeekChat -is [DBNull]
+    if (Test-M365Estimated $Meta) { $line += " M365 Copilot users enabled is an estimate this week$(if ($noChat) { ', and Copilot Chat''s was not counted' })." }
+    elseif ($noM365 -and $noChat) { $line += ' Users enabled was not counted this week.' }
+    elseif ($noM365 -or $noChat) { $line += " $(if ($noChat) { 'Copilot Chat' } else { 'M365 Copilot' }) users enabled was not counted this week." }
+    $line
 }
 
 function Test-M365Estimated {
@@ -501,7 +453,7 @@ function Test-M365Estimated {
 }
 
 function Get-ReportNote {
-    <# The lines under the table: what is not counted, and who used Copilot outside the group of their column. #>
+    <# For the workbook's Notes sheet: what is estimated or not counted, and who is in Active Users and not in Users Enabled. #>
     param($Meta, [System.Data.DataTable] $Weeks)
     $notes = New-Object System.Collections.Generic.List[string]
     if ($Weeks -and $Weeks.Columns.Contains('M365Estimated')) {
@@ -515,15 +467,11 @@ function Get-ReportNote {
     if ($Meta.GroupsCounted -is [DBNull] -and -not (Test-M365Estimated $Meta)) {
         $notes.Add('Users Enabled was not counted this week: the nightly AD load counts the two groups named on the dashboard (Admin > Directory quality) or in copilot-audit.settings.psd1, from the night they are set.')
     }
-    if (-not ($Meta.M365OutsideGroup -is [DBNull]) -and [int] $Meta.M365OutsideGroup -gt 0) {
-        $notes.Add(('{0} {1} Copilot with a license this week but {2} not in the Copilot license group today, so {3} in Active Users and not in Users Enabled.' -f `
-            (Format-Count $Meta.M365OutsideGroup), $(if ([int] $Meta.M365OutsideGroup -eq 1) { 'person used' } else { 'people used' }),
-            $(if ([int] $Meta.M365OutsideGroup -eq 1) { 'is' } else { 'are' }), $(if ([int] $Meta.M365OutsideGroup -eq 1) { 'counts' } else { 'count' })))
-    }
-    if (-not ($Meta.ChatOutsideGroup -is [DBNull]) -and [int] $Meta.ChatOutsideGroup -gt 0) {
-        $notes.Add(('{0} {1} Copilot Chat without a license this week but {2} not in the Copilot Chat group today, so {3} in Active Users and not in Users Enabled.' -f `
-            (Format-Count $Meta.ChatOutsideGroup), $(if ([int] $Meta.ChatOutsideGroup -eq 1) { 'person used' } else { 'people used' }),
-            $(if ([int] $Meta.ChatOutsideGroup -eq 1) { 'is' } else { 'are' }), $(if ([int] $Meta.ChatOutsideGroup -eq 1) { 'counts' } else { 'count' })))
+    foreach ($o in @(@('M365OutsideGroup', 'the Copilot license group', 'M365 Copilot'), @('ChatOutsideGroup', 'the Copilot Chat group', 'Copilot Chat'))) {
+        if ($Meta.($o[0]) -is [DBNull] -or [int] $Meta.($o[0]) -le 0) { continue }
+        if ($o[0] -eq 'M365OutsideGroup' -and (Test-M365Estimated $Meta)) { continue }   # that week's Users Enabled is the license holders, not the group
+        $one = [int] $Meta.($o[0]) -eq 1
+        $notes.Add("$(Format-Count $Meta.($o[0])) $(if ($one) { 'person' } else { 'people' }) in $($o[2])'s Active Users $(if ($one) { 'was' } else { 'were' }) not found among the members of $($o[1]), so $(if ($one) { 'is' } else { 'are' }) not in its Users Enabled.")
     }
     , $notes.ToArray()
 }
@@ -649,94 +597,17 @@ IF @@ROWCOUNT = 0 INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
     catch { Write-ReportLog "The success stories reminder was not sent: $($_.Exception.Message)" 'WARN' }
 }
 
-function Get-ReportSaving {
-    # The money line under the heading: saved to date through the dashboard, and the high-confidence savings found a
-    # month, from the saving ledger (dash.SavingLedger). Nothing when the ledger is not installed or holds nothing, or
-    # when the dashboard setting WeeklyReportSavings is 0.
-    param($Connection)
-    $sql = @"
-IF OBJECT_ID(N'dash.SavingLedger', N'U') IS NULL OR (SELECT Value FROM dash.Setting WHERE Name = N'WeeklyReportSavings') = N'0'
-BEGIN SELECT TOP (0) CAST(0 AS DECIMAL(19, 2)) AS Saved, CAST(0 AS DECIMAL(19, 2)) AS Found, N'' AS Currency; RETURN; END;
-DECLARE @fm DATE = (SELECT MAX([Month]) FROM dash.SavingLedger WHERE Kind = 'Found');
-SELECT ISNULL((SELECT SUM(Amount) FROM dash.SavingLedger WHERE Kind = 'Saved'), 0) AS Saved,
-       ISNULL((SELECT SUM(Amount) FROM dash.SavingLedger WHERE Kind = 'Found' AND [Month] = @fm AND Confidence = 'High'), 0) AS Found,
-       ISNULL((SELECT TOP (1) Currency FROM dash.SavingLedger ORDER BY [Month] DESC, WrittenUtc DESC), N'USD') AS Currency;
-"@
-    $t = (Invoke-ReportQuery $Connection $sql).Tables[0]
-    if ($t.Rows.Count -eq 0) { return $null }
-    $r = $t.Rows[0]
-    Format-SavingLine -Saved ([decimal] $r.Saved) -Found ([decimal] $r.Found) -Currency ([string] $r.Currency)
-}
-
-function Format-SavingLine {
-    param([decimal] $Saved, [decimal] $Found, [string] $Currency)
-    if ($Saved -le 0 -and $Found -le 0) { return $null }
-    $inv = [Globalization.CultureInfo]::InvariantCulture
-    $money = { param([decimal] $v) [Math]::Round($v, 0).ToString('#,0', $inv) + ' ' + $Currency }
-    $line = if ($Saved -gt 0) { "$(& $money $Saved) saved to date through the Copilot dashboard" } else { 'Nothing saved through the Copilot dashboard yet' }
-    if ($Found -gt 0) { $line += ", and $(& $money $Found) a month more found with high confidence (Leadership > Costs and savings)." } else { $line += '.' }
-    $line
-}
-
-function Get-ReportAiBill {
-    # The AI bill line (3.4.0): this month's AI services in Azure as Cost Management bills them (audit.AiCostDay, read
-    # by the Foundry load), billed so far and forecast, against the monthly budgets set in Azure. Nothing before that
-    # load has read the bill, or when the dashboard setting WeeklyReportSavings is 0 (it holds the money lines).
-    param($Connection, [datetime] $Today = [datetime]::UtcNow.Date)
-    $sql = @"
--- Asked in two steps: a statement naming a table that is not there fails as it runs, whatever comes before it.
-IF OBJECT_ID(N'audit.AiCostDay', N'U') IS NULL OR (SELECT Value FROM dash.Setting WHERE Name = N'WeeklyReportSavings') = N'0'
-BEGIN SELECT TOP (0) CAST(0 AS DECIMAL(19, 2)) AS Billed, 0 AS HasForecast, N'' AS Currency; RETURN; END;
-IF NOT EXISTS (SELECT 1 FROM audit.AiCostDay)
-BEGIN SELECT TOP (0) CAST(0 AS DECIMAL(19, 2)) AS Billed, 0 AS HasForecast, N'' AS Currency; RETURN; END;
-DECLARE @m0 DATE = DATEFROMPARTS(YEAR(@today), MONTH(@today), 1);
-SELECT ISNULL((SELECT SUM(Cost) FROM audit.AiCostDay WHERE CostType = 'Actual' AND [Day] >= @m0), 0) AS Billed,
-       CASE WHEN OBJECT_ID(N'audit.AiCostForecastDay', N'U') IS NULL THEN 0 ELSE 1 END AS HasForecast,
-       ISNULL((SELECT TOP (1) Currency FROM audit.AiCostDay WHERE Currency IS NOT NULL GROUP BY Currency ORDER BY COUNT(*) DESC), N'USD') AS Currency;
-"@
-    $t = (Invoke-ReportQuery $Connection $sql @{ '@today' = $Today }).Tables[0]
-    if ($t.Rows.Count -eq 0) { return $null }
-    $r = $t.Rows[0]
-    $ahead = [decimal] 0; $budget = [decimal] 0
-    if ([int] $r.HasForecast -eq 1) {
-        $more = (Invoke-ReportQuery $Connection @"
-SELECT ISNULL((SELECT SUM(Cost) FROM audit.AiCostForecastDay WHERE [Day] >= @today AND [Day] < DATEADD(MONTH, 1, DATEFROMPARTS(YEAR(@today), MONTH(@today), 1))), 0) AS Ahead,
-       ISNULL((SELECT SUM(Amount) FROM audit.AiBudget WHERE Amount > 0 AND TimeGrain IN ('Monthly', 'BillingMonth')), 0) AS Budget;
-"@ @{ '@today' = $Today }).Tables[0].Rows[0]
-        $ahead = [decimal] $more.Ahead; $budget = [decimal] $more.Budget
-    }
-    Format-AiBillLine -Billed ([decimal] $r.Billed) -Ahead $ahead -Budget $budget -Currency ([string] $r.Currency)
-}
-
-function Format-AiBillLine {
-    param([decimal] $Billed, [decimal] $Ahead, [decimal] $Budget, [string] $Currency)
-    if ($Billed -le 0 -and $Ahead -le 0) { return $null }
-    $inv = [Globalization.CultureInfo]::InvariantCulture
-    $money = { param([decimal] $v) [Math]::Round($v, 0).ToString('#,0', $inv) + ' ' + $Currency }
-    $month = $Billed + $Ahead
-    $line = if ($Ahead -gt 0) { "$(& $money $month) forecast for this month's AI services in Azure ($(& $money $Billed) billed so far)" }
-            else { "$(& $money $Billed) billed so far this month for AI services in Azure" }
-    if ($Budget -gt 0) {
-        $line += if ($month -gt $Budget) { ", over the monthly budgets of $(& $money $Budget) by $(& $money ($month - $Budget))" } else { ", within the monthly budgets of $(& $money $Budget)" }
-    }
-    $line + ' (Leadership > AI spend across Azure).'
-}
-
 function New-ReportHtml {
-    param($Meta, [System.Data.DataTable] $Table, [hashtable] $Images, [string[]] $Warnings, [System.Data.DataTable] $Weeks, [object[]] $Stories = @(), [string] $Saving, [string] $AiBill)
+    param($Meta, [System.Data.DataTable] $Table, [hashtable] $Images, [string[]] $Warnings, [object[]] $Stories = @(), [bool] $HasWorkbook = $true)
     $p = $script:Palette
     $f = "font-family:'Segoe UI',Arial,sans-serif;"
     $weekLabel = ConvertTo-Html5Text ([string] $Meta.WeekLabel)
-    $through = ([datetime] $Meta.DataThrough).ToString('M/d/yyyy', [Globalization.CultureInfo]::InvariantCulture)
-    $zone = ConvertTo-Html5Text ([string] $Meta.ReportingTimeZone)
 
     $sb = New-Object System.Text.StringBuilder
     [void] $sb.Append("<!DOCTYPE html><html><head><meta charset=`"utf-8`"></head><body style=`"margin:0;padding:0;background:#ffffff;`">")
     [void] $sb.Append("<table role=`"presentation`" cellpadding=`"0`" cellspacing=`"0`" border=`"0`" width=`"920`" style=`"$f color:$($p.Text);`"><tr><td style=`"padding:16px 10px;`">")
     [void] $sb.Append("<div style=`"$f font-size:20px;font-weight:700;color:$($p.Navy);`">Copilot Chat and M365 Copilot: Adoption and Security</div>")
-    [void] $sb.Append("<div style=`"$f font-size:13px;color:$($p.Muted);padding:4px 0 14px 0;`">Week of $weekLabel (Saturday to Friday, $zone). Data through $through.</div>")
-    if ($Saving) { [void] $sb.Append("<div style=`"$f font-size:14px;color:$($p.Text);padding:0 0 14px 0;`"><b>Money found.</b> $(ConvertTo-Html5Text $Saving)</div>") }
-    if ($AiBill) { [void] $sb.Append("<div style=`"$f font-size:14px;color:$($p.Text);padding:0 0 14px 0;`"><b>AI bill.</b> $(ConvertTo-Html5Text $AiBill)</div>") }
+    [void] $sb.Append("<div style=`"$f font-size:13px;color:$($p.Muted);padding:4px 0 14px 0;`">Week of $weekLabel</div>")
 
     foreach ($w in $Warnings) {
         [void] $sb.Append("<div style=`"$f font-size:13px;background:#FFF4CE;border-left:4px solid #E3A400;padding:8px 12px;margin:0 0 12px 0;`">$(ConvertTo-Html5Text $w)</div>")
@@ -758,28 +629,7 @@ function New-ReportHtml {
     [void] $sb.Append('</table>')
 
     $n = "$f font-size:12px;color:$($p.Muted);line-height:1.5;"
-    # What each of the 8 numbers is, straight under them, with the rule on disabled accounts first (3.1.3).
-    $callout = Get-DisabledCallout $Meta
-    [void] $sb.Append("<div style=`"$f font-size:13px;line-height:1.5;color:$($p.Text);background:#FFF4CE;border-left:5px solid #E3A400;padding:10px 14px;margin:14px 0 0 0;width:880px;`">")
-    [void] $sb.Append("<b>Read this first: $(ConvertTo-Html5Text $callout[0])</b><br>")
-    [void] $sb.Append(($callout[1..($callout.Count - 1)] | ForEach-Object { ConvertTo-Html5Text $_ }) -join '<br>')
-    [void] $sb.Append('</div>')
-    $dh = "$f font-size:12px;font-weight:700;padding:7px 9px;text-align:left;vertical-align:bottom;background:$($p.SubHead);color:$($p.Text);border:1px solid #ffffff;"
-    $dd = "$f font-size:12px;line-height:1.4;padding:7px 9px;text-align:left;vertical-align:top;border:1px solid #ffffff;"
-    [void] $sb.Append("<div style=`"$f font-size:14px;font-weight:700;color:$($p.Navy);padding:14px 0 6px 0;`">What each number means</div>")
-    [void] $sb.Append("<table cellpadding=`"0`" cellspacing=`"0`" border=`"0`" style=`"border-collapse:collapse;width:908px;`">")
-    [void] $sb.Append("<tr><td style=`"$dh width:170px;`">Row</td><td style=`"$dh width:300px;`">M365 Copilot (with a license)</td><td style=`"$dh width:300px;`">Copilot Chat (without a license)</td><td style=`"$dh width:138px;`">Disabled accounts and leavers</td></tr>")
-    $i = 0
-    foreach ($d in (Get-ValueDefinition $Meta)) {
-        $bg = if ($i % 2 -eq 0) { $p.RowA } else { $p.RowB }
-        $mark = if ($d.Disabled -like 'Not*') { "color:#A4262C;" } else { "color:#107C10;" }
-        [void] $sb.Append("<tr><td style=`"$dd background:$bg;`"><b>$(ConvertTo-Html5Text $d.Metric)</b><br><span style=`"color:$($p.Muted);`">$(ConvertTo-Html5Text $d.Kind)</span></td>")
-        [void] $sb.Append("<td style=`"$dd background:$bg;`">$(ConvertTo-Html5Text $d.M365)</td><td style=`"$dd background:$bg;`">$(ConvertTo-Html5Text $d.Chat)</td>")
-        [void] $sb.Append("<td style=`"$dd background:$bg;font-weight:700;$mark`">$(ConvertTo-Html5Text $d.Disabled)</td></tr>")
-        $i++
-    }
-    [void] $sb.Append('</table>')
-    foreach ($note in (Get-ReportNote $Meta $Weeks)) { [void] $sb.Append("<div style=`"$n padding:6px 0 0 0;`">$(ConvertTo-Html5Text $note)</div>") }
+    [void] $sb.Append("<div style=`"$n padding:8px 0 0 0;`">$(ConvertTo-Html5Text (Get-ReportLine $Meta $Table))</div>")
 
     foreach ($key in 'Chat', 'M365') {
         if ($Images -and $Images.ContainsKey($key)) {
@@ -797,35 +647,23 @@ function New-ReportHtml {
         }
     }
 
-    [void] $sb.Append("<div style=`"$n padding:18px 0 0 0;`">The charts show the same figures for each of the last weeks. An Excel workbook with the figures, the definitions and the charts is attached.</div>")
+    if ($HasWorkbook) { [void] $sb.Append("<div style=`"$n padding:18px 0 0 0;`">Definitions and weekly figures are in the attached workbook.</div>") }
     [void] $sb.Append('</td></tr></table></body></html>')
     $sb.ToString()
 }
 
 function New-ReportText {
-    param($Meta, [System.Data.DataTable] $Table, [System.Data.DataTable] $Weeks, [object[]] $Stories = @(), [string] $Saving, [string] $AiBill)
+    param($Meta, [System.Data.DataTable] $Table, [object[]] $Stories = @(), [bool] $HasWorkbook = $true, [string[]] $Warnings = @())
     $lines = New-Object System.Collections.Generic.List[string]
     $lines.Add("Copilot weekly report, week of $($Meta.WeekLabel)")
-    if ($Saving) { $lines.Add(''); $lines.Add("Money found. $Saving") }
-    if ($AiBill) { $lines.Add(''); $lines.Add("AI bill. $AiBill") }
+    foreach ($w in $Warnings) { if ($w) { $lines.Add(''); $lines.Add("Note: $w") } }
     $lines.Add('')
     $lines.Add(('{0,-26}{1,14}{2,14}' -f '', 'M365 Copilot', 'Copilot Chat'))
     foreach ($r in $Table.Rows) {
         $lines.Add(('{0,-26}{1,14}{2,14}' -f $r.Metric, (Format-Count $r.WeekM365), (Format-Count $r.WeekChat)))
     }
-    $callout = Get-DisabledCallout $Meta
     $lines.Add('')
-    $lines.Add("READ THIS FIRST: $($callout[0])")
-    foreach ($c in $callout[1..($callout.Count - 1)]) { $lines.Add("  $c") }
-    $lines.Add('')
-    $lines.Add('WHAT EACH NUMBER MEANS')
-    foreach ($d in (Get-ValueDefinition $Meta)) {
-        $lines.Add('')
-        $lines.Add("$($d.Metric) ($($d.Kind)). Disabled accounts and leavers: $($d.Disabled).")
-        $lines.Add("  M365 Copilot: $($d.M365)")
-        $lines.Add("  Copilot Chat: $($d.Chat)")
-    }
-    foreach ($note in (Get-ReportNote $Meta $Weeks)) { $lines.Add(''); $lines.Add($note) }
+    $lines.Add((Get-ReportLine $Meta $Table))
     if ($Stories.Count) {
         $lines.Add('')
         $lines.Add('IN THEIR WORDS')
@@ -836,8 +674,7 @@ function New-ReportText {
             $lines.Add('  - ' + $s.Who + $(if ($detail) { " ($detail)" }))
         }
     }
-    $lines.Add('')
-    $lines.Add('The charts and the workbook are in the HTML version of this message.')
+    if ($HasWorkbook) { $lines.Add(''); $lines.Add('Definitions and weekly figures are in the attached workbook.') }
     $lines -join "`r`n"
 }
 
@@ -977,7 +814,7 @@ function New-ReportWorkbook {
         $ws.Cells['B2'].Style.Font.Size = 15
         $ws.Cells['B2'].Style.Font.Bold = $true
         $ws.Cells['B2'].Style.Font.Color.SetColor((& $color $p.Navy))
-        $ws.Cells['B3'].Value = "Week of $($Meta.WeekLabel) (Saturday to Friday, $($Meta.ReportingTimeZone)). Data through $through."
+        $ws.Cells['B3'].Value = "Week of $($Meta.WeekLabel)"
         $ws.Cells['B3'].Style.Font.Color.SetColor((& $color $p.Muted))
 
         $ws.Cells['C5:D5'].Merge = $true; $ws.Cells['C5'].Value = "Week of $($Meta.WeekLabel)"
@@ -1016,57 +853,13 @@ function New-ReportWorkbook {
             $b.Style = [OfficeOpenXml.Style.ExcelBorderStyle]::Thin
             $b.Color.SetColor([Drawing.Color]::White)
         }
-        # Under the table, as in the email: the rule on disabled accounts, then what each of the 8 numbers is (3.1.3).
-        $ws.Column(5).Width = 22
+        # Under the table, the email's one line; how each figure is counted is on the Notes sheet.
         $row = 12
-        $callout = Get-DisabledCallout $Meta
-        $box = $ws.Cells[$row, 2, ($row + $callout.Count - 1), 5]
-        & $fill $box '#FFF4CE' $p.Text $false
-        $box.Style.Border.Left.Style = [OfficeOpenXml.Style.ExcelBorderStyle]::Thick
-        $box.Style.Border.Left.Color.SetColor((& $color '#E3A400'))
-        for ($k = 0; $k -lt $callout.Count; $k++) {
-            $line = $ws.Cells[($row + $k), 2, ($row + $k), 5]
-            $line.Merge = $true
-            $line.Style.WrapText = $true
-            $line.Value = $(if ($k -eq 0) { "Read this first: $($callout[0])" } else { $callout[$k] })
-            $ws.Row($row + $k).Height = $(if ($k -eq 0) { 18 } else { 30 })
-        }
-        $ws.Cells[$row, 2].Style.Font.Bold = $true
-        $row += $callout.Count + 1
-        $ws.Cells[$row, 2].Value = 'What each number means'
-        $ws.Cells[$row, 2].Style.Font.Bold = $true; $ws.Cells[$row, 2].Style.Font.Size = 12
-        $ws.Cells[$row, 2].Style.Font.Color.SetColor((& $color $p.Navy))
-        $row++
-        $defHeads = 'Row', 'M365 Copilot (with a license)', 'Copilot Chat (without a license)', 'Disabled accounts and leavers'
-        for ($c = 0; $c -lt 4; $c++) { $ws.Cells[$row, ($c + 2)].Value = $defHeads[$c] }
-        & $fill $ws.Cells[$row, 2, $row, 5] $p.SubHead $p.Text $true
-        $ws.Cells[$row, 2, $row, 5].Style.WrapText = $true
+        $ws.Cells[$row, 2, $row, 4].Merge = $true
+        $ws.Cells[$row, 2].Value = (Get-ReportLine $Meta $Table) + ' The Notes sheet says how each figure is counted.'
+        $ws.Cells[$row, 2].Style.WrapText = $true
+        $ws.Cells[$row, 2].Style.Font.Color.SetColor((& $color $p.Muted))
         $ws.Row($row).Height = 30
-        $row++; $i = 0
-        foreach ($d in (Get-ValueDefinition $Meta)) {
-            $ws.Cells[$row, 2].Value = "$($d.Metric) ($($d.Kind))"
-            $ws.Cells[$row, 3].Value = $d.M365
-            $ws.Cells[$row, 4].Value = $d.Chat
-            $ws.Cells[$row, 5].Value = $d.Disabled
-            $bg = if ($i % 2 -eq 0) { $p.RowA } else { $p.RowB }
-            & $fill $ws.Cells[$row, 2, $row, 5] $bg $p.Text $false
-            $ws.Cells[$row, 2].Style.Font.Bold = $true
-            $ws.Cells[$row, 5].Style.Font.Bold = $true
-            $ws.Cells[$row, 5].Style.Font.Color.SetColor((& $color $(if ($d.Disabled -like 'Not*') { '#A4262C' } else { '#107C10' })))
-            $ws.Cells[$row, 2, $row, 5].Style.WrapText = $true
-            $ws.Cells[$row, 2, $row, 5].Style.VerticalAlignment = [OfficeOpenXml.Style.ExcelVerticalAlignment]::Top
-            $ws.Row($row).Height = 58
-            $row++; $i++
-        }
-        $row++
-        foreach ($note in (Get-ReportNote $Meta $Weeks)) {
-            $ws.Cells[$row, 2, $row, 5].Merge = $true
-            $ws.Cells[$row, 2].Value = $note
-            $ws.Cells[$row, 2].Style.WrapText = $true
-            $ws.Cells[$row, 2].Style.Font.Color.SetColor((& $color $p.Muted))
-            $ws.Row($row).Height = 30
-            $row++
-        }
         $chartTop = $row + 2
 
         # ---- the two charts: native Excel charts over the Weekly sheet -------
@@ -1106,13 +899,14 @@ function New-ReportWorkbook {
             @('M365 Copilot', 'Use made with a Microsoft 365 Copilot license at the time of use.'),
             @('Copilot Chat', 'Use made without a Copilot license (including use the license history could not place).'),
             @('Who is counted', $whoCounted),
-            @('Users Enabled', "$members of each column's AD group (named on the dashboard, Admin > Directory quality, or in copilot-audit.settings.psd1), nested groups included, as the nightly AD load counted them on the last day it ran in the week ($groupsDay). Blank for a week before the groups were counted."),
+            @('Users Enabled', "$members of each column's AD group (M365 Copilot: $(if ($g = Get-MetaText $Meta 'M365Group') { $g } else { 'CopilotLicenseGroup' }); Copilot Chat: $(if ($g = Get-MetaText $Meta 'ChatGroup') { $g } else { 'CopilotChatGroup' }); named on the dashboard, Admin > Directory quality, or in copilot-audit.settings.psd1), nested groups included, as the nightly AD load counted them on the last day it ran in the week ($groupsDay). Blank for a week before the groups were counted."),
             @('Active Users', "$activeText, with a license (M365 Copilot) or without one (Copilot Chat). Someone licensed part-way through a week can be in both."),
             @('Actions taken', 'Interactions: one for each Copilot audit record, a prompt and its answer. Not sessions.'),
             @('Security Alerts', 'One per flag: jailbreak attempts, plus prompt injections in content Copilot read, plus resources a Purview policy blocked (an outcome other than None). An interaction with two flags counts two; a resource that only failed to load is not counted.'),
             @('Data through', "$through. Data is complete when it reaches the Monday after the week: $([bool] $Meta.DataComplete)."),
             @('Source', 'bi.usp_WeeklyCopilotReport in the Copilot database.')
         )
+        foreach ($note in (Get-ReportNote $Meta $Weeks)) { $notes += , @('This week', $note) }
         $wn.Column(1).Width = 18; $wn.Column(2).Width = 110
         $wn.Cells['A1'].Value = 'How the figures are counted'
         $wn.Cells['A1'].Style.Font.Bold = $true; $wn.Cells['A1'].Style.Font.Size = 13
@@ -1371,7 +1165,8 @@ try {
             Write-ReportLog "Week ending $($week.ToString('yyyy-MM-dd')): data reaches $through, not yet the Monday after the week. Waiting (up to $($setting.MaxWaitHours) hours after the send time)."
             exit 0
         }
-        $warnings.Add("The data reaches $through, not yet the Monday after the week: records Purview delivers late may be missing, so the last days may be low. Check that the nightly run is succeeding.")
+        Write-ReportLog "The data is not complete: it reaches $through, not yet the Monday after the week. Check that the nightly run is succeeding." 'WARN'
+        $warnings.Add("The data reaches $through so far, so the last days of the week may be low.")
     }
 
     # ---- build -----------------------------------------------------------------
@@ -1416,25 +1211,19 @@ try {
     try { New-ReportWorkbook -Meta $meta -Table $table -Weeks $weeks -Path $workbook -Library $library }
     catch {
         Write-ReportLog "Workbook not written, the email goes without it: $($_.Exception.Message)" 'WARN'
+        # The notes are on the workbook's Notes sheet alone, so without it they go to the log.
+        foreach ($note in (Get-ReportNote $meta $weeks)) { Write-ReportLog $note }
         $workbook = $null
     }
 
-    # Money found, from the saving ledger: never stops the email.
-    $saving = $null
-    try { $saving = Get-ReportSaving -Connection $conn; if ($saving) { Write-ReportLog "Money found: $saving" } }
-    catch { Write-ReportLog "Saving ledger not read, the email goes without its money line: $($_.Exception.Message)" 'WARN' }
-    $aiBill = $null
-    try { $aiBill = Get-ReportAiBill -Connection $conn; if ($aiBill) { Write-ReportLog "AI bill: $aiBill" } }
-    catch { Write-ReportLog "The AI bill not read, the email goes without it: $($_.Exception.Message)" 'WARN' }
-
     $subject = "$($setting.SubjectPrefix): week of $($meta.WeekLabel)"
-    $text = New-ReportText -Meta $meta -Table $table -Weeks $weeks -Stories $stories -Saving $saving -AiBill $aiBill
+    $text = New-ReportText -Meta $meta -Table $table -Warnings $warnings -Stories $stories -HasWorkbook ([bool] $workbook)
 
     if ($Preview) {
         $fileRefs = @{}
         foreach ($k in $images.Keys) { $fileRefs[$k] = [IO.Path]::GetFileName($images[$k]) }
         $htmlPath = Join-Path $outDir "Copilot weekly report $stamp.html"
-        $html = New-ReportHtml -Meta $meta -Table $table -Images $fileRefs -Warnings $warnings -Weeks $weeks -Stories $stories -Saving $saving -AiBill $aiBill
+        $html = New-ReportHtml -Meta $meta -Table $table -Images $fileRefs -Warnings $warnings -Stories $stories -HasWorkbook ([bool] $workbook)
         [IO.File]::WriteAllText($htmlPath, $html, (New-Object Text.UTF8Encoding($false)))
         Write-ReportLog "Preview of the week ending ${stamp}: $htmlPath"
         if ($workbook) { Write-ReportLog "Workbook: $workbook" }
@@ -1446,7 +1235,7 @@ try {
 
     $cids = @{}; $cidFiles = @{}
     foreach ($k in $images.Keys) { $cids[$k] = "cid:chart$k"; $cidFiles["chart$k"] = $images[$k] }
-    $html = New-ReportHtml -Meta $meta -Table $table -Images $cids -Warnings $warnings -Weeks $weeks -Stories $stories -Saving $saving -AiBill $aiBill
+    $html = New-ReportHtml -Meta $meta -Table $table -Images $cids -Warnings $warnings -Stories $stories -HasWorkbook ([bool] $workbook)
     if ($setting.KeepCopies) {
         [IO.File]::WriteAllText((Join-Path $outDir "Copilot weekly report $stamp.html"), $html, (New-Object Text.UTF8Encoding($false)))
     }

@@ -344,6 +344,18 @@ SELECT c.Display, LEFT(l.ParentId, 100), LEFT(l.ParentLabel, 400), l.ParentKey, 
 FROM #pl AS l JOIN #ck AS c ON c.ChildKey = l.ChildKey;
 "@ $tx
             }
+            # This month's sharing, kept for comparing months: the month under way is replaced, one that has ended stays.
+            if (Sql "SELECT CASE WHEN OBJECT_ID(N'dash.AgentSharingMonth', N'U') IS NULL THEN 0 ELSE 1 END" $tx -Scalar) {
+                Sql @"
+DECLARE @month DATE = CAST(SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE audit.ReportingTimeZone() AS DATE);
+SET @month = DATEFROMPARTS(YEAR(@month), MONTH(@month), 1);
+DELETE FROM dash.AgentSharingMonth WHERE MonthStart = @month;
+INSERT INTO dash.AgentSharingMonth (MonthStart, InventoryAgentId, AgentKey, AgentName, OwnerUpn, Environment,
+                                    ViewerUsers, ViewerGroups, EditorUsers, EditorGroups, InProduction)
+SELECT @month, InventoryAgentId, AgentKey, AgentName, OwnerUpn, Environment, ViewerUsers, ViewerGroups, EditorUsers, EditorGroups, InProduction
+FROM dash.AgentInventory;
+"@ $tx
+            }
             # 2.5.5 named the agents in Admin's own table; from 2.5.6 the inventory does.
             Sql "DELETE FROM dash.AgentAlias WHERE UpdatedBy = N'Agent workbook';" $tx
             $tx.Commit()

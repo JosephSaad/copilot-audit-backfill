@@ -279,7 +279,7 @@ FROM w;")).Single();
             : $"Shared with the other web servers, in the database: {sz.Results:#,0} results, {sz.Bytes / 1048576.0:#,0.#} MB. Since the site started, this one read {sHits:#,0} from there and kept {sStored:#,0}.";
         Panels.Add(new("Report speed", new HtmlString($"<p>{E(state)}</p><p>{E(precache)}</p><p>{E(sharing)}</p><p class=\"sub\">Since the site started on this web server: {hits:#,0} queries answered from memory, {misses:#,0} read from the database.</p>"),
             "A report page's queries are kept in memory until the data changes: a refresh, a finished pipeline run, a license or directory read, or a change to a setting or reference data. " +
-            "After each change, and again when the results expire, every report is built once in the background for the whole organization, at every period, so the top two levels and Organization holders get each page at once. " +
+            "After each change, and again when the results expire, every report is built once in the background for the whole organization, at every period, so the top two levels and the holders of Company-wide access get each page at once. " +
             "A manager's own part of the organization is kept from the first time someone opens it. A list edited all day (flag triage, exported license actions, confirmed accounts) has a version of its own, " +
             "read from the database for every page: a page that reads one is kept until that list changes, on this web server or another. With several web servers, each keeps results in its own memory and shares them " +
             "through the database, and the morning build runs on one at a time: the others read what it kept.", "half"));
@@ -414,7 +414,7 @@ public sealed partial class AccessModel(PageServices s) : AdminPage(s)
 {
     public override string Title => "Access";
     public override string Intro => "Who sees which sections, and how much of the organization. Every section of the menu is granted here: a section no grant opens for a person is not in their menu and its reports are refused, whatever their level. " +
-        "Levels decide how much a section shows: levels 1 and 2 below the top see the whole organization, everyone else their own part of it, unless a grant says the whole organization.";
+        "Levels decide how much a section shows: levels 1 and 2 below the top see the whole company, everyone else their own part of it, unless a grant says the whole company for its sections or they hold Company-wide access.";
 
     public const string Address = "/admin/access", ProfilesAddress = "/admin/profiles";
 
@@ -502,7 +502,7 @@ public sealed partial class AccessModel(PageServices s) : AdminPage(s)
             Input("MinGroupSize", "Minimum group size", set.GetValueOrDefault("MinGroupSize"), 4, "number") +
             Button("Save settings")) +
             Fold("What each setting does", "<ul class=\"tips sub\">" +
-            $"<li><b>Top of the organization.</b> Usually the CEO: they and their direct reports (levels 1 and 2) see the whole organization in the sections granted to them. Empty by default: the dashboard then uses the one the org chart shows{(set.GetValueOrDefault("OrgTopUpnDetected") is { Length: > 0 } det ? $" ({E(det)})" : "")}.</li>" +
+            $"<li><b>Top of the organization.</b> Usually the CEO: they and their direct reports (levels 1 and 2) see the whole company in the sections granted to them. Empty by default: the dashboard then uses the one the org chart shows{(set.GetValueOrDefault("OrgTopUpnDetected") is { Length: > 0 } det ? $" ({E(det)})" : "")}.</li>" +
             "<li><b>Minimum group size.</b> A group smaller than this is folded into \"Smaller groups\" wherever reports break figures down, and what is folded reaches it too, so no figure describes one or two people. It is also the smallest part of the organization a report can be narrowed to. Default 5.</li>" +
             "</ul>")),
             "A change takes effect at once, and is recorded in the audit log. The default period, the unused and reclaim thresholds, the license price, the currency and the time zone are on Admin › Targets and assumptions."));
@@ -558,7 +558,7 @@ public sealed partial class AccessModel(PageServices s) : AdminPage(s)
         var lt = new Table { Headers = ["Level", "People", "Sees"], Numeric = new HashSet<int> { 1 }, Sortable = false };
         foreach (var l in levels)
             lt.Rows.Add([l.Level?.ToString() ?? "Not under the top", l.N,
-                         !AccessRules.MayUseDashboard(l.Level, new HashSet<string>(), max) ? "Nothing, unless granted" : l.Level is 1 or 2 ? "The sections granted to them, for the whole organization" : "The sections granted to them, for their own part"]);
+                         !AccessRules.MayUseDashboard(l.Level, new HashSet<string>(), max) ? "Nothing, unless granted" : l.Level is 1 or 2 ? "The sections granted to them, for the whole company" : "The sections granted to them, for their own part"]);
         Panels.Add(new("People by level", lt.Render(), null, "half"));
         await WhoLosesAccessAsync(max);
     }
@@ -568,9 +568,9 @@ public sealed partial class AccessModel(PageServices s) : AdminPage(s)
     /// <summary>What a grant gives, as the list and the editor say it.</summary>
     string Holds(GrantRow g) =>
         E(Roles.Title(g.Role, _seatsOnly)) +
-        (Is(g.Role, Roles.Sections) ? $" <small>({E(Sections.Names(g.Sections, _seatsOnly))}{(Sections.OnlyWorkbench(g.Sections) ? "" : g.OrgWide ? "; whole organization" : "; their own team" + E(Sections.AlwaysWideNote(g.Sections)))}{(g.NamedPeople ? "; named people" : "")})</small>"
-         : AccessRules.IsOlder(g.Role) ? $" <small>(older role{(g.OrgWide ? "; whole organization" : "")})</small>"
-         : g.OrgWide && AccessRules.IsPersona(g.Role) ? " <small>(whole organization)</small>" : "") +
+        (Is(g.Role, Roles.Sections) ? $" <small>({E(Sections.Names(g.Sections, _seatsOnly))}{(Sections.OnlyWorkbench(g.Sections) ? "" : g.OrgWide ? "; whole company, these sections only" : "; their own team" + E(Sections.AlwaysWideNote(g.Sections)))}{(g.NamedPeople ? "; named people" : "")})</small>"
+         : AccessRules.IsOlder(g.Role) ? $" <small>(older role{(g.OrgWide ? "; whole company" : "")})</small>"
+         : g.OrgWide && AccessRules.IsPersona(g.Role) ? " <small>(whole company)</small>" : "") +
         (Is(g.Role, Roles.Admin) && AdminPages.Limits(g.Pages) ? $" <small>({E(AdminPages.Names(g.Pages))})</small>" : "") +
         (Is(g.Role, Roles.Preview) && !string.IsNullOrEmpty(g.Pages) ? $" <small>({E(CopilotInsights.Pages.HiddenReports.Titles(g.Pages))})</small>" : "");
 
@@ -810,14 +810,14 @@ ORDER BY c.Kind, c.Holder;", new { older = AccessRules.OlderRoles });
            granted. Admin is given, limited and removed by a full administrator only. */
         var offered = Roles.All.Where(r => r == Roles.Organization || r == Roles.AdhocReporting || r == Roles.Preview
             || (r == Roles.Stories && (SuccessStories.Offered || rows.Any(x => Is(x.Role, r))))).ToList();
-        var other = "<fieldset class=\"roles\"><legend>Roles</legend>" + string.Concat(offered.Select(r => RoleBox(r))) + "</fieldset>";
+        var other = "<fieldset class=\"roles\"><legend>Roles</legend>" + string.Concat(offered.Select(r => RoleBox(r, SectionPicker.WidensNote(r)))) + "</fieldset>";
         var previewRow = rows.FirstOrDefault(r => Is(r.Role, Roles.Preview));
         if (previewRow is not null && !string.IsNullOrEmpty(previewRow.Pages))
             other += $"<label class=\"check\"><input type=\"checkbox\" name=\"previewAll\" value=\"true\"/> Open every beta report to them (their Preview is of {E(CopilotInsights.Pages.HiddenReports.Titles(previewRow.Pages))} now)</label>";
         var older = rows.Where(r => AccessRules.IsOlder(r.Role)).OrderBy(r => Array.IndexOf(Roles.All, r.Role)).ToList();
         if (older.Count > 0)
             other += "<fieldset class=\"roles\"><legend>Older roles (untick to remove; they are no longer granted)</legend>" +
-                string.Concat(older.Select(r => RoleBox(Roles.All.First(x => Is(x, r.Role)), r.OrgWide ? " <small>(whole organization)</small>" : ""))) + "</fieldset>";
+                string.Concat(older.Select(r => RoleBox(Roles.All.First(x => Is(x, r.Role)), r.OrgWide ? " <small>(whole company)</small>" : ""))) + "</fieldset>";
         var adminRow = rows.FirstOrDefault(r => Is(r.Role, Roles.Admin));
         if (Viewer.IsAdmin)
             other += "<fieldset class=\"roles\"><legend>Admin</legend>" + RoleBox(Roles.Admin) + "</fieldset>" + (_hasPages ? AdminMenu.PageBoxes(AdminPages.Parse(adminRow?.Pages)) : "");
@@ -886,17 +886,17 @@ SELECT Principal, MAX(PrincipalName) FROM (SELECT Principal, PrincipalName FROM 
                 : EntraPrincipal.TryParse(g.Principal, out var gid) && inEntra.Contains(gid) ? g.Principal : null;
             var held = all.Select(g => (Grant: g, Via: Through(g))).Where(x => x.Via is not null).ToList();
             string RoleText(ViewerService.GrantRow g) =>
-                (g.Role == Roles.Admin && AdminPages.Limits(g.Pages) ? $"Admin ({AdminPages.Names(g.Pages)})" : Roles.Title(g.Role, _seatsOnly)) + (g.OrgWide && AccessRules.IsPersona(g.Role) ? " across the organization" : "");
+                (g.Role == Roles.Admin && AdminPages.Limits(g.Pages) ? $"Admin ({AdminPages.Names(g.Pages)})" : Roles.Title(g.Role, _seatsOnly)) + (g.OrgWide && AccessRules.IsPersona(g.Role) ? " across the company" : "");
 
             var roles = held.Select(x => x.Grant.Role).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var wideRoles = held.Where(x => x.Grant.OrgWide && AccessRules.IsPersona(x.Grant.Role)).Select(x => x.Grant.Role).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList();
             var org = AccessRules.SeesWholeOrganization(p.Level, roles);
             body.Append(p.Upn is null
-                ? $"<p>{E(who)} is not in the directory, so they see nothing unless granted Organization{(roles.Contains(Roles.Organization) ? " (they are)" : "")}.</p>"
+                ? $"<p>{E(who)} is not in the directory, so they have no team of their own: they see only what a grant gives for the whole company{(roles.Contains(Roles.Organization) ? " (they hold Company-wide access)" : roles.Contains(Roles.AdhocReporting) ? " (they hold Ad hoc reporting, which shows it in every section)" : "")}.</p>"
                 : $"<p><b>{E(p.DisplayName ?? p.Upn)}</b>, level {(p.Level?.ToString() ?? "not under the top")}, reports to {E(p.ManagerUpn ?? "nobody")}.</p>" +
-                  $"<p>Sees: <b>{(org ? "the whole organization" : p.PeopleBelow > 0 ? $"themselves and the {p.PeopleBelow:#,0} people under them" : "their own use")}</b>" +
-                  $"{(org && roles.Contains(Roles.Organization) && p.Level is not (1 or 2) ? " (by the Organization role)" : "")}" +
-                  (!org && wideRoles.Count > 0 ? $"; on the {E(string.Join(", ", wideRoles))} pages, the whole organization" : "") + ".</p>");
+                  $"<p>Sees: <b>{(org ? "the whole company" : p.PeopleBelow > 0 ? $"themselves and the {p.PeopleBelow:#,0} people under them" : "their own use")}</b>" +
+                  $"{(org && p.Level is not (1 or 2) ? roles.Contains(Roles.Organization) ? " (by the role Company-wide access)" : " (by the role Ad hoc reporting)" : "")}" +
+                  (!org && wideRoles.Count > 0 ? $"; on the {E(string.Join(", ", wideRoles))} pages, the whole company" : "") + ".</p>");
             if (!AccessRules.MayUseDashboard(p.Level, roles, max))
                 body.Append($"<p><b>Cannot open the dashboard</b>: it is open to levels 1 to {max}, and they hold no role{(roles.Contains(Roles.Admin) ? " other than Admin, which gives them the Admin pages only" : "")}, directly, through a profile or through a group listed below.</p>");
 
@@ -922,7 +922,7 @@ SELECT Principal, MAX(PrincipalName) FROM (SELECT Principal, PrincipalName FROM 
                 }
                 st.Rows.Add([Sections.Shown(s, _seatsOnly).Name, sees ? "Yes" : "No",
                     !sees ? null : s.Workbench ? (!_seatsOnly ? "As their Workbench roles allow" : s.Key == Sections.WorkbenchOwnership ? "Nothing in the menu with Copilot seats only"
-                                                  : everyLine ? "Every line of business" : "The lines of business their seat roles cover") : org || gives.OrgWideSections.Contains(s.Key) ? "Whole organization" : "Their own part",
+                                                  : everyLine ? "Every line of business" : "The lines of business their seat roles cover") : org || gives.OrgWideSections.Contains(s.Key) ? "Whole company" : "Their own part",
                     !sees || (s.NamedRole is null && !Nav.NamesWithoutRole(s.Key)) ? null : (s.NamedRole is null ? gives.NamedSections.Contains(s.Key) : gives.Roles.Contains(s.NamedRole)) && !PrivacyMode ? "Yes" : "No",
                     by.Count == 0 ? "No grant opens it" : string.Join("; ", by.Distinct())]);
             }
@@ -1241,7 +1241,7 @@ VALUES (@principal, @type, @objectId, @groupName, @id, @why, @by);", new { princ
         var sections = Sections.Format(keys);
         if (sections is not null && !_has31) throw new ArgumentException("granting sections needs the 3.1.0 schema: run Install-CopilotAudit.ps1 -Dashboard.");
         string Say(string? keys, bool wide, bool withNames) => Sections.OnlyWorkbench(keys) ? Sections.Names(keys, _seatsOnly) :
-            $"{Sections.Names(keys, _seatsOnly)} ({(wide ? "whole organization" : "their own team" + Sections.AlwaysWideNote(keys))}{(withNames ? ", with named people" : "")})";
+            $"{Sections.Names(keys, _seatsOnly)} ({(wide ? "whole company, these sections only" : "their own team" + Sections.AlwaysWideNote(keys))}{(withNames ? ", with named people" : "")})";
         var had = before is null ? null : Sections.Format(Sections.Parse(before.Sections));
         if (sections is null)
         {

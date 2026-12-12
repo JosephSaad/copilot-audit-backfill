@@ -287,17 +287,16 @@ namespace CopilotInsights.Pages.Agents
     {
         public override string Title => "Agent inventory";
         public override bool UsesFilters => true;
-        public override string Intro => "Every current agent, from the agent workbook, with its owner and whether it is shared or in production, and its use in the period from the audit log: an agent no one used is flagged. Show the shared agents or those in production alone. Without a workbook, every agent the audit log has shown. New agents raise an alert when that is switched on.";
+        public override string Intro => "Every current agent, from the agent workbook, with its owner and whether it is shared or in production, and its use in the period from the audit log: an agent no one used is flagged. Show the shared agents, those not shared or those in production alone, the most used first. Without a workbook, every agent the audit log has shown. New agents raise an alert when that is switched on.";
 
-        /* Shared agents and Agents in production were pages of their own, the same list filtered: they are views of this
+        /* Agents not shared is the shared view's other half. Shared agents and Agents in production were pages of their own, the same list filtered: they are views of this
            one, and their old addresses arrive here (Program.cs). */
-        string Show => Request.Query["show"].FirstOrDefault() switch { "shared" => "shared", "production" => "production", _ => "all" } is var v && v != "all" && Off(v) ? "all" : v;
+        string Show => Request.Query["show"].FirstOrDefault() switch { "shared" => "shared", "unshared" => "unshared", "production" => "production", _ => "all" } is var v && v != "all" && Off(v) ? "all" : v;
         /* A view turned off in Admin › Reports shown, by its address before 2.7.6 (HiddenReports.Parts). */
         bool Off(string view) => CopilotInsights.Pages.HiddenReports.Is(HiddenReports, "/agents/" + view);
-        protected override string Where => Show switch { "shared" => "i.IsShared = 1", "production" => "i.InProduction = 1", _ => "1 = 1" };
+        protected override string Where => Show switch { "shared" => Workbook.SharedSql + " = 1", "unshared" => Workbook.SharedSql + " = 0", "production" => "i.InProduction = 1", _ => "1 = 1" };
         protected override bool SharingColumns => Show == "shared";
         protected override bool ChannelColumn => Show == "production";
-        protected override string DefaultSort => Show == "shared" ? "viewers" : "most";
         protected override bool OffersMonth => true;
         protected override string? ShowParam => Show == "all" ? null : "show=" + Show;
         protected override string ShowTabs
@@ -313,7 +312,7 @@ namespace CopilotInsights.Pages.Agents
                 }
                 try
                 {
-                    return "<p class=\"sub\">Show: " + string.Join(" · ", new[] { ("all", "Every agent"), ("shared", "Shared agents"), ("production", "In production") }.Where(x => x.Item1 == "all" || !Off(x.Item1)).Select(x =>
+                    return "<p class=\"sub\">Show: " + string.Join(" · ", new[] { ("all", "Every agent"), ("shared", "Shared agents"), ("unshared", "Agents not shared"), ("production", "In production") }.Where(x => x.Item1 == "all" || !Off(x.Item1)).Select(x =>
                         $"<a href=\"{E(Ctx.Url(Request.Path, extra: x.Item1 == "all" ? null : "show=" + x.Item1))}\"{(x.Item1 == Show ? " class=\"on\"" : "")}>{x.Item2}</a>")) + "</p>";
                 }
                 finally { Ctx.Kept = saved; }
@@ -342,10 +341,21 @@ namespace CopilotInsights.Pages.Agents
         {
             var (title, note) = Show switch
             {
-                "shared" => ("Shared agents", "Shared: the workbook's ViewerUsers or ViewerGroups is not 0."),
+                "shared" => ("Shared agents", "Shared: the workbook counts at least one person or group who can view or edit the agent (ViewerUsers, ViewerGroups, EditorUsers, EditorGroups). The most used first."),
+                "unshared" => ("Agents not shared", "Not shared: the workbook counts no viewer and no editor beyond the owner. The most used first. One that several people use is open to them another way, such as to everyone in the organization, which the workbook's counts do not say. " +
+                                                    "Agents whose sharing the workbook does not record are left out."),
                 "production" => ("Agents in production", "In production: listed on the workbook's AgentsInProd sheet."),
                 _ => ("Every agent", "The agents the workbook lists: the current ones. An agent since deleted is on Agents in use, under the audit log's name."),
             };
+            if (Show == "unshared" && await Workbook.HasAsync(Db))
+            {
+                /* Whether a workbook counts an agent's owner among its editors, it does not say: these are the ones it would hide. */
+                var one = await Db.ScalarAsync<int>(@"
+SELECT COUNT(*) FROM dash.AgentInventory AS i LEFT JOIN dash.AgentAlias AS al ON al.AgentKey = i.AgentKey
+WHERE i.ViewerUsers = 0 AND i.ViewerGroups = 0 AND i.EditorUsers = 1 AND ISNULL(i.EditorGroups, 0) = 0
+  AND (@root IS NULL OR EXISTS (SELECT 1 FROM dash.OrgClosure AS osc WHERE osc.AncestorUpn = @root AND osc.DescendantUpn = COALESCE(i.OwnerUpn, al.Owner)));", Ctx.Args());
+                if (one > 0) note += $" {one:#,0} more {(one == 1 ? "agent has" : "agents have")} no viewer and one editor, who may be the owner if the workbook counts owners as editors: {(one == 1 ? "it is" : "they are")} under Shared agents.";
+            }
             if (await BuildListAsync(title, note)) return;
             /* Each agent's use in the period from the totals the refresh keeps, as the workbook's list reads it
                (Workbook.AgentUseSql): it leaves out the "(none)" agent, which this list does not show either. */

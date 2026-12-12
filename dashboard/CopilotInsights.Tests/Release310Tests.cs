@@ -149,7 +149,7 @@ public class Release310Tests
         var bundle = new List<ProfileRole> { exec, new(Roles.Admin, Pages: "/admin/health") };
         Assert.Equal(AccessProfiles.Key(bundle), AccessProfiles.Key(AccessProfiles.FromKey(AccessProfiles.Key(bundle))));
         Assert.Equal("Sections*[leadership]", AccessProfiles.Key([exec]));
-        Assert.Equal("Leadership for the whole organization", AccessProfiles.Describe([exec]));
+        Assert.Equal("Leadership for the whole company", AccessProfiles.Describe([exec]));
         Assert.Equal("Licensing, Forecasting for their own team, with named people",
             AccessProfiles.Describe([AccessProfiles.SectionsOf(false, true, Sections.Forecasting, Sections.Licensing)]));
         /* Two Sections rows become one, their sections joined. */

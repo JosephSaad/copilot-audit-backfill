@@ -82,6 +82,7 @@ public static class Guidance
         ["/agents"] = new("See which agents people use and come back to.", "Promote the agents with returning users; review the ones nobody returns to."),
         ["/agents/inventory"] = new("Keep a register of every current agent, and whether anyone uses it.", "Retire or promote the agents nobody used in the period."),
         ["/agents/owners"] = new("Find the agents whose owner has left or is disabled.", "Give the used ones a new owner first; ask the old owner's manager."),
+        ["/agents/sharing"] = new("Measure what sharing an agent did for its use, against a month kept as the baseline.", "Share the well-used agents that only their owner can open; look again at those shared widely that few use."),
         ["/agents/checks"] = new("See where an agent's settings and its use disagree.", "Act on each breach; review the rest with the agent's owner."),
         ["/agents/children"] = new("See which parent agents call each child agent, and their use.", "Keep the child agents that busy parents rely on owned and supported."),
         ["/agents/build"] = new("See how much building goes on, and by whom.", "Support the active makers; clean up agents nobody publishes."),

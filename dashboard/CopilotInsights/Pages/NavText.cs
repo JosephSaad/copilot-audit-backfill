@@ -98,6 +98,7 @@ public static class NavText
         ["/agents/mine"] = ("The agents you own: who uses them, whether they come back, and the ones nobody used.", null),
         ["/agents"] = ("Every agent people used: how many people, how often, and which are new.", null),
         ["/agents/inventory"] = ("Every current agent from the agent workbook, its owner and use; unused ones flagged.", null),
+        ["/agents/sharing"] = ("Who each agent was shared with in one month against another, and its use in each.", null),
         ["/agents/owners"] = ("Agents whose owner left, is disabled or is not set, and agents by owner's department.", null),
         ["/agents/checks"] = ("Agents whose settings disagree with their use: quarantined, web search, production.", null),
         ["/agents/children"] = ("Child agents: the parent agents that call each one, and their use.", null),

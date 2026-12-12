@@ -64,10 +64,10 @@ public static partial class FieldTips
         ["principal"] ="A person's name or sign-in (UPN), or a group as DOMAIN\\Group: the role reaches the group's members.",
         ["who"] = "A person's name or sign-in (UPN): what they may see, and why.",
         ["entraGroup"] = "An Entra ID group, by its name: the grant is kept by its object ID, and reaches its members, nested groups included, checked through Microsoft Graph at sign-in.",
-        ["orgWide"] = "Their own team: the ticked sections show the person and everyone under them in the directory. Whole organization: they show everyone. People at levels 1 and 2 always see the whole organization.",
+        ["orgWide"] = "For the sections ticked here, and no others. Their own team: they show the person and everyone under them in the directory. Whole company: they show everyone, with the company-wide pages in them (such as license pool, budget, costs and AI spend); other sections do not change. People at levels 1 and 2 always see the whole company. Power BI does not follow this choice. To widen every section at once, and Power BI, use the role Company-wide access.",
         ["section"] = "Each box is a header in the menu. Ticked, the header and its reports appear; not ticked, the header is gone and its reports are refused, whatever the person's level.",
         ["named"] = "Adds the lists that name people (who has not started, unused licenses, flagged interactions) in the ticked sections that have them. Off: the figures only. Privacy mode still hides every name.",
-        ["role"] = "Organization: every section the person has shows the whole organization, and Power BI's Organization role follows it. Admin: the Admin pages. Preview: every beta report and beta Copilot seat page, where the person may open it already. Stories, where success stories are offered: the success stories. Ad hoc reporting: the Ad hoc reporting section, for the whole organization.",
+        ["role"] = "Company-wide access: every section the person has, from any grant or group, shows the whole company, with the company-wide pages in them; it opens no section by itself, and Power BI's Organization role follows it. Admin: the Admin pages. Preview: every beta report and beta Copilot seat page, where the person may open it already. Stories, where success stories are offered: the success stories. Ad hoc reporting: the Ad hoc reporting section, and the whole company in every other section the person has.",
         ["seatAccess"] = "Everything that opens Copilot Seat Management (the Governance Workbench, where the whole Workbench is in use), in one place. The section puts it in a person's menu for their own line of business. " +
                          "A central role opens it for every line of business and needs no section. These decide which pages open; what a person may do on them is their seat role, kept in Admin › Access.",
         ["/admin/access|profile"] = "A profile is a named set of sections and roles, kept on the Profiles tab: whoever holds it has what it gives, and a change to it reaches everyone who holds it.",
@@ -192,6 +192,10 @@ public static partial class FieldTips
         ["/admin/agent-tracker|ExceptionExpires"] = "The display name of the list column holding the day the exception ends. After it, the agent no longer counts as compliant by it. Empty: not read.",
         ["/admin/agent-tracker|control"] = "A review column's display name, as the list shows it (Security review, Data protection review). Each row's answer to it is read each night.",
         ["/admin/agent-tracker|required"] = "Ticked: an agent in production must meet this review to count as compliant. Unticked: it is read and shown, not required.",
+        /* Agents › Agent sharing by month: the two months and what changed between them. */
+        ["/agents/sharing|from"] = "The month to measure from: the baseline. Its sharing is as the last load of the agent workbook in that month had it.",
+        ["/agents/sharing|to"] = "The month to compare with it. The month under way is the latest load so far.",
+        ["/agents/sharing|change"] = "Now shared: shared with nobody in the first month, with someone in the second. Shared with more or fewer: a count of people or groups rose or fell. Shared differently: one rose and another fell.",
         /* Agent onboarding › Agent registry: the filters. */
         ["/agents/registry|on"] = "On the tracker: its rows. Not on the tracker: agents in production or shared with people that no row links to.",
         ["/agents/registry|stage"] = "The lifecycle stage the tracker gives the row.",

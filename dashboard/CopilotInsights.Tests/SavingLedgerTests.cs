@@ -75,7 +75,8 @@ public class SavingLedgerTests
         Assert.Contains("GRANT INSERT, UPDATE, DELETE ON dash.SavingLedger TO CopilotInsightsApp;", ops);
         Assert.Contains("EXEC dash.usp_RefreshSavingLedger;", Repo("sql", "Create-CopilotDashboardProcedure.sql"));
         var weekly = Repo("tools", "Send-CopilotWeeklyReport.ps1");
-        Assert.Contains("WeeklyReportSavings", weekly);
-        Assert.Contains("saved to date through the Copilot dashboard", weekly);
+        /* What was saved and found is for those who may open Costs and savings, not for everyone the email goes to. */
+        Assert.DoesNotContain("SavingLedger", weekly);
+        Assert.DoesNotContain("Money found", weekly);
     }
 }

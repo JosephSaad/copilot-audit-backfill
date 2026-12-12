@@ -24,7 +24,7 @@ public static class DataApi
                 new { path = "/api/v1/usage", what = "totals and the trend (days up to 30, else weeks) for the period and scope (Leadership section)" },
                 new { path = "/api/v1/units", what = "people, licenses and use by unit one level down (Leadership section)" },
                 new { path = "/api/v1/security", what = "security signals by day or week (Security section)" },
-                new { path = "/api/v1/license-pool", what = "seats bought and assigned per SKU (Licensing section)" },
+                new { path = "/api/v1/license-pool", what = "seats bought and assigned per SKU (Licensing section, for the whole company)" },
                 new { path = "/api/v1/value", what = "estimated hours saved and their value, by app and department (Leadership section)" },
                 new { path = "/api/v1/targets", what = "adoption targets and where each stands (Adoption section)" },
                 new { path = "/api/v1/license-actions?kind=upgrade|train|revoke", what = "named: the people behind a recommendation (Forecasting section, with named people)" },
@@ -73,7 +73,7 @@ public static class DataApi
         }, section: Sections.Security));
 
         api.MapGet("/license-pool", (HttpContext h, CancellationToken _) => Run(h, "license-pool", null, async (x, _) =>
-            new { skus = (await x.GetRequiredService<OpsData>().PoolAsync()).Select(p => new { p.SkuPartNumber, p.SkuId, p.IsCopilot, p.IsSuite, p.Bought, assigned = p.Consumed, p.Available, p.CapturedUtc }) }, section: Sections.Licensing));
+            new { skus = (await x.GetRequiredService<OpsData>().PoolAsync()).Select(p => new { p.SkuPartNumber, p.SkuId, p.IsCopilot, p.IsSuite, p.Bought, assigned = p.Consumed, p.Available, p.CapturedUtc }) }, section: Sections.Licensing, wholeCompany: true));
 
         api.MapGet("/value", (HttpContext h, CancellationToken _) => Run(h, "value", null, async (x, c) =>
         {
@@ -118,7 +118,7 @@ ORDER BY du.UserPrincipalName;", c.Args(new { k30 }));
 
     /* Each handler takes (HttpContext, CancellationToken) so it is a route handler whose IResult is written, not a bare RequestDelegate. */
     /// <summary>Resolves the viewer and scope, applies the role and privacy rules, audits the call, and returns the JSON.</summary>
-    static async Task<IResult> Run(HttpContext h, string name, string? role, Func<IServiceProvider, ReportContext, Task<object>> body, string? section = null)
+    static async Task<IResult> Run(HttpContext h, string name, string? role, Func<IServiceProvider, ReportContext, Task<object>> body, string? section = null, bool wholeCompany = false)
     {
         var sp = h.RequestServices;
         var settings = sp.GetRequiredService<Settings>();
@@ -132,10 +132,12 @@ ORDER BY du.UserPrincipalName;", c.Args(new { k30 }));
         /* The only Admin call is health: for whoever may open Admin › Health, a limited administrator too. */
         if (role == Roles.Admin) { if (!viewer.CanAdmin("/admin/" + name)) refusal = "administrators only"; }
         else if (!viewer.Admitted) refusal = $"the dashboard is for levels 1 to {viewer.MaxLevel} of the organization";
-        else if (!viewer.OrgWide && !viewer.InDirectory) refusal = "not in the directory, and not granted Organization";
+        else if (!viewer.OrgWide && !viewer.InDirectory) refusal = "not in the directory, and not granted this for the whole company";
         else if (c.OrgWhy == OrgRefusal.Privacy) refusal = "privacy mode is on: no report on a manager's part of the organization";
         else if (c.OrgWhy == OrgRefusal.TooSmall) refusal = $"that part of the organization has fewer than {c.MinGroupSize} people, the minimum group size";
         else if (section is not null && !viewer.Sees(section)) refusal = $"needs the {Sections.NameOf(section)} section, granted in Admin › Access";   // the page's section needs it too
+        /* The tenant's own figures, as their page shows them: to someone who sees the whole company, with no team chosen. */
+        else if (wholeCompany && c.Root is not null) refusal = viewer.OrgWide ? "counts the whole company: leave out the team" : $"counts the whole company, so it needs the {Sections.NameOf(section)} section for the whole company";
         else if (role is not null && await settings.PrivacyModeAsync()) refusal = "privacy mode is on: nothing that names people";
         else if (role is not null && !viewer.Has(role)) refusal = $"needs the {role} role";
         if (refusal is not null)

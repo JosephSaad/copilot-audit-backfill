@@ -18,7 +18,7 @@ public class AgentOnboardingAccessTests
 
     /// <summary>The Agents section's own pages, as they were before the three moved out.</summary>
     static readonly string[] AgentsPages =
-        ["/agents/mine", "/agents", "/agents/inventory", "/agents/owners", "/agents/checks", "/agents/build", "/agents/detail", "/agents/handoffs", "/agents/children", "/agents/credits"];
+        ["/agents/mine", "/agents", "/agents/inventory", "/agents/sharing", "/agents/owners", "/agents/checks", "/agents/build", "/agents/detail", "/agents/handoffs", "/agents/children", "/agents/credits"];
 
     static GrantRow Role(string role, bool wide = false) => new("me@contoso.com", "User", role, null, wide, null);
 
@@ -265,23 +265,23 @@ public class AgentOnboardingAccessTests
         Assert.Contains("Agent registry, Onboarding tracker check, COE Measures", tip);
         Assert.Contains("Ticking it gives Agents too, and saves both", tip);
         Assert.Contains("Agents alone does not open it", tip);
-        Assert.Contains("always shows the whole organization, whatever is chosen under it and whatever the person's level or team", tip);
+        Assert.Contains("always shows the whole company, whatever is chosen under it and whatever the person's level or team", tip);
         var boxes = SectionPicker.Boxes(new HashSet<string>());
         Assert.Contains("value=\"agent-onboarding\"", boxes);
-        Assert.Contains(" · gives Agents too · always the whole organization", boxes);
-        Assert.Contains("Agent onboarding always shows the whole organization, to everyone who has it", SectionPicker.Help);
+        Assert.Contains(" · gives Agents too · always the whole company", boxes);
+        Assert.Contains("Agent onboarding always shows the whole company, to everyone who has it", SectionPicker.Help);
         Assert.DoesNotContain("gives Agents too", SectionPicker.Tip(Sections.Find(Sections.Agents)!));
-        Assert.DoesNotContain("always shows the whole organization", SectionPicker.Tip(Sections.Find(Sections.Agents)!));
+        Assert.DoesNotContain("always shows the whole company", SectionPicker.Tip(Sections.Find(Sections.Agents)!));
 
         /* A grant for their own team says where that does not hold; one for the whole organization needs no note. */
-        Assert.Equal(", Agent onboarding always the whole organization", Sections.AlwaysWideNote("agent-onboarding"));
+        Assert.Equal(", Agent onboarding always the whole company", Sections.AlwaysWideNote("agent-onboarding"));
         Assert.Equal("", Sections.AlwaysWideNote("agents,leadership"));
         Assert.Equal("", Sections.AlwaysWideNote(null));
         var admin = Source("dashboard", "CopilotInsights", "Pages", "Admin", "Admin.cs");
         Assert.Contains("\"; their own team\" + E(Sections.AlwaysWideNote(g.Sections))", admin);
-        /* Check access reads what sign-in reads, so it shows Whole organization for this section. */
-        Assert.Contains("org || gives.OrgWideSections.Contains(s.Key) ? \"Whole organization\" : \"Their own part\"", admin);
-        Assert.Contains("for their own team, Agent onboarding always the whole organization",
+        /* Check access reads what sign-in reads, so it shows Whole company for this section. */
+        Assert.Contains("org || gives.OrgWideSections.Contains(s.Key) ? \"Whole company\" : \"Their own part\"", admin);
+        Assert.Contains("for their own team, Agent onboarding always the whole company",
             CopilotInsights.Data.AccessProfiles.Describe([CopilotInsights.Data.AccessProfiles.SectionsOf(false, false, Sections.AgentOnboarding)]));
     }
 

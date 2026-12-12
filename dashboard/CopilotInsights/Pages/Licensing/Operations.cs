@@ -52,7 +52,7 @@ public static class Price
 /// <summary>Seats bought against seats assigned against seats used: the renewal question.</summary>
 public sealed class PoolModel(PageServices s, OpsData ops, Metrics metrics) : InsightsPage(s)
 {
-    /* The whole tenant's figures: only for a viewer who sees the whole organization (levels 1 and 2, the Organization or Ad hoc reporting role). */
+    /* The whole tenant's figures: only for a viewer who sees the whole organization (levels 1 and 2, the Organization or Ad hoc reporting role, or Licensing granted for the whole company). */
     public override bool NeedsWholeOrganization => true;
     public override string Title => "License pool";
     public override string Persona => "Licensing";

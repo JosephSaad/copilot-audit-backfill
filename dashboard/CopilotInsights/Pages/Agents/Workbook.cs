@@ -16,6 +16,16 @@ static class Workbook
 
     public static async Task<bool> HasAsync(Db db) => await db.ScalarAsync<int>(HasSql) == 1;
 
+    /// <summary>
+    /// SQL over dash.AgentInventory AS i: whether the agent is shared with anyone, a person or a group, to view it or to
+    /// edit it. 1 shared, 0 not shared, null where the workbook does not record its viewers: an agent whose sharing is
+    /// unknown is never listed as not shared. (The table's own IsShared counts viewers alone.)
+    /// </summary>
+    public const string SharedSql = "CASE WHEN i.ViewerUsers > 0 OR i.ViewerGroups > 0 OR i.EditorUsers > 0 OR i.EditorGroups > 0 THEN 1 WHEN i.ViewerUsers IS NOT NULL AND i.ViewerGroups IS NOT NULL THEN 0 END";
+
+    /// <summary>What a list says of <see cref="SharedSql"/>.</summary>
+    public static string SharedText(bool? shared) => shared switch { true => "Yes", false => "No", _ => "Not recorded" };
+
     /// <summary>An agent's detail page: by its key where the audit log knows it, else by its workbook id.</summary>
     public static string DetailUrl(ReportContext ctx, int? agentKey, string inventoryAgentId) =>
         ctx.Url("/agents/detail", extra: agentKey is { } k ? $"agent={k}" : $"inv={Uri.EscapeDataString(inventoryAgentId)}");
@@ -65,7 +75,7 @@ public abstract class AgentListPage(PageServices s) : InsightsPage(s)
     protected virtual bool SharingColumns => false;
     protected virtual bool ChannelColumn => false;
     protected virtual string DefaultSort => "most";
-    /// <summary>The view chosen (Agent inventory's shared or in-production view), kept on the page's own links.</summary>
+    /// <summary>The view chosen (Agent inventory's shared, not shared or in-production view), kept on the page's own links.</summary>
     protected virtual string? ShowParam => null;
     /// <summary>The views to choose from, above the list.</summary>
     protected virtual string ShowTabs => "";
@@ -181,6 +191,7 @@ ELSE EXEC (N'SELECT DISTINCT TOP (200) LTRIM(RTRIM(CAST([{f.Column}] AS NVARCHAR
         public int Used { get; set; }
         public int Autonomous { get; set; }
         public int Shared { get; set; }
+        public int Unshared { get; set; }
         public int Production { get; set; }
         public int Matched { get; set; }
     }
@@ -193,15 +204,15 @@ ELSE EXEC (N'SELECT DISTINCT TOP (200) LTRIM(RTRIM(CAST([{f.Column}] AS NVARCHAR
         public string? Owner { get; set; }
         public string? Environment { get; set; }
         public string? Channels { get; set; }
-        public bool IsShared { get; set; }
+        public bool? Shared { get; set; }
         public bool InProduction { get; set; }
         public bool IsAutonomous { get; set; }
         public DateTime? CreatedAt { get; set; }
         public DateTime? LastPublishedAt { get; set; }
-        public int ViewerUsers { get; set; }
-        public int ViewerGroups { get; set; }
-        public int EditorUsers { get; set; }
-        public int EditorGroups { get; set; }
+        public int? ViewerUsers { get; set; }
+        public int? ViewerGroups { get; set; }
+        public int? EditorUsers { get; set; }
+        public int? EditorGroups { get; set; }
         public DateTime? LastUsed { get; set; }
         public long N { get; set; }
         public int People { get; set; }
@@ -241,9 +252,8 @@ ELSE EXEC (N'SELECT DISTINCT TOP (200) LTRIM(RTRIM(CAST([{f.Column}] AS NVARCHAR
         var (totals, rows) = await Db.QueryTwoAsync<Totals, Row>($@"{Workbook.AgentUseSql(Ctx, month: _month is not null)}
 SELECT i.InventoryAgentId, i.AgentKey,
        COALESCE(NULLIF(i.AgentName, N''), al.FriendlyName, d.AgentName, d.AgentId, i.InventoryAgentId) AS AgentName,
-       COALESCE(i.OwnerUpn, al.Owner) AS Owner, i.Environment, i.Channels, i.IsShared, i.InProduction, i.IsAutonomous, i.CreatedAt, i.LastPublishedAt,
-       ISNULL(i.ViewerUsers, 0) AS ViewerUsers, ISNULL(i.ViewerGroups, 0) AS ViewerGroups,
-       ISNULL(i.EditorUsers, 0) AS EditorUsers, ISNULL(i.EditorGroups, 0) AS EditorGroups,
+       COALESCE(i.OwnerUpn, al.Owner) AS Owner, i.Environment, i.Channels, CAST({Workbook.SharedSql} AS BIT) AS Shared, i.InProduction, i.IsAutonomous, i.CreatedAt, i.LastPublishedAt,
+       i.ViewerUsers, i.ViewerGroups, i.EditorUsers, i.EditorGroups,
        ISNULL(i.ViewerUsers, 0) + ISNULL(i.ViewerGroups, 0) AS Viewers,
        CAST(ld.[Date] AS DATETIME2(0)) AS LastUsed, ISNULL(u.N, 0) AS N, ISNULL(u.People, 0) AS People
 INTO #x
@@ -255,7 +265,7 @@ LEFT JOIN bi.DimDate AS ld ON ld.DateKey = au.LastDateKey
 LEFT JOIN #u AS u ON u.AgentKey = i.AgentKey
 WHERE {Where}{FilterSql(filters)} AND {Workbook.InScope(Ctx, "COALESCE(i.OwnerUpn, al.Owner)", "i.AgentKey")};
 SELECT COUNT(*) AS Agents, COUNT(CASE WHEN N > 0 THEN 1 END) AS Used, COUNT(CASE WHEN N = 0 AND IsAutonomous = 1 THEN 1 END) AS Autonomous,
-       ISNULL(SUM(CAST(IsShared AS INT)), 0) AS Shared, ISNULL(SUM(CAST(InProduction AS INT)), 0) AS Production, COUNT(AgentKey) AS Matched
+       COUNT(CASE WHEN Shared = 1 THEN 1 END) AS Shared, COUNT(CASE WHEN Shared = 0 THEN 1 END) AS Unshared, ISNULL(SUM(CAST(InProduction AS INT)), 0) AS Production, COUNT(AgentKey) AS Matched
 FROM #x;
 SELECT *, COUNT(*) OVER () AS TotalRows
 FROM #x
@@ -270,8 +280,12 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Environment LIKE @q) 
         Kpis.Add(new("Used " + inPeriod, Num(t0.Used), Pct(Ratio(t0.Used, t0.Agents)) + " of them", Href: Open(Request.Path, extra: "s=n")));
         Kpis.Add(new("Not used " + inPeriod, Num(notUsed), "no interaction in the audit log, and not autonomous", notUsed > 0 ? "warn" : null, Open(Request.Path, extra: "only=unused")));
         Kpis.Add(new("Autonomous", Num(t0.Autonomous), "triggers or flows, with no interaction: they can work with nobody chatting to them"));
-        Kpis.Add(new("Shared with others", Num(t0.Shared), "with viewers: users or groups", Href: ShowParam != "show=shared" && ShowTabs.Contains("show=shared", StringComparison.Ordinal) ? Ctx.Url(Request.Path, extra: "show=shared") : null));
-        Kpis.Add(new("In production", Num(t0.Production), "listed as in production in the agent workbook (its AgentsInProd sheet)", Href: ShowParam != "show=production" && ShowTabs.Contains("show=production", StringComparison.Ordinal) ? Ctx.Url(Request.Path, extra: "show=production") : null));
+        /* Each opens its view from the full list alone: inside a view the figure counts that view's agents, which the other view does not. */
+        string? ViewOf(string show) => ShowParam is null && ShowTabs.Contains("show=" + show, StringComparison.Ordinal) ? Ctx.Url(Request.Path, extra: "show=" + show) : null;
+        var unknown = t0.Agents - t0.Shared - t0.Unshared;
+        Kpis.Add(new("Shared with others", Num(t0.Shared), "with at least one person or group who can view or edit", Href: ViewOf("shared")));
+        Kpis.Add(new("Not shared", Num(t0.Unshared), "no viewer and no editor beyond the owner" + (unknown > 0 ? $"; the workbook does not say for {unknown:#,0} more" : ""), Href: ViewOf("unshared")));
+        Kpis.Add(new("In production", Num(t0.Production), "listed as in production in the agent workbook (its AgentsInProd sheet)", Href: ViewOf("production")));
 
         var headers = new List<string> { "Agent", "Owner", "Environment" };
         var keys = new List<string?> { "name", "owner", "env" };
@@ -294,7 +308,7 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Environment LIKE @q) 
         {
             var cells = new List<object?> { new Link(r.AgentName, Workbook.DetailUrl(Ctx, r.AgentKey, r.InventoryAgentId)), PrivacyMode ? null : ownerName(r.Owner), r.Environment };
             if (SharingColumns) cells.AddRange([r.ViewerUsers, r.ViewerGroups, r.EditorUsers, r.EditorGroups]);
-            cells.AddRange([r.IsShared ? "Yes" : "No", r.InProduction ? "Yes" : "No"]);
+            cells.AddRange([Workbook.SharedText(r.Shared), r.InProduction ? "Yes" : "No"]);
             if (ChannelColumn) cells.Add(r.Channels);
             cells.AddRange([r.CreatedAt?.Date, r.LastPublishedAt?.Date, r.LastUsed?.Date,
                             r.People == 0 ? 0 : AtLeastMin(r.People), r.N, Use(r.N, r.IsAutonomous)]);

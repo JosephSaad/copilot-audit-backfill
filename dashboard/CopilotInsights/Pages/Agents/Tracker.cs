@@ -34,7 +34,7 @@ public static class TrackerSql
     /// <summary>
     /// The batch. A viewer without organization-level access (@root set) has the rows of their part of the organization:
     /// a tracker row whose technical or business owner is in it, or whose agent's owner is; an agent whose owner is.
-    /// <paramref name="use"/> adds each agent's people in the period (Agent inventory's use).
+    /// <paramref name="use"/> adds each agent's people and interactions in the period (Agent inventory's use).
     /// </summary>
     public static string Batch(ReportContext ctx, bool directory, bool use) => $@"{(use ? Workbook.AgentUseSql(ctx) : "")}
 SELECT i.InventoryAgentId, i.AgentKey, COALESCE(NULLIF(i.AgentName, N''), al.FriendlyName, d.AgentName, i.InventoryAgentId) AS AgentName,
@@ -43,6 +43,8 @@ SELECT i.InventoryAgentId, i.AgentKey, COALESCE(NULLIF(i.AgentName, N''), al.Fri
                    : "CASE WHEN o.Owner IS NULL THEN N'None' ELSE N'Unknown' END")} AS OwnerState,
        i.Environment, ISNULL(i.ViewerUsers, 0) AS ViewerUsers, ISNULL(i.ViewerGroups, 0) AS ViewerGroups, ISNULL(i.IsShared, 0) AS IsShared, ISNULL(i.InProduction, 0) AS InProduction,
        ISNULL(i.IsQuarantined, 0) AS IsQuarantined, {(use ? "ISNULL(u.People, 0)" : "0")} AS People,
+       {(use ? "ISNULL(u.N, 0)" : "CAST(0 AS BIGINT)")} AS Interactions, i.EditorUsers, i.EditorGroups,
+       CAST({Workbook.SharedSql} AS BIT) AS Shared,
        CAST(CASE WHEN @root IS NULL OR {Under("o.Owner")} THEN 1 ELSE 0 END AS BIT) AS InScope
 INTO #inv
 FROM dash.AgentInventory AS i
@@ -180,17 +182,17 @@ public sealed class RegistryModel(PageServices s) : TrackerPage(s)
 {
     public override string Title => "Agent registry";
     public override string Intro => "The center of excellence's agent onboarding tracker joined to the agents in the tenant: each onboarded agent with its owners, stage, value and reviews beside the copy that counts " +
-        "(the production copy where there is one), and the agents in production or shared with enough people that the tracker does not list. Filter by stage, category, business area, status or how the row was matched; COE Measures opens it filtered to the rows behind a measure.";
+        "(the production copy where there is one), and the agents in production or shared with enough people that the tracker does not list. Filter by stage, category, business area, status or how the row was matched; COE Measures opens it filtered to the rows behind a measure. Onboarded agents, most used first, ranks the tracker's agents by their interactions in the period.";
     protected override bool ReadsUse => true;
 
-    static readonly string[] Keys = ["name", "id", "env", "area", "stage", "status", "qualified", "production", "expected", "validated", "amount", "last", "next", "due", "copies", "people", "match"];
+    static readonly string[] Keys = ["name", "id", "env", "area", "stage", "status", "qualified", "production", "expected", "validated", "amount", "last", "next", "due", "copies", "viewers", "people", "most", "mostall", "match"];
     static readonly Dictionary<string, string> Sorts = Keys.ToDictionary(k => k, k => k);
     static readonly Dictionary<string, string> SortLabels = new()
     {
-        ["name"] = "Name", ["status"] = "Status", ["stage"] = "Lifecycle stage", ["next"] = "Next review due", ["people"] = "Most people", ["expected"] = "Most expected value",
+        ["name"] = "Name", ["status"] = "Status", ["stage"] = "Lifecycle stage", ["next"] = "Next review due", ["most"] = "Most interactions", ["mostall"] = "Most interactions, all copies", ["people"] = "Most people", ["viewers"] = "Shared with most", ["expected"] = "Most expected value",
     };
     /* The columns whose own order descends: most first. */
-    static readonly HashSet<string> Descends = ["expected", "validated", "amount", "copies", "people"];
+    static readonly HashSet<string> Descends = ["expected", "validated", "amount", "copies", "viewers", "people", "most", "mostall"];
 
     static IComparable? SortValue(TrackerLine l, string key) => key switch
     {
@@ -208,7 +210,10 @@ public sealed class RegistryModel(PageServices s) : TrackerPage(s)
         "next" => l.ReviewDue,
         "due" => l.Item?.DueDate,
         "copies" => l.Copies.Count,
+        "viewers" => l.Agent?.Shared is null ? null : l.Agent.ViewerUsers + l.Agent.ViewerGroups,
         "people" => l.Agent?.People,
+        "most" => l.Agent?.Interactions,
+        "mostall" => l.InteractionsAllCopies,
         "match" => TrackerBook.MatchLabel(l.MatchKind),
         _ => l.Name,
     };
@@ -313,12 +318,13 @@ public sealed class RegistryModel(PageServices s) : TrackerPage(s)
         {
             "Agent", "Agent ID (the copy that counts)", "Platform or environment", "Business area", "Business owner", "Technical owner", "Use case", "Category",
             "Lifecycle stage", "Status", "Qualified intake date", "Production date", "Governance status", "Expected value (hours a year)", "Validated value (hours a year)",
-            "Validated financial value", "Asset reused", "Last review", "Next review due", "Next action", "Action owner", "Due date", "Copies linked", "People using it " + inPeriod, "How it was matched",
+            "Validated financial value", "Asset reused", "Last review", "Next review due", "Next action", "Action owner", "Due date", "Copies linked", "Shared", "Viewer users", "Viewer groups", "Editor users", "Editor groups",
+            "People using it " + inPeriod, "Interactions " + inPeriod, "Interactions, all copies " + inPeriod, "How it was matched",
         };
-        var keys = new List<string?> { "name", "id", "env", "area", null, null, null, null, "stage", "status", "qualified", "production", null, "expected", "validated", "amount", null, "last", "next", null, null, "due", "copies", "people", "match" };
+        var keys = new List<string?> { "name", "id", "env", "area", null, null, null, null, "stage", "status", "qualified", "production", null, "expected", "validated", "amount", null, "last", "next", null, null, "due", "copies", null, "viewers", null, null, null, "people", "most", "mostall", "match" };
         var t = new Table
         {
-            Headers = headers, Numeric = new HashSet<int> { 13, 14, 15, 22, 23 },
+            Headers = headers, Numeric = new HashSet<int> { 13, 14, 15, 24, 25, 26, 27, 28, 29, 30 },
             EmptyText = measure.Key is not null ? "No row is behind this measure." : "No agent matches these filters.",
             Server = new(pg, Request, keys, new HashSet<int>(keys.Select((k, i) => (k, i)).Where(x => x.k is not null && Descends.Contains(x.k)).Select(x => x.i))),
         };
@@ -341,7 +347,9 @@ public sealed class RegistryModel(PageServices s) : TrackerPage(s)
             t.Rows.Add([AgentCell(l.Name, a), a?.InventoryAgentId, Environments(l), i?.BusinessArea, PrivacyMode ? null : names(i?.BusinessOwner), tech, i?.UseCase, i?.Category,
                         i?.LifecycleStage, l.Status, i?.QualifiedIntakeDate?.Date, i?.ProductionDate?.Date, i?.GovernanceStatus, i?.ExpectedHours, i?.ValidatedHours,
                         i?.ValidatedAmount, i?.ReusedAsset, i?.LastReviewDate?.Date, l.ReviewDue, i?.NextAction, PrivacyMode ? null : names(i?.ActionOwner), i?.DueDate?.Date,
-                        copies, a is null ? null : a.People == 0 ? 0 : AtLeastMin(a.People), TrackerBook.MatchLabel(l.MatchKind)]);
+                        copies, a is null ? null : Workbook.SharedText(a.Shared), a?.Shared is null ? null : a.ViewerUsers, a?.Shared is null ? null : a.ViewerGroups,
+                        a?.EditorUsers, a?.EditorGroups,
+                        a is null ? null : a.People == 0 ? 0 : AtLeastMin(a.People), a?.Interactions, l.InteractionsAllCopies, TrackerBook.MatchLabel(l.MatchKind)]);
         }
         CsvTable = t;
 
@@ -361,9 +369,13 @@ public sealed class RegistryModel(PageServices s) : TrackerPage(s)
               (behind is null ? "" : $"{E(behind.Label)}: <b>{E(Shown(behind))}</b> ({E(Working(behind))}). ") +
               $"<a href=\"{E(Self())}\">Show every agent</a></p>";
         var filterNote = string.Concat(filters.Where(f => f.Value is not null).Select(f => $" Filtered to {f.Label}: {f.Options.First(o => o.Value == f.Value).Label}."));
-        Panels.Add(new("The registry", new HtmlString(chip + form + pg.Controls(Request, SortLabels).Value + t.Render().Value),
+        var ranked = V("on") == "tracker" && pg.SortKey == "most" && !pg.Reversed;
+        var views = $"<p class=\"sub\">Show: <a href=\"{E(Self())}\"{(ranked || filters.Any(f => f.Value is not null) || measure.Key is not null ? "" : " class=\"on\"")}>Every agent</a> · " +
+                    $"<a href=\"{E(Self("on=tracker&s=most"))}\"{(ranked ? " class=\"on\"" : "")}>Onboarded agents, most used first</a></p>";
+        Panels.Add(new("The registry", new HtmlString(chip + views + form + pg.Controls(Request, SortLabels).Value + t.Render().Value),
             $"One line for each row of the onboarding tracker, and for each agent {listedWhen} that no row links to (Admin › Agent tracker sets how many people). Onboarding copies an agent from one environment to the next, each copy with its own ID: " +
-            "a row's agent ID is the copy that counts (the production copy where there is one), its environment the copies' environments, and its people those who used the copy that counts. " +
+            "a row's agent ID is the copy that counts (the production copy where there is one), its environment the copies' environments, and its people, interactions and sharing those of the copy that counts; Interactions, all copies, adds the other copies'. " +
+            "Shared: the agent workbook counts at least one person or group who can view or edit it. " +
             "Status: Not found (no agent matched), Quarantined (the agent workbook says so), No owner (the workbook names none), In production (a copy is in a production environment), else In build. " +
             "The technical owner is the list's; where the agent's owner differs, both are shown. Next review due: the list's next review date, else the review interval after the last review, else after the production date. " +
             $"People are left out where fewer than {Ctx.MinGroupSize} used an agent." +

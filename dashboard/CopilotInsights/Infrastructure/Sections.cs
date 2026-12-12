@@ -117,10 +117,10 @@ public static class Sections
 
     /// <summary>
     /// What a grant for their own team says after those words when it holds a section that always shows the whole
-    /// organization: ", Agent onboarding always the whole organization"; nothing otherwise.
+    /// organization: ", Agent onboarding always the whole company"; nothing otherwise.
     /// </summary>
     public static string AlwaysWideNote(string? stored) =>
-        Parse(stored).Where(AlwaysWholeOrganization).ToList() is { Count: > 0 } always ? $", {Names(always)} always the whole organization" : "";
+        Parse(stored).Where(AlwaysWholeOrganization).ToList() is { Count: > 0 } always ? $", {Names(always)} always the whole company" : "";
 
     /// <summary>
     /// The known keys in a stored list, in the menu's order, with the sections they bring (<see cref="BroughtBy"/>);

@@ -978,6 +978,30 @@ IF OBJECT_ID(N'dash.AgentInventory', N'U') IS NULL
         INDEX IX_DashAgentInventory_AgentKey (AgentKey)
     );
 
+/*
+    Each month's sharing of every agent the workbook lists, so one month can be compared with a later one: the
+    inventory above holds only today's. tools/Import-AgentWorkbook.ps1 replaces the month under way at each load, so a
+    month holds its last load, and a month that has ended is never written again. An agent's use in a month is not kept
+    here: it is counted from the audit log's totals. Agents > Agent sharing by month reads it.
+*/
+IF OBJECT_ID(N'dash.AgentSharingMonth', N'U') IS NULL
+    CREATE TABLE dash.AgentSharingMonth
+    (
+        MonthStart        DATE           NOT NULL,       -- the month's first day, in the reporting time zone
+        InventoryAgentId  NVARCHAR(100)  NOT NULL,       -- the workbook's AgentId
+        AgentKey          INT            NULL,           -- bi.DimAgent, when the audit log knew the agent
+        AgentName         NVARCHAR(400)  NULL,
+        OwnerUpn          NVARCHAR(256)  NULL,
+        Environment       NVARCHAR(400)  NULL,
+        ViewerUsers       INT            NULL,           -- a count the workbook leaves out is NULL, not 0
+        ViewerGroups      INT            NULL,
+        EditorUsers       INT            NULL,
+        EditorGroups      INT            NULL,
+        InProduction      BIT            NOT NULL CONSTRAINT DF_DashAgentSharingMonth_Prod DEFAULT (0),
+        TakenUtc          DATETIME2(0)   NOT NULL CONSTRAINT DF_DashAgentSharingMonth_Taken DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT PK_DashAgentSharingMonth PRIMARY KEY (MonthStart, InventoryAgentId)
+    );
+
 /* Connected agents: which parent agent calls which child, from the workbook's ParentChildAgent sheet. */
 IF OBJECT_ID(N'dash.AgentChildLink', N'U') IS NULL
     CREATE TABLE dash.AgentChildLink
@@ -1247,7 +1271,7 @@ IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'ModelRetirementWarnDays
     VALUES (N'ModelRetirementWarnDays', N'90', N'AI platforms: a Foundry deployment whose model retires within this many days is flagged as retiring soon.', N'install');
 IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'WeeklyReportSavings')
     INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
-    VALUES (N'WeeklyReportSavings', N'1', N'1: the weekly report''s first line says the money saved to date through the dashboard and the high-confidence savings found a month (from dash.SavingLedger). 0 leaves it out.', N'install');
+    VALUES (N'WeeklyReportSavings', N'1', N'Not used: it turned the money lines of the weekly report on or off, and the report has none now.', N'install');
 IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'StoriesReminderTo')
     INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
     VALUES (N'StoriesReminderTo', N'', N'Where the reminder goes the day before the weekly report, when stories wait for review or none is ticked: addresses separated by ; (empty: no reminder).', N'install');

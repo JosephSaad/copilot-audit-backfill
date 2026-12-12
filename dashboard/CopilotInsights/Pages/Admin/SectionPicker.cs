@@ -32,7 +32,7 @@ public static class SectionPicker
         return $"{s.Name} ({s.Who}): {string.Join(", ", Reports(s.Key))}." +
                (named.Count > 0 ? $" Lists that name people, shown with Named people ticked: {string.Join(", ", named)}." : " It has no list that names people.") +
                (Sections.BroughtBy(s.Key) is { Count: > 0 } brings ? $" Ticking it gives {Sections.Names(brings)} too, and saves both: its pages open the agents they list. {Sections.Names(brings)} alone does not open it." : "") +
-               (s.AlwaysWide ? $" {s.Name} always shows the whole organization, whatever is chosen under it and whatever the person's level or team: every agent being onboarded. The choice applies to the other sections ticked." : "") +
+               (s.AlwaysWide ? $" {s.Name} always shows the whole company, whatever is chosen under it and whatever the person's level or team: every agent being onboarded. The choice applies to the other sections ticked." : "") +
                (GivenAsRole(s.Key) ? $" It is given as the role {s.Name}, under Other roles: this box is here only because it was ticked before." : "");
     }
 
@@ -61,7 +61,7 @@ public static class SectionPicker
         var shown = Sections.Shown(s, seatsOnly);
         var n = Reports(s.Key, seatsOnly).Count;
         return $"<label class=\"sec\"><input type=\"checkbox\" name=\"section\" value=\"{E(s.Key)}\"{(ticked.Contains(s.Key) ? " checked" : "")}/>" +
-               $"<span class=\"sn\"><b>{E(shown.Name)}{Icon(Tip(s, seatsOnly), shown.Name)}</b><small>{E(shown.Who)}{(n == 0 ? "" : $" · {n} report{(n == 1 ? "" : "s")}")}{(Sections.BroughtBy(s.Key) is { Count: > 0 } brings ? $" · gives {E(Sections.Names(brings))} too" : "")}{(s.AlwaysWide ? " · always the whole organization" : "")}</small></span></label>";
+               $"<span class=\"sn\"><b>{E(shown.Name)}{Icon(Tip(s, seatsOnly), shown.Name)}</b><small>{E(shown.Who)}{(n == 0 ? "" : $" · {n} report{(n == 1 ? "" : "s")}")}{(Sections.BroughtBy(s.Key) is { Count: > 0 } brings ? $" · gives {E(Sections.Names(brings))} too" : "")}{(s.AlwaysWide ? " · always the whole company" : "")}</small></span></label>";
     }
 
     /// <summary>
@@ -107,8 +107,14 @@ public static class SectionPicker
     /// <summary>How much of the organization the ticked sections show, as two choices side by side.</summary>
     public static string Scope(bool orgWide) =>
         "<div class=\"seg\" role=\"radiogroup\" aria-label=\"How much of the organization\">" +
-        $"<label><input type=\"radio\" name=\"orgWide\" value=\"false\"{(orgWide ? "" : " checked")}/> Their own team</label>" +
-        $"<label><input type=\"radio\" name=\"orgWide\" value=\"true\"{(orgWide ? " checked" : "")}/> Whole organization</label></div>";
+        $"<label><input type=\"radio\" name=\"orgWide\" value=\"false\"{(orgWide ? "" : " checked")}/> Their own team, these sections only</label>" +
+        $"<label><input type=\"radio\" name=\"orgWide\" value=\"true\"{(orgWide ? " checked" : "")}/> Whole company, these sections only</label></div>";
+
+    /// <summary>Beside a role that shows the whole company in every section its holder has (<see cref="AccessRules.SeesWholeOrganization"/>): what it does to everything else they hold.</summary>
+    public const string CompanyWideNote = "<small>(also widens the sections they get from other grants and groups)</small>";
+
+    /// <summary><see cref="CompanyWideNote"/> for the roles that widen every section; nothing for the others.</summary>
+    public static string WidensNote(string role) => AccessRules.SeesWholeOrganization(null, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { role }) ? " " + CompanyWideNote : "";
 
     /// <summary>The lists that name people, one box for every ticked section that has them.</summary>
     public static string Named(bool named) =>
@@ -117,7 +123,7 @@ public static class SectionPicker
     /// <summary>The help under the steps: what ticking does, and what levels still decide.</summary>
     public const string Help =
         "Each section box is a header in the menu. Ticked, the header and its reports appear; not ticked, the header is gone and its reports are refused, whatever the person's level. " +
-        "Their own team is themselves and everyone under them in the directory; people at levels 1 and 2 always see the whole organization in the sections they have. " +
-        "Agent onboarding always shows the whole organization, to everyone who has it: every agent being onboarded. " +
+        "Their own team is themselves and everyone under them in the directory; people at levels 1 and 2 always see the whole company in the sections they have. Whole company is for the sections ticked here: the roles Company-wide access and Ad hoc reporting widen every section the person has. " +
+        "Agent onboarding always shows the whole company, to everyone who has it: every agent being onboarded. " +
         "Named people adds the lists that name people (who has not started, unused licenses, flagged interactions, and in Leadership a manager's own people and their agents) in the ticked sections that have them; privacy mode and the minimum group size still apply.";
 }

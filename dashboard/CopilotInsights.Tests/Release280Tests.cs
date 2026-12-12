@@ -197,9 +197,9 @@ public class Release280Tests
     [Fact]
     public void A_bundle_reads_in_words()
     {
-        Assert.Equal("Admin (Targets and assumptions, Reference data); Licensing across the organization",
+        Assert.Equal("Admin (Targets and assumptions, Reference data); Licensing across the company",
             AccessProfiles.Describe([new(Roles.Admin, Pages: "/admin/reference,/admin/assumptions"), new(Roles.Licensing, true)]));
-        Assert.Equal("Agents, whole organization", AccessProfiles.SuggestName([new(Roles.Agents, true)]));
+        Assert.Equal("Agents, whole company", AccessProfiles.SuggestName([new(Roles.Agents, true)]));
         Assert.Equal("Security and Compliance", AccessProfiles.SuggestName([new(Roles.Compliance), new(Roles.Security)]));
     }
 
@@ -214,7 +214,7 @@ public class Release280Tests
             ("c@contoso.com", new(Roles.Licensing)),
         ];
         var offered = AccessProfiles.Proposals(grants, [[new(Roles.Licensing)]], ["Dashboard operator"]);
-        Assert.Equal(["Agents, whole organization", "Security and Compliance"], offered.Where(p => !p.Starter).Select(p => p.Name));
+        Assert.Equal(["Agents, whole company", "Security and Compliance"], offered.Where(p => !p.Starter).Select(p => p.Name));
         Assert.Equal(["a@contoso.com", "CONTOSO\\agents"], offered[0].Holders);
         /* A starter that gives what is offered already, or whose name is taken, is left out. */
         Assert.Equal(["Executive", "Agent program lead", "License manager", "Security reviewer", "Champion"], offered.Where(p => p.Starter).Select(p => p.Name));
@@ -259,7 +259,7 @@ public class Release280Tests
         var audit = Read("dashboard", "CopilotInsights", "Infrastructure", "AuditChange.cs");
         Assert.Contains("N' profile ', p.Name", audit);
         Assert.Contains("N' gives ', r.Role", audit);
-        Assert.Contains("\" across the organization\"", audit);
+        Assert.Contains("\" for the whole company\"", audit);
     }
 
     /* ---- The site's settings ---- */

@@ -52,7 +52,8 @@ public static class Roles
     /// <summary>
     /// How a role is named on the pages. The Workbench's three keep their stored codes (Governance, GovernanceOperator,
     /// GovernanceAuditor), so every grant keeps working, but show as Seat management: the menu section called
-    /// Governance holds AI apps and controls beyond Copilot, which these roles do not open.
+    /// Governance holds AI apps and controls beyond Copilot, which these roles do not open. Organization is shown by what
+    /// it does, so it is not taken for a section grant's choice of the whole company, which widens its own sections only.
     /// </summary>
     public static string Title(string role) => role switch
     {
@@ -60,6 +61,7 @@ public static class Roles
         GovernanceOperator => "Seat management operator",
         GovernanceAuditor => "Seat management auditor",
         AdhocReporting => "Ad hoc reporting",
+        Organization => "Company-wide access (all sections)",
         _ => role,
     };
 
@@ -73,7 +75,7 @@ public static class Roles
     public static readonly Dictionary<string, string> Describe = new()
     {
         [Admin] = "Runs the admin module: access, settings, reference data, health and the audit log; or only the Admin pages ticked for them. Sees no usage data by itself.",
-        [Organization] = "Sees the whole organization's aggregates, whatever their place in it.",
+        [Organization] = "Shows the whole company in every section this person has, from any grant or group, with the company-wide pages in them (such as license pool, budget, costs and AI spend). Opens no section by itself. Power BI's Organization role follows it. (Stored as Organization.)",
         [Adoption] = "The Adoption section, and in it the named people who were licensed but have not started.",
         [Licensing] = "The Licensing and Forecasting sections, and in them the named unused licenses, unlicensed Copilot Chat users and license recommendations.",
         [Security] = "The Security section, and in it the individual interactions flagged for jailbreak, prompt injection or blocked resources.",
@@ -87,7 +89,7 @@ public static class Roles
         [Preview] = "Every beta report and beta Copilot seat page (Admin › Reports shown sets which are beta), in the sections and seat pages the holder sees already, as those show them. Shows nothing else.",
         [Stories] = (CopilotInsights.Data.SuccessStories.Offered ? "" : "No longer offered: success stories are not shown, and this role opens nothing; untick it to remove it. Was: ") + "Curates the success stories: sees every story entered, edits, approves or declines them, and ticks the ones the weekly report quotes. Shows no usage data.",
         [Platforms] = "The AI platforms section, and in it the named holders of GitHub Copilot seats, idle seats and seats held by people who have left.",
-        [AdhocReporting] = "The Ad hoc reporting section: Agent usage, User usage, Compare two teams and Person record, for any manager's organization, line of business or group, with dates of their choosing and CSV exports. It sees the whole organization.",
+        [AdhocReporting] = "The Ad hoc reporting section: Agent usage, User usage, Compare two teams and Person record, for any manager's organization, line of business or group, with dates of their choosing and CSV exports. Like Company-wide access, it also shows the whole company in every other section this person has.",
     };
 }
 

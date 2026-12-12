@@ -104,7 +104,7 @@ public static class DataSources
             ["/leadership/costs", "/licensing/suites"],
             "The Power Platform admin center's usage exports, or the activity database for Power BI and Power Apps (docs/OPERATIONS.md). No new permission.", true),
         new("agents", "Copilot Studio agent inventory", "Every agent made in the tenant, its owner and where it is published, from the Power Platform admin center's export", "agents",
-            ["/agents/inventory", "/agents/owners", "/agents/checks"],
+            ["/agents/inventory", "/agents/sharing", "/agents/owners", "/agents/checks"],
             "The agent workbook exported from the Power Platform admin center and loaded with tools\\Import-AgentWorkbook.ps1.", true, AgentWorkbookFreshHours),
         new("github", "GitHub Copilot", "GitHub Copilot seats, use and cost, by organization", "rows loaded by the last run",
             ["/platforms/github", "/platforms/github/seats", "/leadership/costs"],

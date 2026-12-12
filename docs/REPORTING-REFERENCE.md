@@ -152,7 +152,7 @@ A scheduled task, *Copilot audit - nightly*, runs `Invoke-CopilotPipeline.ps1` o
 |---|---|---|
 | 1. User directory | `tools/Export-UsersWithHierarchy-ToSql.ps1` | `audit.UserDirectory`, replaced whole in one transaction; `audit.GroupMember`. |
 | 2. Licenses | `tools/Update-CopilotAuditEnrichment.ps1` | `audit.CopilotLicense`, `audit.LicenseSku`, `audit.LicenseSkuDay` (one snapshot a night), `audit.UserLicenseSku`. |
-| 3. Agent workbook, when configured | `tools/Import-AgentWorkbook.ps1` | The three `dbo` tables, `dash.AgentInventory`, `dash.AgentChildLink`, `dash.AgentInventoryRun`. |
+| 3. Agent workbook, when configured | `tools/Import-AgentWorkbook.ps1` | The three `dbo` tables, `dash.AgentInventory`, `dash.AgentSharingMonth`, `dash.AgentChildLink`, `dash.AgentInventoryRun`. |
 | 4. License events | `Invoke-CopilotAuditBackfill.ps1 -Incremental`, into the license-event database | `audit.CopilotAudit` there, then `audit.LicenseEvent`, `audit.LicenseEventProperty`, `audit.LicenseSkuChange`, `audit.AgentEvent`. |
 | 5. Copilot interactions | `Invoke-CopilotAuditBackfill.ps1 -Incremental`, into the Copilot database | `audit.CopilotAudit`, `audit.CopilotInteraction`, and then everything built from them, below. |
 | 6. GitHub Copilot usage, when configured (2.6.2) | `tools/Import-GitHubCopilotUsage.ps1` | `audit.GitHubCopilotSeat` (replaced whole), `audit.GitHubCopilotDay` and `audit.GitHubCopilotUserDay` (the last 10 UTC days written again), `audit.GitHubCopilotCost` (this month and the last replaced), and a row of `audit.ExternalUsageRun`. |
@@ -278,7 +278,7 @@ With them, a report can show when the data was last refreshed and warn during a 
 
 Nothing in SQL Server limits which people's rows a member of `CopilotReporting` reads. The two existing readers each limit them in their own way:
 
-- The **dashboard** shows a viewer only themselves and the people under them in the org chart, unless they are in the top two levels or hold the *Organization* role. It refuses any figure for fewer people than the minimum group size (5 by default).
+- The **dashboard** shows a viewer only themselves and the people under them in the org chart, unless they are in the top two levels, hold the role *Company-wide access* (stored as `Organization`) or Ad hoc reporting, or were granted the section for the whole company. It refuses any figure for fewer people than the minimum group size (5 by default).
 - The **Power BI model** has a role, *Organization*, that filters `Users` by `bi.OrgSecurity` and the viewer's sign-in name.
 
 A Grafana data source has one login, shared by every viewer of every dashboard built on it. Decide who may open those dashboards with that in mind. Section 8 shows how to filter by the viewer with `bi.OrgSecurity`, and what that does not protect against.
@@ -551,7 +551,7 @@ One row per distinct value of 23 coded columns of the flattened records, with th
 
 #### bi.OrgSecurity
 
-One row per viewer and person they may see: `ViewerUpn`, `UserKey`, `WholeOrganization`. A manager's rows are themselves and everyone under them. The top of the organization, the people who report to them, and anyone granted the *Organization* role have a row for every person, with `WholeOrganization` = 1. Empty in privacy mode. Rebuilt each night with the org chart.
+One row per viewer and person they may see: `ViewerUpn`, `UserKey`, `WholeOrganization`. A manager's rows are themselves and everyone under them. The top of the organization, the people who report to them, and anyone granted the role *Company-wide access* (stored as `Organization`) have a row for every person, with `WholeOrganization` = 1. Empty in privacy mode. Rebuilt each night with the org chart.
 
 ### Premium use
 
@@ -1236,6 +1236,7 @@ A report needs more than the `bi` views in three cases. Each needs a grant an ad
 | Object | One row per | What it adds |
 |---|---|---|
 | `dash.AgentInventory` | Agent in the workbook | Owner, environment and its kind, authentication, whether it is quarantined, shared or in production, whether web search is on, whether it runs by itself (`IsAutonomous`), matched to the audit log's agent. |
+| `dash.AgentSharingMonth` | Agent in the workbook and month (3.9.15) | How many people and groups could view and edit it, as the month's last load had it: for comparing months. |
 | `dash.AgentChildLink` | Parent agent and child it calls | Connected and child agents. |
 | `dash.Agent` | Agent (a view) | `bi.DimAgent` with the workbook's name and owner first, then the administrator's, then the audit log's; and first use. |
 | `dash.AgentUse` | Agent | First and last day used, and interactions in all. |
@@ -1245,6 +1246,7 @@ The grant, if the administrator agrees:
 
 ```sql
 GRANT SELECT ON dash.AgentInventory TO CopilotReporting;
+GRANT SELECT ON dash.AgentSharingMonth TO CopilotReporting;
 GRANT SELECT ON dash.AgentChildLink TO CopilotReporting;
 GRANT SELECT ON dash.Agent TO CopilotReporting;
 GRANT SELECT ON dash.AgentUse TO CopilotReporting;
@@ -1308,7 +1310,7 @@ Every object, by layer. Part B has each one's columns.
 | Object | What it is |
 |---|---|
 | `UserDirectory` | One row per user in Active Directory: attributes, manager, the chain `Mgr1` to `Mgr15`. Replaced whole each night. |
-| `GroupMember` | Members of the AD groups granted *Organization* in the dashboard. |
+| `GroupMember` | Members of the AD groups granted a role in the dashboard; Power BI reads those granted *Company-wide access* (stored as `Organization`). |
 | `CopilotLicense` | One row per user the license tool looked up: licensed or not, the SKU, since when. |
 | `LicenseSku`, `LicenseSkuDay`, `UserLicenseSku` | The tenant's SKUs today, the same per night, and every SKU each person holds. |
 | `vCopilotAdoption`, `vCopilotUsageByDepartment` | Licensed users against use; use per department, day and app. |

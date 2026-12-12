@@ -36,7 +36,7 @@ public sealed class CostsModel(PageServices s, CostData costs) : InsightsPage(s)
         if (!WholeOrganizationView || !Viewer.OrgWide && !Viewer.Has(Roles.Licensing))
         {
             Notice = Viewer.OrgWide ? "This page shows the whole organization's spend on AI and automation. Choose the whole organization rather than a team inside it."
-                : "This page shows the whole organization's spend on AI and automation, so it needs organization-level access. An administrator can give it in Admin › Access.";
+                : "This page shows the whole organization's spend on AI and automation, so it needs Leadership for the whole company. An administrator can give it in Admin › Access.";
             return;
         }
         var v = await costs.BuildAsync(Ctx);
