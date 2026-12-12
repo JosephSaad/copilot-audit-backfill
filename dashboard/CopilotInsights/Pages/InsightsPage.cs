@@ -473,6 +473,10 @@ EXEC sys.sp_executesql @sql;");
     /// </summary>
     public IReadOnlyList<(string Name, string Url)> RequestAccess { get; private set; } = [];
 
+    /// <summary>Whether a profile that gives a section shows the whole company in it: by that row's own choice, or by any role of the profile that widens every section.</summary>
+    public static bool OpensCompanyWide(bool rowForWholeCompany, IEnumerable<string> profileRoles) =>
+        rowForWholeCompany || AccessRules.SeesWholeOrganization(null, new HashSet<string>(profileRoles, StringComparer.OrdinalIgnoreCase));
+
     async Task<IReadOnlyList<(string Name, string Url)>> RequestLinksAsync(string? role, string? section = null, bool named = false, bool wide = false)
     {
         if (role is null && section is null) return [];
@@ -491,14 +495,15 @@ BEGIN
     EXEC sys.sp_executesql @sql;
 END");
             bool Gives((string Name, string Url, string Role, string? Pages, string? Sections, bool NamedPeople, bool OrgWide) r) =>
-                /* Refused for showing the whole company's figures: a profile that gives the section for a team alone would not open it. */
-                wide && !r.OrgWide ? false
-                : string.Equals(r.Role, Roles.Sections, StringComparison.OrdinalIgnoreCase)
+                string.Equals(r.Role, Roles.Sections, StringComparison.OrdinalIgnoreCase)
                     ? section is not null && Sections.Parse(r.Sections).Contains(section) && (role is null ? !named || r.NamedPeople : r.NamedPeople && Sections.Find(section)?.NamedRole == role)
                 : string.Equals(r.Role, role, StringComparison.OrdinalIgnoreCase)
                     ? role != Roles.Admin || !CopilotInsights.Data.AdminPages.Limits(r.Pages) || CopilotInsights.Data.AdminPages.Parse(r.Pages).Contains(CopilotInsights.Data.AdminPages.Normalize(Request.Path))
                 : role is null && section is not null && Sections.OfRole(r.Role).Contains(section);
-            return rows.Where(Gives).Select(r => (r.Name, r.Url)).Distinct().Take(3).ToList();
+            /* Refused for showing the whole company's figures: a profile that gives the section for a team alone would not open it,
+               unless another role in it shows the whole company everywhere. */
+            return rows.Where(r => Gives(r) && (!wide || OpensCompanyWide(r.OrgWide, rows.Where(x => x.Name == r.Name).Select(x => x.Role))))
+                       .Select(r => (r.Name, r.Url)).Distinct().Take(3).ToList();
         }
         catch (Microsoft.Data.SqlClient.SqlException) { return []; }
     }

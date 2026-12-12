@@ -95,6 +95,17 @@ public class Release3915Tests
         Assert.Contains("else if (wholeCompany && c.Root is not null) refusal =", api);
     }
 
+    [Fact]
+    public void A_refusal_offers_the_profiles_that_would_open_the_page_for_the_whole_company()
+    {
+        Assert.False(InsightsPage.OpensCompanyWide(false, [Roles.Sections]));
+        Assert.True(InsightsPage.OpensCompanyWide(true, [Roles.Sections]));
+        /* The section is for a team, and another role of the same profile widens it. */
+        Assert.True(InsightsPage.OpensCompanyWide(false, [Roles.Sections, Roles.Organization]));
+        Assert.True(InsightsPage.OpensCompanyWide(false, [Roles.Sections, Roles.AdhocReporting]));
+        Assert.False(InsightsPage.OpensCompanyWide(false, [Roles.Sections, Roles.Preview]));
+    }
+
     /* ---- Shared and not shared ---- */
 
     [Fact]

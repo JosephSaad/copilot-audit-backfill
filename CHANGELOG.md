@@ -52,7 +52,7 @@ Found by an adversarial review of this release; the first three are older than i
 - **A page listed in two sections** (AI apps beyond Copilot, AI resource detail) could be refused to someone who holds
   one of them for the whole company and the other for their own team. It opens through the one that shows it.
 - **A refusal no longer offers a request link to a profile that would not open the page**, one that gives its section
-  for a team alone.
+  for a team alone with no role that shows the whole company.
 - **Ad hoc reporting widens every section its holder has**, as Company-wide access does. It always did; the page now
   says so beside its box, and *Check access* and the start page name it as the reason.
 - The start page says which sections a grant shows someone for the whole company, where it said they saw no data.
