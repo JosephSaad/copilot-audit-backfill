@@ -113,7 +113,7 @@ public class Release340Tests
         var weekly = Repo("tools", "Send-CopilotWeeklyReport.ps1");
         Assert.Contains("function Get-ReportAiBill", weekly);
         Assert.Contains("<b>AI bill (Azure):</b>", weekly);
-        Assert.Contains("-Saving $saving -AiBill $aiBill", weekly);
+        Assert.Contains("-AiBill $aiBill", weekly);
         /* The table is named only once it is known to be there. */
         Assert.Contains("IF OBJECT_ID(N'audit.AiCostDay', N'U') IS NULL OR (SELECT Value FROM dash.Setting WHERE Name = N'WeeklyReportSavings') = N'0'", weekly);
         Assert.DoesNotContain("IS NULL OR NOT EXISTS (SELECT 1 FROM audit.AiCostDay)", weekly);

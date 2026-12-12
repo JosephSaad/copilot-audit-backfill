@@ -1271,7 +1271,7 @@ IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'ModelRetirementWarnDays
     VALUES (N'ModelRetirementWarnDays', N'90', N'AI platforms: a Foundry deployment whose model retires within this many days is flagged as retiring soon.', N'install');
 IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'WeeklyReportSavings')
     INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
-    VALUES (N'WeeklyReportSavings', N'1', N'1: the weekly report''s first line says the money saved to date through the dashboard and the high-confidence savings found a month (from dash.SavingLedger). 0 leaves it out.', N'install');
+    VALUES (N'WeeklyReportSavings', N'1', N'1: the weekly report says this month''s AI bill in Azure, once it is loaded. 0 leaves it out.', N'install');
 IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'StoriesReminderTo')
     INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
     VALUES (N'StoriesReminderTo', N'', N'Where the reminder goes the day before the weekly report, when stories wait for review or none is ticked: addresses separated by ; (empty: no reminder).', N'install');

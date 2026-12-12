@@ -597,39 +597,10 @@ IF @@ROWCOUNT = 0 INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
     catch { Write-ReportLog "The success stories reminder was not sent: $($_.Exception.Message)" 'WARN' }
 }
 
-function Get-ReportSaving {
-    # The money line under the heading: saved to date through the dashboard, and the high-confidence savings found a
-    # month, from the saving ledger (dash.SavingLedger). Nothing when the ledger is not installed or holds nothing, or
-    # when the dashboard setting WeeklyReportSavings is 0.
-    param($Connection)
-    $sql = @"
-IF OBJECT_ID(N'dash.SavingLedger', N'U') IS NULL OR (SELECT Value FROM dash.Setting WHERE Name = N'WeeklyReportSavings') = N'0'
-BEGIN SELECT TOP (0) CAST(0 AS DECIMAL(19, 2)) AS Saved, CAST(0 AS DECIMAL(19, 2)) AS Found, N'' AS Currency; RETURN; END;
-DECLARE @fm DATE = (SELECT MAX([Month]) FROM dash.SavingLedger WHERE Kind = 'Found');
-SELECT ISNULL((SELECT SUM(Amount) FROM dash.SavingLedger WHERE Kind = 'Saved'), 0) AS Saved,
-       ISNULL((SELECT SUM(Amount) FROM dash.SavingLedger WHERE Kind = 'Found' AND [Month] = @fm AND Confidence = 'High'), 0) AS Found,
-       ISNULL((SELECT TOP (1) Currency FROM dash.SavingLedger ORDER BY [Month] DESC, WrittenUtc DESC), N'USD') AS Currency;
-"@
-    $t = (Invoke-ReportQuery $Connection $sql).Tables[0]
-    if ($t.Rows.Count -eq 0) { return $null }
-    $r = $t.Rows[0]
-    Format-SavingLine -Saved ([decimal] $r.Saved) -Found ([decimal] $r.Found) -Currency ([string] $r.Currency)
-}
-
-function Format-SavingLine {
-    param([decimal] $Saved, [decimal] $Found, [string] $Currency)
-    if ($Saved -le 0 -and $Found -le 0) { return $null }
-    $inv = [Globalization.CultureInfo]::InvariantCulture
-    $money = { param([decimal] $v) [Math]::Round($v, 0).ToString('#,0', $inv) + ' ' + $Currency }
-    $line = if ($Saved -gt 0) { "$(& $money $Saved) saved to date" }
-    if ($Found -gt 0) { $line = if ($line) { "$line, $(& $money $Found) a month more found" } else { "$(& $money $Found) a month" } }
-    "$line."
-}
-
 function Get-ReportAiBill {
     # The AI bill line (3.4.0): this month's AI services in Azure as Cost Management bills them (audit.AiCostDay, read
     # by the Foundry load), billed so far and forecast, against the monthly budgets set in Azure. Nothing before that
-    # load has read the bill, or when the dashboard setting WeeklyReportSavings is 0 (it holds the money lines).
+    # load has read the bill, or when the dashboard setting WeeklyReportSavings is 0.
     param($Connection, [datetime] $Today = [datetime]::UtcNow.Date)
     $sql = @"
 -- Asked in two steps: a statement naming a table that is not there fails as it runs, whatever comes before it.
@@ -671,7 +642,7 @@ function Format-AiBillLine {
 }
 
 function New-ReportHtml {
-    param($Meta, [System.Data.DataTable] $Table, [hashtable] $Images, [string[]] $Warnings, [object[]] $Stories = @(), [string] $Saving, [string] $AiBill, [bool] $HasWorkbook = $true)
+    param($Meta, [System.Data.DataTable] $Table, [hashtable] $Images, [string[]] $Warnings, [object[]] $Stories = @(), [string] $AiBill, [bool] $HasWorkbook = $true)
     $p = $script:Palette
     $f = "font-family:'Segoe UI',Arial,sans-serif;"
     $weekLabel = ConvertTo-Html5Text ([string] $Meta.WeekLabel)
@@ -681,7 +652,6 @@ function New-ReportHtml {
     [void] $sb.Append("<table role=`"presentation`" cellpadding=`"0`" cellspacing=`"0`" border=`"0`" width=`"920`" style=`"$f color:$($p.Text);`"><tr><td style=`"padding:16px 10px;`">")
     [void] $sb.Append("<div style=`"$f font-size:20px;font-weight:700;color:$($p.Navy);`">Copilot Chat and M365 Copilot: Adoption and Security</div>")
     [void] $sb.Append("<div style=`"$f font-size:13px;color:$($p.Muted);padding:4px 0 14px 0;`">Week of $weekLabel</div>")
-    if ($Saving) { [void] $sb.Append("<div style=`"$f font-size:14px;color:$($p.Text);padding:0 0 14px 0;`"><b>Money found:</b> $(ConvertTo-Html5Text $Saving)</div>") }
     if ($AiBill) { [void] $sb.Append("<div style=`"$f font-size:14px;color:$($p.Text);padding:0 0 14px 0;`"><b>AI bill (Azure):</b> $(ConvertTo-Html5Text $AiBill)</div>") }
 
     foreach ($w in $Warnings) {
@@ -728,10 +698,9 @@ function New-ReportHtml {
 }
 
 function New-ReportText {
-    param($Meta, [System.Data.DataTable] $Table, [object[]] $Stories = @(), [string] $Saving, [string] $AiBill, [bool] $HasWorkbook = $true, [string[]] $Warnings = @())
+    param($Meta, [System.Data.DataTable] $Table, [object[]] $Stories = @(), [string] $AiBill, [bool] $HasWorkbook = $true, [string[]] $Warnings = @())
     $lines = New-Object System.Collections.Generic.List[string]
     $lines.Add("Copilot weekly report, week of $($Meta.WeekLabel)")
-    if ($Saving) { $lines.Add(''); $lines.Add("Money found: $Saving") }
     foreach ($w in $Warnings) { if ($w) { $lines.Add(''); $lines.Add("Note: $w") } }
     if ($AiBill) { $lines.Add(''); $lines.Add("AI bill (Azure): $AiBill") }
     $lines.Add('')
@@ -1293,22 +1262,19 @@ try {
         $workbook = $null
     }
 
-    # Money found, from the saving ledger: never stops the email.
-    $saving = $null
-    try { $saving = Get-ReportSaving -Connection $conn; if ($saving) { Write-ReportLog "Money found: $saving" } }
-    catch { Write-ReportLog "Saving ledger not read, the email goes without its money line: $($_.Exception.Message)" 'WARN' }
+    # The AI bill: never stops the email.
     $aiBill = $null
     try { $aiBill = Get-ReportAiBill -Connection $conn; if ($aiBill) { Write-ReportLog "AI bill: $aiBill" } }
     catch { Write-ReportLog "The AI bill not read, the email goes without it: $($_.Exception.Message)" 'WARN' }
 
     $subject = "$($setting.SubjectPrefix): week of $($meta.WeekLabel)"
-    $text = New-ReportText -Meta $meta -Table $table -Warnings $warnings -Stories $stories -Saving $saving -AiBill $aiBill -HasWorkbook ([bool] $workbook)
+    $text = New-ReportText -Meta $meta -Table $table -Warnings $warnings -Stories $stories -AiBill $aiBill -HasWorkbook ([bool] $workbook)
 
     if ($Preview) {
         $fileRefs = @{}
         foreach ($k in $images.Keys) { $fileRefs[$k] = [IO.Path]::GetFileName($images[$k]) }
         $htmlPath = Join-Path $outDir "Copilot weekly report $stamp.html"
-        $html = New-ReportHtml -Meta $meta -Table $table -Images $fileRefs -Warnings $warnings -Stories $stories -Saving $saving -AiBill $aiBill -HasWorkbook ([bool] $workbook)
+        $html = New-ReportHtml -Meta $meta -Table $table -Images $fileRefs -Warnings $warnings -Stories $stories -AiBill $aiBill -HasWorkbook ([bool] $workbook)
         [IO.File]::WriteAllText($htmlPath, $html, (New-Object Text.UTF8Encoding($false)))
         Write-ReportLog "Preview of the week ending ${stamp}: $htmlPath"
         if ($workbook) { Write-ReportLog "Workbook: $workbook" }
@@ -1320,7 +1286,7 @@ try {
 
     $cids = @{}; $cidFiles = @{}
     foreach ($k in $images.Keys) { $cids[$k] = "cid:chart$k"; $cidFiles["chart$k"] = $images[$k] }
-    $html = New-ReportHtml -Meta $meta -Table $table -Images $cids -Warnings $warnings -Stories $stories -Saving $saving -AiBill $aiBill -HasWorkbook ([bool] $workbook)
+    $html = New-ReportHtml -Meta $meta -Table $table -Images $cids -Warnings $warnings -Stories $stories -AiBill $aiBill -HasWorkbook ([bool] $workbook)
     if ($setting.KeepCopies) {
         [IO.File]::WriteAllText((Join-Path $outDir "Copilot weekly report $stamp.html"), $html, (New-Object Text.UTF8Encoding($false)))
     }

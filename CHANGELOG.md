@@ -28,10 +28,12 @@ and `tools\Send-CopilotWeeklyReport.ps1` changed: the job server takes both; its
 
 ### Changed
 
-- **The weekly Copilot email is short:** the week, the money lines, the table, one line under it, the two charts and a
+- **The weekly Copilot email is short:** the week, the AI bill, the table, one line under it, the two charts and a
   line pointing to the workbook. The box of warnings, the table of definitions and the notes are gone from it; how each
-  figure is counted is on the workbook's *Notes* sheet. The money lines and the late-data warning are one short
+  figure is counted is on the workbook's *Notes* sheet. The AI bill and the late-data warning are one short
   sentence each.
+- **The weekly email no longer says the money found**: the savings to date and a month. They stay on the start page and
+  on Costs and savings. `WeeklyReportSavings` now turns only the AI bill line off.
 - **People in Active Users and not in Users Enabled** are no longer in the email, which said they *used Copilot without
   being in the group*. The workbook's *Notes* sheet counts those *not found among the members* of the group: a large
   number usually means sign-in names that differ between the audit log and AD, not licenses lost.
