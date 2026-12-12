@@ -978,6 +978,30 @@ IF OBJECT_ID(N'dash.AgentInventory', N'U') IS NULL
         INDEX IX_DashAgentInventory_AgentKey (AgentKey)
     );
 
+/*
+    Each month's sharing of every agent the workbook lists, so one month can be compared with a later one: the
+    inventory above holds only today's. tools/Import-AgentWorkbook.ps1 replaces the month under way at each load, so a
+    month holds its last load, and a month that has ended is never written again. An agent's use in a month is not kept
+    here: it is counted from the audit log's totals. Agents > Agent sharing by month reads it.
+*/
+IF OBJECT_ID(N'dash.AgentSharingMonth', N'U') IS NULL
+    CREATE TABLE dash.AgentSharingMonth
+    (
+        MonthStart        DATE           NOT NULL,       -- the month's first day, in the reporting time zone
+        InventoryAgentId  NVARCHAR(100)  NOT NULL,       -- the workbook's AgentId
+        AgentKey          INT            NULL,           -- bi.DimAgent, when the audit log knew the agent
+        AgentName         NVARCHAR(400)  NULL,
+        OwnerUpn          NVARCHAR(256)  NULL,
+        Environment       NVARCHAR(400)  NULL,
+        ViewerUsers       INT            NULL,           -- a count the workbook leaves out is NULL, not 0
+        ViewerGroups      INT            NULL,
+        EditorUsers       INT            NULL,
+        EditorGroups      INT            NULL,
+        InProduction      BIT            NOT NULL CONSTRAINT DF_DashAgentSharingMonth_Prod DEFAULT (0),
+        TakenUtc          DATETIME2(0)   NOT NULL CONSTRAINT DF_DashAgentSharingMonth_Taken DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT PK_DashAgentSharingMonth PRIMARY KEY (MonthStart, InventoryAgentId)
+    );
+
 /* Connected agents: which parent agent calls which child, from the workbook's ParentChildAgent sheet. */
 IF OBJECT_ID(N'dash.AgentChildLink', N'U') IS NULL
     CREATE TABLE dash.AgentChildLink

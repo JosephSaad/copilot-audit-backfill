@@ -29,7 +29,7 @@ public static class RoleGrants
     public static string Removed(IReadOnlyList<(string Principal, string Role)> gone, IReadOnlyList<string> asked, string? self = null)
     {
         var by = gone.GroupBy(g => g.Principal, StringComparer.OrdinalIgnoreCase)
-                     .ToDictionary(g => g.Key, g => g.Select(x => x.Role).OrderBy(r => Array.IndexOf(Roles.All, r)).ToList(), StringComparer.OrdinalIgnoreCase);
+                     .ToDictionary(g => g.Key, g => g.Select(x => x.Role).OrderBy(r => Array.IndexOf(Roles.All, r)).Select(r => Roles.Title(r)).ToList(), StringComparer.OrdinalIgnoreCase);
         var held = asked.Where(by.ContainsKey).ToList();
         var none = asked.Where(a => !by.ContainsKey(a)).ToList();
         if (held.Count == 0)

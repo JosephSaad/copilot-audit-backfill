@@ -49,9 +49,15 @@ public static class Nav
         return sections.Count == 0 || sections.Any(g => g.OpenTo(viewer) && !HiddenReports.Is(hidden, KeyIn(g, path!)));
     }
 
-    /// <summary>The section a viewer reaches a page through: the first listing it that they may open, and that is not turned off.</summary>
+    /// <summary>
+    /// The section a viewer reaches a page through: the first listing it that they may open, and that is not turned off.
+    /// A page of the whole company's figures is reached through the section they hold for the whole company, where one of
+    /// its sections is held so: the menu lists it there, and the other would refuse it.
+    /// </summary>
     public static NavGroup? SectionFor(string? path, Viewer? viewer, IReadOnlySet<string>? hidden = null) =>
-        SectionsOf(path).FirstOrDefault(g => g.OpenTo(viewer) && !HiddenReports.Is(hidden, KeyIn(g, path!)))
+        SectionsOf(path).FirstOrDefault(g => viewer is not null && g.Key is not null && viewer.OrgWideSections.Contains(g.Key) && g.OpenTo(viewer) && !HiddenReports.Is(hidden, KeyIn(g, path!))
+                                             && g.Pages.Any(p => p.WholeOrg && string.Equals(p.Path, path!.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)))
+        ?? SectionsOf(path).FirstOrDefault(g => g.OpenTo(viewer) && !HiddenReports.Is(hidden, KeyIn(g, path!)))
         ?? SectionsOf(path).FirstOrDefault(g => g.OpenTo(viewer)) ?? SectionOf(path);
 
     public static readonly IReadOnlyList<NavGroup> Groups =
@@ -82,7 +88,7 @@ public static class Nav
             new("Access to labeled content", "/compliance/access", Roles.Compliance), new("Person record", "/compliance/person", Roles.Compliance, InPrivacy: true),
             new("Copilot on non-human accounts", NonHuman, Roles.Compliance)], Roles.Compliance, Sections.Compliance),
         new("Agents", "Copilot Studio makers and the center of excellence", [
-            new("My agents", "/agents/mine"), new("Agents in use", "/agents"), new("Agent inventory", "/agents/inventory"), new("Agents without an owner", "/agents/owners"), new("Agent checks", "/agents/checks"),
+            new("My agents", "/agents/mine"), new("Agents in use", "/agents"), new("Agent inventory", "/agents/inventory"), new("Agent sharing by month", "/agents/sharing"), new("Agents without an owner", "/agents/owners"), new("Agent checks", "/agents/checks"),
             new("Build and publish", "/agents/build"), new("Agent detail", "/agents/detail"), new("Agent hand-offs", "/agents/handoffs"), new("Child agent usage", "/agents/children"),
             new("Agents costing credits", "/agents/credits")], Roles.Agents, Sections.Agents),
         /* Agent onboarding: the center of excellence's tracker beside the tenant's agents. A section of its own, so it is
@@ -205,6 +211,7 @@ public static class HiddenReports
         ("Leadership", new("Board pack: each unit against the period before (was the Scorecard)", "/leadership/scorecard")),
         ("Adoption", new("Departments: the ranking against the period before (was the Leaderboard)", "/adoption/leaderboard")),
         ("Agents", new("Agent inventory: Shared agents", "/agents/shared")),
+        ("Agents", new("Agent inventory: Agents not shared", "/agents/unshared")),
         ("Agents", new("Agent inventory: In production", "/agents/production")),
     ];
 

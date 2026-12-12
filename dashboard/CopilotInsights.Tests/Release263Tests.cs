@@ -20,7 +20,7 @@ public class RoleGrantsTests
     {
         var two = Roles.All.Take(2).ToArray();
         var done = RoleGrants.Removed([("ada@contoso.com", two[1]), ("ada@contoso.com", two[0])], ["ada@contoso.com"]);
-        Assert.Equal($"Removed every role from ada@contoso.com: {two[0]}, {two[1]}.", done);
+        Assert.Equal($"Removed every role from ada@contoso.com: {Roles.Title(two[0])}, {Roles.Title(two[1])}.", done);
     }
 
     [Fact]
@@ -36,7 +36,7 @@ public class RoleGrantsTests
         var done = RoleGrants.Removed(
             [("b@contoso.com", Roles.All[0]), (@"CONTOSO\Leads", Roles.All[1]), ("B@contoso.com", Roles.All[1])],
             [@"CONTOSO\Leads", "b@contoso.com", "c@contoso.com"]);
-        Assert.Equal($@"Removed every role from 2 people and groups: CONTOSO\Leads ({Roles.All[1]}); b@contoso.com ({Roles.All[0]}, {Roles.All[1]}). c@contoso.com held no role.", done);
+        Assert.Equal($@"Removed every role from 2 people and groups: CONTOSO\Leads ({Roles.Title(Roles.All[1])}); b@contoso.com ({Roles.Title(Roles.All[0])}, {Roles.Title(Roles.All[1])}). c@contoso.com held no role.", done);
     }
 
     [Fact]

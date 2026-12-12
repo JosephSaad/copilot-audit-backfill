@@ -87,7 +87,7 @@ In this order, the first that finds someone:
    when the token carries one, a different on-premises SID. A UPN given to someone new never reaches the person who
    held it before.
 
-Someone found none of these ways is "not in the directory" and sees nothing unless granted Organization, as with
+Someone found none of these ways is "not in the directory" and sees nothing unless a grant shows them the whole company, as with
 Windows sign-in. Admin › Directory quality lists people with no SID; people with no object ID get one at the license
 tool's next run.
 

@@ -4517,6 +4517,26 @@ SELECT (SELECT COUNT(*) FROM bi.Agents WHERE AgentId IN (N'$($mgId.A2)', N'$($mg
     Assert-That ($k2.A1 -eq $k.A1 -and $k2.'A2>' -eq $k.A1 -and (& $mgUse $k2.A1) -eq 3 -and [int] (Invoke-SqlText -As Scalar -Sql "SELECT AgentKey FROM dash.AgentInventory WHERE InventoryAgentId = N'$mgA';") -eq $k.A1 -and
                  $mgOut2 -like '*(0 found in this workbook)*') 'loaded again, the agent keeps its key and its link, and nothing moves'
 
+    # Each month's sharing: the month under way is replaced by each load, and one that has ended is left as it was.
+    $mgMonths = { (Invoke-SqlText -As Table -Sql @"
+DECLARE @now DATE = CAST(SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE audit.ReportingTimeZone() AS DATE);
+SET @now = DATEFROMPARTS(YEAR(@now), MONTH(@now), 1);
+SELECT (SELECT COUNT(*) FROM dash.AgentSharingMonth WHERE MonthStart = @now) AS Now,
+       (SELECT COUNT(*) FROM dash.AgentInventory) AS Listed,
+       (SELECT COUNT(*) FROM dash.AgentSharingMonth WHERE MonthStart <> @now) AS Ended,
+       (SELECT MAX(AgentName) FROM dash.AgentSharingMonth WHERE MonthStart = @now AND InventoryAgentId = N'$mgA') AS Name,
+       (SELECT MAX(AgentName) FROM dash.AgentSharingMonth WHERE MonthStart <> @now) AS EndedName;
+"@).Rows[0] }
+    Invoke-SqlText -Sql @"
+INSERT INTO dash.AgentSharingMonth (MonthStart, InventoryAgentId, AgentName, ViewerUsers) VALUES ('2026-01-01', N'$mgA', N'As it was in January', 4);
+UPDATE dash.AgentSharingMonth SET AgentName = N'Stale' WHERE MonthStart > '2026-01-01' AND InventoryAgentId = N'$mgA';
+"@
+    $null = & $mgWorkbook -Url $mgFile -ConnectionString (New-ConnString $script:ITDatabase) 6>&1 3>&1 | Out-String
+    $mgMonth = & $mgMonths
+    Assert-That ([int] $mgMonth.Now -eq [int] $mgMonth.Listed -and [int] $mgMonth.Listed -gt 0 -and "$($mgMonth.Name)" -eq 'Merged agent') `
+        "the load keeps this month's sharing of every agent it lists, once each, and replaces it at the next load ($($mgMonth.Now) of $($mgMonth.Listed))"
+    Assert-That ([int] $mgMonth.Ended -eq 1 -and "$($mgMonth.EndedName)" -eq 'As it was in January') 'and a month that has ended stays as its last load left it'
+
     # The refresh writes a record that arrives under the second identity with the agent's key from the start.
     Invoke-SqlText -Sql 'EXEC bi.usp_RefreshBi @SinceUtc = @s, @LicenseEventDatabase = @l; EXEC dash.usp_RefreshDashboard @SinceUtc = @s;' -Parameters @{ '@s' = [datetime] '2026-09-14'; '@l' = $licDb } -TimeoutSeconds 1800
     $mgAfter = (Invoke-SqlText -As Table -Sql @"

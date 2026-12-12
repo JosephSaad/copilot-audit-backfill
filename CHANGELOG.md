@@ -4,6 +4,71 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.15] - 2026-12-12
+
+Agents ranked by use, shared and not shared, and each month's sharing kept so its effect can be measured; a weekly
+email cut to its figures; and the two ways to show the whole company named so they cannot be taken for each other.
+
+**Install over 3.9.14:** the database gains one table, so run `Install-CopilotAudit.ps1 -Dashboard` on the job server
+first, then build and deploy the dashboard (docs\BUILD-FROM-SOURCE.md), or apply the change bundle from 3.9.3 with
+Split-ChangeBundle.ps1, run the installer and build. No grant, role or setting changes. `tools\Import-AgentWorkbook.ps1`
+and `tools\Send-CopilotWeeklyReport.ps1` changed: the job server takes both; its scheduled tasks stay as they are.
+
+### Added
+
+- **Agents not shared**, a view of Agent inventory: the agents shared with nobody, the most used first. Every view of
+  the inventory now opens by most interactions. *Shared agents* lists how many people and groups can view and edit each.
+- **Onboarded agents by use.** Agent registry lists each agent's interactions (of the copy that counts, and of all its
+  copies together) and its sharing; *Onboarded agents, most used first* ranks those on the tracker.
+- **Agent sharing by month** (Agents): who each agent was shared with in one month against another, what changed, and
+  its interactions in each, with a CSV and every month kept. The nightly load of the agent workbook keeps the month
+  under way in the new table `dash.AgentSharingMonth`, and leaves a month that has ended as it was.
+- Help: *Shared, not shared, and what sharing changed* (docs\DASHBOARD.md) and *Two ways to show the whole company*
+  (docs\OPERATIONS.md).
+
+### Changed
+
+- **The weekly Copilot email is short:** the week, the money lines, the table, one line under it, the two charts and a
+  line pointing to the workbook. The box of warnings, the table of definitions and the notes are gone from it; how each
+  figure is counted is on the workbook's *Notes* sheet. The money lines and the late-data warning are one short
+  sentence each.
+- **People in Active Users and not in Users Enabled** are no longer in the email, which said they *used Copilot without
+  being in the group*. The workbook's *Notes* sheet counts those *not found among the members* of the group: a large
+  number usually means sign-in names that differ between the audit log and AD, not licenses lost.
+- **Company-wide access (all sections)** is the new name of the role *Organization*, and **Whole company, these sections
+  only** of a grant's *Whole organization*. Only the words changed: the role is stored as `Organization`, as before, and
+  Power BI's role keeps its name. Each has an information icon saying what it widens.
+- **A page refused for lack of company-wide access names the narrower grant that opens it:** its section for the whole
+  company. It said *organization-level access*, which read as the role that widens every section.
+- **Shared** counts an agent's editors as well as its viewers, on Agent inventory, Agents in use and Agent registry, and
+  says *Not recorded* where the workbook leaves the counts out. It counted viewers alone, and showed *No* for both.
+
+### Fixed
+
+Found by an adversarial review of this release; the first three are older than it:
+
+- **The data API's license pool** (`/api/v1/license-pool`) gave the tenant's seats to anyone with the Licensing section,
+  for their own team too. It now needs what its page needs: the section for the whole company, with no team chosen.
+- **A page listed in two sections** (AI apps beyond Copilot, AI resource detail) could be refused to someone who holds
+  one of them for the whole company and the other for their own team. It opens through the one that shows it.
+- **A refusal no longer offers a request link to a profile that would not open the page**, one that gives its section
+  for a team alone.
+- **Ad hoc reporting widens every section its holder has**, as Company-wide access does. It always did; the page now
+  says so beside its box, and *Check access* and the start page name it as the reason.
+- The start page says which sections a grant shows someone for the whole company, where it said they saw no data.
+
+### Known limits
+
+- Whether the agent workbook counts an agent's owner among its editors, it does not say. If yours does, few agents are
+  *not shared*; that view says how many agents have no viewer and one editor.
+- No month before the upgrade can be brought back: the first one kept is the month 3.9.15 is installed in.
+- The workbook counts the people and groups an agent is shared with, not how many people a group holds, and does not
+  say when an agent is open to everyone in the organization: such an agent can be under *Agents not shared* and be used
+  by many.
+- `dash.AgentInventory.IsShared`, `dash.Agent` and the agent policy for shared agents with no certification still count
+  viewers only, since other reports read them.
+- The weekly report's workbook was not built in testing: the Excel module it needs is not on the test machine.
+
 ## [3.9.14] - 2026-12-11
 
 Success stories are no longer offered to anyone, and how *Grants to groups only* (3.9.13) works is said plainly:

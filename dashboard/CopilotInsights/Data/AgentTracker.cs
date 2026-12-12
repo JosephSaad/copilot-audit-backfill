@@ -132,6 +132,12 @@ public sealed class TrackerAgent
     public bool IsQuarantined { get; set; }
     /// <summary>People who used it in the period (enabled accounts), where the page reads use.</summary>
     public int People { get; set; }
+    /// <summary>Its interactions in the period (everyone's), where the page reads use.</summary>
+    public long Interactions { get; set; }
+    public int? EditorUsers { get; set; }
+    public int? EditorGroups { get; set; }
+    /// <summary>Whether it is shared with anyone, to view or to edit; null where the workbook does not record it.</summary>
+    public bool? Shared { get; set; }
     public bool InScope { get; set; } = true;
 
     public bool OwnerGone => OwnerState is "Left" or "Disabled";
@@ -401,6 +407,20 @@ public sealed class TrackerLine
     public IReadOnlySet<string> Measures { get; init; } = new HashSet<string>();
 
     public bool OnTracker => Item is not null;
+
+    /// <summary>
+    /// The interactions of every copy of the agent together, the copy that counts among them: each audit agent once,
+    /// where two copies stand for the same one. Null where no agent was found.
+    /// </summary>
+    public long? InteractionsAllCopies
+    {
+        get
+        {
+            var agents = Copies.Select(c => c.Agent).Append(Agent).OfType<TrackerAgent>()
+                .DistinctBy(a => a.AgentKey is { } k ? "k" + k : "i" + a.InventoryAgentId.ToUpperInvariant()).ToList();
+            return agents.Count == 0 ? null : agents.Sum(a => a.Interactions);
+        }
+    }
     public string Name => Item?.AgentName is { Length: > 0 } n ? n : Agent?.AgentName ?? "";
     public string MatchKind => Item?.MatchKind ?? TrackerBook.NotOnTracker;
 }

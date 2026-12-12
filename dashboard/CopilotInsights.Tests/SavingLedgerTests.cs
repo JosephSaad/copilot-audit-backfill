@@ -76,6 +76,6 @@ public class SavingLedgerTests
         Assert.Contains("EXEC dash.usp_RefreshSavingLedger;", Repo("sql", "Create-CopilotDashboardProcedure.sql"));
         var weekly = Repo("tools", "Send-CopilotWeeklyReport.ps1");
         Assert.Contains("WeeklyReportSavings", weekly);
-        Assert.Contains("saved to date through the Copilot dashboard", weekly);
+        Assert.Contains("saved to date\"", weekly);
     }
 }

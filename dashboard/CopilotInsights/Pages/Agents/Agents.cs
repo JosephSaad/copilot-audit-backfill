@@ -21,7 +21,6 @@ public sealed class IndexModel(PageServices s, CopilotInsights.Data.CreditData c
         public long N { get; set; }
         public int People { get; set; }
         public int Returning { get; set; }
-        public bool IsShared { get; set; }
         public string? InventoryAgentId { get; set; }
     }
 
@@ -41,10 +40,10 @@ WITH g AS (SELECT u.Item, SUM(CAST(u.Interactions AS BIGINT)) AS N, COUNT(CASE W
            FROM {Ctx.PerItem('G')} AS u {Ctx.Scope("u.UserKey")}
            {ReportContext.EnabledJoin("u.UserKey", left: true)}
            GROUP BY u.Item)
-SELECT ag.AgentKey, ag.AgentName, ag.AgentSource, ag.Owner, ag.FirstSeenUtc, SUM(g.N) AS N, SUM(g.People) AS People, SUM(g.Returning) AS Returning, ag.IsShared, ag.InventoryAgentId
+SELECT ag.AgentKey, ag.AgentName, ag.AgentSource, ag.Owner, ag.FirstSeenUtc, SUM(g.N) AS N, SUM(g.People) AS People, SUM(g.Returning) AS Returning, ag.InventoryAgentId
 FROM g JOIN dash.Agent AS ag ON ag.AgentKey = g.Item
 WHERE ag.AgentSource <> N'(no agent)'
-GROUP BY ag.AgentKey, ag.AgentName, ag.AgentSource, ag.Owner, ag.FirstSeenUtc, ag.IsShared, ag.InventoryAgentId;", Ctx.Args()),
+GROUP BY ag.AgentKey, ag.AgentName, ag.AgentSource, ag.Owner, ag.FirstSeenUtc, ag.InventoryAgentId;", Ctx.Args()),
             Db.QueryAsync<(int AgentKey, DateTime Bucket, int People)>($@"
 SELECT u.Item, u.Bucket, COUNT(*)
 FROM {Ctx.PerItemPoint('G')} AS u {Ctx.Scope("u.UserKey")} {ReportContext.EnabledJoin("u.UserKey")}
@@ -107,11 +106,13 @@ FROM dash.AgentInventory AS i;", Ctx.Args())).Where(i => i.Owned || i.AgentKey i
         var mineUrl = Viewer.OrgWide || Viewer.AnyAdmin ? Open("/agents/mine") : null;
         object? OwnerCell(string? owner) => PrivacyMode || owner is null ? null
             : mineUrl is null ? ownerName(owner) : new Link(ownerName(owner) ?? owner, Ctx.Url("/agents/mine", extra: "owner=" + Uri.EscapeDataString(owner)));
+        /* Shared as Agent inventory counts it: viewers or editors, and nothing said where the workbook does not record them. */
+        var shared = book ? (await Db.QueryAsync<(string Id, bool? Shared)>($"SELECT i.InventoryAgentId, CAST({Workbook.SharedSql} AS BIT) FROM dash.AgentInventory AS i;")).ToDictionary(x => x.Id, x => x.Shared, StringComparer.OrdinalIgnoreCase) : [];
         foreach (var r in rows.OrderByDescending(r => r.People))
         {
             var cells = new List<object?> { new Link(r.AgentName + (isNew(r) ? " (new)" : ""), Ctx.Url("/agents/detail", extra: $"agent={r.AgentKey}")), r.AgentSource, OwnerCell(r.Owner) };
             /* The workbook lists Copilot Studio agents: one of those it does not list was deleted, or is not in it yet. */
-            if (book) cells.AddRange([r.IsShared ? "Yes" : "No",
+            if (book) cells.AddRange([Workbook.SharedText(r.InventoryAgentId is { } inWorkbook ? shared.GetValueOrDefault(inWorkbook) : null),
                                       r.InventoryAgentId is not null ? "Yes" : r.AgentSource == "Copilot Studio" ? "No: deleted, or not listed" : "No"]);
             cells.AddRange([r.FirstSeenUtc.Date,
                 AtLeastMin(r.People), AtLeastMin(r.People) is null ? null : Pct(Ratio(r.Returning, r.People)), r.N,

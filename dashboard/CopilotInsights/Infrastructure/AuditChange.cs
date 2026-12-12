@@ -56,7 +56,7 @@ public static class AuditChange
         /* A grant as one line: who, which role, the Admin pages it is limited to where it is, and a section grant's sections. */
         var grants = (await db.QueryAsync<dynamic>("SELECT * FROM dash.RoleGrant;"))
             .Select(g => (IDictionary<string, object?>)g)
-            .Select(g => $"{g["Principal"]} {g["Role"]}" + (g.TryGetValue("OrgWide", out var o) && o is true ? " across the organization" : "")
+            .Select(g => $"{g["Principal"]} {g["Role"]}" + (g.TryGetValue("OrgWide", out var o) && o is true ? " for the whole company" : "")
                          + (g.TryGetValue("Pages", out var p) && p is string s && s.Length > 0 ? $" ({s})" : "")
                          + (g.TryGetValue("Sections", out var sec) && sec is string ss && ss.Length > 0 ? $" [{ss}]" + (g.TryGetValue("NamedPeople", out var np) && np is true ? " with named people" : "") : ""))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -65,7 +65,7 @@ public static class AuditChange
 IF OBJECT_ID(N'dash.ProfileGrant', N'U') IS NOT NULL
     SELECT CONCAT(g.Principal, N' profile ', p.Name) FROM dash.ProfileGrant AS g JOIN dash.AccessProfile AS p ON p.ProfileId = g.ProfileId
     UNION ALL
-    SELECT CONCAT(N'profile ', p.Name, N' gives ', r.Role, CASE WHEN r.OrgWide = 1 THEN N' across the organization' ELSE N'' END,
+    SELECT CONCAT(N'profile ', p.Name, N' gives ', r.Role, CASE WHEN r.OrgWide = 1 THEN N' for the whole company' ELSE N'' END,
                   CASE WHEN NULLIF(r.Pages, N'') IS NOT NULL THEN CONCAT(N' (', r.Pages, N')') ELSE N'' END)
     FROM dash.AccessProfile AS p JOIN dash.AccessProfileRole AS r ON r.ProfileId = p.ProfileId
     UNION ALL

@@ -1,4 +1,4 @@
-# release 3.9.14
+# release 3.9.15
 # The shape of the schema this release installs: with the dashboard, the first load's tables and a reporting account.
 # The next release must stay compatible with it; tests/SchemaCompatibility.ps1 has the rules and the columns.
 # Written by tools/dev/schema/Update-SchemaBaseline.ps1. Do not edit it by hand.
@@ -1334,6 +1334,18 @@ C	copilot	dash.AgentReuseAsset	U	1	ItemId	int	0
 C	copilot	dash.AgentReuseAsset	U	2	Name	nvarchar(400)	1	
 C	copilot	dash.AgentReuseAsset	U	3	Category	nvarchar(200)	1	
 C	copilot	dash.AgentReuseAsset	U	4	Status	nvarchar(100)	1	
+C	copilot	dash.AgentSharingMonth	U	1	MonthStart	date	0	
+C	copilot	dash.AgentSharingMonth	U	10	EditorGroups	int	1	
+C	copilot	dash.AgentSharingMonth	U	11	InProduction	bit	0	D
+C	copilot	dash.AgentSharingMonth	U	12	TakenUtc	datetime2(0)	0	D
+C	copilot	dash.AgentSharingMonth	U	2	InventoryAgentId	nvarchar(100)	0	
+C	copilot	dash.AgentSharingMonth	U	3	AgentKey	int	1	
+C	copilot	dash.AgentSharingMonth	U	4	AgentName	nvarchar(400)	1	
+C	copilot	dash.AgentSharingMonth	U	5	OwnerUpn	nvarchar(256)	1	
+C	copilot	dash.AgentSharingMonth	U	6	Environment	nvarchar(400)	1	
+C	copilot	dash.AgentSharingMonth	U	7	ViewerUsers	int	1	
+C	copilot	dash.AgentSharingMonth	U	8	ViewerGroups	int	1	
+C	copilot	dash.AgentSharingMonth	U	9	EditorUsers	int	1	
 C	copilot	dash.AgentTracker	U	1	ItemId	int	0	
 C	copilot	dash.AgentTracker	U	10	LifecycleStage	nvarchar(100)	1	
 C	copilot	dash.AgentTracker	U	11	Wave	nvarchar(100)	1	
@@ -2660,6 +2672,7 @@ O	copilot	dash.AgentInventory	U
 O	copilot	dash.AgentInventoryRun	U
 O	copilot	dash.AgentPolicyRule	U
 O	copilot	dash.AgentReuseAsset	U
+O	copilot	dash.AgentSharingMonth	U
 O	copilot	dash.AgentTracker	U
 O	copilot	dash.AgentTrackerAgent	U
 O	copilot	dash.AgentTrackerColumn	U

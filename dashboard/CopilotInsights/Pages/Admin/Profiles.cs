@@ -135,8 +135,8 @@ FROM dash.AccessProfile AS p ORDER BY p.Name;");
         form.Append($"<fieldset class=\"step\"><legend>{++step}. Other roles (optional){TipFor("role", "Other roles")}</legend><fieldset class=\"roles\"><legend>Roles</legend>" + string.Concat(offered.Select(r =>
         {
             var have = current.FirstOrDefault(c => c.Role == r);
-            return $"<label><input type=\"checkbox\" name=\"role\" value=\"{E(r)}\"{(have is not null ? " checked" : "")}/> {E(Roles.Title(r))}</label>" +
-                   (AccessRules.IsPersona(r) && r != Roles.Organization && r != Roles.AdhocReporting ? $"<label class=\"check sub\"><input type=\"checkbox\" name=\"wide\" value=\"{E(r)}\"{(have?.OrgWide == true ? " checked" : "")}/> whole organization</label>" : "");
+            return $"<label><input type=\"checkbox\" name=\"role\" value=\"{E(r)}\"{(have is not null ? " checked" : "")}/> {E(Roles.Title(r))}{SectionPicker.WidensNote(r)}{((HtmlString)InfoTip.Icon(Roles.Describe[r], Roles.Title(r))).Value}</label>" +
+                   (AccessRules.IsPersona(r) && r != Roles.Organization && r != Roles.AdhocReporting ? $"<label class=\"check sub\"><input type=\"checkbox\" name=\"wide\" value=\"{E(r)}\"{(have?.OrgWide == true ? " checked" : "")}/> whole company</label>" : "");
         })) + "</fieldset>");
         if (Viewer.IsAdmin)
         {
@@ -152,7 +152,7 @@ FROM dash.AccessProfile AS p ORDER BY p.Name;");
             $"<p class=\"sub\"><a href=\"{E(TabHref("profiles"))}#{ProfilesId}\">Back to the profiles</a></p>"),
             (hasSections ? "Tick the sections it opens, as they are in the menu. " + SectionPicker.Help + " " : "") +
             (workbenchOn ? $"{SectionPicker.WorkbenchLegend(_seatsOnly)} has one step: its section and its central roles, and nothing about it is ticked anywhere else. " : "") +
-            "The other roles: Organization shows every section its holder has for the whole organization; Admin opens the Admin pages ticked (none ticked: every page). " +
+            "The other roles: Company-wide access shows the whole company in every section its holder has, from any grant or group; Admin opens the Admin pages ticked (none ticked: every page). " +
             "The request link is where people ask for the profile, such as its Entra access package in My Access; anyone refused a page the profile opens is shown it." +
             (Viewer.IsAdmin ? "" : " A profile that gives Admin is made and changed by a full administrator.")) { Id = ProfileEditorId });
     }

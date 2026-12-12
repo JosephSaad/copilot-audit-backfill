@@ -93,10 +93,13 @@ SELECT (SELECT d.[Date] FROM bi.DimDate AS d WHERE d.DateKey = (SELECT MAX(ud.Da
         !Viewer.Admitted ? LimitRefusal(Viewer)
         : !Viewer.SeesAny ? "No section of the dashboard is granted to you yet."
         : Viewer.OrgWide
-            ? Viewer.Has(Roles.Organization) ? "You see the whole organization (granted Organization)." : $"You see the whole organization (Level {Viewer.Level}, at or next to the top)."
+            ? Viewer.Level is not (1 or 2) ? $"You see the whole organization (by the role {(Viewer.Has(Roles.Organization) ? "Company-wide access" : "Ad hoc reporting")})." : $"You see the whole organization (Level {Viewer.Level}, at or next to the top)."
             : !Viewer.InDirectory
-                ? "Your account is not in the organization directory, so there is no data you may see yet. An administrator can grant you access."
+                ? Wide.Length > 0 ? $"You see the whole organization in {Wide}." : "Your account is not in the organization directory, so there is no data you may see yet. An administrator can grant you access."
                 : Viewer.PeopleBelow > 0
-                    ? $"You see yourself and the {Viewer.PeopleBelow:#,0} people who report up to you, directly or through their managers."
-                    : "You see your own use of Copilot.";
+                    ? $"You see yourself and the {Viewer.PeopleBelow:#,0} people who report up to you, directly or through their managers{(Wide.Length > 0 ? $"; in {Wide}, the whole organization" : "")}."
+                    : $"You see your own use of Copilot{(Wide.Length > 0 ? $"; in {Wide}, the whole organization" : "")}.";
+
+    /// <summary>The sections a grant shows them for the whole company, by name; empty where none does.</summary>
+    string Wide => Sections.Names(Sections.Format(Viewer.OrgWideSections.Where(Viewer.Sees)));
 }

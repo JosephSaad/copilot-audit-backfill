@@ -473,7 +473,7 @@ EXEC sys.sp_executesql @sql;");
     /// </summary>
     public IReadOnlyList<(string Name, string Url)> RequestAccess { get; private set; } = [];
 
-    async Task<IReadOnlyList<(string Name, string Url)>> RequestLinksAsync(string? role, string? section = null, bool named = false)
+    async Task<IReadOnlyList<(string Name, string Url)>> RequestLinksAsync(string? role, string? section = null, bool named = false, bool wide = false)
     {
         if (role is null && section is null) return [];
         try
@@ -481,17 +481,19 @@ EXEC sys.sp_executesql @sql;");
             /* A profile gives the page when it holds the role, or a Sections row that opens the section (with named
                people, where the page names people: by the role its section's named lists need, or, for a list that
                has no role of its own, by the tick alone). */
-            var rows = await Db.QueryAsync<(string Name, string Url, string Role, string? Pages, string? Sections, bool NamedPeople)>(@"
+            var rows = await Db.QueryAsync<(string Name, string Url, string Role, string? Pages, string? Sections, bool NamedPeople, bool OrgWide)>(@"
 IF OBJECT_ID(N'dash.AccessProfile', N'U') IS NOT NULL
 BEGIN
     DECLARE @sql NVARCHAR(MAX) = N'SELECT p.Name, p.RequestUrl, r.Role, r.Pages, '
-        + CASE WHEN COL_LENGTH(N'dash.AccessProfileRole', N'Sections') IS NULL THEN N'CAST(NULL AS NVARCHAR(1000)), CAST(0 AS BIT)' ELSE N'r.Sections, r.NamedPeople' END + N'
+        + CASE WHEN COL_LENGTH(N'dash.AccessProfileRole', N'Sections') IS NULL THEN N'CAST(NULL AS NVARCHAR(1000)), CAST(0 AS BIT)' ELSE N'r.Sections, r.NamedPeople' END + N', r.OrgWide
         FROM dash.AccessProfile AS p JOIN dash.AccessProfileRole AS r ON r.ProfileId = p.ProfileId
         WHERE p.RequestUrl LIKE N''https://%'' ORDER BY p.Name;';
     EXEC sys.sp_executesql @sql;
 END");
-            bool Gives((string Name, string Url, string Role, string? Pages, string? Sections, bool NamedPeople) r) =>
-                string.Equals(r.Role, Roles.Sections, StringComparison.OrdinalIgnoreCase)
+            bool Gives((string Name, string Url, string Role, string? Pages, string? Sections, bool NamedPeople, bool OrgWide) r) =>
+                /* Refused for showing the whole company's figures: a profile that gives the section for a team alone would not open it. */
+                wide && !r.OrgWide ? false
+                : string.Equals(r.Role, Roles.Sections, StringComparison.OrdinalIgnoreCase)
                     ? section is not null && Sections.Parse(r.Sections).Contains(section) && (role is null ? !named || r.NamedPeople : r.NamedPeople && Sections.Find(section)?.NamedRole == role)
                 : string.Equals(r.Role, role, StringComparison.OrdinalIgnoreCase)
                     ? role != Roles.Admin || !CopilotInsights.Data.AdminPages.Limits(r.Pages) || CopilotInsights.Data.AdminPages.Parse(r.Pages).Contains(CopilotInsights.Data.AdminPages.Normalize(Request.Path))
@@ -535,7 +537,7 @@ END");
         else if (!Viewer.Admitted && !(AdminOnly ? MayOpenAdmin : OpenToAdmins && Viewer.AnyAdmin)) Denied = LimitRefusal(Viewer);
         else if (NeedsWholeOrganization && Ctx.Root is not null)
             Denied = Viewer.OrgWide ? "This page counts the whole organization. Choose the whole organization rather than a team inside it."
-                : "This page counts the whole organization, so it needs organization-level access. An administrator can give it in Admin › Access.";
+                : "This page counts the whole organization, so it needs this section for the whole company. An administrator can give it in Admin › Access.";
         else if (AdminsOnly && !Viewer.AnyAdmin) Denied = "This page is for dashboard administrators.";
         else if (AdminOnly && !MayOpenAdmin)
             Denied = Viewer.AnyAdmin ? "This Admin page is not one of those your Admin role covers. A full administrator can add it in Admin › Access." : "This page is for dashboard administrators.";
@@ -555,7 +557,7 @@ END");
         if (Denied is not null)
         {
             Administrators = await AdministratorsAsync();
-            if (!turnedOff) RequestAccess = await RequestLinksAsync(AdminOnly ? Roles.Admin : RequiredRole, AdminOnly ? null : Nav.SectionOf(Request.Path)?.Key, NamesPeople && RequiredRole is null);
+            if (!turnedOff) RequestAccess = await RequestLinksAsync(AdminOnly ? Roles.Admin : RequiredRole, AdminOnly ? null : Nav.SectionOf(Request.Path)?.Key, NamesPeople && RequiredRole is null, NeedsWholeOrganization && !Viewer.OrgWide);
             await S.Audit.WriteAsync(Viewer, "Denied", Request.Path, Ctx.ScopeLabel, Denied);
             Response.StatusCode = turnedOff ? 404 : 403;
             return false;

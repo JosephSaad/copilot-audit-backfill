@@ -249,7 +249,7 @@ IF @@ROWCOUNT = 0
     INSERT INTO dash.RoleGrant (Principal, PrincipalType, Role, Note, GrantedBy, OrgWide, Sections, NamedPeople) VALUES (@p, @t, 'Sections', @n, @by, @w, @s, @np);
 INSERT INTO dash.AuditLog (Viewer, Kind, Page, Detail) VALUES (@by, 'Admin', N'Invoke-CopilotMaintenance', CONCAT(N'Granted the sections ', @s, N' to ', @p));
 "@
-            Write-Host ("$Principal ($type) has the sections $list" + $(if ($WholeOrganization) { ', whole organization' } elseif ($Sections -contains 'agent-onboarding') { ', their own team, Agent onboarding always the whole organization' } else { ', their own team' }) + $(if ($NamedPeople) { ', with named people.' } else { '.' }))
+            Write-Host ("$Principal ($type) has the sections $list" + $(if ($WholeOrganization) { ', whole company, these sections only' } elseif ($Sections -contains 'agent-onboarding') { ', their own team, Agent onboarding always the whole company' } else { ', their own team' }) + $(if ($NamedPeople) { ', with named people.' } else { '.' }))
             break
         }
         Invoke-Sql -Parameters @{ '@p' = $Principal; '@t' = $type; '@r' = $Role; '@n' = $Note; '@by' = $me } -Sql @"
