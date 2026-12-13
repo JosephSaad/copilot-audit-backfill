@@ -420,6 +420,13 @@
         nav.classList.toggle('finding', q !== '');
         // A report matches by its name or by what it answers; a section's own name brings all its reports; and when
         // nothing matches at all, a section's audience does ("finops" for Licensing), so the box is forgiving but exact first.
+        // Several words match in any order ("shared not"). A view inside a page (data-view) is listed only when its own
+        // name (data-name) or description matches: neither a section's name nor its page's brings every view with it.
+        var words = q.split(/\s+/).filter(function (w) { return w !== ''; });
+        function has(text) {
+          text = text.toLowerCase();
+          return words.every(function (w) { return text.indexOf(w) >= 0; });
+        }
         function pass(audience) {
           var n = 0;
           grps.forEach(function (g) {
@@ -428,7 +435,9 @@
             var whole = q !== '' && !mine && words.toLowerCase().indexOf(q) >= 0;
             var hit = 0;
             Array.prototype.forEach.call(g.querySelectorAll('.glinks a'), function (a) {
-              var m = q === '' || whole || (a.textContent + ' ' + (a.getAttribute('data-what') || '')).toLowerCase().indexOf(q) >= 0;
+              var view = a.hasAttribute('data-view');
+              var text = (view ? a.getAttribute('data-name') || '' : a.textContent) + ' ' + (a.getAttribute('data-what') || '');
+              var m = view ? q !== '' && !mine && has(text) : q === '' || whole || has(text);
               a.hidden = !m;
               if (m) hit++;
             });
@@ -440,7 +449,7 @@
         var n = pass(false);
         if (n === 0 && q !== '') n = pass(true);
         if (none) none.hidden = q === '' || n > 0;
-        if (count) { count.hidden = q === '' || n === 0; count.textContent = n === 1 ? '1 report' : n + ' reports'; }
+        if (count) { count.hidden = q === '' || n === 0; count.textContent = n === 1 ? '1 match' : n + ' matches'; }
       }
       find.addEventListener('input', apply);
       find.addEventListener('keydown', function (e) {

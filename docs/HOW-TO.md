@@ -10,6 +10,10 @@ The reports are in the list on the left, in sections. The sections are in order 
 
 **Search the list.** Type in **Find a report (press /)** at the top of the list, or press `/` anywhere on a page to go there. The list narrows as you type to the reports whose name or description matches. The Up and Down arrows move through the matches, Enter opens the first, and Escape clears the box.
 
+**Views inside a report.** The search also finds the views a report offers, which the list does not show until you type: *not shared* finds **Agent inventory › Agents not shared**, and *idle* finds the idle deployments and the idle seats. A view is shown under its report with an arrow, and opens the report already set to it. It is found by its own name and description, so typing a report's name lists the report, not all its views. The words can be typed in any order.
+
+**What's new.** The start page has a line, **What's new**, above the sections: select *Show* for the latest additions to the reports you can open, each with a link. It lists only what you have access to.
+
 **Your most used.** Reports you open often are kept at the top of the list under **Your most used**, so the ones you come back to are one click away.
 
 **The start page.** The start page shows a card for each section you have, with how many reports it holds and one to start with. Select the name **AI Insights** at the top left to go back to it.

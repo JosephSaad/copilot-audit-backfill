@@ -166,8 +166,8 @@ public class Release3913Tests
     {
         var access = Source.Read("Pages", "Admin", "Admin.cs");
         /* A profile, a new sections grant, wider sections, a new role, wider Admin pages, Preview of every beta report. */
-        Assert.Equal(6, System.Text.RegularExpressions.Regex.Matches(access, @"GroupGrants\.Check\(groupsOnly, type, principal\);").Count);
-        Assert.Contains("var groupsOnly = await GroupGrants.OnlyAsync(S.Settings);", access);
+        Assert.Equal(6, System.Text.RegularExpressions.Regex.Matches(access, @"checkGroupsOnly\(\);").Count);
+        Assert.Contains("var checkGroupsOnly = GroupGrants.ForSave(await GroupGrants.OnlyAsync(S.Settings), type, principal);", access);
         Assert.Contains("public Task<IActionResult> OnPostGroupsOnlyAsync(int GroupGrantsOnly)", access);
         Assert.Contains("Panels.Add(new(\"Grants to groups only\"", access);
         var profiles = Source.Read("Pages", "Admin", "Profiles.cs");

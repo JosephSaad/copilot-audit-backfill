@@ -36,6 +36,20 @@ public static class GroupGrants
             throw new ArgumentException($"{principal} is not a group in AD, or AD could not be asked: {Refusal}");
     }
 
+    /// <summary>
+    /// The check for one save, which may make it several times (a profile, the sections, each role). AD is asked here,
+    /// once, when the save begins and before it writes anything; what comes back is the answer for the whole save, and
+    /// refuses only where the save gives something new or wider. The lookup can take seconds: asked at each of those
+    /// places, it ran while the save's changes held their locks. With the setting off, AD is not asked.
+    /// </summary>
+    public static Action ForSave(bool only, string? principalType, string? principal)
+    {
+        ArgumentException? refused = null;
+        try { Check(only, principalType, principal); }
+        catch (ArgumentException ex) { refused = ex; }
+        return () => { if (refused is not null) throw new ArgumentException(refused.Message); };
+    }
+
     /// <summary>Whether DOMAIN\name is a group in that AD domain. Settable so tests need no directory.</summary>
     public static Func<string, bool> AdGroup { get; set; } = InDirectory;
 

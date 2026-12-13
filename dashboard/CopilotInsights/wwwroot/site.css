@@ -210,7 +210,20 @@ html:not(.js) .gname::after, html:not(.js) .gabout { display: none; }
 /* Finding: every section shows the links that match, and only those. */
 nav.side.finding .grp > .glinks { display: block !important; }
 nav.side.finding .gname::after, nav.side.finding .gabout { display: none; }
+/* A view inside a page, listed under it while finding: set in, with a mark, so it reads as part of the page above. */
+nav.side .glinks a.vw { padding-left: 24px; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+nav.side .glinks a.vw::before { content: "\21B3"; margin-right: 5px; color: var(--faint); }
+nav.side .glinks a.vw:hover, nav.side .glinks a.vw:focus-visible { color: var(--ink); }
+nav.side:not(.finding) .glinks a.vw { display: none; }
 nav.side [hidden] { display: none !important; }
+/* What's new, on the start page: a short list of the reports and views added lately. */
+details.notice.whatsnew summary { cursor: pointer; list-style: none; }
+details.notice.whatsnew summary::-webkit-details-marker { display: none; }
+details.notice.whatsnew .more { color: var(--accent); font-weight: 600; margin-left: 6px; white-space: nowrap; }
+details.notice.whatsnew[open] .more { display: none; }
+details.notice.whatsnew ul { margin: 8px 0 0; padding-left: 18px; }
+details.notice.whatsnew li { margin: 4px 0; }
+details.notice.whatsnew li span { color: var(--muted); }
 
 /* The panel of one section: beside the list, its reports under their headings, each with what it answers. */
 .gpanel { position: fixed; z-index: 9; left: 228px; top: 58px; width: min(760px, calc(100vw - 248px)); max-height: calc(100vh - 74px); overflow: auto;

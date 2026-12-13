@@ -150,7 +150,7 @@
         @if (groups.Count > 0)
         {
             <input type="search" class="find" id="nav-find" placeholder="Find a report (press /)" aria-label="Find a report" aria-keyshortcuts="/" autocomplete="off" spellcheck="false" />
-            <p class="none" id="nav-none" hidden>No report matches. Try a word from what it shows, such as "unused" or "training".</p>
+            <p class="none" id="nav-none" hidden>No report matches. Try a word from what it shows, such as "unused", "training" or "not shared".</p>
             <p class="none" id="nav-count" role="status" hidden></p>
             @* On a narrow window (a phone, a tablet upright) the list is above the page, and would fill the first screen:
                there it folds behind one button that says where you are. Finding still shows its matches. *@
@@ -192,6 +192,12 @@
                     {
                         var href = Href(p);
                         <a class="@(Here(g, p) ? "on" : "")" href="@href" data-what="@NavText.Tip(p)" aria-description="@NavText.Tip(p)">@p.Title@if (CopilotInsights.Pages.HiddenReports.Is(page?.BetaReports ?? Context.Items[global::Governance.Web.Infrastructure.SeatPagesShownMiddleware.BetaSetKey] as IReadOnlySet<string>, CopilotInsights.Pages.Nav.Key(g, p))) { <span class="beta">Beta</span> }</a>
+                        @* The views inside the page, each by its own name: listed only while a report is being found
+                           and the words typed match one, so "not shared" finds Agents not shared. *@
+                        @foreach (var v in NavViews.Of(p.Path, page?.HiddenReports))
+                        {
+                            <a class="vw" data-view data-name="@v.Title" href="@NavViews.Href(href, v)" data-what="@v.What" aria-description="@v.What" hidden>@p.Title › @v.Title</a>
+                        }
                     }
                     <button type="button" class="gabout" aria-haspopup="dialog" aria-expanded="false" aria-controls="@(id)-panel">About these reports</button>
                 </div>

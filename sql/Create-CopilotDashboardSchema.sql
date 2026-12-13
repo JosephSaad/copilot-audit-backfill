@@ -538,6 +538,58 @@ IF OBJECT_ID(N'dash.OrgClosure', N'U') IS NULL
         CONSTRAINT PK_DashOrgClosure PRIMARY KEY NONCLUSTERED (AncestorUpn, DescendantUpn)
     );
 
+/*
+    The directory as it was, day by day. dash.Person and audit.UserDirectory hold today's org chart and account status
+    only, and a past day cannot be read back from AD later. From the first refresh after these tables exist,
+    dash.usp_RefreshDashboard keeps every change it finds in audit.UserDirectory: one row for each stretch of days over
+    which a person's row stayed the same. Nothing reads them yet; every report still shows today's organization.
+
+      dash.PersonHistory   a person as the directory had them from ValidFrom (a day in the reporting time zone) until
+                           ValidTo, the day the next row starts; NULL while it is still so. Someone no longer in the
+                           directory gets a row with InDirectory = 0. A person on a day D:
+                             WHERE ValidFrom <= D AND (ValidTo IS NULL OR ValidTo > D)
+      dash.DirectoryDay    each day the directory was compared, and what that found. A day with no row was not
+                           compared (no refresh ran, or the directory was empty): a change first seen after such a gap
+                           happened somewhere in it. The first day is the baseline: everyone counts as added.
+
+    A second comparison on the same day rewrites that day's rows, so a day holds the directory as last seen on it.
+*/
+IF OBJECT_ID(N'dash.PersonHistory', N'U') IS NULL
+    CREATE TABLE dash.PersonHistory
+    (
+        Upn            NVARCHAR(256)   NOT NULL,
+        ValidFrom      DATE            NOT NULL,       -- the first day the directory was seen like this
+        ValidTo        DATE            NULL,           -- the day the next row starts; NULL: still so
+        InDirectory    BIT             NOT NULL CONSTRAINT DF_DashPersonHistory_In DEFAULT (1),   -- 0: no longer in the directory
+        DisplayName    NVARCHAR(256)   NULL,
+        ManagerUpn     NVARCHAR(256)   NULL,
+        Department     NVARCHAR(200)   NULL,
+        Division       NVARCHAR(256)   NULL,
+        JobTitle       NVARCHAR(128)   NULL,
+        EmployeeType   NVARCHAR(32)    NULL,
+        Company        NVARCHAR(64)    NULL,
+        Office         NVARCHAR(128)   NULL,
+        City           NVARCHAR(128)   NULL,
+        Country        NVARCHAR(128)   NULL,
+        AccountEnabled BIT             NULL,
+        RecordedUtc    DATETIME2(0)    NOT NULL CONSTRAINT DF_DashPersonHistory_Recorded DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT PK_DashPersonHistory PRIMARY KEY CLUSTERED (Upn, ValidFrom),
+        INDEX IX_DashPersonHistory_Open (ValidTo, Upn),
+        INDEX IX_DashPersonHistory_Manager (ManagerUpn, ValidFrom)
+    );
+
+IF OBJECT_ID(N'dash.DirectoryDay', N'U') IS NULL
+    CREATE TABLE dash.DirectoryDay
+    (
+        [Day]        DATE          NOT NULL CONSTRAINT PK_DashDirectoryDay PRIMARY KEY,   -- in the reporting time zone
+        People       INT           NOT NULL,           -- in the directory that day
+        Enabled      INT           NOT NULL,           -- of those, accounts enabled
+        Added        INT           NOT NULL,           -- new to the directory, or back in it
+        Changed      INT           NOT NULL,           -- a manager, department, title, status or other kept value changed
+        [Left]       INT           NOT NULL,           -- no longer in the directory
+        RecordedUtc  DATETIME2(0)  NOT NULL CONSTRAINT DF_DashDirectoryDay_Recorded DEFAULT (SYSUTCDATETIME())
+    );
+
 IF OBJECT_ID(N'dash.UserDay', N'U') IS NULL
     CREATE TABLE dash.UserDay
     (
@@ -1032,6 +1084,13 @@ IF COL_LENGTH(N'dash.AgentInventory', N'IsWebSearchEnabled') IS NULL ALTER TABLE
 IF COL_LENGTH(N'dash.AgentInventory', N'IsAutonomous') IS NULL
     ALTER TABLE dash.AgentInventory ADD IsAutonomous BIT NOT NULL CONSTRAINT DF_DashAgentInventory_Autonomous DEFAULT (0);
 
+/* Shared, as the dashboard's pages mean it: 1 when anyone, a person or a group, can view or edit the agent; 0 when the
+   workbook counts none; NULL where it does not record the viewers, so unknown is never read as not shared. IsShared
+   above counts viewers alone and is 0 for unknown: reports built on it keep reading it, unchanged. */
+IF COL_LENGTH(N'dash.AgentInventory', N'IsSharedWithAnyone') IS NULL
+    ALTER TABLE dash.AgentInventory ADD IsSharedWithAnyone AS CAST(CASE WHEN ViewerUsers > 0 OR ViewerGroups > 0 OR EditorUsers > 0 OR EditorGroups > 0 THEN 1
+                                                                        WHEN ViewerUsers IS NOT NULL AND ViewerGroups IS NOT NULL THEN 0 END AS BIT);
+
 /* Each workbook load, for Admin > Health: when, which file, and what reached the tables. */
 IF OBJECT_ID(N'dash.AgentInventoryRun', N'U') IS NULL
     CREATE TABLE dash.AgentInventoryRun
@@ -1067,12 +1126,14 @@ SELECT a.AgentKey, a.AgentId, a.AgentSource,
        COALESCE(NULLIF(inv.AgentName, N''''), al.FriendlyName, a.AgentName, a.AgentId) AS AgentName,
        a.AgentName AS AuditName, COALESCE(inv.OwnerUpn, al.Owner) AS Owner,
        COALESCE(CAST(fd.[Date] AS DATETIME2(0)), a.FirstSeenUtc) AS FirstSeenUtc,   -- first used, in the reporting zone
-       inv.InventoryAgentId, CAST(ISNULL(inv.IsShared, 0) AS BIT) AS IsShared, CAST(ISNULL(inv.InProduction, 0) AS BIT) AS InProduction
+       inv.InventoryAgentId, CAST(ISNULL(inv.IsShared, 0) AS BIT) AS IsShared, CAST(ISNULL(inv.InProduction, 0) AS BIT) AS InProduction,
+       /* Shared with anyone, to view or to edit; NULL for an agent the workbook does not list or whose viewers it does not record. */
+       inv.IsSharedWithAnyone
 FROM bi.DimAgent AS a
 LEFT JOIN dash.AgentAlias AS al ON al.AgentKey = a.AgentKey
 LEFT JOIN dash.AgentUse AS u ON u.AgentKey = a.AgentKey
 LEFT JOIN bi.DimDate AS fd ON fd.DateKey = u.FirstDateKey
-OUTER APPLY (SELECT TOP (1) i.InventoryAgentId, i.AgentName, i.OwnerUpn, i.IsShared, i.InProduction
+OUTER APPLY (SELECT TOP (1) i.InventoryAgentId, i.AgentName, i.OwnerUpn, i.IsShared, i.InProduction, i.IsSharedWithAnyone
              FROM dash.AgentInventory AS i WHERE i.AgentKey = a.AgentKey
              ORDER BY i.InProduction DESC, i.LastPublishedAt DESC, i.InventoryAgentId) AS inv
 /* 2.6.3: an agent the audit log names two ways is one agent here, under the identity its interactions are kept with. */
