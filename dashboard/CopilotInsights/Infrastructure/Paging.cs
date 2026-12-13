@@ -127,9 +127,13 @@ public sealed class Paging
         /* Sorted by a column header the list offers no choice for, or reversed: say so, and keep it on a new search. */
         if (Reversed || !sortLabels.ContainsKey(SortKey))
             sorts = $"<option value=\"{(Reversed ? "-" : "")}{SortKey}\" selected>{WebUtility.HtmlEncode((sortLabels.GetValueOrDefault(SortKey) ?? "By the column chosen") + (Reversed ? ", reversed" : ""))}</option>" + sorts;
+        /* The box says what it searches: a list of people by name, sign-in or department (it sorts by one of them);
+           any other list (agents, sites, seats) by its own text. */
+        var people = sortLabels.Keys.Any(k => k is "dept" or "department" or "upn" or "manager") || sortLabels.Values.Any(v => v is "Department" or "Sign-in" or "Manager");
+        var hint = people ? "Search name, sign-in or department" : "Search this list";
         return new($"<form class=\"pager\" method=\"get\">{hidden}" +
-                   $"<input type=\"search\" name=\"q\" value=\"{WebUtility.HtmlEncode(Search ?? "")}\" placeholder=\"Search name, sign-in or department\" aria-label=\"Search\"/>" +
-                   $"<select name=\"s\" aria-label=\"Sort\" data-autosubmit>{sorts}</select><button class=\"btn\" type=\"submit\">Search</button></form>");
+                   $"<input type=\"search\" name=\"q\" value=\"{WebUtility.HtmlEncode(Search ?? "")}\" placeholder=\"{hint}\" aria-label=\"{hint}\"/>" +
+                   $"<select name=\"s\" aria-label=\"Sort the list by\" title=\"Sort the list by\" data-autosubmit>{sorts}</select><button class=\"btn\" type=\"submit\">Search</button></form>");
     }
 
     static string QueryString(HttpRequest request, (string Key, string Value) set, string? drop = null)

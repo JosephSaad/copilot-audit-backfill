@@ -92,7 +92,7 @@ public sealed class Table
 
     public HtmlString Render()
     {
-        if (Rows.Count == 0) return new($"<p class=\"muted\">{WebUtility.HtmlEncode(EmptyText ?? "Nobody here.")}</p>");
+        if (Rows.Count == 0) return new($"<p class=\"muted\">{WebUtility.HtmlEncode(EmptyText ?? "Nothing to list here.")}</p>");
         var client = Server is null && Sortable && Rows.Count - KeepLast > 1;
         /* A table sent whole (not paged on the server) with more than a page of rows shows a page at a time in the
            browser (site.js), as the server's lists do; a sort orders every row and starts again from the first page. */
