@@ -306,7 +306,7 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Environment LIKE @q) 
         var ownerName = await NamesAsync(rows.Select(r => r.Owner));   // Owners by name
         foreach (var r in rows)
         {
-            var cells = new List<object?> { new Link(r.AgentName, Workbook.DetailUrl(Ctx, r.AgentKey, r.InventoryAgentId)), PrivacyMode ? null : ownerName(r.Owner), r.Environment };
+            var cells = new List<object?> { AgentCell(r.AgentName, r.AgentKey, r.InventoryAgentId), PrivacyMode ? null : OwnerCell(ownerName(r.Owner), r.Owner), r.Environment };
             if (SharingColumns) cells.AddRange([r.ViewerUsers, r.ViewerGroups, r.EditorUsers, r.EditorGroups]);
             cells.AddRange([Workbook.SharedText(r.Shared), r.InProduction ? "Yes" : "No"]);
             if (ChannelColumn) cells.Add(r.Channels);
@@ -346,6 +346,8 @@ public sealed class OwnersModel(PageServices s) : InsightsPage(s)
         public string OwnerState { get; set; } = "";
         public string? OwnerDepartment { get; set; }
         public string? OwnerManager { get; set; }
+        /// <summary>The manager's sign-in, for the link to their record.</summary>
+        public string? OwnerManagerUpn { get; set; }
         public string? Environment { get; set; }
         public bool IsAutonomous { get; set; }
         public DateTime? LastUsed { get; set; }
@@ -374,7 +376,7 @@ public sealed class OwnersModel(PageServices s) : InsightsPage(s)
 SELECT i.InventoryAgentId, i.AgentKey, COALESCE(NULLIF(i.AgentName, N''), al.FriendlyName, d.AgentName, i.InventoryAgentId) AS AgentName,
        o.Owner, CASE WHEN o.Owner IS NULL THEN N'No owner set' WHEN ud.UserPrincipalName IS NULL THEN N'Not in the directory (left?)'
                      WHEN ud.AccountEnabled = 0 THEN N'Account disabled' ELSE N'Active' END AS OwnerState,
-       ud.Department AS OwnerDepartment, ud.ManagerName AS OwnerManager, i.Environment, i.IsAutonomous,
+       ud.Department AS OwnerDepartment, ud.ManagerName AS OwnerManager, NULLIF(ud.ManagerUPN, N'') AS OwnerManagerUpn, i.Environment, i.IsAutonomous,
        CAST(ld.[Date] AS DATETIME2(0)) AS LastUsed, ISNULL(u.N, 0) AS N, ISNULL(u.People, 0) AS People
 INTO #x
 FROM dash.AgentInventory AS i
@@ -405,8 +407,8 @@ FROM #x GROUP BY ISNULL(NULLIF(OwnerDepartment, N''), N'(owner not in the direct
             Numeric = new HashSet<int> { 7, 8 }, EmptyText = "Every agent has an active owner.",
         };
         foreach (var r in rows)
-            t.Rows.Add([new Link(r.AgentName, Workbook.DetailUrl(Ctx, r.AgentKey, r.InventoryAgentId)), PrivacyMode ? null : ownerName(r.Owner), r.OwnerState,
-                        PrivacyMode ? null : r.OwnerManager, r.OwnerDepartment, r.Environment, r.LastUsed?.Date,
+            t.Rows.Add([AgentCell(r.AgentName, r.AgentKey, r.InventoryAgentId), PrivacyMode ? null : OwnerCell(ownerName(r.Owner), r.Owner), r.OwnerState,
+                        PrivacyMode ? null : r.OwnerManager is null ? null : PersonCell(r.OwnerManager, r.OwnerManagerUpn), r.OwnerDepartment, r.Environment, r.LastUsed?.Date,
                         r.People == 0 ? 0 : AtLeastMin(r.People), r.N, AgentListPage.Use(r.N, r.IsAutonomous)]);
         CsvTable = t;
         Panels.Add(new("Agents that need a new owner", t.Render(),
@@ -414,7 +416,7 @@ FROM #x GROUP BY ISNULL(NULLIF(OwnerDepartment, N''), N'(owner not in the direct
             (PrivacyMode ? " Privacy mode is on, so people are not named." : ""), "full", CsvUrl()));
 
         var dt = new Table { Headers = ["Owner's department", "Agents", "Used in the period", "Interactions in the period", "Without an active owner"], Numeric = new HashSet<int> { 1, 2, 3, 4 } };
-        foreach (var d in depts) dt.Rows.Add([d.Department, d.Agents, d.Used, d.N, d.Ownerless]);
+        foreach (var d in depts) dt.Rows.Add([DepartmentCell(d.Department), d.Agents, d.Used, d.N, d.Ownerless]);
         Panels.Add(new("Agents by their owner's department", dt.Render(),
             "Every agent of the workbook, by the department of its owner in the directory: who is accountable for which agents, and their use."));
     }
@@ -497,7 +499,8 @@ ORDER BY x.N DESC, x.Name;", Ctx.Args(new { dev = DevPeople }));
         foreach (var c in Checks)
         {
             var n = rows.Count(r => r.Check == c.Key);
-            Kpis.Add(new(c.Label, Num(n), c.Help, n > 0 ? "warn" : null));
+            /* Each count opens the findings of its check: the list below, with as many rows. */
+            Kpis.Add(new(c.Label, Num(n), c.Help, n > 0 ? "warn" : null, Open(Request.Path, "check=" + c.Key)));
         }
         var tabs = $"<p class=\"sub\"><a href=\"{E(Ctx.Url(Request.Path))}\"{(chosen is null ? " class=\"on\"" : "")}>Every check</a>" +
                    string.Concat(Checks.Select(c => $" · <a href=\"{E(Ctx.Url(Request.Path, extra: "check=" + c.Key))}\"{(c.Key == chosen ? " class=\"on\"" : "")}>{E(c.Label)}</a>")) + "</p>";
@@ -511,7 +514,7 @@ ORDER BY x.N DESC, x.Name;", Ctx.Args(new { dev = DevPeople }));
         foreach (var r in shown)
         {
             var c = Checks.First(x => x.Key == r.Check);
-            t.Rows.Add([c.Label, c.Kind, new Link(r.AgentName, Workbook.DetailUrl(Ctx, r.AgentKey, r.InventoryAgentId)), PrivacyMode ? null : ownerName(r.Owner), r.Environment,
+            t.Rows.Add([c.Label, c.Kind, AgentCell(r.AgentName, r.AgentKey, r.InventoryAgentId), PrivacyMode ? null : OwnerCell(ownerName(r.Owner), r.Owner), r.Environment,
                         r.People == 0 ? 0 : AtLeastMin(r.People), r.N, r.WebSearches, r.LastUsed?.Date]);
         }
         CsvTable = t;
@@ -594,9 +597,11 @@ GROUP BY c.ChildKey;", Ctx.Args());
             $"<select class=\"pick\" aria-label=\"Child agent\" data-navigate><option value=\"{E(Ctx.Url(Request.Path))}\">Every child agent</option>{options}</select>")));
 
         var ct = new Table { Headers = ["Child agent", "Kind", "Parent agents", "Called by", "People through its parents", "Interactions through its parents"], Numeric = new HashSet<int> { 2, 4, 5 } };
+        /* Each parent's name opens its Agent detail, where the viewer may open it; else the name alone, as before. */
+        string Parent(Row p) => AgentCell(p.ParentName, p.ParentAgentKey, p.ParentInventoryAgentId) is Link l ? $"<a href=\"{E(l.Href)}\">{E(l.Text)}</a>" : E(p.ParentName);
         foreach (var c in children.Where(c => chosen is null || string.Equals(c.Key, chosen, StringComparison.OrdinalIgnoreCase)))
             ct.Rows.Add([new Link(c.Name, Pick(c.Key)), Kind(c.Kind), c.Parents.Count,
-                         string.Join("; ", c.Parents.Select(p => p.ParentName).OrderBy(n => n)), c.People == 0 ? 0 : AtLeastMin(c.People), c.N]);
+                         new HtmlString(string.Join("; ", c.Parents.OrderBy(p => p.ParentName).Select(Parent))), c.People == 0 ? 0 : AtLeastMin(c.People), c.N]);
         Panels.Add(new("Each child agent", ct.Render(),
             "A child agent is counted once for its parent: Copilot Studio names every new one \"Agent\", so children of one name are told apart by their parent, and connected agents by their environment. " +
             $"The totals are the parent agents' use in the period, from the audit log: a child's interactions add up its parents', and its people count each person once. People are left out where fewer than {Ctx.MinGroupSize}."));
@@ -608,9 +613,9 @@ GROUP BY c.ChildKey;", Ctx.Args());
         };
         foreach (var r in rows.Where(r => chosen is null || string.Equals(r.ChildKey, chosen, StringComparison.OrdinalIgnoreCase))
                               .OrderBy(r => r.ChildAgentName).ThenByDescending(r => r.N).ThenBy(r => r.ParentName))
-            pt.Rows.Add([r.ChildInventoryAgentId is null ? r.ChildAgentName : new Link(r.ChildAgentName, Workbook.DetailUrl(Ctx, null, r.ChildInventoryAgentId)),
+            pt.Rows.Add([AgentCell(r.ChildAgentName, null, r.ChildInventoryAgentId),
                          Kind(r.ChildKind),
-                         r.ParentInventoryAgentId is null && r.ParentAgentKey is null ? r.ParentName : new Link(r.ParentName, Workbook.DetailUrl(Ctx, r.ParentAgentKey, r.ParentInventoryAgentId ?? "")),
+                         AgentCell(r.ParentName, r.ParentAgentKey, r.ParentInventoryAgentId),
                          r.ParentEnvironment, r.RelationshipType, r.IsValid switch { true => "Yes", false => "No", _ => null },
                          r.People == 0 ? 0 : AtLeastMin(r.People), r.N, r.N > 0 ? "Used" : "Not used"]);
         CsvTable = pt;

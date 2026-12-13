@@ -57,7 +57,7 @@ FROM audit.GitHubCopilotSeat AS s;", args)).Single();
         var cur = "USD";
 
         string? Seats(string show) => Open("/platforms/github/seats", $"show={show}");
-        Kpis.Add(new("Seats", Num(seats.Seats), $"{seats.Business:#,0} Business, {seats.Enterprise:#,0} Enterprise"));
+        Kpis.Add(new("Seats", Num(seats.Seats), $"{seats.Business:#,0} Business, {seats.Enterprise:#,0} Enterprise", Href: seats.Seats > 0 && Ctx.Root is null ? Open("/platforms/github/seats") : null));
         Kpis.Add(new("Active", Num(seats.Active), $"used Copilot in the last {idleDays} days"));
         Kpis.Add(new("Idle seats", Num(seats.Idle), $"{Money(seats.IdleSpend, cur)} a month at list price: no use in {idleDays} days, {seats.Never:#,0} never used", seats.Idle > 0 ? "warn" : null, Href: seats.Idle > 0 ? Seats("idle") : null));
         Kpis.Add(new("Code accepted", Pct(Ratio(use.Acceptances, use.Generations)), "of the code Copilot suggested in the period, as GitHub's usage report counts it"));
@@ -182,7 +182,7 @@ WHERE 1 = 1 {scope} {(show is null ? "" : "AND " + Shows[show].Sql)}
         {
             var status = r.Upn is null ? ("No person matched", "muted") : r.AccountEnabled != true ? ("Left", "status-bad")
                 : r.LastActivityUtc is null ? ("Never used", "status-warn") : r.Idle ? ("Idle", "status-warn") : ("Active", "status-ok");
-            t.Rows.Add([r.Login, r.FullName ?? r.Upn, r.Department, r.Organization, r.AssigningTeam, r.PlanType, r.LastActivityUtc?.Date ?? (object)"never", r.LastActivityEditor,
+            t.Rows.Add([r.Login, PersonCell(r.FullName, r.Upn), r.Department, r.Organization, r.AssigningTeam, r.PlanType, r.LastActivityUtc?.Date ?? (object)"never", r.LastActivityEditor,
                         new HtmlString($"<span class=\"{status.Item2}\">{status.Item1}</span>")]);
         }
         CsvTable = t;

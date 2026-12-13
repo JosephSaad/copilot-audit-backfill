@@ -116,6 +116,9 @@ public sealed class AgentsModel(PageServices s) : InsightsPage(s)
         public string Kind { get; set; } = "";
         public string? Agent { get; set; }
         public string? ActorUpn { get; set; }
+        /// <summary>The agent's key and the name the agent lists give it, where the audit log has the agent.</summary>
+        public int? AgentKey { get; set; }
+        public string? AgentName { get; set; }
     }
 
     protected override async Task BuildAsync()
@@ -150,20 +153,27 @@ FROM bi.FactAgentEvent AS e {scope}
 LEFT JOIN bi.DimUser AS u ON u.UserKey = e.ActorKey
 WHERE e.DateKey BETWEEN @k0 AND @k1 AND {inScope} AND e.Action NOT IN ({AdminActions}) AND {Unaccountable};", Ctx.Args());
         var listTask = Db.QueryAsync<Event>($@"
-SELECT TOP (200) e.EventUtc, x.Kind, COALESCE(e.BotSchemaName, e.ComponentName, NULLIF(e.BotId, N'')) AS Agent, e.ActorUpn
+SELECT TOP (200) e.EventUtc, x.Kind, COALESCE(e.BotSchemaName, e.ComponentName, NULLIF(e.BotId, N'')) AS Agent, e.ActorUpn, k.AgentKey,
+       (SELECT MAX(da.AgentName) FROM dash.Agent AS da WHERE da.AgentKey = k.AgentKey AND da.AgentName <> e.BotSchemaName) AS AgentName
 FROM bi.FactAgentEvent AS e {scope}
 LEFT JOIN bi.DimUser AS u ON u.UserKey = e.ActorKey
 CROSS APPLY (SELECT {kind} AS Kind) AS x
+/* The agent behind the schema name, as Build and publish finds it, one agent or none: its name, and its key for the link to Agent detail. */
+OUTER APPLY (SELECT CASE WHEN MIN(ag.AgentKey) = MAX(ag.AgentKey) THEN MIN(ag.AgentKey) END AS AgentKey
+             FROM bi.DimAgent AS ag
+             WHERE ag.AgentId = e.BotSchemaName
+                OR (ag.AgentSource = N'Copilot Studio' AND RIGHT(ag.AgentId, LEN(e.BotSchemaName) + 1) = N'-' + e.BotSchemaName)) AS k
 WHERE e.DateKey BETWEEN @k0 AND @k1 AND {inScope} AND x.Kind IS NOT NULL
 ORDER BY e.EventUtc DESC;", Ctx.Args());
         /* The agents the period's security signals came through, from the refresh's list of flagged interactions. */
         var flagged = await HttpContext.RequestServices.GetRequiredService<CopilotInsights.Data.OpsData>().HasAsync("dash.FlaggedInteraction");
-        var byAgentTask = flagged ? Db.QueryAsync<(string Agent, string Source, int Jb, int Inj, int Blk)>($@"
-SELECT a.AgentName, a.AgentSource, SUM(CAST(f.JailbreakDetected AS INT)), SUM(CAST(f.PromptInjectionDetected AS INT)), SUM(CAST(f.HasBlockedResource AS INT))
+        var byAgentTask = flagged ? Db.QueryAsync<(string Agent, string Source, int Jb, int Inj, int Blk, int? AgentKey)>($@"
+SELECT a.AgentName, a.AgentSource, SUM(CAST(f.JailbreakDetected AS INT)), SUM(CAST(f.PromptInjectionDetected AS INT)), SUM(CAST(f.HasBlockedResource AS INT)),
+       CASE WHEN MIN(a.AgentKey) = MAX(a.AgentKey) THEN MIN(a.AgentKey) END
 FROM dash.FlaggedInteraction AS f {Ctx.Scope("f.UserKey")}
 JOIN dash.Agent AS a ON a.AgentKey = f.AgentKey AND a.AgentSource <> N'(no agent)'
 WHERE f.DateKey BETWEEN @k0 AND @k1
-GROUP BY a.AgentName, a.AgentSource;", Ctx.Args()) : Task.FromResult(new List<(string Agent, string Source, int Jb, int Inj, int Blk)>());
+GROUP BY a.AgentName, a.AgentSource;", Ctx.Args()) : Task.FromResult(new List<(string Agent, string Source, int Jb, int Inj, int Blk, int? AgentKey)>());
         await Task.WhenAll(eventsTask, agentsTask, unaccountableTask, listTask, byAgentTask);
 
         var events = await eventsTask;
@@ -190,7 +200,7 @@ GROUP BY a.AgentName, a.AgentSource;", Ctx.Args()) : Task.FromResult(new List<(s
         if (flagged)
             Panels.Add(new("Security signals by agent",
                 Chart.Bars(byAgent.OrderByDescending(a => a.Jb + a.Inj + a.Blk).Take(15)
-                    .Select(a => new Bar($"{a.Agent} ({a.Source})", a.Jb + a.Inj + a.Blk, Note: $"jailbreak {a.Jb:#,0}, injection {a.Inj:#,0}, blocked {a.Blk:#,0}", Slot: 8)).ToList(), Fmt.Count, "Security signals by agent"),
+                    .Select(a => new Bar($"{a.Agent} ({a.Source})", a.Jb + a.Inj + a.Blk, a.AgentKey is { } k ? Open(AgentDetailPath, $"agent={k}") : null, $"jailbreak {a.Jb:#,0}, injection {a.Inj:#,0}, blocked {a.Blk:#,0}", 8)).ToList(), Fmt.Count, "Security signals by agent"),
                 "The 15 agents with the most jailbreak attempts, prompt injections and blocks by a Purview policy in interactions they answered. Interactions with no agent are left out. Hover for each kind.", "half"));
 
         var named = Viewer.Has(Roles.Security) && !PrivacyMode && Ctx.Root is null;
@@ -198,7 +208,11 @@ GROUP BY a.AgentName, a.AgentSource;", Ctx.Args()) : Task.FromResult(new List<(s
         var byName = named ? await NamesAsync(list.Select(e => e.ActorUpn)) : null;
         var t = new Table { Headers = named ? ["When", "Signal", "Agent", "By"] : ["When", "Signal", "Agent"], EmptyText = "None in the period." };
         foreach (var e in list)
-            t.Rows.Add(named ? [When(e.EventUtc), e.Kind, e.Agent ?? "(the tenant)", byName!(e.ActorUpn)] : [When(e.EventUtc), e.Kind, e.Agent ?? "(the tenant)"]);
+        {
+            /* The agent by the name the agent lists give it, its schema name beside it as on Build and publish; the name opens Agent detail. */
+            var agent = AgentCell(e.AgentName is { Length: > 0 } friendly && e.Agent is not null ? $"{friendly} ({e.Agent})" : e.Agent ?? "(the tenant)", e.AgentKey);
+            t.Rows.Add(named ? [When(e.EventUtc), e.Kind, agent, PersonCell(byName!(e.ActorUpn), e.ActorUpn)] : [When(e.EventUtc), e.Kind, agent]);
+        }
         CsvTable = t;
         Panels.Add(new("Agent changes to review", t.Render(),
             "The last 200 in the period." + (named ? "" : " Who made each change is shown to the Security role, with the whole organization in view and privacy mode off."), flagged ? "half" : "full", CsvUrl()));

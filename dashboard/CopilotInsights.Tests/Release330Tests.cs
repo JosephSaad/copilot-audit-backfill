@@ -35,7 +35,7 @@ public class Release330Tests
         Assert.Null(Subscriptions.Missing("/governance/ai-apps/resource", "?d=30&r=contoso-openai-eus"));
         Assert.Contains("@page \"/governance/ai-apps/resource\"", Repo("dashboard", "CopilotInsights", "Pages", "Governance", "AiResource.cshtml"));
         /* Each resource on AI apps beyond Copilot opens it. */
-        Assert.Contains("new Link(r.Resource, Ctx.Url(\"/governance/ai-apps/resource\"", Repo("dashboard", "CopilotInsights", "Pages", "Governance", "AiApps.cs"));
+        Assert.Contains("t.Rows.Add([ResourceCell(r.Resource), ", Repo("dashboard", "CopilotInsights", "Pages", "Governance", "AiApps.cs"));
     }
 
     [Fact]

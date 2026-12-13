@@ -217,8 +217,8 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Creator LIKE @q OR En
         var detail = !OwnOrganization || Viewer.Sees(Sections.Agents);
         foreach (var r in rows)
         {
-            List<object?> cells = [detail ? new Link(r.AgentName, Agents.Workbook.DetailUrl(Ctx, r.AgentKey, r.InventoryAgentId ?? "")) : r.AgentName, r.AgentType,
-                        r.Creator is null ? null : owners(r.Creator), r.Owner is null ? null : owners(r.Owner), r.Environment, r.CreatedAt?.Date,
+            List<object?> cells = [detail ? AgentCell(r.AgentName, r.AgentKey, r.InventoryAgentId) : r.AgentName, r.AgentType,
+                        r.Creator is null ? null : PersonCell(owners(r.Creator), r.Creator), r.Owner is null ? null : PrivacyMode ? owners(r.Owner) : OwnerCell(owners(r.Owner), r.Owner), r.Environment, r.CreatedAt?.Date,
                         r.Owned ? "Yes" : "No", r.Users, r.N, Day(r.FirstKey), Day(r.LastKey)];
             if (OwnedOnly) cells.RemoveAt(6);
             t.Rows.Add([.. cells]);

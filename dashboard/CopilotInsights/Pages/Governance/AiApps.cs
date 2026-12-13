@@ -127,7 +127,7 @@ WHERE [Day] BETWEEN @d0 AND @d1 GROUP BY [Resource], ApplicationName;", Ctx.Args
         if (silent.Count > 0)
             Kpis.Add(new("Billed, no calls recorded", Num(silent.Count), $"{CostRules.Money(Math.Round(silent.Sum(s => s.Cost)), cur)} charged in the period: idle, or Purview does not collect them", "warn"));
         foreach (var r in rows)
-            t.Rows.Add([new Link(r.Resource, Ctx.Url("/governance/ai-apps/resource", extra: $"r={Uri.EscapeDataString(r.Resource)}")), r.LineOfBusiness ?? "(not set)", r.Environment ?? "Unknown", r.Owner, r.Calls, r.Prompts, r.Threads, PeopleText(r.People),
+            t.Rows.Add([ResourceCell(r.Resource), r.LineOfBusiness ?? "(not set)", r.Environment ?? "Unknown", r.Owner, r.Calls, r.Prompts, r.Threads, PeopleText(r.People),
                 Pct(Ratio(r.Unattributed, r.Calls)), Pct(Ratio(r.Failures, r.Calls)), AppsNamed(apps[r.Resource].Select(a => (a.App, a.Calls))), r.FirstSeen, .. (hasCost ? new object?[] { r.Cost is { } c ? Math.Round(c) : null } : [])]);
         foreach (var s in silent)
             t.Rows.Add([s.Account + " (no calls recorded)", "(not set)", "Unknown", null, 0, 0, 0, "none", "", "", "", null, Math.Round(s.Cost)]);
@@ -143,7 +143,7 @@ WHERE [Day] BETWEEN @d0 AND @d1 GROUP BY [Resource], ApplicationName;", Ctx.Args
         var depts = await deptsTask;
         var shown = depts.Where(d => d.People >= min).OrderByDescending(d => d.Calls).Take(15).ToList();
         var folded = depts.Count(d => d.People < min);
-        Panels.Add(new("Departments calling with their own identity", Chart.Bars(shown.Select(d => new Bar(d.Department, d.Calls, Note: $"{d.People:#,0} people")).ToList(), Fmt.Count, "Calls by department"),
+        Panels.Add(new("Departments calling with their own identity", Chart.Bars(shown.Select(d => new Bar(d.Department, d.Calls, (DepartmentCell(d.Department) as Link)?.Href, $"{d.People:#,0} people")).ToList(), Fmt.Count, "Calls by department"),
             $"Calls that carried a person's identity, by the department the directory gives them. People here are accounts enabled today; the calls are everyone's. Departments with fewer than {min} such people are left out" +
             (folded > 0 ? $" ({Count(folded, "department")})." : "."), "half"));
 

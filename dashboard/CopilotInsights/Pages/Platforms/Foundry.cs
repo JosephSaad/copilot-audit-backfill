@@ -198,7 +198,7 @@ public sealed class FoundryDeploymentsModel(PageServices s) : FoundryPage(s)
             Numeric = new HashSet<int> { 4, 5, 6 }, EmptyText = "No deployment matches.",
         };
         foreach (var d in rows)
-            t.Rows.Add([new Link(d.Account, Ctx.Url("/governance/ai-apps/resource", extra: $"r={Uri.EscapeDataString(d.Account)}")), d.Deployment,
+            t.Rows.Add([ResourceCell(d.Account), d.Deployment,
                 string.Join(" ", new[] { d.ModelName, d.ModelVersion }.Where(x => !string.IsNullOrEmpty(x))), d.SkuName, d.Capacity, d.Requests, d.Tokens,
                 d.LastUsed is { } lu ? lu.Date : "never in what is loaded",
                 PlatformRules.IsProvisioned(d.SkuName) ? (d.PtuAvg is { } a ? $"{a:0}% on average, {d.PtuMax:0}% at most" : "not read") : null,
@@ -263,7 +263,7 @@ FROM audit.FoundryAccount AS a ORDER BY a.Account;");
             $"<span class=\"{(c.Passes is null ? "muted" : c.Passes.Value ? "status-ok" : "status-warn")}\">{(c.Passes is null ? "Unknown" : c.Passes.Value ? "OK" : "Check")}</span><span class=\"cellnote\">{WebUtility.HtmlEncode(c.Text)}</span>");
         var t = new Table { Headers = ["Account", "Kind", "Network", "Sign-in", "Logging", "Content filters", "Owner", "Cost center"], Sortable = true };
         foreach (var (a, c) in checks)
-            t.Rows.Add([new Link(a.Name, Ctx.Url("/governance/ai-apps/resource", extra: $"r={Uri.EscapeDataString(a.Name)}")), a.Kind, Cell(c[0]), Cell(c[1]), Cell(c[2]), Cell(c[3]), Cell(c[4]), a.CostCenter]);
+            t.Rows.Add([ResourceCell(a.Name), a.Kind, Cell(c[0]), Cell(c[1]), Cell(c[2]), Cell(c[3]), Cell(c[4]), a.CostCenter]);
         CsvTable = t;
         Panels.Add(new("Each account", t.Render(),
             "As the Foundry load last read each account from Azure Resource Manager. Network: public network access and the rule for networks not listed. Sign-in: whether keys are refused (Entra only). " +

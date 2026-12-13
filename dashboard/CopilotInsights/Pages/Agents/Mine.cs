@@ -128,7 +128,7 @@ WHERE u.Item IN @keys GROUP BY u.Item, u.Bucket;", Ctx.Args(new { keys }));
         foreach (var r in used.OrderByDescending(r => r.People))
         {
             var shown = AtLeastMin(r.People);
-            t.Rows.Add([new Link(r.AgentName + (isNew(r) ? " (new)" : ""), Ctx.Url("/agents/detail", extra: $"agent={r.AgentKey}")), r.AgentSource, r.FirstSeenUtc.Date,
+            t.Rows.Add([AgentCell(r.AgentName + (isNew(r) ? " (new)" : ""), r.AgentKey), r.AgentSource, r.FirstSeenUtc.Date,
                         shown, shown is null ? null : Pct(Ratio(r.Returning, r.People)), r.N, shown is null ? null : Math.Round(r.N / (double)Math.Max(1, r.People), 1),
                         creditOf.TryGetValue(r.AgentKey, out var cr) && cr.Credits > 0 ? Math.Round(cr.Credits) : null, shown is null ? null : Moving(r.AgentKey),
                         shown is null ? null : Chart.Sparkline(axis, buckets.Select(b => Point(r.AgentKey, b.Key)).ToList(), r.AgentName)]);
@@ -138,12 +138,12 @@ WHERE u.Item IN @keys GROUP BY u.Item, u.Bucket;", Ctx.Args(new { keys }));
             $"Across the organization. Came back: the share of its people who used it on more than one day. Credits a month: its billed use (people without a license, and Copilot Studio channels) as Agents costing credits estimates it. Moving: its people in the last week the trend holds against the week before (falling: 30% fewer or more). People are shown where {Ctx.MinGroupSize} or more used it. Select an agent for its detail.", "full", CsvUrl()));
         if (used.Count > 0)
             Panels.Add(new("People by agent", Chart.Bars(used.Where(r => AtLeastMin(r.People) is not null).OrderByDescending(r => r.People).Take(12)
-                    .Select((r, i) => new Bar(r.AgentName, r.People, Ctx.Url("/agents/detail", extra: $"agent={r.AgentKey}"), Slot: i % 8 + 1)).ToList(), Fmt.Count, "People using each of your agents"),
+                    .Select((r, i) => new Bar(r.AgentName, r.People, Open(AgentDetailPath, $"agent={r.AgentKey}"), Slot: i % 8 + 1)).ToList(), Fmt.Count, "People using each of your agents"),
                 "Your most used agents, by the people who used them in the period.", "half"));
         if (idleListed.Count > 0)
         {
             var it = new Table { Headers = ["Agent", "Created"], EmptyText = "Every agent of yours was used." };
-            foreach (var l in idleListed.OrderBy(l => l.Name)) it.Rows.Add([l.Name ?? l.Id, l.CreatedAt?.Date]);
+            foreach (var l in idleListed.OrderBy(l => l.Name)) it.Rows.Add([AgentCell(l.Name ?? l.Id, l.AgentKey, l.Id), l.CreatedAt?.Date]);
             Panels.Add(new("Not used in the period", it.Render(), "In the agent list, owned by you, with no interaction in the period: each still holds its environment's capacity and is one more to keep secure.", "half"));
         }
     }
