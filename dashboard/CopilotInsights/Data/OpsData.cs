@@ -36,6 +36,7 @@ public sealed class LeaverRow
     public string? DisplayName { get; set; }
     public string? Department { get; set; }
     public string? ManagerName { get; set; }
+    public string? ManagerUpn { get; set; }
     public string Reason { get; set; } = "";
     public DateTime? LicensedSinceUtc { get; set; }
     public DateTime? LastUsed { get; set; }
@@ -192,7 +193,7 @@ FROM audit.LicenseSku ORDER BY CASE WHEN IsCopilot = 1 AND {suite} = 0 THEN 0 EL
             : "(SELECT MAX(x.DateKey) FROM dash.UserDay AS x WHERE x.UserKey = u.UserKey AND x.Interactions > 0)";
         return await db.QueryAsync<LeaverRow>($@"
 WITH today AS (SELECT MAX(DateKey) AS K FROM bi.FactLicensedDay)
-SELECT u.UserPrincipalName, u.DisplayName, u.Department, u.ManagerName,
+SELECT u.UserPrincipalName, u.DisplayName, u.Department, u.ManagerName, u.ManagerUpn,
        CASE WHEN u.DirectoryStatus = N'NotFound' OR cl.DirectoryStatus = N'NotFound' THEN N'Gone from the directory'
             WHEN {entra} = 0 AND u.AccountEnabled = 0 THEN N'Disabled in AD and Entra'
             WHEN {entra} = 0 THEN N'Disabled in Entra'

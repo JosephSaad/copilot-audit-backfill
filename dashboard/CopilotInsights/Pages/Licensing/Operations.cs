@@ -215,7 +215,7 @@ public sealed class LeaversModel(PageServices s, OpsData ops) : InsightsPage(s)
             Headers = ["Name", "Sign-in", "Department", "Manager", "Why", "Licensed since", "Last used", "Reclaimable from"], EmptyText = "No licenses on disabled accounts.",
             Server = new(pg, Request, ["name", "upn", "dept", "manager", "why", "since", "recent", "recent"], new HashSet<int> { 6 }),
         };
-        foreach (var r in rows) t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.ManagerName, r.Reason, r.LicensedSinceUtc?.Date, r.LastUsed, r.InGrace ? r.GraceEnds : "Now"]);
+        foreach (var r in rows) t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), r.Reason, r.LicensedSinceUtc?.Date, r.LastUsed, r.InGrace ? r.GraceEnds : "Now"]);
         CsvTable = t;
         /* The files are for the part of the organization shown: built from the bare address, they carried no org=,
            so a division's five accounts on the page became the whole organization's twenty-seven in the file and the record. */
