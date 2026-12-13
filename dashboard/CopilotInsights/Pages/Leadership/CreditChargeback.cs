@@ -130,14 +130,21 @@ public sealed class CreditChargebackModel(PageServices s, CreditChargeData data)
             "A route that changed during the month charges each day to the route in effect that day. Enterprise Shared is never charged to a line of business. " +
             "The charge is the credits × one rate, however Microsoft was paid: prepaid capacity, a commitment, or pay-as-you-go. The lines of business and their Org IDs are Copilot reservations'; a commitment's draw is on Forecasting › Credit commitment.", "full", CsvUrl()));
 
-        EnvironmentsPanel(v, M, C);
+        EnvironmentsPanel(v, M, C, PrivacyMode ? null : await NamesAsync(v.Lines.Select(l => l.FinancialOwner)));
         if (whole && !v.IsSnapshot) await ExceptionsAsync(unrouted);
         SnapshotsPanel(await data.SnapshotsAsync(Ctx), cur, v.IsSnapshot ? v.Month : null, months, month);
         if (Viewer.IsAdmin) await AdminAsync();
     }
 
-    void EnvironmentsPanel(CreditChargeView v, Func<decimal?, string> M, Func<decimal, string> C)
+    /// <summary>A sign-in as the person's name, opening their record, where the directory has them; else what was entered, as it is.</summary>
+    object? Named(Func<string?, string?> names, string? signIn) =>
+        string.IsNullOrWhiteSpace(signIn) ? signIn
+        : names(signIn) is { } name && !string.Equals(name, signIn.Trim(), StringComparison.OrdinalIgnoreCase) ? PersonCell(name, signIn.Trim()) : signIn;
+
+    void EnvironmentsPanel(CreditChargeView v, Func<decimal?, string> M, Func<decimal, string> C, Func<string?, string?>? ownerName)
     {
+        /* A line of business opens Copilot reservations, as in the table above; a financial owner their record. */
+        var reservations = Open("/leadership/reservations");
         var t = new Table
         {
             Headers = ["Environment", "Path", "Line of business", "Cost center", "Billing policy", "Financial owner", "Credits", "Prepaid", "Pay-as-you-go", "Charge"],
@@ -145,7 +152,7 @@ public sealed class CreditChargebackModel(PageServices s, CreditChargeData data)
         };
         foreach (var l in v.Lines.OrderByDescending(l => l.Credits))
             t.Rows.Add([l.EnvironmentName, new HtmlString(l.Path == CreditPaths.Unmapped ? "<span class=\"status-bad\">Not routed</span>" : H(CreditPaths.Label(l.Path))),
-                l.OrgName ?? l.OrgId, l.CostCenter, l.BillingPolicy, PrivacyMode ? null : l.FinancialOwner, C(l.Credits), C(l.PrepaidCredits), C(l.PaygCredits),
+                l.OrgName is { } lob && reservations is not null ? new Link(lob, reservations) : l.OrgName ?? l.OrgId, l.CostCenter, l.BillingPolicy, ownerName is null ? null : Named(ownerName, l.FinancialOwner), C(l.Credits), C(l.PrepaidCredits), C(l.PaygCredits),
                 CreditPaths.NeedsOrg(l.Path) || (l.Path == CreditPaths.Innovation && l.OrgId is not null) ? M(v.Charge(l.Credits)) : ""]);
         Panels.Add(new("Environments", t.Render(),
             "Each environment as the consumption report names it, matched to the register by that name. Prepaid: credits from capacity packs; pay-as-you-go: metered, billed through the billing policy's Azure subscription." +
@@ -179,8 +186,10 @@ public sealed class CreditChargebackModel(PageServices s, CreditChargeData data)
             string Line(string code) => names.TryGetValue(code, out var n) ? n : code;
             var named = Viewer.Has(Roles.Agents) && !PrivacyMode;
             var mt = new Table { Headers = named ? ["Agent", "Environment", "Charged to", "Owner", "Owner's line of business"] : ["Agent", "Environment", "Charged to", "Owner's line of business"] };
+            /* The owner by name, opening the agents they own. */
+            var agentOwner = named ? await NamesAsync(mis.Select(x => x.Owner)) : null;
             foreach (var x in mis)
-                mt.Rows.Add(named ? [x.Agent, x.Environment, Line(x.EnvOrg), x.Owner, Line(x.OwnerOrg)] : [x.Agent, x.Environment, Line(x.EnvOrg), Line(x.OwnerOrg)]);
+                mt.Rows.Add(named ? [x.Agent, x.Environment, Line(x.EnvOrg), OwnerCell(agentOwner!(x.Owner), x.Owner), Line(x.OwnerOrg)] : [x.Agent, x.Environment, Line(x.EnvOrg), Line(x.OwnerOrg)]);
             Panels.Add(new("Agents in another line of business's environment", mt.Render(),
                 (data.ByFundingOwner
                     ? "From the agent inventory: the environment each agent lives in, and the line of business whose seat tracking group holds its owner's Copilot seat. "
@@ -209,8 +218,9 @@ public sealed class CreditChargebackModel(PageServices s, CreditChargeData data)
     {
         var routes = await data.RoutesAsync();
         var rt = new Table { Headers = ["Environment", "Path", "Org ID", "Cost center", "Financial owner", "Billing policy", "From", "To", "Note", ""], EmptyText = "The register is empty." };
+        var routeOwner = PrivacyMode ? null : await NamesAsync(routes.Select(r => r.FinancialOwner));
         foreach (var r in routes)
-            rt.Rows.Add([r.EnvironmentName, CreditPaths.Label(r.Path), r.OrgId, r.CostCenter, r.FinancialOwner, r.BillingPolicy, r.EffectiveFrom, r.EffectiveTo, r.Note,
+            rt.Rows.Add([r.EnvironmentName, CreditPaths.Label(r.Path), r.OrgId, r.CostCenter, routeOwner is null ? r.FinancialOwner : Named(routeOwner, r.FinancialOwner), r.BillingPolicy, r.EffectiveFrom, r.EffectiveTo, r.Note,
                 new HtmlString((r.EffectiveTo is null ? InlineForm("endroute", Hidden("id", r.RouteId) + Input("end", "End on", null, 10, "date") + Button("End", quiet: true)) : "") +
                     Form("delroute", Hidden("id", r.RouteId) + RemoveBox($"Remove the route of {r.EnvironmentName} from {r.EffectiveFrom:yyyy-MM-dd}")))]);
         var paths = CreditPaths.All.Select(p => (p, CreditPaths.Label(p)));

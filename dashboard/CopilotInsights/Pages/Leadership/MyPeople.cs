@@ -27,7 +27,7 @@ public sealed class MyPeopleModel(PageServices s) : Adhoc.UserUsageModel(s)
     /// A person's name opens Person details, with the period, or the viewer's own dates where the list is shown with
     /// them, so the details cover the days of the row; where that page is open to the viewer (not turned off, nor in beta for them).
     /// </summary>
-    protected override object? PersonCell(string? name, string upn) =>
+    protected override object? PersonCell(string? name, string? upn) =>
         CopilotInsights.Pages.HiddenReports.IsOff(HiddenReports, PersonDetailsModel.PagePath, Viewer) ? name
         : new Link(name ?? upn, Ctx.Url(PersonDetailsModel.PagePath, extra: "upn=" + Uri.EscapeDataString(upn) + OwnDatesQuery));
 }

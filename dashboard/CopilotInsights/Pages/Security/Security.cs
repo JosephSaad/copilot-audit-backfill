@@ -32,8 +32,9 @@ FROM {signals} AS f {Ctx.Scope("f.UserKey")}
 JOIN bi.DimDate AS d ON d.DateKey = f.DateKey
 WHERE f.DateKey BETWEEN @k0 AND @k1 AND (f.JailbreakDetected = 1 OR f.PromptInjectionDetected = 1)
 GROUP BY d.DayOfWeekNumber, {hour};", Ctx.Args());
-        var appsTask = Db.QueryAsync<(string App, int Jb, int Inj, int Blk)>($@"
-SELECT a.App, SUM(CAST(f.JailbreakDetected AS INT)), SUM(CAST(f.PromptInjectionDetected AS INT)), SUM(CAST(f.HasBlockedResource AS INT))
+        var appsTask = Db.QueryAsync<(string App, int Jb, int Inj, int Blk, int? AppKey)>($@"
+SELECT a.App, SUM(CAST(f.JailbreakDetected AS INT)), SUM(CAST(f.PromptInjectionDetected AS INT)), SUM(CAST(f.HasBlockedResource AS INT)),
+       CASE WHEN MIN(a.AppKey) = MAX(a.AppKey) THEN MIN(a.AppKey) END
 FROM {signals} AS f {Ctx.Scope("f.UserKey")}
 JOIN bi.DimApp AS a ON a.AppKey = f.AppKey
 WHERE f.DateKey BETWEEN @k0 AND @k1 AND (f.JailbreakDetected = 1 OR f.PromptInjectionDetected = 1 OR f.HasBlockedResource = 1)
@@ -119,7 +120,7 @@ GROUP BY CASE WHEN mo.ModelName IS NULL OR mo.ModelName IN (N'', N'(not reported
         var apps = await appsTask;
         Panels.Add(new("By app",
             Chart.Bars(apps.OrderByDescending(a => a.Jb + a.Inj + a.Blk).Take(12)
-                .Select(a => new Bar(a.App, a.Jb + a.Inj + a.Blk, Note: $"jailbreak {a.Jb:#,0}, injection {a.Inj:#,0}, blocked {a.Blk:#,0}", Slot: 7)).ToList(), Fmt.Count, "Security signals by app"),
+                .Select(a => new Bar(a.App, a.Jb + a.Inj + a.Blk, (AppCell(a.App, a.AppKey) as Link)?.Href, $"jailbreak {a.Jb:#,0}, injection {a.Inj:#,0}, blocked {a.Blk:#,0}", 7)).ToList(), Fmt.Count, "Security signals by app"),
             "The 12 apps with the most security signals in the period. Hover for each kind.", "half"));
 
         var units = FoldSmall(unitRows, u => u.People, r => Metrics.Combine(r, "Smaller groups"), out var folded)
@@ -227,6 +228,9 @@ public sealed class FlagsModel(PageServices s) : InsightsPage(s)
         public string? Department { get; set; }
         public string App { get; set; } = "";
         public string? AgentName { get; set; }
+        /// <summary>The app's and the agent's keys, for the links to App detail and Agent detail.</summary>
+        public int? AppKey { get; set; }
+        public int? AgentKey { get; set; }
         public bool JailbreakDetected { get; set; }
         public bool PromptInjectionDetected { get; set; }
         public bool HasBlockedResource { get; set; }
@@ -285,7 +289,7 @@ WITH pick AS (
     WHERE {Kinds[kind].Sql} AND {(cases ? Triage[triage].Sql : "1 = 1")}{filter}
     {pg.OrderAndPage()})
 SELECT f.ActivityHour, du.DisplayName, du.UserPrincipalName, du.Department, a.App,
-       CASE WHEN ag.AgentSource = N'(no agent)' THEN NULL ELSE ag.AgentName END AS AgentName,
+       CASE WHEN ag.AgentSource = N'(no agent)' THEN NULL ELSE ag.AgentName END AS AgentName, a.AppKey, ag.AgentKey,
        f.JailbreakDetected, f.PromptInjectionDetected, f.HasBlockedResource, f.RecordId, f.Status, f.Owner, f.Note,
        {blockedBy} AS BlockedBy, {labelName} AS TopLabel, f.TotalRows
 FROM pick AS f
@@ -296,7 +300,7 @@ LEFT JOIN dash.SensitivityLabel AS tsl ON tsl.LabelId = f.TopLabel
 ORDER BY {pg.OrderBy};"
             : $@"
 SELECT f.ActivityHour, du.DisplayName, du.UserPrincipalName, du.Department, a.App,
-       CASE WHEN ag.AgentSource = N'(no agent)' THEN NULL ELSE ag.AgentName END AS AgentName,
+       CASE WHEN ag.AgentSource = N'(no agent)' THEN NULL ELSE ag.AgentName END AS AgentName, a.AppKey, ag.AgentKey,
        f.JailbreakDetected, f.PromptInjectionDetected, f.HasBlockedResource, f.RecordId,
        {(cases ? "fc.Status, fc.Owner, fc.Note" : "NULL AS Status, NULL AS Owner, NULL AS Note")},
        {blockedBy} AS BlockedBy, {labelName} AS TopLabel, COUNT(*) OVER () AS TotalRows
@@ -344,7 +348,7 @@ SELECT DISTINCT 'P', i.Item, i.Item FROM #f AS f JOIN dash.FlaggedItem AS i ON i
             object? triageCell = !cases ? null : pg.ForExport ? status : new HtmlString(InlineForm("triage", Hidden("recordId", r.RecordId) +
                 $"<select name=\"status\" aria-label=\"Triage\">{string.Concat(Statuses.Select(x => $"<option{(x == status ? " selected" : "")}>{x}</option>"))}</select>" +
                 $"<input type=\"text\" name=\"note\" value=\"{E(r.Note)}\" size=\"14\" maxlength=\"2000\" aria-label=\"Note\"/>" + Button("Save", quiet: true)));
-            t.Rows.Add([r.ActivityHour, PersonRecordCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.App, r.AgentName,
+            t.Rows.Add([r.ActivityHour, PersonRecordCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, AppCell(r.App, r.AppKey), AgentCell(r.AgentName, r.AgentKey),
                         new HtmlString($"<span class=\"flag\">{System.Net.WebUtility.HtmlEncode(flags)}</span>"),
                         r.HasBlockedResource && items ? r.BlockedBy ?? IndexModel.NoPolicy : null, r.TopLabel, r.RecordId, triageCell, ownerName(r.Owner), pg.ForExport ? r.Note : null]);
         }

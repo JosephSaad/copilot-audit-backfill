@@ -18,7 +18,7 @@ public sealed class ActionsModel(PageServices s) : InsightsPage(s)
     public const int LightMax = 2;      // days of use in 30 with a license: train
 
     /*
-        No use that needs the license in the unused window: the days from @inactiveKey (the InactiveDays setting, the same
+        No use that needs the license in the unused window: the days from @inactiveKey (set in Admin › Targets and assumptions, Unused after; the same
         days Unused licenses counts) to @k1. Read from a.U, each person's Premium days over that window, which the
         activity CTE below carries beside the last 30 days' D, P and I.
     */
@@ -141,6 +141,7 @@ LEFT JOIN bi.DimLicenseType AS t ON t.LicenseTypeKey = rec.LicenseTypeKey;";
         public string UserPrincipalName { get; set; } = "";
         public string? Department { get; set; }
         public string? ManagerName { get; set; }
+        public string? ManagerUpn { get; set; }
         public int Days { get; set; }
         public int PremiumDays { get; set; }
         public int Interactions { get; set; }
@@ -192,7 +193,7 @@ ORDER BY du.UserPrincipalName;", Ctx.Args(new { k30 }));
         var (count, rows) = await Db.QueryTwoAsync<int, Row>($@"
 WITH {await ActivitySqlAsync(Db, Ctx, k30)},
 lic AS (SELECT UserKey FROM bi.FactLicensedDay WHERE DateKey = @k1)
-SELECT du.UserKey, du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, ISNULL(a.D, 0) AS Days, ISNULL(a.P, 0) AS PremiumDays, ISNULL(a.I, 0) AS Interactions,
+SELECT du.UserKey, du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, du.ManagerUpn, ISNULL(a.D, 0) AS Days, ISNULL(a.P, 0) AS PremiumDays, ISNULL(a.I, 0) AS Interactions,
        du.LicensedSinceUtc,
        CASE WHEN @kind = 'upgrade' THEN ISNULL(a.D, 0) * 100000 + ISNULL(a.I, 0)
             WHEN @kind = 'train' THEN 100000 - ISNULL(a.I, 0)
@@ -254,7 +255,7 @@ LEFT JOIN bi.DimLicenseType AS t ON t.LicenseTypeKey = rec.LicenseTypeKey;", new
                     ? "Licensed" + (r.LicensedSinceUtc is null ? "" : $" {(Ctx.End - r.LicensedSinceUtc.Value.Date).Days} days ago") + " and never used"
                     : $"No use for {(Ctx.End - r.LastUsed.Value.Date).Days} days",
             };
-            t.Rows.Add([r.DisplayName, r.UserPrincipalName, r.Department, r.ManagerName, Kinds[kind].Action, r.Days, r.PremiumDays, r.Interactions, r.LastUsed, r.LicensedSinceUtc?.Date, r.RecordedLicense, why]);
+            t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.ManagerName is null ? null : PersonCell(r.ManagerName, r.ManagerUpn), Kinds[kind].Action, r.Days, r.PremiumDays, r.Interactions, r.LastUsed, r.LicensedSinceUtc?.Date, r.RecordedLicense, why]);
         }
         CsvTable = t;
 
@@ -269,9 +270,9 @@ LEFT JOIN bi.DimLicenseType AS t ON t.LicenseTypeKey = rec.LicenseTypeKey;", new
             $"<a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: "kind=" + kv.Key))}\"{(kv.Key == kind ? " class=\"on\"" : "")}>{kv.Value.Label}</a>"));
         var rule = kind switch
         {
-            "upgrade" => $"A heavy user with no license: no Copilot license held on {Ctx.End:d MMM yyyy}, an account enabled today, and Copilot Chat used on {Ctx.HeavyDays} or more of the last 30 days (the HeavyDays setting, the same rule as Demand for licenses and the renewal figure).",
+            "upgrade" => $"A heavy user with no license: no Copilot license held on {Ctx.End:d MMM yyyy}, an account enabled today, and Copilot Chat used on {Ctx.HeavyDays} or more of the last 30 days (set in Admin › Targets and assumptions, Heavy user; the same rule as Demand for licenses and the renewal figure).",
             "train" => $"A Premium license whose Premium features (Copilot in Word, Excel, PowerPoint, Outlook or Teams, Copilot Chat in work mode, or work content read) were used on only 1 to {LightMax} days in the last 30: a short session or a champion usually changes that. Review again after 30 days.",
-            _ => $"A Premium license held for at least {Ctx.InactiveDays} days with no Premium use in the last {Ctx.InactiveDays} (the InactiveDays setting, the same days Unused licenses counts): no record shows Copilot in an app, Copilot Chat in work mode, or work content read. Web Copilot Chat and agents need no license, so they do not count. Offer training first if the role needs Copilot; otherwise revoke and reassign.",
+            _ => $"A Premium license held for at least {Ctx.InactiveDays} days with no Premium use in the last {Ctx.InactiveDays} (set in Admin › Targets and assumptions, Unused after; the same days Unused licenses counts): no record shows Copilot in an app, Copilot Chat in work mode, or work content read. Web Copilot Chat and agents need no license, so they do not count. Offer training first if the role needs Copilot; otherwise revoke and reassign.",
         };
         /* Upgrade and revoke change a license: offer them as files an administrator applies. The dashboard changes nothing. */
         var exports = kind == "train" || pg.Total == 0 ? "" :

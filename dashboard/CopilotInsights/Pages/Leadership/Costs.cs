@@ -58,7 +58,7 @@ public sealed class CostsModel(PageServices s, CostData costs) : InsightsPage(s)
         _why["value"] = await WhyAsync($"Hours saved × what an hour is worth ({CostRules.Money(v.HourlyCost, cur)}): Copilot's interactions × the minutes one saves in each app, the flows' successful runs × the minutes a run saves, and Copilot in Power BI's requests × its minutes, ÷ 60.",
             "HourlyCost", "MinutesSavedDefault", "AppMinutes", "FlowMinutesPerRun", "PowerBiCopilotMinutes");
         _why["roi"] = await WhyAsync("Value a month ÷ spend a month: both rest on the assumptions above.", "HourlyCost", "LicenseMonthlyCost");
-        _why["done"] = await WhyAsync("Copilot licenses taken back after this dashboard's exports named them × the Copilot license price. Saved to date: each month since the first was taken back, the licenses gone by the month's end at the price then, added up (the saving ledger, dash.SavingLedger).", "LicenseMonthlyCost");
+        _why["done"] = await WhyAsync("Copilot licenses taken back after this dashboard's exports named them × the Copilot license price. Saved to date: each month since the first was taken back, the licenses gone by the month's end at the price then, added up (the saving ledger).", "LicenseMonthlyCost");
         var register = HttpContext.RequestServices.GetRequiredService<AssumptionData>();
         /* Copilot Seat Management's own rate and idle days, where it is on, to compare with the settings here. */
         global::Governance.Application.Seats.SeatSettings? seatSettings = null;

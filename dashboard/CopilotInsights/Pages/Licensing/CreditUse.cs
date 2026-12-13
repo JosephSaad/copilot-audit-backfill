@@ -86,7 +86,9 @@ public sealed class CreditUseModel(PageServices s, CreditData credits) : Insight
 
         Kpis.Add(new("Credits a month (estimate)", N(total.Credits), $"{M(total.Cost)} at {r.CreditPrice.ToString("0.###", CultureInfo.InvariantCulture)} {cur} a credit",
             Why: await WhyAsync(CreditRules.Formula(r, cur), "CreditsPerAnswer", "CreditsPerGrounding", "CreditsPerAction", "Price:COPILOT_STUDIO_PAYG_CREDIT")));
-        Kpis.Add(new("People using credits", Num(billed.Count), $"whose use billed credits, of the {prep.People.Count:#,0} enabled accounts that used Copilot in the period"));
+        /* The list below, as it opens (most credits, every department, no search), is these people. */
+        Kpis.Add(new("People using credits", Num(billed.Count), $"whose use billed credits, of the {prep.People.Count:#,0} enabled accounts that used Copilot in the period",
+            Href: billed.Count > 0 ? Ctx.Url(Request.Path) + "#p-people" : null));
         Kpis.Add(new("Credits a person a month", billed.Count == 0 ? "—" : N(Pct(0.5)), billed.Count == 0 ? "nobody billed" : $"the median of the people billed; the top tenth use {N(Pct(0.9))} or more"));
         Kpis.Add(new("Tokens a month (rough)", CreditRules.Tokens(total.Tokens), "every interaction, at the token sizes set in Admin",
             Why: await WhyAsync(CreditRules.TokenFormula(r), "TokensPerTurn", "TokensPerResource", "TokensPerAnswer")));
@@ -153,7 +155,7 @@ WHERE Product = 'Copilot Studio' AND [Day] > DATEADD(DAY, -30, (SELECT D FROM la
         /* By agent. */
         var at = new Table { Headers = ["Agent", "Made with", "People billed", "Billed answers a month", "Credits a month", $"Cost a month ({cur})"], Numeric = new HashSet<int> { 2, 3, 4, 5 } };
         foreach (var a in v.Agents.Where(a => a.Month.Credits > 0).OrderByDescending(a => a.Month.Credits).Take(15))
-            at.Rows.Add([new HtmlString($"<a href=\"{WebUtility.HtmlEncode(Ctx.Url("/agents/detail", extra: $"agent={a.AgentKey}"))}\">{WebUtility.HtmlEncode(a.Name)}</a>"), a.Source,
+            at.Rows.Add([AgentCell(a.Name, a.AgentKey), a.Source,
                 AtLeastMin(a.People), Math.Round(a.Use.Billed * scale), Math.Round(a.Month.Credits), Math.Round(a.Month.Cost)]);
         Panels.Add(new("By agent", at.Rows.Count == 0 ? new HtmlString("<p class=\"muted\">No agent billed credits in the period.</p>") : at.Render(),
             "The fifteen agents that billed most: the ones a policy or an environment limit acts on first.", "half"));
@@ -188,11 +190,11 @@ WHERE Product = 'Copilot Studio' AND [Day] > DATEADD(DAY, -30, (SELECT D FROM la
             Server = new(pg, Request, ["name", "upn", "dept", null, "inter", null, "credits", "credits", "tokens", null], new HashSet<int> { 4, 6, 7, 8 }),
         };
         foreach (var p in page)
-            t.Rows.Add([p.Name, p.Upn, p.Department, p.Licensed ? "Yes" : "No", Math.Round(p.Use.Interactions * scale), Math.Round(p.Use.Billed * scale), Math.Round(p.Month.Credits),
+            t.Rows.Add([PersonCell(p.Name, p.Upn), p.Upn, p.Department, p.Licensed ? "Yes" : "No", Math.Round(p.Use.Interactions * scale), Math.Round(p.Use.Billed * scale), Math.Round(p.Month.Credits),
                 Math.Round(p.Month.Cost, 2), CreditRules.Tokens(p.Month.Tokens), p.Month.Credits > cap ? "Yes" : ""]);
         CsvTable = t;
         Panels.Add(new(dept is null ? "People" : $"People in {dept}", new HtmlString((dept is null ? "" : $"<p class=\"sub\"><a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path))}\">Every department</a></p>") + pg.Controls(Request, SortLabels).Value + t.Render().Value),
             $"Each person with an enabled account whose use billed credits, most first, brought to a month from the {v.Days} days the data covers. Tokens: every interaction at {r.TokensPerTurn:#,0} a turn, {r.TokensPerResource:#,0} a resource read and {r.TokensPerAnswer:#,0} an answer (Admin), a rough figure for sizing. " +
-            "Sort by tokens to see everyone, billed or not. Disabled and departed people are not listed; their credits stay in the totals above.", "full", CsvUrl()));
+            "Sort by tokens to see everyone, billed or not. Disabled and departed people are not listed; their credits stay in the totals above.", "full", CsvUrl()) { Id = "p-people" });
     }
 }

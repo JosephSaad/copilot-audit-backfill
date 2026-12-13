@@ -186,7 +186,7 @@ WHERE dp.Account = @res ORDER BY u.Requests DESC, dp.Deployment;", Args())
         var depts = await deptsTask;
         var shown = depts.Where(d => d.People >= min).OrderByDescending(d => d.Calls).Take(15).ToList();
         var folded = depts.Count(d => d.People < min);
-        Panels.Add(new("Departments calling with their own identity", Chart.Bars(shown.Select(d => new Bar(d.Department, d.Calls, Note: $"{d.People:#,0} people")).ToList(), Fmt.Count, "Calls by department"),
+        Panels.Add(new("Departments calling with their own identity", Chart.Bars(shown.Select(d => new Bar(d.Department, d.Calls, (DepartmentCell(d.Department) as Link)?.Href, $"{d.People:#,0} people")).ToList(), Fmt.Count, "Calls by department"),
             $"Calls that carried a person's identity, by the department the directory gives them. Departments with fewer than {min} such people are left out" + (folded > 0 ? $" ({Count(folded, "department")})." : "."), "half"));
 
         /* The Azure side: deployments and their tokens, and the cost by meter and over time. */

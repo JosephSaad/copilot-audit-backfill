@@ -278,6 +278,26 @@
             /* A page of an Admin entry: the entry's link before it and the one after. */
             if (entry is not null) { (before, after, sectName) = AdminMenu.Beside(menu, path, page?.Tab); }
         }
+        @{
+            /* Where a reader of this report most often goes next (RelatedReports), among those this person can open:
+               no report is a dead end. */
+            var seeAlso = entry is null && page is { Denied: null }
+                ? RelatedReports.For(path).Select(p => groups.SelectMany(g => g.Pages).FirstOrDefault(x => string.Equals(x.Path, p, StringComparison.OrdinalIgnoreCase)))
+                    .Where(x => x is not null).Select(x => x!).DistinctBy(x => x.Path).Take(4).ToList()
+                : new List<NavPage>();
+        }
+        @if (seeAlso.Count > 0)
+        {
+            <nav class="seealso" aria-labelledby="seealso-h">
+                <h2 id="seealso-h">See also</h2>
+                <div class="seealso-list">
+                    @foreach (var also in seeAlso)
+                    {
+                        <a href="@Href(also)"><b>@also.Title</b><span class="what">@NavText.What(also)</span></a>
+                    }
+                </div>
+            </nav>
+        }
         @if (sectName is not null && (page is { Denied: null } || wb) && (before ?? after) is not null)
         {
             <nav class="pager" aria-label="More in @sectName">

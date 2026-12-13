@@ -35,6 +35,9 @@ namespace CopilotInsights.Pages
         };
         static readonly Dictionary<string, string> SortLabels = new() { ["name"] = "Name", ["since"] = "Licensed longest", ["idle"] = "Idle longest" };
 
+        /// <summary>The list's id on the page, whatever its title says: the figures above open it.</summary>
+        const string AccountsId = "p-accounts";
+
         sealed class Row
         {
             public string? DisplayName { get; set; }
@@ -100,10 +103,12 @@ SELECT x.UserPrincipalName, x.DisplayName, x.Reason, x.ConfirmedBy, x.ConfirmedU
                  (await r.ReadAsync<Confirmation>()).ToList()));
             pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
 
-            Kpis.Add(new("Policy breaches", Num(c.Any), "Copilot licenses on accounts that are not a person", c.Any > 0 ? "crit" : null));
-            Kpis.Add(new("Guest accounts", Num(c.Guest), "guests holding a Copilot license"));
-            Kpis.Add(new("Name reads like an account", Num(c.Name), "service, shared, test, room"));   // As the filter and the Why column say it
-            Kpis.Add(new("Outside the org chart", Num(c.Chart), "no manager, and not under the top of the organization"));
+            /* Each figure opens the list below with its own rule chosen and no search, whose count of rows it is. */
+            string? Listed(string key, int n) => n > 0 ? Ctx.Url(Request.Path, extra: $"why={key}") + "#" + AccountsId : null;
+            Kpis.Add(new("Policy breaches", Num(c.Any), "Copilot licenses on accounts that are not a person", c.Any > 0 ? "crit" : null, Href: Listed("all", c.Any)));
+            Kpis.Add(new("Guest accounts", Num(c.Guest), "guests holding a Copilot license", Href: Listed("guest", c.Guest)));
+            Kpis.Add(new("Name reads like an account", Num(c.Name), "service, shared, test, room", Href: Listed("name", c.Name)));   // As the filter and the Why column say it
+            Kpis.Add(new("Outside the org chart", Num(c.Chart), "no manager, and not under the top of the organization", Href: Listed("chart", c.Chart)));
             if (rules.EmployeeTypes.Count > 0 || rules.Groups.Count > 0) Kpis.Add(new("By employee type or group", Num(c.Type + c.Group), "the employee types and AD groups marked as not a person"));
             Kpis.Add(new("Confirmed as people", Num(c.Confirmed), "by an administrator, with a reason"));
 
@@ -116,7 +121,7 @@ SELECT x.UserPrincipalName, x.DisplayName, x.Reason, x.ConfirmedBy, x.ConfirmedU
             };
             foreach (var r in rows)
             {
-                object?[] cells = [r.DisplayName, r.UserPrincipalName, r.Department, r.EmployeeType, NonHuman.Why(r.Guest, r.NameLike, r.NoChart, r.TypeMatch, r.GroupMatch),
+                object?[] cells = [PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.EmployeeType, NonHuman.Why(r.Guest, r.NameLike, r.NoChart, r.TypeMatch, r.GroupMatch),
                                    r.LicensedSinceUtc?.Date, r.LastUsed is null ? "Never" : r.LastUsed.Value.Date];
                 t.Rows.Add(admin && (r.Guest || r.NameLike || r.NoChart || r.TypeMatch || r.GroupMatch)
                     ? [.. cells, new HtmlString(InlineForm("confirm", Hidden("upn", r.UserPrincipalName) +
@@ -131,11 +136,11 @@ SELECT x.UserPrincipalName, x.DisplayName, x.Reason, x.ConfirmedBy, x.ConfirmedU
                 $"<div class=\"sub\">Remove every one ({c.Any:#,0}): {LicenseActions.Button(Ctx, Request.Path, "handler=bulk", Token(), TenantQuery, "Entra bulk remove members file")} · " +
                 $"{LicenseActions.Button(Ctx, Request.Path, "handler=script", Token(), TenantQuery, "PowerShell script")}, recorded for License action outcomes.</div>";
             Panels.Add(new(type is null ? "Accounts" : $"Employee type: {type}",
-                new HtmlString($"<p class=\"sub\">Show: {tabs}</p>" + exports + pg.Controls(Request, SortLabels).Value + t.Render().Value),
+                new HtmlString($"<p class=\"sub\">Show: {tabs}</p>" + exports + pg.Controls(Request, SortLabels, Paging.PeopleHint).Value + t.Render().Value),
                 "Enabled accounts still in the directory that hold a Copilot license today and match a rule set in Admin › Reference data. Guest: an #EXT# sign-in, or Entra's user type. " +
                 "Name reads like an account: a sign-in such as svc-, service, admin, test-, noreply, shared, room- or support, a display name such as \"shared mailbox\", or a pattern of your own. " +
                 "Outside the org chart: no manager and not under the top of the organization. Employee type and group: the types and AD groups your administrators listed. " +
-                "An account confirmed as a person is listed below instead.", "full", CsvUrl()));
+                "An account confirmed as a person is listed below instead.", "full", CsvUrl()) { Id = AccountsId });
 
             if (await Db.ScalarAsync<int>("SELECT CASE WHEN OBJECT_ID(N'dash.NonHumanException', N'U') IS NULL THEN 0 ELSE 1 END") == 1)
             {
@@ -144,9 +149,12 @@ SELECT x.UserPrincipalName, x.DisplayName, x.Reason, x.ConfirmedBy, x.ConfirmedU
                     Zone = Zone, Headers = admin ? ["Name", "Sign-in", "Why it is a person", "Confirmed by", "When (UTC)", ""] : ["Name", "Sign-in", "Why it is a person", "Confirmed by", "When (UTC)"],
                     EmptyText = "No account confirmed as a person.",
                 };
+                /* Who confirmed it, by name where the directory knows them; a Windows name it does not know stays as recorded. */
+                var names = await NamesAsync(confirmed.Select(x => x.ConfirmedBy));
                 foreach (var x in confirmed)
                 {
-                    object?[] cells = [x.DisplayName, x.UserPrincipalName, x.Reason, x.ConfirmedBy, x.ConfirmedUtc];
+                    var by = names(x.ConfirmedBy) is { } who && !string.Equals(who, x.ConfirmedBy, StringComparison.OrdinalIgnoreCase) ? PersonCell(who, x.ConfirmedBy) : x.ConfirmedBy;
+                    object?[] cells = [PersonCell(x.DisplayName, x.UserPrincipalName), x.UserPrincipalName, x.Reason, by, x.ConfirmedUtc];
                     ct.Rows.Add(admin ? [.. cells, new HtmlString(InlineForm("unconfirm", Hidden("upn", x.UserPrincipalName) +
                         Button("Flag it again", $"Flag {x.UserPrincipalName} again?", quiet: true)))] : cells);
                 }

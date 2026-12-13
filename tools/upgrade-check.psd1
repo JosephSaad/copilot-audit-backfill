@@ -2,7 +2,7 @@
 # few before it that a server may have skipped) put in each place. Rewritten at each release; a test keeps Version in
 # step with the changelog, and checks that every file and text named here is in the source.
 @{
-    Version = '3.9.17'
+    Version = '3.9.18'
 
     # In the Copilot database. Tables and views by name; a column as schema.table.column; a procedure with a text its
     # definition must hold, which says the procedure is this release's and not an older one left in place.
@@ -15,7 +15,12 @@
 
     # In the source folder: pages, scripts and guides, each with a text only this release has in it.
     Files = @(
-        @{ Path = 'CHANGELOG.md'; Contains = '## [3.9.17]' }
+        @{ Path = 'CHANGELOG.md'; Contains = '## [3.9.18]' }
+        @{ Path = 'dashboard\CopilotInsights\Pages\RelatedReports.cs'; Contains = 'public static class RelatedReports' }
+        @{ Path = 'dashboard\CopilotInsights\Pages\InsightsPage.cs'; Contains = 'AgentDetailPath' }
+        @{ Path = 'dashboard\CopilotInsights\Pages\Shared\_Layout.cshtml'; Contains = 'seealso-h' }
+        @{ Path = 'dashboard\CopilotInsights\wwwroot\site.js'; Contains = 'form.pager' }
+        @{ Path = 'dashboard\CopilotInsights\Infrastructure\Paging.cs'; Contains = 'Search this list' }
         @{ Path = 'dashboard\CopilotInsights\Infrastructure\WebNodes.cs'; Contains = 'public static class WebNodes' }
         @{ Path = 'dashboard\CopilotInsights\Infrastructure\ReportContext.cs'; Contains = 'heavyMin = HeavyDays' }
         @{ Path = 'sql\Create-CopilotOperationsSchema.sql'; Contains = 'CREATE TABLE dash.WebNode' }
@@ -36,5 +41,5 @@
     Guides = 20
 
     # In the built dashboard (CopilotInsights.dll): a text only this release's pages have.
-    DashboardText = 'Directory changes: joined, left, moved'
+    DashboardText = 'Names in a list open their details'
 }

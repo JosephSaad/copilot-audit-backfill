@@ -106,11 +106,11 @@ FROM {Ctx.PerPerson()} AS p {Ctx.Scope("p.UserKey")} {ReportContext.EnabledJoin(
                          new HashSet<int> { 6, 7, 8, 9, 10, 11, 12 }),
         };
         foreach (var r in rows)
-            t.Rows.Add([r.RankGeneral, r.RankFree, r.RankPremium, r.DisplayName, r.UserPrincipalName, r.Department, r.Licensed ? "Yes" : "No",
+            t.Rows.Add([r.RankGeneral, r.RankFree, r.RankPremium, PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.Licensed ? "Yes" : "No",
                         r.I, r.F, r.P, Pct(Ratio(r.P, r.I)), r.Days, r.PremiumDays]);
         CsvTable = t;
         Panels.Add(new("Ranking", new HtmlString($"<p class=\"sub\">Rank by: {tabs}</p><p class=\"sub\">Show: {lic}</p>" +
-            pg.Controls(Request, new Dictionary<string, string> { ["rank"] = "Rank", ["name"] = "Name" }).Value + t.Render().Value),
+            pg.Controls(Request, new Dictionary<string, string> { ["rank"] = "Rank", ["name"] = "Name" }, Paging.PeopleHint).Value + t.Render().Value),
             "An interaction is one prompt and Copilot's answer. Ranks are among the enabled accounts you can see with any use in the period (1 is the most); ties share a rank. Disabled and departed people are not ranked, but their use stays in the shares above. Premium: a license holder's interactions inside Word, Excel, PowerPoint, Outlook or Teams, in Copilot Chat in work mode, or that read work content. Free: the rest. The Upgrade, train or revoke page uses the same split.",
             "full", CsvUrl()));
     }

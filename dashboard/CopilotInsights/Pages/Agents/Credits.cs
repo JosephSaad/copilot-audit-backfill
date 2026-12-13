@@ -106,9 +106,11 @@ GROUP BY ag.AgentKey, ag.Owner;", Ctx.Args(), timeout: 300));
                                    : new Link("Its users each cost more than a license: see Licensing › Better with a license", betterLicensed))   // A link, where the viewer may open it
                 : a.People < Ctx.MinGroupSize && a.Month.Cost >= price ? "Few users, a license's worth of credits or more: restrict or retire"
                 : "";
-            var name = new HtmlString($"<a href=\"{WebUtility.HtmlEncode(Ctx.Url("/agents/detail", extra: $"agent={a.AgentKey}"))}\">{WebUtility.HtmlEncode(a.Name)}</a>");
+            var name = AgentCell(a.Name, a.AgentKey);
+            /* The owner opens their agents for those who may open another owner's; in privacy mode the name stays as it was, with no link. */
+            var owner = PrivacyMode ? ownerName(Owner(a)) : OwnerCell(ownerName(Owner(a)), Owner(a));
             var all = All(a);
-            t.Rows.Add([name, a.Source, ownerName(Owner(a)), a.Use.WithAgent, a.Use.Billed, all == 0 ? 0 : AtLeastMin(all), a.People == 0 ? 0 : AtLeastMin(a.People),
+            t.Rows.Add([name, a.Source, owner, a.Use.WithAgent, a.Use.Billed, all == 0 ? 0 : AtLeastMin(all), a.People == 0 ? 0 : AtLeastMin(a.People),
                 Math.Round(a.Month.Credits), Math.Round(a.Month.Cost, 2), few ? null : Math.Round(each, 2), suggestion]);
         }
         CsvTable = t;

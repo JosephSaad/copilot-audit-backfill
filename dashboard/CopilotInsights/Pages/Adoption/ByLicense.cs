@@ -87,6 +87,7 @@ public sealed class ByLicenseModel(PageServices s) : InsightsPage(s)
         public int PromptCount { get; set; }
         public DateTime SessionStart { get; set; }
         public string App { get; set; } = "";
+        public int? AppKey { get; set; }
         public string? DisplayName { get; set; }
         public string UserPrincipalName { get; set; } = "";
     }
@@ -126,11 +127,11 @@ JOIN bi.DimUser AS du ON du.UserKey = x.UserKey;", Ctx.Args());
 
         /* Each person's interactions and days, and their use of each app at each point, are the nightly totals'
            (Ctx.PerPerson, Ctx.PerItemPoint): one row a person, or a person and app, instead of their days or the fact. */
-        var appsTask = Db.QueryAsync<(DateTime Bucket, string App, long N)>($@"
+        var appsTask = Db.QueryAsync<(DateTime Bucket, string App, long N, int? AppKey)>($@"
 WITH {pop},
 x AS (SELECT pt.Bucket, pt.Item AS AppKey, SUM(CAST(pt.Interactions AS BIGINT)) AS N FROM {Ctx.PerItemPoint('A')} AS pt JOIN p ON p.UserKey = pt.UserKey
       GROUP BY pt.Bucket, pt.Item)
-SELECT x.Bucket, COALESCE(vn.Name, a.App), SUM(x.N)
+SELECT x.Bucket, COALESCE(vn.Name, a.App), SUM(x.N), CASE WHEN MIN(a.AppKey) = MAX(a.AppKey) THEN CAST(MIN(a.AppKey) AS INT) END   -- the app's key, where the name is one app's
 FROM x JOIN bi.DimApp AS a ON a.AppKey = x.AppKey
 LEFT JOIN dash.ValueName AS vn ON vn.ColumnId = 2 AND vn.Value = a.App
 GROUP BY x.Bucket, COALESCE(vn.Name, a.App);", Ctx.Args());
@@ -193,7 +194,7 @@ s AS (SELECT fs.SessionKey, fs.SpanMinutes, fs.PromptCount, fs.SessionStart, fs.
       FROM {sessionTable} AS fs JOIN ps ON ps.UserKey = fs.UserKey
       WHERE fs.DateKey BETWEEN @k0 AND @k1 AND fs.SpanMinutes > 0),
 pageRows AS (SELECT x.* FROM s AS x {page})
-SELECT x.SpanMinutes, x.PromptCount, x.SessionStart, COALESCE(vn.Name, a.App) AS App, du.DisplayName, du.UserPrincipalName
+SELECT x.SpanMinutes, x.PromptCount, x.SessionStart, COALESCE(vn.Name, a.App) AS App, a.AppKey, du.DisplayName, du.UserPrincipalName
 FROM pageRows AS x JOIN bi.DimUser AS du ON du.UserKey = x.UserKey
 JOIN bi.DimApp AS a ON a.AppKey = x.AppKey LEFT JOIN dash.ValueName AS vn ON vn.ColumnId = 2 AND vn.Value = a.App
 ORDER BY {pg.OrderBy};", Ctx.Args(new { q = pg.Like }));
@@ -239,8 +240,14 @@ SELECT (SELECT MAX(EndedUtc) FROM dash.RefreshRun), @latest;", Ctx.Args());
         /* Apps: each one's share of the interactions. */
         var byApp = apps.GroupBy(a => a.App).Select(g => (App: g.Key, N: g.Sum(x => x.N))).OrderByDescending(a => a.N).ToList();
         var interactions = byApp.Sum(a => a.N);
+        /* An app's name opens App detail where the name is one app's at every point of the period: a name several apps
+           share (Copilot Chat, where an administrator named them so) has no one detail to open. */
+        var appKeys = apps.GroupBy(a => a.App).ToDictionary(g => g.Key, g => g.Select(x => x.AppKey).Distinct().ToList() is [{ } one] ? (int?)one : null);
+        string? AppHref(int? key) => key is null ? null : Open("/apps/detail", $"app={key}");
+        /* A person's bar opens their record, where the viewer may open it. */
+        string? PersonHref(string? upn) => PersonCell(upn, upn) is Link l ? l.Href : null;
         Panels.Add(new("Copilot use by app",
-            Chart.Bars(byApp.Select(a => new Bar(a.App, Ratio(a.N, interactions), Note: $"{a.N:#,0} interactions", Shown: Num(a.N))).ToList(), Fmt.Percent, "Share of interactions by app"),
+            Chart.Bars(byApp.Select(a => new Bar(a.App, Ratio(a.N, interactions), AppHref(appKeys.GetValueOrDefault(a.App)), Note: $"{a.N:#,0} interactions", Shown: Num(a.N))).ToList(), Fmt.Percent, "Share of interactions by app"),
             $"Each app's share of the {interactions:#,0} interactions of {licName.ToLowerInvariant()} people in the period, with the count beside it. " +
             "Copilot Chat counts the Microsoft 365 app, Copilot Chat itself, its search answers and Edge.", "half"));
 
@@ -259,10 +266,10 @@ SELECT (SELECT MAX(EndedUtc) FROM dash.RefreshRun), @latest;", Ctx.Args());
         static string Who(Person p) => p.DisplayName ?? p.UserPrincipalName;
         static string Days(int d) => d == 1 ? "1 day" : $"{d:#,0} days";
         Panels.Add(new($"Most active people: {licName}",
-            Chart.Bars(people.Where(p => p.Low == 0).Select(p => new Bar(Who(p), p.I, Note: $"{p.UserPrincipalName} · {p.Department}", Shown: Days(p.D))).ToList(), Fmt.Count, "Most interactions by person"),
+            Chart.Bars(people.Where(p => p.Low == 0).Select(p => new Bar(Who(p), p.I, PersonHref(p.UserPrincipalName), Note: $"{p.UserPrincipalName} · {p.Department}", Shown: Days(p.D))).ToList(), Fmt.Count, "Most interactions by person"),
             $"The {Top} people with the most interactions in the period, and the days they used Copilot.", "half"));
         Panels.Add(new($"Least active people: {licName}",
-            Chart.Bars(people.Where(p => p.Low == 1).Select(p => new Bar(Who(p), p.I, Note: $"{p.UserPrincipalName} · {p.Department}", Shown: Days(p.D))).ToList(), Fmt.Count, "Fewest interactions by person"),
+            Chart.Bars(people.Where(p => p.Low == 1).Select(p => new Bar(Who(p), p.I, PersonHref(p.UserPrincipalName), Note: $"{p.UserPrincipalName} · {p.Department}", Shown: Days(p.D))).ToList(), Fmt.Count, "Fewest interactions by person"),
             $"The {Top} people with the fewest interactions in the period, those with none first, by name. The Inactive people figure counts everyone with none.", "half"));
 
         /* Minutes: the span of each conversation, first prompt to last. */
@@ -271,7 +278,7 @@ SELECT (SELECT MAX(EndedUtc) FROM dash.RefreshRun), @latest;", Ctx.Args());
         static string Hours(decimal m) => $"{m / 60m:#,0.0} h";
         var topMinutes = minutes.Where(m => m.Kind == "u").OrderByDescending(m => m.Total).ToList();
         Panels.Add(new("Most minutes in conversations",
-            Chart.Bars(topMinutes.Select(m => new Bar(m.Name ?? m.Upn ?? "", (double)Math.Round(m.Total), Note: m.Upn, Shown: Hours(m.Total))).ToList(), Fmt.Count, "Most minutes by person"),
+            Chart.Bars(topMinutes.Select(m => new Bar(m.Name ?? m.Upn ?? "", (double)Math.Round(m.Total), PersonHref(m.Upn), Note: m.Upn, Shown: Hours(m.Total))).ToList(), Fmt.Count, "Most minutes by person"),
             $"The {Top} people whose conversations ran longest in the period, in minutes, with hours beside them. {minutesNote}", "half"));
 
         var sb = new StringBuilder("<div class=\"kpis\">");
@@ -279,13 +286,13 @@ SELECT (SELECT MAX(EndedUtc) FROM dash.RefreshRun), @latest;", Ctx.Args());
         {
             var g = minutes.FirstOrDefault(m => m.Kind == "g" && m.Key == i + 1);
             var avg = g is null || g.People == 0 ? (decimal?)null : g.Total / g.People;
-            sb.Append($"<div class=\"kpi\"><div class=\"klabel\">Average minutes used: {E(CardApps[i].Name)}</div>" +
+            sb.Append($"<div class=\"kpi\"><div class=\"klabel\">Average hours used: {E(CardApps[i].Name)}</div>" +
                       $"<div class=\"kvalue\">{(avg is null ? "—" : E(Hours(avg.Value)))}</div>" +
                       $"<div class=\"knote\">{(avg is null ? "nobody in the period" : $"{avg.Value:#,0} min a person · {g!.People:#,0} people")}</div></div>");
         }
         sb.Append("</div>");
         var byAppMinutes = minutes.Where(m => m.Kind == "a" && m.People > 0).OrderByDescending(m => m.Total / m.People).ToList();
-        var appBars = Chart.Bars(byAppMinutes.Select(m => new Bar(m.Name ?? "", (double)Math.Round(m.Total / m.People), Note: $"{m.People:#,0} people · {Math.Round(m.Total):#,0} minutes in all",
+        var appBars = Chart.Bars(byAppMinutes.Select(m => new Bar(m.Name ?? "", (double)Math.Round(m.Total / m.People), AppHref(m.Key), Note: $"{m.People:#,0} people · {Math.Round(m.Total):#,0} minutes in all",
             Shown: Hours(m.Total / m.People))).ToList(), Fmt.Count, "Average minutes a person by app");
         /* Drawn at a half panel's width, as _Report draws a chart that is a half panel's whole body. */
         sb.Append(Sized(appBars, 440));
@@ -302,9 +309,9 @@ SELECT (SELECT MAX(EndedUtc) FROM dash.RefreshRun), @latest;", Ctx.Args());
             Server = new(pg, Request, ["spent", "prompts", "app", "name", "upn", "started"], new HashSet<int> { 0, 1, 5 }),
         };
         foreach (var r in sessions)
-            t.Rows.Add([Math.Round(r.SpanMinutes, 1), r.PromptCount, r.App, r.DisplayName, r.UserPrincipalName, r.SessionStart]);
+            t.Rows.Add([Math.Round(r.SpanMinutes, 1), r.PromptCount, AppCell(r.App, r.AppKey), PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.SessionStart]);
         CsvTable = t;
-        Panels.Add(new("Conversations of more than one prompt", new HtmlString(pg.Controls(Request, SortLabels).Value + t.Render().Value),
+        Panels.Add(new("Conversations of more than one prompt", new HtmlString(pg.Controls(Request, SortLabels, Paging.PeopleHint).Value + t.Render().Value),
             $"Each conversation of more than one prompt in the period, with the app of its first prompt; times are in {DataZone}. {minutesNote} " +
             $"The download holds up to {ExportMax:#,0} conversations, in the order chosen.", "full", CsvUrl()));
 
@@ -319,7 +326,7 @@ SELECT (SELECT MAX(EndedUtc) FROM dash.RefreshRun), @latest;", Ctx.Args());
         foreach (var sr in series)
         {
             var v = sr.Values.Select(x => x ?? 0).ToList();
-            legend.Rows.Add([sr.Name, (long)v.DefaultIfEmpty(0).Min(), (long)v.DefaultIfEmpty(0).Max(), Math.Round(v.DefaultIfEmpty(0).Average(), 1)]);
+            legend.Rows.Add([AppCell(sr.Name, appKeys.GetValueOrDefault(sr.Name)), (long)v.DefaultIfEmpty(0).Min(), (long)v.DefaultIfEmpty(0).Max(), Math.Round(v.DefaultIfEmpty(0).Average(), 1)]);
         }
         Panels.Add(new("Interaction trends by app",
             new HtmlString(Sized(Chart.Line(Labels(), series, Fmt.Count, "Interactions by app over the period")) + legend.Render().Value),

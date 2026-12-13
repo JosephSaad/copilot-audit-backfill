@@ -36,6 +36,7 @@ public sealed class FadingModel(PageServices s) : InsightsPage(s)
         public string UserPrincipalName { get; set; } = "";
         public string? Department { get; set; }
         public string? ManagerName { get; set; }
+        public string? ManagerUpn { get; set; }
         public int PD { get; set; }
         public int RD { get; set; }
         public long PI { get; set; }
@@ -74,7 +75,7 @@ public sealed class FadingModel(PageServices s) : InsightsPage(s)
            GROUP BY ud.UserKey)";
         var rows = await Db.QueryAsync<Row>($@"
 WITH {activity},
-x AS (SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, a.PD, a.RD, a.PI, a.RI, a.RP, dl.[Date] AS LastUsed
+x AS (SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, du.ManagerUpn, a.PD, a.RD, a.PI, a.RI, a.RP, dl.[Date] AS LastUsed
       FROM a
       JOIN bi.FactLicensedDay AS ld ON ld.UserKey = a.UserKey AND ld.DateKey = @k1
       JOIN bi.DimUser AS du ON du.UserKey = a.UserKey
@@ -87,7 +88,9 @@ WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.D
 {pg.OrderAndPage()};", Ctx.Args(new { q = pg.Like, k90, k30, drop, minDays = MinDaysBefore }));
         pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
 
-        Kpis.Add(new("People with fading use", Num(pg.Total), $"days of use down {drop}% or more", pg.Total > 0 ? "warn" : null));
+        /* The figure is the list's own count, so it opens the list as it stands: the same fall chosen, and no link while a search narrows it. */
+        Kpis.Add(new("People with fading use", Num(pg.Total), $"days of use down {drop}% or more", pg.Total > 0 ? "warn" : null,
+            Href: pg.Total > 0 && pg.Search is null ? Ctx.Url(Request.Path, extra: $"drop={drop}") + "#p-people" : null));
         var price = decimal.TryParse(await S.Settings.StringAsync("LicenseMonthlyCost"), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var p) ? p : 30m;
         var cur = await S.Settings.StringAsync("LicenseCurrency") ?? "USD";
         Kpis.Add(new($"Their licenses a month ({cur})", Num((long)(pg.Total * price)), "what these licenses cost a month, at risk of going unused",
@@ -102,7 +105,7 @@ WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.D
             Server = new(pg, Request, ["name", "upn", "dept", "manager", "before", "days", "drop", "ibefore", "use", "premium", "recent"], new HashSet<int> { 4, 5, 7, 8, 9, 10 }),
         };
         foreach (var r in rows)
-            t.Rows.Add([r.DisplayName, r.UserPrincipalName, r.Department, r.ManagerName, Math.Round(r.PD / 2.0, 1), r.RD,
+            t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), Math.Round(r.PD / 2.0, 1), r.RD,
                         Pct(r.RD / (r.PD / 2.0) - 1), Math.Round(r.PI / 2.0), r.RI, r.RP, r.LastUsed?.Date]);
         CsvTable = t;
         var choices = string.Join(" · ", Drops.Select(x =>

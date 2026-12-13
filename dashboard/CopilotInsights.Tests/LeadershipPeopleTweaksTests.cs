@@ -323,7 +323,7 @@ public class LeadershipPeopleTweaksTests
         Assert.Contains("Headers = [\"When (UTC)\", \"App\", \"Agent\", \"Searched the web\"]", plain);
         foreach (var col in new[] { "Security signals", "Touched labeled content", "Resources read", "Record id", "signals", "labeled", "resources", "record" })
             Assert.DoesNotContain(col, plain);
-        Assert.Contains(": [r.CreatedUtc, r.App, r.Agent, r.UsedWebSearch ? \"Yes\" : \"\"]);", body);
+        Assert.Contains(": [r.CreatedUtc, AppCell(r.App, r.AppKey), AgentCell(r.Agent, r.AgentKey), r.UsedWebSearch ? \"Yes\" : \"\"]);", body);
         /* Person record as it was: its columns, its sorts. */
         Assert.Contains("Headers = [\"When (UTC)\", \"App\", \"Agent\", \"Searched the web\", \"Security signals\", \"Touched labeled content\", \"Resources read\", \"Record id\"]", body);
         Assert.Contains("[\"new\", \"app\", \"agent\", \"web\", \"signals\", \"labeled\", \"resources\", \"record\"]", body);
@@ -365,7 +365,7 @@ public class LeadershipPeopleTweaksTests
     [Fact]
     public void A_name_on_my_peoples_usage_opens_person_details_and_stays_text_in_the_CSV()
     {
-        Assert.Contains("protected virtual object? PersonCell(string? name, string upn) =>", Source("Pages", "Adhoc", "UserUsage.cs"));
+        Assert.Contains("protected new virtual object? PersonCell(string? name, string? upn) =>", Source("Pages", "Adhoc", "UserUsage.cs"));
         Assert.Contains("t.Rows.Add([PersonCell(r.Name, r.Upn), r.Upn,", Source("Pages", "Adhoc", "UserUsage.cs"));
         var mine = Source("Pages", "Leadership", "MyPeople.cs");
         Assert.Contains(": new Link(name ?? upn, Ctx.Url(PersonDetailsModel.PagePath, extra: \"upn=\" + Uri.EscapeDataString(upn) + OwnDatesQuery));", mine);

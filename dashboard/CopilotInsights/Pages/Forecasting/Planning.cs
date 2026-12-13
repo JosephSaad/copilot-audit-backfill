@@ -151,6 +151,7 @@ public sealed class WavesModel(PageServices s, OpsData ops) : InsightsPage(s)
         public string UserPrincipalName { get; set; } = "";
         public string? Department { get; set; }
         public string? ManagerName { get; set; }
+        public string? ManagerUpn { get; set; }
         public string? JobTitle { get; set; }
         public int D { get; set; }
         public int I { get; set; }
@@ -176,7 +177,7 @@ dept AS (SELECT ISNULL(NULLIF(du.Department, N''), N'(no department)') AS Dept, 
          FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")} LEFT JOIN lic ON lic.UserKey = du.UserKey LEFT JOIN a ON a.UserKey = du.UserKey
          WHERE du.AccountEnabled = 1
          GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no department)')),
-c AS (SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, du.JobTitle, ISNULL(a.D, 0) AS D, ISNULL(a.I, 0) AS I,
+c AS (SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, du.ManagerUpn, du.JobTitle, ISNULL(a.D, 0) AS D, ISNULL(a.I, 0) AS I,
              CASE WHEN dept.L >= @minGroup THEN 100.0 * dept.AL / dept.L END AS DeptAdoption,
              ROW_NUMBER() OVER (ORDER BY ISNULL(a.D, 0) DESC, CASE WHEN dept.L >= @minGroup THEN 1.0 * dept.AL / dept.L ELSE 0 END DESC, ISNULL(a.I, 0) DESC, du.UserPrincipalName) AS [Rank]
       FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")}
@@ -226,7 +227,7 @@ SELECT {select} FROM c {tail}";
             Server = new(pg, Request, ["rank", "rank", "name", "upn", "dept", "manager", "title", "days", "inter", "adoption"], new HashSet<int> { 7, 8, 9 }),
         };
         foreach (var r in rows)
-            t.Rows.Add([r.Rank, r.Wave, r.DisplayName, r.UserPrincipalName, r.Department, r.ManagerName, r.JobTitle, r.D, r.I, r.DeptAdoption is null ? null : $"{r.DeptAdoption:0}%"]);
+            t.Rows.Add([r.Rank, r.Wave, PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.ManagerName is null ? null : PersonCell(r.ManagerName, r.ManagerUpn), r.JobTitle, r.D, r.I, r.DeptAdoption is null ? null : $"{r.DeptAdoption:0}%"]);
         CsvTable = t;
         Panels.Add(new("People, in order", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["rank"] = "Order", ["name"] = "Name", ["dept"] = "Department" }).Value + t.Render().Value),
             "Department adoption: of the department's licensed people, the share who used Copilot in the last 30 days (shown for departments of at least the minimum group size).", "full", CsvUrl()));
@@ -321,9 +322,12 @@ FROM o GROUP BY Kind, Day, ExportedBy ORDER BY Day DESC, Kind;", Ctx.Args());
         Kpis.Add(new("New licenses in use", Pct(Ratio(given.Sum(b => b.UsedSince), given.Sum(b => b.LicensedNow))), "of the people licensed through an upgrade or wave export, the share who used Copilot since"));
 
         var t = new Table { Headers = ["Exported", "Action", "Exported by", "People", "Applied", "Share applied", "Used Copilot since", $"Cost change a month ({cur})"], Numeric = new HashSet<int> { 3, 4, 5, 6, 7 } };
+        /* Who exported, by name where the directory has them, opening their record; a sign-in it does not know stays as recorded. */
+        var exporter = await NamesAsync(batches.Select(b => b.ExportedBy));
+        object? ExportedBy(string by) => exporter(by) is { } name && !string.Equals(name, by.Trim(), StringComparison.OrdinalIgnoreCase) ? PersonCell(name, by.Trim()) : by;
         foreach (var b in batches)
             t.Rows.Add([b.Day, b.Kind switch { "upgrade" => "Upgrade", "revoke" => "Revoke unused", "leaver" => "Reclaim from disabled accounts", "nonhuman" => "Remove from non-human accounts", _ => "Rollout wave" },
-                b.ExportedBy, b.People, Done(b), Pct(Ratio(Done(b), b.People)), b.Kind is "upgrade" or "wave" ? b.UsedSince : null,
+                ExportedBy(b.ExportedBy), b.People, Done(b), Pct(Ratio(Done(b), b.People)), b.Kind is "upgrade" or "wave" ? b.UsedSince : null,
                 b.Kind is "upgrade" or "wave" ? Done(b) * price : -Done(b) * price]);
         Panels.Add(new("Exports", t.Render(), "Applied: for an upgrade or wave, the person holds a license today; for a revocation or reclaim, they no longer do. Cost change a month: the cost added (positive) or saved (negative) by what has been applied."));
 
@@ -339,9 +343,9 @@ FROM o WHERE ((o.Kind IN ('upgrade', 'wave') AND o.LicensedNow = 0) OR (o.Kind I
             Headers = ["Exported", "Action", "Name", "Sign-in", "Department"], EmptyText = "Every exported change has been applied.",
             Server = new(pg, Request, ["new", "kind", "name", "upn", "dept"], new HashSet<int> { 0 }),
         };
-        foreach (var r in pending) pt.Rows.Add([r.Day, r.Kind, r.DisplayName, r.Upn, r.Department]);
+        foreach (var r in pending) pt.Rows.Add([r.Day, r.Kind, r.DisplayName is null ? null : PersonCell(r.DisplayName, r.Upn), r.Upn, r.Department]);
         CsvTable = pt;
-        Panels.Add(new("Not applied yet", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["new"] = "Newest", ["name"] = "Name" }).Value + pt.Render().Value),
+        Panels.Add(new("Not applied yet", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["new"] = "Newest", ["name"] = "Name" }, Paging.PeopleHint).Value + pt.Render().Value),
             "License state is from the license tool's last nightly read.", "full", CsvUrl()));
     }
 }

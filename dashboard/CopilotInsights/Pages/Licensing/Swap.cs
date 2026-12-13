@@ -40,6 +40,7 @@ public sealed class SwapModel(PageServices s) : InsightsPage(s)
         public int? TakeDays { get; set; }
         public int? TakeInteractions { get; set; }
         public string? TakeManager { get; set; }
+        public string? TakeManagerUpn { get; set; }
     }
 
     sealed class Counts
@@ -59,7 +60,7 @@ g AS (SELECT {Within[within].Sql} AS Unit, du.UserKey, du.DisplayName, du.UserPr
       JOIN lic ON lic.UserKey = du.UserKey
       LEFT JOIN a ON a.UserKey = du.UserKey
       WHERE {ActionsModel.Kinds["revoke"].Where} AND ISNULL(du.AccountEnabled, 1) = 1),
-t AS (SELECT {Within[within].Sql} AS Unit, du.UserKey, du.DisplayName, du.UserPrincipalName, du.ManagerName, a.D, a.I,
+t AS (SELECT {Within[within].Sql} AS Unit, du.UserKey, du.DisplayName, du.UserPrincipalName, du.ManagerName, du.ManagerUpn, a.D, a.I,
              ROW_NUMBER() OVER (PARTITION BY {Within[within].Sql} ORDER BY a.D DESC, a.I DESC, du.UserPrincipalName) AS N
       FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")}
       LEFT JOIN lic ON lic.UserKey = du.UserKey
@@ -73,7 +74,7 @@ t AS (SELECT {Within[within].Sql} AS Unit, du.UserKey, du.DisplayName, du.UserPr
     async Task<List<Pair>> SidesAsync(string within, int k30) => await Db.QueryAsync<Pair>($@"
 {await SidesSqlAsync(within, k30)}
 SELECT COALESCE(g.Unit, t.Unit) AS Unit, g.DisplayName AS GiveName, g.UserPrincipalName AS GiveUpn, g.D AS GiveDays, dl.[Date] AS GiveLast, g.LicensedSinceUtc AS GiveSince,
-       t.DisplayName AS TakeName, t.UserPrincipalName AS TakeUpn, t.D AS TakeDays, t.I AS TakeInteractions, t.ManagerName AS TakeManager
+       t.DisplayName AS TakeName, t.UserPrincipalName AS TakeUpn, t.D AS TakeDays, t.I AS TakeInteractions, t.ManagerName AS TakeManager, t.ManagerUpn AS TakeManagerUpn
 FROM g FULL JOIN t ON t.Unit = g.Unit AND t.N = g.N
 OUTER APPLY ({(Ctx.Rollups
     ? "SELECT ua.LastActiveKey AS LastKey FROM dash.UserActivity AS ua WHERE g.UserKey IS NOT NULL AND t.UserKey IS NOT NULL AND ua.UserKey = g.UserKey"   // the last day of use, kept by the refresh
@@ -98,7 +99,9 @@ ORDER BY COALESCE(g.Unit, t.Unit), COALESCE(g.N, t.N);", Ctx.Args(new { k30 }), 
 
         var price = decimal.TryParse(await S.Settings.StringAsync("LicenseMonthlyCost"), NumberStyles.Number, CultureInfo.InvariantCulture, out var p) ? p : 30m;
         var cur = await S.Settings.StringAsync("LicenseCurrency") ?? "USD";
-        Kpis.Add(new("Swaps possible", Num(counts.Swaps), $"matched within: {Within[within].Label.ToLowerInvariant()}"));
+        /* Each swap is a row of the list below, for the same match. */
+        Kpis.Add(new("Swaps possible", Num(counts.Swaps), $"matched within: {Within[within].Label.ToLowerInvariant()}",
+            Href: counts.Swaps > 0 ? Ctx.Url(Request.Path, extra: $"within={within}") + "#p-pairs" : null));
         Kpis.Add(new($"Licenses not bought, a month ({cur})", Num((long)(counts.Swaps * price)), $"{counts.Swaps:#,0} licenses at {price:#,0.##} {cur} a month",
             Why: await WhyAsync($"Licenses with no Premium use handed to someone nearby who wants one ({counts.Swaps:#,0}) × the Copilot license price ({price:#,0.##} {cur}): licenses that need not be bought.", "LicenseMonthlyCost", "InactiveDays")));
         Kpis.Add(new("Licenses left with no taker", Num(counts.Idle - counts.Swaps), "no Premium use, and nobody nearby wants one: revoke them (Upgrade, train or revoke)"));
@@ -113,8 +116,8 @@ ORDER BY COALESCE(g.Unit, t.Unit), COALESCE(g.N, t.N);", Ctx.Args(new { k30 }), 
             EmptyText = "No license to take back and person wanting one share a unit: widen the match, or see Upgrade, train or revoke.",
         };
         foreach (var r in pairs)
-            t.Rows.Add([r.Unit, r.GiveName, r.GiveUpn, r.GiveSince?.Date, r.GiveDays, r.GiveLast is null ? "Never" : r.GiveLast.Value.Date,
-                        r.TakeName, r.TakeUpn, r.TakeManager, r.TakeDays, r.TakeInteractions]);
+            t.Rows.Add([r.Unit, PersonCell(r.GiveName, r.GiveUpn), r.GiveUpn, r.GiveSince?.Date, r.GiveDays, r.GiveLast is null ? "Never" : r.GiveLast.Value.Date,
+                        PersonCell(r.TakeName, r.TakeUpn), r.TakeUpn, PersonCell(r.TakeManager, r.TakeManagerUpn), r.TakeDays, r.TakeInteractions]);
         CsvTable = t;
 
         var choices = string.Join(" · ", Within.Select(kv =>

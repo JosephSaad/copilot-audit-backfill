@@ -94,9 +94,9 @@ WHERE {guest} AND (@q IS NULL OR du.DisplayName LIKE @q OR du.UserPrincipalName 
                 Headers = ["Name", "Sign-in", "Home organization", "Interactions", "Security signals", "Last used"], Numeric = new HashSet<int> { 3, 4 },
                 Server = new(pg, Request, ["name", "upn", "org", "most", "signals", "recent"], new HashSet<int> { 3, 4, 5 }),
             };
-            foreach (var r in people) pt.Rows.Add([r.Name, r.Upn, r.Domain, r.I, r.F, r.Last]);
+            foreach (var r in people) pt.Rows.Add([PersonCell(r.Name, r.Upn), r.Upn, r.Domain, r.I, r.F, r.Last]);
             CsvTable = pt;
-            Panels.Add(new("Guests using Copilot", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["most"] = "Most use", ["name"] = "Name" }).Value + pt.Render().Value),
+            Panels.Add(new("Guests using Copilot", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["most"] = "Most use", ["name"] = "Name" }, Paging.PeopleHint).Value + pt.Render().Value),
                 "Every guest with an interaction in the period, accounts since disabled or removed included. Shown to the Security role only.", "full", CsvUrl()));
         }
     }
@@ -173,6 +173,7 @@ namespace CopilotInsights.Pages.Compliance
             public string? Department { get; set; }
             public string? JobTitle { get; set; }
             public string? ManagerName { get; set; }
+            public string? ManagerUpn { get; set; }
             public string? CompanyName { get; set; }
             public string? Country { get; set; }
             public string? DirectoryStatus { get; set; }
@@ -186,6 +187,8 @@ namespace CopilotInsights.Pages.Compliance
             public DateTime CreatedUtc { get; set; }
             public string App { get; set; } = "";
             public string? Agent { get; set; }
+            public int? AppKey { get; set; }
+            public int? AgentKey { get; set; }
             public bool UsedWebSearch { get; set; }
             public bool JailbreakDetected { get; set; }
             public bool PromptInjectionDetected { get; set; }
@@ -216,12 +219,17 @@ FROM dash.PersonHistory AS h WHERE h.Upn = @upn ORDER BY h.ValidFrom DESC;", new
             var names = await NamesAsync(kept.Select(r => r.Manager));
             var t = new Table { Headers = ["From", "Until", "In the directory", "Account enabled", "Manager", "Department", "Job title"], Sortable = false };
             foreach (var r in kept)
-                t.Rows.Add([r.From, r.Until is { } until ? until : "Still so", r.In ? "Yes" : "No", r.Enabled is null ? null : r.Enabled.Value ? "Yes" : "No", names(r.Manager), r.Department, r.JobTitle]);
+                t.Rows.Add([r.From, r.Until is { } until ? until : "Still so", r.In ? "Yes" : "No", r.Enabled is null ? null : r.Enabled.Value ? "Yes" : "No", Named(names, r.Manager), r.Department, r.JobTitle]);
             return new("Directory history", new HtmlString($"<p class=\"sub\">{E(note)}</p>" + t.Render().Value),
                 "Each row is a stretch of days over which the directory held this person the same way, newest first. From: the first day the nightly comparison saw them so. " +
                 "Until: the day the next row starts; Still so for the row that holds today. In the directory: No from the day they were no longer in it, with the values last seen. " +
                 "A change first seen after days that were not compared happened somewhere in them. The figures on this page are not worked out from these rows. " + note, "full");
         }
+
+        /// <summary>A sign-in as the person's name, opening their record, where the directory has them; else the sign-in as it is.</summary>
+        object? Named(Func<string?, string?> names, string? signIn) =>
+            string.IsNullOrWhiteSpace(signIn) ? signIn
+            : names(signIn) is { } name && !string.Equals(name, signIn.Trim(), StringComparison.OrdinalIgnoreCase) ? PersonCell(name, signIn.Trim()) : signIn;
 
         protected override async Task BuildAsync()
         {
@@ -231,14 +239,14 @@ FROM dash.PersonHistory AS h WHERE h.Upn = @upn ORDER BY h.ValidFrom DESC;", new
 
             var query = WhoQuery(upn);
             var who = query is not { } q ? null : (await Db.QueryAsync<Who>($@"
-SELECT du.UserKey, du.UserPrincipalName, du.DisplayName, du.Department, du.JobTitle, du.ManagerName, du.CompanyName, du.Country, du.DirectoryStatus,
+SELECT du.UserKey, du.UserPrincipalName, du.DisplayName, du.Department, du.JobTitle, du.ManagerName, du.ManagerUpn, du.CompanyName, du.Country, du.DirectoryStatus,
        du.AccountEnabled, du.LicensedSinceUtc, du.FirstSeenUtc
 {q.FromWhere};", Ctx.Args(q.Args))).FirstOrDefault();
             if (who is null) { Notice = await NotFoundAsync(upn); return; }
 
             var d = new Table { Headers = ["Field", "Value"], Sortable = false };
             d.Rows.Add(["Name", who.DisplayName]); d.Rows.Add(["Sign-in", who.UserPrincipalName]); d.Rows.Add(["Department", who.Department]);
-            d.Rows.Add(["Job title", who.JobTitle]); d.Rows.Add(["Manager", who.ManagerName]); d.Rows.Add(["Company", who.CompanyName]); d.Rows.Add(["Country", who.Country]);
+            d.Rows.Add(["Job title", who.JobTitle]); d.Rows.Add(["Manager", who.ManagerName is null ? null : PersonCell(who.ManagerName, who.ManagerUpn)]); d.Rows.Add(["Company", who.CompanyName]); d.Rows.Add(["Country", who.Country]);
             d.Rows.Add(["In the directory", who.DirectoryStatus]); d.Rows.Add(["Account enabled", who.AccountEnabled is null ? null : who.AccountEnabled.Value ? "Yes" : "No"]);
             d.Rows.Add(["Licensed since", who.LicensedSinceUtc]); d.Rows.Add(["First seen in Copilot's records", who.FirstSeenUtc]);
             var lic = (await Db.QueryAsync<(string? Sku, string? Status, DateTime? Updated)>(
@@ -330,7 +338,8 @@ GROUP BY {bucketSql};", Keys());
             }
             var pg = new Paging(Request, sorts, "new");
             var recs = await Db.QueryAsync<Rec>($@"
-SELECT f.CreatedUtc, COALESCE(vn.Name, a.App) AS App, CASE WHEN ag.AgentSource = N'(no agent)' THEN NULL ELSE ag.AgentName END AS Agent, f.UsedWebSearch, f.JailbreakDetected, f.PromptInjectionDetected,
+SELECT f.CreatedUtc, COALESCE(vn.Name, a.App) AS App, CASE WHEN ag.AgentSource = N'(no agent)' THEN NULL ELSE ag.AgentName END AS Agent,
+       f.AppKey, CASE WHEN ag.AgentSource = N'(no agent)' THEN NULL ELSE f.AgentKey END AS AgentKey, f.UsedWebSearch, f.JailbreakDetected, f.PromptInjectionDetected,
        f.HasBlockedResource, f.HasSensitivityLabel, f.AccessedResourceCount, f.RecordId, COUNT(*) OVER () AS TotalRows
 FROM bi.FactInteraction AS f
 JOIN bi.DimApp AS a ON a.AppKey = f.AppKey
@@ -358,8 +367,8 @@ WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1
             {
                 var flags = string.Join(", ", new[] { r.JailbreakDetected ? "Jailbreak" : null, r.PromptInjectionDetected ? "Injection" : null, r.HasBlockedResource ? "Blocked" : null }.Where(x => x is not null));
                 t.Rows.Add(ComplianceItems
-                    ? [r.CreatedUtc, r.App, r.Agent, r.UsedWebSearch ? "Yes" : "", flags, r.HasSensitivityLabel ? "Yes" : "", r.AccessedResourceCount, r.RecordId]
-                    : [r.CreatedUtc, r.App, r.Agent, r.UsedWebSearch ? "Yes" : ""]);
+                    ? [r.CreatedUtc, AppCell(r.App, r.AppKey), AgentCell(r.Agent, r.AgentKey), r.UsedWebSearch ? "Yes" : "", flags, r.HasSensitivityLabel ? "Yes" : "", r.AccessedResourceCount, r.RecordId]
+                    : [r.CreatedUtc, AppCell(r.App, r.AppKey), AgentCell(r.Agent, r.AgentKey), r.UsedWebSearch ? "Yes" : ""]);
             }
             CsvTable = t;
             Panels.Add(new("Interactions", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["new"] = "Newest", ["old"] = "Oldest" }).Value + t.Render().Value),

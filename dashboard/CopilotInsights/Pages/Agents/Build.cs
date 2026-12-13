@@ -31,6 +31,8 @@ public sealed class BuildModel(PageServices s) : InsightsPage(s)
         /// <summary>The name the audit log gave the agent, where it gave one.</summary>
         public string? LogName { get; set; }
         public string? Owner { get; set; }
+        /// <summary>The agent's key in the audit log, where the log has the agent: its name opens Agent detail.</summary>
+        public int? AgentKey { get; set; }
     }
 
     protected override async Task BuildAsync()
@@ -71,7 +73,8 @@ SELECT e.BotSchemaName,
        MAX(CASE WHEN e.Action = 'Deleted' THEN e.EventUtc END) AS Deleted,
        COUNT(DISTINCT e.ActorUpn) AS Makers,
        (SELECT TOP (1) x.ActorUpn FROM e AS x WHERE x.BotSchemaName = e.BotSchemaName ORDER BY x.EventUtc DESC) AS LastMaker,
-       MAX(al.FriendlyName) AS FriendlyName, MAX(CASE WHEN ag.AgentName <> e.BotSchemaName THEN ag.AgentName END) AS LogName, MAX(COALESCE(da.Owner, al.Owner)) AS Owner
+       MAX(al.FriendlyName) AS FriendlyName, MAX(CASE WHEN ag.AgentName <> e.BotSchemaName THEN ag.AgentName END) AS LogName, MAX(COALESCE(da.Owner, al.Owner)) AS Owner,
+       CASE WHEN MIN(ag.AgentKey) = MAX(ag.AgentKey) THEN MIN(ag.AgentKey) END AS AgentKey
 FROM e
 /* A Copilot Studio agent's id ends in its schema name (Copilot.Studio.<environment>-<schema name>). It was found by
    its name, which was the schema name until 2.4.11 named agents as the audit log does; then the alias and owner
@@ -85,9 +88,14 @@ GROUP BY e.BotSchemaName
 ORDER BY MAX(e.EventUtc) DESC;", Ctx.Args());
         /* What administrators did to agents in the Microsoft 365 admin center (CopilotAgentManagement records):
            blocked, unblocked, deployed, removed, deleted or changed an agent, or changed the tenant's agent settings. */
-        var admin = await Db.QueryAsync<(DateTime At, string Action, string? Agent, string? ActorUpn)>(@"
-SELECT TOP (200) e.EventUtc, e.Action, COALESCE(e.ComponentName, e.BotSchemaName, NULLIF(e.BotId, N'')), e.ActorUpn
+        var admin = await Db.QueryAsync<(DateTime At, string Action, string? Agent, string? ActorUpn, int? AgentKey)>(@"
+SELECT TOP (200) e.EventUtc, e.Action, COALESCE(e.ComponentName, e.BotSchemaName, NULLIF(e.BotId, N'')), e.ActorUpn, k.AgentKey
 FROM bi.FactAgentEvent AS e
+/* The agent's key, for the link to Agent detail: found as the lifecycle list below finds it, one agent or none. */
+OUTER APPLY (SELECT CASE WHEN MIN(ag.AgentKey) = MAX(ag.AgentKey) THEN MIN(ag.AgentKey) END AS AgentKey
+             FROM bi.DimAgent AS ag
+             WHERE ag.AgentId = e.BotSchemaName
+                OR (ag.AgentSource = N'Copilot Studio' AND RIGHT(ag.AgentId, LEN(e.BotSchemaName) + 1) = N'-' + e.BotSchemaName)) AS k
 WHERE e.DateKey BETWEEN @k0 AND @k1 AND e.Action IN ('Blocked', 'Unblocked', 'Deployed', 'Removed', 'AdminDeleted', 'AdminUpdated', 'Settings')
 ORDER BY e.EventUtc DESC;", Ctx.Args());
         if (admin.Count > 0)
@@ -104,7 +112,8 @@ WHERE e.DateKey BETWEEN @k0 AND @k1 AND e.Action IN ('Blocked', 'Unblocked', 'De
             var at = new Table { Headers = byShown ? ["When", "Action", "Agent", "By"] : ["When", "Action", "Agent"], EmptyText = "None in the period." };
             var byName = byShown ? await NamesAsync(admin.Select(a => a.ActorUpn)) : null;
             foreach (var a in admin)
-                at.Rows.Add(byShown ? [When(a.At), Said(a.Action), a.Agent ?? "(the tenant)", byName!(a.ActorUpn)] : [When(a.At), Said(a.Action), a.Agent ?? "(the tenant)"]);
+                at.Rows.Add(byShown ? [When(a.At), Said(a.Action), AgentCell(a.Agent ?? "(the tenant)", a.AgentKey), PersonCell(byName!(a.ActorUpn), a.ActorUpn)]
+                                    : [When(a.At), Said(a.Action), AgentCell(a.Agent ?? "(the tenant)", a.AgentKey)]);
             Panels.Add(new("What administrators did to agents", at.Render(),
                 "From the Microsoft 365 admin center's own audit records (CopilotAgentManagement): agents blocked, unblocked, deployed to people, removed, deleted or changed, and the tenant's agent settings changed. The organization's, whatever team is chosen; the last 200 in the period." +
                 (byShown ? "" : " Who did it is shown to the Agents role, with the whole organization in view."), "full"));
@@ -119,13 +128,15 @@ WHERE e.DateKey BETWEEN @k0 AND @k1 AND e.Action IN ('Blocked', 'Unblocked', 'De
             Numeric = new HashSet<int> { 4, 5, 6, 8 },
             EmptyText = "No authoring records yet.",
         };
-        var ownerName = await NamesAsync(life.Select(l => l.Owner));   // Owners by name
+        var ownerName = await NamesAsync(life.Select(l => l.Owner).Concat(named ? life.Select(l => l.LastMaker) : []));   // Owners and makers by name
         foreach (var l in life)
         {
-            var name = (l.FriendlyName ?? l.LogName) is { } shown ? $"{shown} ({l.BotSchemaName})" : l.BotSchemaName;
+            var name = AgentCell((l.FriendlyName ?? l.LogName) is { } shown ? $"{shown} ({l.BotSchemaName})" : l.BotSchemaName, l.AgentKey);
+            /* The owner opens their agents for those who may open another owner's; in privacy mode the name stays as it was, with no link. */
+            var owner = PrivacyMode ? ownerName(l.Owner) : OwnerCell(ownerName(l.Owner), l.Owner);
             t.Rows.Add(named
-                ? [name, l.Created, l.FirstPublished, l.LastPublished, l.Publishes, l.Shares, l.Changes, l.Deleted, l.Makers, l.LastMaker, ownerName(l.Owner)]
-                : [name, l.Created, l.FirstPublished, l.LastPublished, l.Publishes, l.Shares, l.Changes, l.Deleted, l.Makers, ownerName(l.Owner)]);
+                ? [name, l.Created, l.FirstPublished, l.LastPublished, l.Publishes, l.Shares, l.Changes, l.Deleted, l.Makers, PersonCell(ownerName(l.LastMaker), l.LastMaker), owner]
+                : [name, l.Created, l.FirstPublished, l.LastPublished, l.Publishes, l.Shares, l.Changes, l.Deleted, l.Makers, owner]);
         }
         CsvTable = t;
         Panels.Add(new("Every agent's lifecycle", t.Render(),

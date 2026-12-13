@@ -103,14 +103,11 @@ FROM dash.AgentInventory AS i;", Ctx.Args())).Where(i => i.Owned || i.AgentKey i
         /* 3.4.0: each agent's Copilot Credits a month, as Agents costing credits estimates it (kept), and each owner
            opening their My agents, for those who may open another owner's. */
         var credits = (await creditsTask).Agents.GroupBy(a => a.AgentKey).ToDictionary(g => g.Key, g => g.First().Month.Credits);
-        var mineUrl = Viewer.OrgWide || Viewer.AnyAdmin ? Open("/agents/mine") : null;
-        object? OwnerCell(string? owner) => PrivacyMode || owner is null ? null
-            : mineUrl is null ? ownerName(owner) : new Link(ownerName(owner) ?? owner, Ctx.Url("/agents/mine", extra: "owner=" + Uri.EscapeDataString(owner)));
         /* Shared as Agent inventory counts it: viewers or editors, and nothing said where the workbook does not record them. */
         var shared = book ? (await Db.QueryAsync<(string Id, bool? Shared)>($"SELECT i.InventoryAgentId, CAST({Workbook.SharedSql} AS BIT) FROM dash.AgentInventory AS i;")).ToDictionary(x => x.Id, x => x.Shared, StringComparer.OrdinalIgnoreCase) : [];
         foreach (var r in rows.OrderByDescending(r => r.People))
         {
-            var cells = new List<object?> { new Link(r.AgentName + (isNew(r) ? " (new)" : ""), Ctx.Url("/agents/detail", extra: $"agent={r.AgentKey}")), r.AgentSource, OwnerCell(r.Owner) };
+            var cells = new List<object?> { AgentCell(r.AgentName + (isNew(r) ? " (new)" : ""), r.AgentKey), r.AgentSource, PrivacyMode ? null : OwnerCell(ownerName(r.Owner), r.Owner) };
             /* The workbook lists Copilot Studio agents: one of those it does not list was deleted, or is not in it yet. */
             if (book) cells.AddRange([Workbook.SharedText(r.InventoryAgentId is { } inWorkbook ? shared.GetValueOrDefault(inWorkbook) : null),
                                       r.InventoryAgentId is not null ? "Yes" : r.AgentSource == "Copilot Studio" ? "No: deleted, or not listed" : "No"]);
@@ -213,8 +210,8 @@ FROM {Ctx.PerItem('G')} AS u {Ctx.Scope("u.UserKey")}
 JOIN bi.DimUser AS du ON du.UserKey = u.UserKey
 WHERE u.Item = @agent
 GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no department)');", args),
-            Db.QueryAsync<(string App, long N)>($@"
-SELECT COALESCE(vn.Name, a.App), COUNT_BIG(*) FROM bi.FactInteraction AS f {Ctx.Scope("f.UserKey")} JOIN bi.DimApp AS a ON a.AppKey = f.AppKey
+            Db.QueryAsync<(string App, long N, int AppKey)>($@"
+SELECT COALESCE(vn.Name, a.App), COUNT_BIG(*), MIN(a.AppKey) FROM bi.FactInteraction AS f {Ctx.Scope("f.UserKey")} JOIN bi.DimApp AS a ON a.AppKey = f.AppKey
 LEFT JOIN dash.ValueName AS vn ON vn.ColumnId = 2 AND vn.Value = a.App
 WHERE f.AgentKey = @agent AND f.DateKey BETWEEN @k0 AND @k1 GROUP BY a.App, vn.Name;", args));
         var tot = totals.Single();
@@ -237,9 +234,9 @@ WHERE f.AgentKey = @agent AND f.DateKey BETWEEN @k0 AND @k1 GROUP BY a.App, vn.N
            everyone who used the agent, one or two people. */
         var shownDepts = FoldSmall(depts, d => d.People, small => ("Smaller departments", small.Sum(x => x.People), small.Sum(x => x.N)), out _)
             .Where(d => d.People >= Ctx.MinGroupSize).ToList();
-        Panels.Add(new("By department", Chart.Bars(shownDepts.OrderByDescending(d => d.People).Take(15).Select(d => new Bar(d.Dept, d.People, Note: $"{d.N:#,0} interactions")).ToList(), Fmt.Count, "People by department"),
+        Panels.Add(new("By department", Chart.Bars(shownDepts.OrderByDescending(d => d.People).Take(15).Select(d => new Bar(d.Dept, d.People, (DepartmentCell(d.Dept) as Link)?.Href, $"{d.N:#,0} interactions")).ToList(), Fmt.Count, "People by department"),
             $"People who used it. Departments where fewer than {Ctx.MinGroupSize} people used it are combined.", "half"));
-        Panels.Add(new("Where it is used", Chart.Bars(apps.OrderByDescending(a => a.N).Select(a => new Bar(a.App, a.N)).ToList(), Fmt.Count, "Agent interactions by app"), "Interactions with this agent in each app in the period.", "half"));
+        Panels.Add(new("Where it is used", Chart.Bars(apps.OrderByDescending(a => a.N).Select(a => new Bar(a.App, a.N, Open("/apps/detail", $"app={a.AppKey}"))).ToList(), Fmt.Count, "Agent interactions by app"), "Interactions with this agent in each app in the period.", "half"));
 
         if (await Workbook.HasAsync(Db)
             && await Db.ScalarAsync<string?>("SELECT InventoryAgentId FROM dash.Agent WHERE AgentKey = @key;", new { key }) is { } bookId)
