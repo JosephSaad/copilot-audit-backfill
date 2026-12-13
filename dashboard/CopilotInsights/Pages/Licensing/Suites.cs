@@ -149,7 +149,7 @@ public sealed class SuitesModel(PageServices s, SuiteData suites) : InsightsPage
             Server = new(pg, Request, ["name", "upn", "dept", "suite", "copilot", null, "move", null, "saving", null, null]),
         };
         foreach (var r in page)
-            t.Rows.Add([r.Name, r.Upn, r.Department, r.Holder.Suite.Name, r.Holder.CopilotDays,
+            t.Rows.Add([PersonCell(r.Name, r.Upn), r.Upn, r.Department, r.Holder.Suite.Name, r.Holder.CopilotDays,
                 r.Holder.UsesPowerBi is null ? "Not loaded" : r.Holder.UsesPowerBi.Value ? "Used" : "Not used",
                 /* Listing the add-on copies: what dropping the copy saves, which is what the figure above sums. */
                 copy == "addon" ? "Remove the add-on" : SuiteRules.Label(r.Fit.Move), copy == "addon" ? "" : r.Fit.To,

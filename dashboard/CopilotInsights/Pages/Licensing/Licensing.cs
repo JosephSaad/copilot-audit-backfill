@@ -169,6 +169,7 @@ public sealed class UnusedModel(PageServices s) : InsightsPage(s)
         public string UserPrincipalName { get; set; } = "";
         public string? Department { get; set; }
         public string? ManagerName { get; set; }
+        public string? ManagerUpn { get; set; }
         public string? CopilotSku { get; set; }
         public DateTime? LicensedSinceUtc { get; set; }
         public DateTime? LastUsed { get; set; }
@@ -181,7 +182,7 @@ public sealed class UnusedModel(PageServices s) : InsightsPage(s)
         var pg = new Paging(Request, Sorts, "idle");
         var grace = Math.Clamp(await S.Settings.IntAsync("DisabledGraceDays", OpsData.DefaultGraceDays), 0, 365);
         var rows = await Db.QueryAsync<Row>($@"
-SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, du.CopilotSku, du.LicensedSinceUtc,
+SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, du.ManagerUpn, du.CopilotSku, du.LicensedSinceUtc,
        dl.[Date] AS LastUsed, COUNT(*) OVER () AS TotalRows
 FROM bi.FactLicensedDay AS ld {Ctx.Scope("ld.UserKey")}
 JOIN bi.DimUser AS du ON du.UserKey = ld.UserKey
@@ -207,10 +208,12 @@ WHERE ld.DateKey = @k1 AND (x.LastKey IS NULL OR x.LastKey < @idleKey)
         };
         var names = await SkuNames.LoadAsync(Db);
         foreach (var r in rows)
-            t.Rows.Add([r.DisplayName, r.UserPrincipalName, r.Department, r.ManagerName, names.Name(r.CopilotSku), r.LicensedSinceUtc?.Date,
+            t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), names.Name(r.CopilotSku), r.LicensedSinceUtc?.Date,
                         r.LastUsed is null ? "Never" : r.LastUsed.Value.Date, r.LastUsed is null ? null : (Ctx.End - r.LastUsed.Value.Date).Days]);
         CsvTable = t;
-        Kpis.Add(new($"Unused for {idleDays} days or more", Num(pg.Total), $"licenses held for at least {idleDays} days, so new ones are not counted", pg.Total > 0 ? "crit" : null));
+        /* The figure is the list's own count, so it opens the list as it stands: the same days chosen, and no link while a search narrows it. */
+        Kpis.Add(new($"Unused for {idleDays} days or more", Num(pg.Total), $"licenses held for at least {idleDays} days, so new ones are not counted", pg.Total > 0 ? "crit" : null,
+            Href: pg.Total > 0 && pg.Search is null ? Ctx.Url(Request.Path, extra: $"idle={idleDays}") + "#p-people" : null));
         var choices = string.Join(" · ", new[] { 7, 14, 30, 60, 90 }.Select(d =>
             $"<a href=\"{System.Net.WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: $"idle={d}"))}\"{(d == idleDays ? " class=\"on\"" : "")}>{d} days</a>"));
         Panels.Add(new("People", new HtmlString($"<p class=\"sub\">Not used for: {choices}</p>" + await ProtectedNoteAsync() + pg.Controls(Request, SortLabels).Value + t.Render().Value),
@@ -230,6 +233,7 @@ public sealed class DemandModel(PageServices s, Metrics m) : InsightsPage(s)
         public string UserPrincipalName { get; set; } = "";
         public string? Department { get; set; }
         public string? ManagerName { get; set; }
+        public string? ManagerUpn { get; set; }
         public int ActiveDays { get; set; }
         public int Interactions { get; set; }
         public int TotalRows { get; set; }
@@ -276,7 +280,10 @@ JOIN bi.DimLicenseType AS l ON l.LicenseTypeKey = g.Item
 GROUP BY l.LicenseType;", Ctx.Args()));
         var users = depts.Sum(d => d.Users);
         var heavy = depts.Sum(d => d.Heavy);
-        Kpis.Add(new("Unlicensed Copilot Chat users", Num(users), $"accounts enabled today with no Copilot license held on {Ctx.End:d MMM yyyy}, that used Copilot in the period with none of that use under a license"));
+        /* The named list below is for the Licensing role only, and never in privacy mode: the figure opens it where it is shown, and it lists these people. */
+        var named = Viewer.Has(Roles.Licensing) && !PrivacyMode;
+        Kpis.Add(new("Unlicensed Copilot Chat users", Num(users), $"accounts enabled today with no Copilot license held on {Ctx.End:d MMM yyyy}, that used Copilot in the period with none of that use under a license",
+            Href: named && users > 0 ? Ctx.Url(Request.Path) + "#p-people" : null));
         Kpis.Add(new("Heavy users without a license", Num(heavy), $"used Copilot on {Heavy} or more of the last 30 days (the HeavyDays setting), whatever period is chosen: the strongest candidates, the same people as the Upgrade list"));
         Kpis.Add(new("People without a license", Num(depts.Sum(d => d.People)), $"accounts enabled today in {Here} with no Copilot license held on {Ctx.End:d MMM yyyy}, whether they used Copilot or not: the same people Rollout waves lists"));
 
@@ -293,11 +300,11 @@ GROUP BY l.LicenseType;", Ctx.Args()));
             Chart.Bars(recorded.OrderByDescending(r => r.N).Select(r => new Bar(r.LicenseType, r.People, Note: $"{r.N:#,0} interactions", Slot: r.LicenseType == "Premium" ? 1 : 2)).ToList(), Fmt.Count, "People by recorded license type"),
             "People with an enabled account, by the license type Copilot wrote into each of their interaction records: Premium for a Microsoft 365 Copilot license, Starter for Copilot Chat. This is Copilot's view at the moment of use, and can differ from the license history. A person who used both appears under each. The interaction counts on hover include disabled and departed accounts.", "half"));
 
-        if (!Viewer.Has(Roles.Licensing) || PrivacyMode) return;   // the named list is for the Licensing role only, and never in privacy mode
+        if (!named) return;   // the named list is for the Licensing role only, and never in privacy mode
         var pg = new Paging(Request, Sorts, "days");
         var rows = await Db.QueryAsync<Row>($@"
 WITH {Unlicensed}
-SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, a.D AS ActiveDays, a.I AS Interactions, COUNT(*) OVER () AS TotalRows
+SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, du.ManagerUpn, a.D AS ActiveDays, a.I AS Interactions, COUNT(*) OVER () AS TotalRows
 FROM a JOIN bi.DimUser AS du ON du.UserKey = a.UserKey {Ctx.Scope("a.UserKey")}
 WHERE NOT EXISTS (SELECT 1 FROM bi.FactLicensedDay AS hl WHERE hl.UserKey = du.UserKey AND hl.DateKey = @k1) AND du.AccountEnabled = 1
   AND (@q IS NULL OR du.DisplayName LIKE @q OR du.UserPrincipalName LIKE @q OR du.Department LIKE @q)
@@ -308,9 +315,9 @@ WHERE NOT EXISTS (SELECT 1 FROM bi.FactLicensedDay AS hl WHERE hl.UserKey = du.U
             Headers = ["Name", "Sign-in", "Department", "Manager", "Days active", "Interactions"], Numeric = new HashSet<int> { 4, 5 },
             Server = new(pg, Request, ["name", "upn", "dept", "manager", "days", "use"], new HashSet<int> { 4, 5 }),
         };
-        foreach (var r in rows) t.Rows.Add([r.DisplayName, r.UserPrincipalName, r.Department, r.ManagerName, r.ActiveDays, r.Interactions]);
+        foreach (var r in rows) t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), r.ActiveDays, r.Interactions]);
         CsvTable = t;
-        Panels.Add(new("People without a license using Copilot Chat", new HtmlString(pg.Controls(Request, SortLabels).Value + t.Render().Value), null, "full", CsvUrl()));
+        Panels.Add(new("People without a license using Copilot Chat", new HtmlString(pg.Controls(Request, SortLabels).Value + t.Render().Value), null, "full", CsvUrl()) { Id = "p-people" });
     }
 
     int Heavy => Ctx.HeavyDays;

@@ -165,7 +165,7 @@ public sealed class ChargebackModel(PageServices s, Metrics metrics) : InsightsP
             Numeric = new HashSet<int> { 1, 2, 3, 4, 5, 6, 7 },
         };
         foreach (var r in rows.OrderByDescending(r => r.Licensed))
-            t.Rows.Add([r.Name, r.People, r.Licensed, r.Licensed * price, r.ActiveLicensed, r.Licensed - r.ActiveLicensed, (r.Licensed - r.ActiveLicensed) * price,
+            t.Rows.Add([by == "Department" ? DepartmentCell(r.Name) : r.Name, r.People, r.Licensed, r.Licensed * price, r.ActiveLicensed, r.Licensed - r.ActiveLicensed, (r.Licensed - r.ActiveLicensed) * price,
                         r.ActiveLicensed > 0 ? Math.Round(r.Licensed * price / r.ActiveLicensed, 2) : null]);
         CsvTable = t;
         Panels.Add(new("Unused spend by group", Chart.Bars(rows.Where(r => r.Licensed > r.ActiveLicensed).OrderByDescending(r => r.Licensed - r.ActiveLicensed).Take(15)
@@ -215,7 +215,7 @@ public sealed class LeaversModel(PageServices s, OpsData ops) : InsightsPage(s)
             Headers = ["Name", "Sign-in", "Department", "Manager", "Why", "Licensed since", "Last used", "Reclaimable from"], EmptyText = "No licenses on disabled accounts.",
             Server = new(pg, Request, ["name", "upn", "dept", "manager", "why", "since", "recent", "recent"], new HashSet<int> { 6 }),
         };
-        foreach (var r in rows) t.Rows.Add([r.DisplayName, r.UserPrincipalName, r.Department, r.ManagerName, r.Reason, r.LicensedSinceUtc?.Date, r.LastUsed, r.InGrace ? r.GraceEnds : "Now"]);
+        foreach (var r in rows) t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.ManagerName, r.Reason, r.LicensedSinceUtc?.Date, r.LastUsed, r.InGrace ? r.GraceEnds : "Now"]);
         CsvTable = t;
         /* The files are for the part of the organization shown: built from the bare address, they carried no org=,
            so a division's five accounts on the page became the whole organization's twenty-seven in the file and the record. */
