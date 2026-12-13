@@ -364,6 +364,8 @@ a.kvalue.klink .kgo { font-size: 18px; color: var(--accent); font-weight: 600; }
 .kpi.good a.kvalue.klink { color: var(--good); }
 /* Where a reader of this report most often goes next, above the previous and next reports. */
 .seealso { margin-top: 22px; }
+/* A card whose note stays under the figure prints it once: the icon's printed copy is left out. */
+.kpi:has(.knote) .klabel .print-note { display: none; }
 .seealso h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 8px; }
 .seealso-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .seealso a { display: block; min-width: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 10px 14px;

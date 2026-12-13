@@ -131,7 +131,7 @@ WHERE (@q IS NULL OR Name LIKE @q OR Upn LIKE @q OR Department LIKE @q)
                         r.Licensed ? "Yes" : "No", r.Interactions, r.ChatInteractions, r.PremiumInteractions, r.Sessions, r.MultiTurnSessions, r.ActiveDays,
                         Day(r.FirstKey), Day(r.LastKey)]);
         CsvTable = t;
-        Panels.Add(new($"Each person: {scope.Label}", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["n"] = "Most interactions", ["name"] = "Name", ["last"] = "Last used" }).Value + t.Render().Value),
+        Panels.Add(new($"Each person: {scope.Label}", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["n"] = "Most interactions", ["name"] = "Name", ["last"] = "Last used" }, Paging.PeopleHint).Value + t.Render().Value),
             $"Use {Scope.Dates}, from each person's daily totals (the reporting time zone's days). Copilot Chat interactions are those in Copilot Chat's apps; premium interactions are those made with a Microsoft 365 Copilot license that needed it. " +
             "The two overlap and are not parts of Interactions, so they need not add up to it: Copilot Chat in work mode with a license counts in both, " +
             "and Copilot Studio agents or Copilot in the apps on days without a license in neither. " +

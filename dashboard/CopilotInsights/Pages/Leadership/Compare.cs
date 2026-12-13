@@ -113,7 +113,10 @@ public sealed class CompareModel(PageServices s, Metrics m) : InsightsPage(s)
             foreach (var n in names)
             {
                 double? sa = Ratio(appsA.GetValueOrDefault(n), totalA), sb = Ratio(appsB.GetValueOrDefault(n), totalB);
-                apps.Rows.Add([AppCell(n, keysA.GetValueOrDefault(n) ?? keysB.GetValueOrDefault(n)), sa is null ? null : Pct(sa), sb is null ? null : Pct(sb), sa is null || sb is null ? null : Points(sa.Value - sb.Value)]);
+                /* A name several apps share on either side is not one app: no link. */
+                var inA = keysA.TryGetValue(n, out var ka); var inB = keysB.TryGetValue(n, out var kb);
+                var appKey = (inA && ka is null) || (inB && kb is null) || (inA && inB && ka != kb) ? null : ka ?? kb;
+                apps.Rows.Add([AppCell(n, appKey), sa is null ? null : Pct(sa), sb is null ? null : Pct(sb), sa is null || sb is null ? null : Points(sa.Value - sb.Value)]);
             }
             Panels.Add(new("Where each team uses Copilot", apps.Render(),
                 "Each app's share of the team's interactions in the period: the eight busiest apps of the two teams together. Difference is in percentage points, the first team against the second."));

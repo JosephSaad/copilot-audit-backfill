@@ -139,7 +139,7 @@ public class UsabilityLicensingTests
     [InlineData("Fading.cs", "Href: pg.Total > 0 && pg.Search is null ? Ctx.Url(Request.Path, extra: $\"drop={drop}\") + \"#p-people\" : null));")]
     [InlineData("PayAsYouGo.cs", "Href: candidates > 0 ? Ctx.Url(Request.Path, extra: $\"max={max}\") + \"#p-people\" : null));")]
     [InlineData("Swap.cs", "Href: counts.Swaps > 0 ? Ctx.Url(Request.Path, extra: $\"within={within}\") + \"#p-pairs\" : null));")]
-    [InlineData("Overlap.cs", "Href: people > 0 ? Ctx.Url(Request.Path) + \"#p-people\" : null));")]
+    [InlineData("Overlap.cs", "Href: people > 0 && pg.Search is null ? Ctx.Url(Request.Path) + \"#p-people\" : null));")]
     [InlineData("CreditUse.cs", "Href: billed.Count > 0 ? Ctx.Url(Request.Path) + \"#p-people\" : null));")]
     [InlineData("LicenseForCredits.cs", "Href: rows.Count > 0 ? Ctx.Url(Request.Path, extra: AllShown ? \"show=all\" : \"show=cheaper\") + \"#p-people\" : null));")]
     [InlineData("NonPerson.cs", "string? Listed(string key, int n) => n > 0 ? Ctx.Url(Request.Path, extra: $\"why={key}\") + \"#\" + AccountsId : null;")]

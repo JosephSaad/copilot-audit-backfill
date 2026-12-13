@@ -136,7 +136,7 @@ SELECT x.UserPrincipalName, x.DisplayName, x.Reason, x.ConfirmedBy, x.ConfirmedU
                 $"<div class=\"sub\">Remove every one ({c.Any:#,0}): {LicenseActions.Button(Ctx, Request.Path, "handler=bulk", Token(), TenantQuery, "Entra bulk remove members file")} · " +
                 $"{LicenseActions.Button(Ctx, Request.Path, "handler=script", Token(), TenantQuery, "PowerShell script")}, recorded for License action outcomes.</div>";
             Panels.Add(new(type is null ? "Accounts" : $"Employee type: {type}",
-                new HtmlString($"<p class=\"sub\">Show: {tabs}</p>" + exports + pg.Controls(Request, SortLabels).Value + t.Render().Value),
+                new HtmlString($"<p class=\"sub\">Show: {tabs}</p>" + exports + pg.Controls(Request, SortLabels, Paging.PeopleHint).Value + t.Render().Value),
                 "Enabled accounts still in the directory that hold a Copilot license today and match a rule set in Admin › Reference data. Guest: an #EXT# sign-in, or Entra's user type. " +
                 "Name reads like an account: a sign-in such as svc-, service, admin, test-, noreply, shared, room- or support, a display name such as \"shared mailbox\", or a pattern of your own. " +
                 "Outside the org chart: no manager and not under the top of the organization. Employee type and group: the types and AD groups your administrators listed. " +

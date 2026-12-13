@@ -44,9 +44,15 @@ Under the title, the line that begins **Showing** says whose figures are on the 
 
 **Sort.** Select a column's heading to sort by it; select it again to turn the order around.
 
-**Search.** A long list of people has a search box above it. Type part of a name, a sign-in name or a department and select **Search**. A **Sort** box beside it chooses the order.
+**Search.** A long list has a search box above it, which says what it searches: a list of people by part of a name, a sign-in name or a department; any other list by its own text. Type and select **Search**. A **Sort** box beside it chooses the order. Choosing another filter above the list (a segment, a reason, a view) keeps your search and your order.
 
 **Pages.** Long lists are shown 50 rows at a time. The line under the list says which rows you are looking at and has **‹ Previous** and **Next ›**.
+
+## Open the details behind a name
+
+**A name in a list is a link** where you may open the page behind it: a person's name opens their record, a manager's name the manager's, an agent its detail page, an app its page, a department the Departments report on that department, and an agent's owner the agents they own. A bar in a chart that stands for one of these opens the same page. The sign-in name beside a person stays plain text. A name shown as plain text is one whose page you have no access to; see [Ask for access](#ask-for-access).
+
+**See also.** At the foot of every report, **See also** lists the reports most often opened next, each with one line on what it answers. Under it, **Previous** and **Next** move through the section.
 
 ## Download or export a list as CSV
 

@@ -40,7 +40,10 @@ public class UsabilitySharedTests
     public void The_search_box_says_what_it_searches_and_the_sort_choice_has_a_name()
     {
         var paging = Source("Infrastructure", "Paging.cs");
-        Assert.Contains("var hint = people ? \"Search name, sign-in or department\" : \"Search this list\";", paging);
+        Assert.Contains("var hint = searches ?? (people ? PeopleHint : \"Search this list\");", paging);
+        /* A list of people whose sorts do not say so names what it searches itself. */
+        foreach (var file in new[] { Source("Pages", "Licensing", "Ranking.cs"), Source("Pages", "Licensing", "NonPerson.cs"), Source("Pages", "Adhoc", "UserUsage.cs"), Source("Pages", "Adoption", "ByLicense.cs") })
+            Assert.Contains(", Paging.PeopleHint)", file);
         Assert.Contains("aria-label=\\\"Sort the list by\\\"", paging);
     }
 

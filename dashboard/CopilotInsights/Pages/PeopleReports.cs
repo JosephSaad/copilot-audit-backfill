@@ -96,7 +96,7 @@ WHERE {guest} AND (@q IS NULL OR du.DisplayName LIKE @q OR du.UserPrincipalName 
             };
             foreach (var r in people) pt.Rows.Add([PersonCell(r.Name, r.Upn), r.Upn, r.Domain, r.I, r.F, r.Last]);
             CsvTable = pt;
-            Panels.Add(new("Guests using Copilot", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["most"] = "Most use", ["name"] = "Name" }).Value + pt.Render().Value),
+            Panels.Add(new("Guests using Copilot", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["most"] = "Most use", ["name"] = "Name" }, Paging.PeopleHint).Value + pt.Render().Value),
                 "Every guest with an interaction in the period, accounts since disabled or removed included. Shown to the Security role only.", "full", CsvUrl()));
         }
     }

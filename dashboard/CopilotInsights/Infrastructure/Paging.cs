@@ -118,7 +118,10 @@ public sealed class Paging
     }
 
     /// <summary>Search box and sort choice, keeping the other query values. The page links are under the list (Nav).</summary>
-    public HtmlString Controls(HttpRequest request, IReadOnlyDictionary<string, string> sortLabels)
+    /// <summary>What the search box of a list of people says.</summary>
+    public const string PeopleHint = "Search name, sign-in or department";
+
+    public HtmlString Controls(HttpRequest request, IReadOnlyDictionary<string, string> sortLabels, string? searches = null)
     {
         var hidden = string.Concat(request.Query.Where(kv => kv.Key is not ("p" or "q" or "s" or "handler"))
             .Select(kv => $"<input type=\"hidden\" name=\"{WebUtility.HtmlEncode(kv.Key)}\" value=\"{WebUtility.HtmlEncode(kv.Value)}\"/>"));
@@ -130,7 +133,7 @@ public sealed class Paging
         /* The box says what it searches: a list of people by name, sign-in or department (it sorts by one of them);
            any other list (agents, sites, seats) by its own text. */
         var people = sortLabels.Keys.Any(k => k is "dept" or "department" or "upn" or "manager") || sortLabels.Values.Any(v => v is "Department" or "Sign-in" or "Manager");
-        var hint = people ? "Search name, sign-in or department" : "Search this list";
+        var hint = searches ?? (people ? PeopleHint : "Search this list");
         return new($"<form class=\"pager\" method=\"get\">{hidden}" +
                    $"<input type=\"search\" name=\"q\" value=\"{WebUtility.HtmlEncode(Search ?? "")}\" placeholder=\"{hint}\" aria-label=\"{hint}\"/>" +
                    $"<select name=\"s\" aria-label=\"Sort the list by\" title=\"Sort the list by\" data-autosubmit>{sorts}</select><button class=\"btn\" type=\"submit\">Search</button></form>");

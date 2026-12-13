@@ -345,7 +345,7 @@ FROM o WHERE ((o.Kind IN ('upgrade', 'wave') AND o.LicensedNow = 0) OR (o.Kind I
         };
         foreach (var r in pending) pt.Rows.Add([r.Day, r.Kind, r.DisplayName is null ? null : PersonCell(r.DisplayName, r.Upn), r.Upn, r.Department]);
         CsvTable = pt;
-        Panels.Add(new("Not applied yet", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["new"] = "Newest", ["name"] = "Name" }).Value + pt.Render().Value),
+        Panels.Add(new("Not applied yet", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["new"] = "Newest", ["name"] = "Name" }, Paging.PeopleHint).Value + pt.Render().Value),
             "License state is from the license tool's last nightly read.", "full", CsvUrl()));
     }
 }

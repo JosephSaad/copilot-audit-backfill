@@ -172,10 +172,12 @@ FROM x
         var began = $"History begins on {firstKept:d MMM yyyy}, the first day the dashboard kept the directory; nothing before it can be read back.";
         /* The days said as they are counted, so the words never contradict the period above them: where history starts
            inside the period, or after it, they say so; where the directory was compared after the period's last day, they say that too. */
-        var nothingYet = NothingToCompare(to, firstKept);
+        var nothingYet = NothingToCompare(lastCompared, firstKept);
         var days = DaysSaid(Ctx.Start, Ctx.End, from, to, firstKept);
         if (nothingYet)
             Notice = $"History starts on {firstKept:d MMM yyyy}, the first day the dashboard kept the directory. There is no earlier day to compare it with yet, so no change can be shown: the first can appear after the next nightly comparison.";
+        else if (firstKept.Date > Ctx.End.Date)
+            Notice = $"History starts on {firstKept:d MMM yyyy}, the first day the dashboard kept the directory, which is after the period chosen: no day of the period is covered.";
         else if (firstKept.Date > Ctx.Start.Date)
             Notice = $"History starts on {firstKept:d MMM yyyy}, the first day the dashboard kept the directory, so only the days from then are covered, not the whole period chosen.";
         var seen = "A change is counted on the day the nightly comparison first saw it: after days that were not compared, it happened somewhere in them.";

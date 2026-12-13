@@ -4,6 +4,79 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.18] - 2026-12-13
+
+A usability release: names in a list open their details, every report ends with the reports most often opened next,
+and several small things that made the pages feel clunky are gone. No figure changes and nobody's access changes.
+
+**Install over 3.9.17 or 3.9.16.** No database step of its own. Build and deploy the dashboard to every web server
+(docs\BUILD-FROM-SOURCE.md), or apply the change bundle with Split-ChangeBundle.ps1 and build. A server still on
+3.9.16 takes 3.9.17's database step first (`Install-CopilotAudit.ps1 -Dashboard` on the job server, with the nightly
+task disabled), as that release's entry says; the bundle from 3.9.16 holds both releases. Then run
+`tools\Test-CopilotUpgrade.ps1`, and open Admin > Health > Web servers to see every web server on 3.9.18. The site's
+start-up file and its project file are not in this release. No script the nightly run calls changed.
+
+### Added
+
+- **Names open their details.** In more than sixty lists, a person's name opens their Person record, a manager's name
+  opens the manager's, an agent opens Agent detail, an app opens App detail, a department opens Departments on that
+  department, an agent's owner opens their agents, and an AI resource opens its page. The sign-in stays beside the name
+  as plain text. A link is drawn only where you may open the page it leads to, so a list looks the same as before to
+  someone who may not; privacy mode hides the same names it hid before. The CSV download holds the text, not the link.
+  Lists that showed a raw sign-in for who changed, confirmed, exported or owns something now show the person's name
+  where the directory has it.
+- **Bars open their details too.** On nineteen charts a bar for an app, an agent, a department or a person opens that
+  one's page.
+- **Twenty more headline figures open the list they count**, each showing the same number: among them Unused and
+  Fading on their own lists, the four reasons on Copilot on non-human accounts, the six counts on Agent checks, Swaps
+  possible, People with an overlap, and Seats on the GitHub overview.
+- **See also, at the foot of every report:** two to four other reports a reader most often opens next, each with one
+  line on what it answers, above *Previous* and *Next*. Only reports in your own menu are listed.
+
+### Changed
+
+- **The search box says what it searches.** A list of people says *Search name, sign-in or department* as before; any
+  other list (agents, sites, seats) says *Search this list*. The sort choice beside it is named for screen readers.
+- **A filter chip keeps your search and your sort.** Choosing another segment, reason or view above a list no longer
+  clears the search typed and the order chosen.
+- **Every headline figure has its information icon.** A card whose only note was a short figure had none; it now has
+  one, unless *How it is worked out* already explains the figure.
+- **An empty list says *Nothing to list here*,** where it said *Nobody here* under a list of agents, sites or prices.
+- **Directory changes says when there is no day to compare yet.** On the first day of kept history the page showed a
+  period above an empty list; it now says history starts that day and each count says *no day to compare yet*. The
+  dates it prints are the first day kept and the latest day compared where they differ from the period chosen.
+- **Usage by license** labels its cards *Average hours used*; they showed hours under a label that said minutes.
+- **Help text names a setting as Admin shows it** (Admin > Targets and assumptions, *Heavy user* and *Unused after*),
+  not by its internal key, and no longer names a database table.
+
+### Fixed
+
+- **The figures on Directory changes opened the page without moving to the list:** their link named a part of the page
+  that did not exist.
+- **Some links to an agent, an app or an AI resource were drawn for people who could not open the page behind them.**
+  They are now drawn only where the page opens.
+
+### Known limits
+
+- **A link is drawn by whether you may open the page, not by whether the person is in your part of the organization.**
+  A manager or leader above your scope, or someone with no Copilot records, still shows as a link; their record then
+  says there is nothing to show.
+- **A person the directory has no display name for** now shows their sign-in in the Name column, on the page and in
+  the CSV, where the cell was empty. The list still sorts and searches them as having no name.
+- **Lists that recorded only a sign-in** (who changed, confirmed or exported something, a financial owner, the last
+  maker of an agent) now show the name alone where the directory has it; the sign-in is on the person's record.
+- **Some names are still plain text:** license names (there is no page for one license), policies and labels in a
+  cell that lists several, an agent called by another where only its name was recorded, hand-typed owners on the
+  onboarding tracker, and two agents or apps that share one name in a chart grouped by name.
+- **Headline figures with no list of the same number stay unlinked**, among them the Pool's counts, License changes'
+  assigned and removed, Heavy users on Demand, and most figures on the agent and security summaries.
+- **A filter chip keeps the search and the sort through the page's script.** With scripts turned off it drops them, as
+  before.
+- **Not in this release, from the same review of the pages:** help on each column heading, splitting the three longest
+  pages into a report and a register, and new names for the vaguer menu entries. Old addresses of merged pages are
+  unchanged.
+- **Checked on the demo database only** (2,317 people). The lists gained a key column each and no new query; none was
+  timed at 160 million interactions.
 ## [3.9.17] - 2026-12-13
 
 One definition for each word the pages count by, which release each web server is running, a helper that upgrades the

@@ -92,6 +92,7 @@ public static class WhatsNew
 
     public static readonly IReadOnlyList<Item> Items =
     [
+        new("Names in a list open their details", "/licensing/unused", null, "A person, a manager, an agent, an app or a department named in a list is a link to its own page, and every report ends with See also: the reports most often opened next."),
         new("Directory changes: joined, left, moved", "/licensing/directory-changes", null, "Who joined, left, was disabled or changed manager, department or job title in the period, and whether they still hold a Copilot license."),
         new("Which version each web server runs", "/admin/health", null, "Admin, Health, Web servers: every web server's release as it last reported itself, so one missed in an upgrade shows."),
         new("Find a report finds views", "/agents/inventory", "show=unshared", "Type \"not shared\", \"idle\" or \"take back\" in Find a report: views inside a page are now listed under it, such as Agents not shared."),

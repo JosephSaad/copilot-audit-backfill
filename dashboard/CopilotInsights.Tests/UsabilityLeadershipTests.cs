@@ -146,7 +146,7 @@ public class UsabilityLeadershipTests
         Assert.Contains("CAST(MIN(ag.AgentKey) AS INT) AS AgentKey", mix);
         Assert.Contains("THEN g.UserKey END), CAST(NULL AS INT)\nFROM g JOIN #ag AS ag ON ag.AgentKey = g.Item AND ag.Keys > 1", mix);
 
-        Assert.Contains("apps.Rows.Add([AppCell(n, keysA.GetValueOrDefault(n) ?? keysB.GetValueOrDefault(n)),", Source("Pages", "Leadership", "Compare.cs"));
+        Assert.Contains("apps.Rows.Add([AppCell(n, appKey),", Source("Pages", "Leadership", "Compare.cs"));
     }
 
     [Fact]

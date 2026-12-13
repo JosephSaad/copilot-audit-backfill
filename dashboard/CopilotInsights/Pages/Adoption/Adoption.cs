@@ -276,6 +276,9 @@ GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no department)');", Ctx.Args());
         /* One department, or every one (the default). The departments offered are those shown, smaller ones combined. */
         var (dept, picker) = DepartmentFilter(shown.Select(r => r.Department));
         Panels.Add(new("Choose a department", picker));
+        /* A department asked for by a link from another list, but not offered here: say so, and show them all. */
+        if (dept is null && Request.Query["dept"].ToString() is { Length: > 0 and <= 200 } asked)
+            Notice ??= $"{asked} is not shown on its own here: it is combined with the smaller departments, or has no enabled accounts among the people you can see. Every department is listed.";
         if (dept is not null) shown = shown.Where(r => r.Department == dept).ToList();
         /* In the chart and the table, every name but the combined smaller ones, until one is chosen. */
         string? Pick(Row r) => dept is null && r.Department != "Smaller departments" ? Only(r) : null;

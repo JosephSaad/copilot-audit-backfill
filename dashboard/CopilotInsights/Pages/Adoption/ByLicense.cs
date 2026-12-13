@@ -311,7 +311,7 @@ SELECT (SELECT MAX(EndedUtc) FROM dash.RefreshRun), @latest;", Ctx.Args());
         foreach (var r in sessions)
             t.Rows.Add([Math.Round(r.SpanMinutes, 1), r.PromptCount, AppCell(r.App, r.AppKey), PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.SessionStart]);
         CsvTable = t;
-        Panels.Add(new("Conversations of more than one prompt", new HtmlString(pg.Controls(Request, SortLabels).Value + t.Render().Value),
+        Panels.Add(new("Conversations of more than one prompt", new HtmlString(pg.Controls(Request, SortLabels, Paging.PeopleHint).Value + t.Render().Value),
             $"Each conversation of more than one prompt in the period, with the app of its first prompt; times are in {DataZone}. {minutesNote} " +
             $"The download holds up to {ExportMax:#,0} conversations, in the order chosen.", "full", CsvUrl()));
 
