@@ -4,6 +4,88 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.16] - 2026-12-12
+
+The directory's changes are kept from now on, views inside a report are found by search, a script checks an upgrade,
+and the agent tables say "shared" one way.
+
+**Install over 3.9.15:** the database gains two tables and a column, so disable the nightly task, run
+`Install-CopilotAudit.ps1 -Dashboard` on the job server first, then build and deploy the dashboard
+(docs\BUILD-FROM-SOURCE.md), or apply the change bundle from 3.9.3 with Split-ChangeBundle.ps1, run the installer and
+build. Then run `tools\Test-CopilotUpgrade.ps1` to confirm it all landed. No grant, role or setting changes, and no
+scheduled task changes. The job server gains `tools\Test-CopilotUpgrade.ps1` and `tools\upgrade-check.psd1`; no script
+the nightly run calls changed. A server on any release from 3.9.3 installs it the same way.
+
+### Added
+
+- **The directory as it was.** Until now each night's load replaced the org chart and account status, and only today's
+  were kept. The dashboard refresh now compares the directory with what it last saw and keeps every change in two new
+  tables: `dash.PersonHistory` (a row for each stretch of days over which a person's manager, department, title,
+  account status and the rest stayed the same, and a row from the day someone is gone) and `dash.DirectoryDay` (each
+  day's count of people added, changed and left). It starts with the first refresh after the upgrade. **No report reads
+  it yet:** every page shows today's organization, as before.
+- **Find a report finds the views inside a page.** Typing *not shared* lists **Agent inventory › Agents not shared**;
+  the same for the other views of Agent inventory, Agent registry, Agent sharing by month, Foundry deployments, GitHub
+  Copilot seats and Upgrade, train or revoke. A view is listed under its report and opens the report set to it. The
+  words can be typed in any order.
+- **What's new** on the start page: a line that opens the latest additions to the reports the viewer can open, each
+  with a link. It never lists a report the viewer cannot open.
+- **A check to run after each upgrade:** `tools\Test-CopilotUpgrade.ps1`. Read-only. It confirms the release's files are
+  in the source folder, its tables, views, columns and procedures are in the Copilot database, and the built dashboard
+  is this release's; each line says OK or MISSING and it exits 1 when one is missing. The upgrade guide runs it.
+- **`IsSharedWithAnyone`** on `dash.AgentInventory` and the view `dash.Agent`: shared as the dashboard's pages mean it.
+  1 when at least one person or group can view or edit the agent, 0 when nobody can, NULL when the workbook leaves the
+  sharing out. docs\SCHEMA.md and docs\REPORTING-REFERENCE.md set the two columns side by side.
+
+### Changed
+
+- **`IsShared` is unchanged**, in its values and its meaning (viewers only; 0 where not recorded). A report built on it
+  gives the figures it gave before. The two columns differ only for agents shared with editors and no viewers, and
+  agents whose sharing is not recorded.
+- Find a report counts *matches*, since a match may now be a view.
+
+### Fixed
+
+- **A save on Admin > Access asked Active Directory inside the open change**, up to six times, when *Grants to groups
+  only* was on: a slow or unreachable domain controller held the access tables locked for as long as it took. It now
+  asks once, when the save begins and before anything is written. With the rule off, as installed, AD was never asked
+  and is not now.
+
+### Measured, not changed
+
+- **Content signals at full size.** Security > Content signals timed on the stress database (160.6 million
+  interactions, 279.5 million resources read, two years, 8 cores): its three queries together took 0.3 to 0.9 s for
+  30 and 90 days and 2.7 to 2.9 s for 365 days across the whole company; 0.3 to 1.1 s for a team of 37,231; 0.1 to
+  0.4 s for a team of 584. First and repeat runs were alike. Nothing was optimized: it is inside the bar the other
+  pages are held to.
+- **Directory history at 210,000 people:** 5.5 s for the first run (the baseline), 1.4 s on a night with no change,
+  1.6 s on a night with 2,000 changes, 500 leavers and 300 joiners; 98 MB for the baseline.
+
+### Known limits
+
+- **The directory history has no page and no report yet,** and starts on the day of the upgrade: nothing earlier can be
+  brought back. A change is dated the day the refresh first saw it, in the reporting time zone; after nights with no
+  refresh, the change happened somewhere in the gap (`dash.DirectoryDay` has no row for those days).
+- A directory load that comes in short but inside the delete guard (a domain not read, say) is kept as it was seen:
+  the missing people show as gone that day and as added when they are back.
+- It keeps what `audit.UserDirectory` holds for each sign-in name. Someone whose sign-in name changes shows as one
+  person leaving and another joining. The management chain above the direct manager is not kept: it follows from each
+  manager's own rows.
+- Find a report finds the views listed in `NavViews.cs`: the named views of six pages. A filter typed into a page (a
+  department, an owner) is not a view and is not found.
+- What's new is a list written at each release, not built from the changelog.
+- The four views of Agent sharing by month open the page's "nothing to compare yet" note until two months are kept.
+- With *Grants to groups only* on, every Access save for a DOMAIN\name asks AD once, also one that only removes or
+  narrows (before, only a save that gave something new did). The Profiles tab still asks AD for each holder while it
+  saves; it was not changed.
+- On Copilot Seat Management pages the menu still lists a view an administrator turned off in Reports shown; the view
+  itself stays off and opens the whole list.
+- The upgrade check was run on this PC against a built dashboard and a test database, not on the client's servers, and
+  not against a site installed in IIS. It reads the dashboard's dll for a text; it does not open the site.
+- Content signals was timed as SQL on the stress database, with the hints the dashboard adds, not through the page in
+  a browser at that size, and on 8 cores at MAXDOP 8 rather than the 6 the client's server uses.
+- The single AD lookup was tested with the rule on against a stand-in for AD; no domain controller was made slow.
+
 ## [3.9.15] - 2026-12-12
 
 Agents ranked by use, shared and not shared, and each month's sharing kept so its effect can be measured; a weekly

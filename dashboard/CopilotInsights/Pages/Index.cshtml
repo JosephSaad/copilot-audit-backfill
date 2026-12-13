@@ -4,7 +4,7 @@
 <div class="page-head">
     <div class="eyebrow">AI use, cost and control</div>
     <h1>AI Insights</h1>
-    <p class="intro">Choose an area to see its reports, or type a report's name in <i>Find a report</i> on the left.</p>
+    <p class="intro">Choose an area to see its reports, or type the name of a report, or of a view inside one, in <i>Find a report</i> on the left.</p>
 </div>
 
 @if (Model.Denied is null)
@@ -51,6 +51,20 @@
     /* The menu's sections as the menu has them: the Workbench's sections (Copilot Seat Management) are areas like the
        others, each with its card, and Admin is its few entries. */
     var groups = (await SiteMenu.ForAsync(Model.HttpContext, Model)).Groups.ToList();
+    @* What's new: the reports and views added lately that this person may open, folded to one line. *@
+    var fresh = WhatsNew.For(groups, Model.HiddenReports);
+    @if (fresh.Count > 0)
+    {
+        <details class="notice whatsnew">
+            <summary><b>What's new.</b> @(fresh.Count == 1 ? "1 new report or view" : $"{fresh.Count} new reports and views") you can open. <span class="more">Show</span></summary>
+            <ul>
+                @foreach (var (item, href) in fresh)
+                {
+                    <li><a href="@href">@item.Title</a> <span>@item.What</span></li>
+                }
+            </ul>
+        </details>
+    }
     @* Money found: saved to date and the high-confidence savings found a month, each opening Costs and savings, which
        shows the same figure. Only for those the page is for, and only once the ledger holds something. *@
     @if (Model.Ledger is { Any: true } led && groups.Any(g => g.Pages.Any(p => p.Path == "/leadership/costs")))

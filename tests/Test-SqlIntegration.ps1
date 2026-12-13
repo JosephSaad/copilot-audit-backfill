@@ -2874,6 +2874,136 @@ Assert-That ([int] $oc.BossC -eq 2 -and [int] $oc.UnderCeo -eq 5 -and [int] $oc.
     "the closure holds each (manager, person under them) pair once with its distance, and the self-managed top has only themselves above ($($oc.UnderCeo), $($oc.AboveCeo))"
 Assert-That ([int] $oc.LoopPairs -eq 4) "a manager loop ends: each of the two is under the other, once ($($oc.LoopPairs) pairs)"
 
+# The directory as it was: the refresh keeps every change to audit.UserDirectory in dash.PersonHistory, and each
+# day's count in dash.DirectoryDay. A day is moved back in the test by moving what is kept one day earlier.
+$dh = { (Invoke-SqlText -As Table -Sql @"
+DECLARE @today DATE = (SELECT MAX([Day]) FROM dash.DirectoryDay);
+SELECT (SELECT COUNT(*) FROM dash.PersonHistory) AS Kept,
+       (SELECT COUNT(*) FROM dash.PersonHistory WHERE ValidTo IS NULL) AS StillOpen,
+       (SELECT COUNT(*) FROM dash.PersonHistory WHERE ValidTo IS NULL AND InDirectory = 1) AS InNow,
+       (SELECT COUNT(*) FROM (SELECT Upn FROM dash.PersonHistory WHERE ValidTo IS NULL GROUP BY Upn HAVING COUNT(*) > 1) AS x) AS TwiceOpen,
+       (SELECT COUNT(*) FROM dash.PersonHistory AS h WHERE h.ValidTo IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dash.PersonHistory AS n WHERE n.Upn = h.Upn AND n.ValidFrom = h.ValidTo)) AS Gaps,
+       (SELECT COUNT(*) FROM dash.PersonHistory WHERE ValidTo <= ValidFrom) AS Empty,
+       (SELECT COUNT(*) FROM dash.DirectoryDay) AS Days,
+       (SELECT CONCAT(People, '/', Enabled, '/', Added, '/', Changed, '/', [Left]) FROM dash.DirectoryDay WHERE [Day] = @today) AS Today;
+"@).Rows[0] }
+$dhNextDay = 'UPDATE dash.PersonHistory SET ValidFrom = DATEADD(DAY, -1, ValidFrom), ValidTo = DATEADD(DAY, -1, ValidTo); UPDATE dash.DirectoryDay SET [Day] = DATEADD(DAY, -1, [Day]);'
+$dhOf = { param([string] $Upn) @((Invoke-SqlText -As Table -Sql "SELECT CONCAT(CASE WHEN InDirectory = 1 THEN 'in' ELSE 'out' END, ':', ISNULL(ManagerUpn, N'-'), ':', ISNULL(Department, N'-'), ':', ISNULL(CAST(AccountEnabled AS INT), -1), ':', CASE WHEN ValidTo IS NULL THEN 'open' ELSE 'ended' END) AS R FROM dash.PersonHistory WHERE Upn = N'$Upn' ORDER BY ValidFrom;").Rows | ForEach-Object { $_.R }) -join ' > ' }
+
+$d0 = & $dh
+Assert-That ([int] $d0.Kept -eq 8 -and [int] $d0.StillOpen -eq 8 -and [int] $d0.Days -eq 1 -and "$($d0.Today)" -eq '8/8/8/0/0') `
+    "the first refresh keeps the directory as the baseline, and a second on the same day adds nothing ($($d0.Kept) rows, day $($d0.Today))"
+
+# The next day: one person moves to another manager, one account is disabled, one person leaves and one joins.
+Invoke-SqlText -Sql @"
+$dhNextDay
+UPDATE audit.UserDirectory SET ManagerUPN = N'boss@contoso.com', ManagerName = N'The Boss' WHERE UserPrincipalName = N'c@contoso.com';
+UPDATE audit.UserDirectory SET AccountEnabled = 0 WHERE UserPrincipalName = N'a@contoso.com';
+SELECT * INTO #gone FROM audit.UserDirectory WHERE UserPrincipalName = N'b@contoso.com';
+DROP TABLE IF EXISTS dbo.ItDirectoryGone; SELECT * INTO dbo.ItDirectoryGone FROM #gone;
+DELETE FROM audit.UserDirectory WHERE UserPrincipalName = N'b@contoso.com';
+INSERT INTO audit.UserDirectory (UserPrincipalName, FullName, Department, EmployeeType, IsManager, AccountEnabled, ManagerUPN, ManagerName, OrgDepth)
+VALUES (N'd@contoso.com', N'User D', N'Sales', N'EMPLOYEE', 0, 1, N'ceo@contoso.com', N'The CEO', 1);
+EXEC dash.usp_RefreshDashboard;
+"@
+$d1 = & $dh
+Assert-That ([int] $d1.Kept -eq 12 -and [int] $d1.InNow -eq 8 -and "$($d1.Today)" -eq '8/7/1/2/1' -and [int] $d1.Days -eq 2) `
+    "the next day's refresh keeps each change: one joined, two changed, one left ($($d1.Kept) rows, day $($d1.Today))"
+Assert-That ((& $dhOf 'c@contoso.com') -eq 'in:a@contoso.com:Finance:1:ended > in:boss@contoso.com:Finance:1:open') "a new manager ends the row and starts another ($(& $dhOf 'c@contoso.com'))"
+Assert-That ((& $dhOf 'a@contoso.com') -eq 'in:boss@contoso.com:Finance:1:ended > in:boss@contoso.com:Finance:0:open') "so does a disabled account ($(& $dhOf 'a@contoso.com'))"
+Assert-That ((& $dhOf 'b@contoso.com') -eq 'in:ceo@contoso.com:Sales:1:ended > out:ceo@contoso.com:Sales:1:open') "someone gone gets a row that says so and keeps what was last seen ($(& $dhOf 'b@contoso.com'))"
+Assert-That ([int] $d1.TwiceOpen -eq 0 -and [int] $d1.Gaps -eq 0 -and [int] $d1.Empty -eq 0) "each person has one open row, and each row that ended is followed by the next ($($d1.TwiceOpen), $($d1.Gaps), $($d1.Empty))"
+$asOf = (Invoke-SqlText -As Table -Sql @"
+DECLARE @today DATE = (SELECT MAX([Day]) FROM dash.DirectoryDay), @before DATE = (SELECT MIN([Day]) FROM dash.DirectoryDay);
+SELECT (SELECT COUNT(*) FROM dash.PersonHistory WHERE ValidFrom <= @before AND (ValidTo IS NULL OR ValidTo > @before) AND InDirectory = 1) AS Before,
+       (SELECT ManagerUpn FROM dash.PersonHistory WHERE Upn = N'c@contoso.com' AND ValidFrom <= @before AND (ValidTo IS NULL OR ValidTo > @before)) AS ManagerBefore,
+       (SELECT COUNT(*) FROM dash.PersonHistory WHERE ValidFrom <= @today AND (ValidTo IS NULL OR ValidTo > @today) AND InDirectory = 1) AS Today,
+       (SELECT ManagerUpn FROM dash.PersonHistory WHERE Upn = N'c@contoso.com' AND ValidFrom <= @today AND (ValidTo IS NULL OR ValidTo > @today)) AS ManagerToday,
+       (SELECT COUNT(*) FROM dash.PersonHistory WHERE ValidFrom <= DATEADD(DAY, -1, @before) AND (ValidTo IS NULL OR ValidTo > DATEADD(DAY, -1, @before))) AS Earlier;
+"@).Rows[0]
+Assert-That ([int] $asOf.Before -eq 8 -and "$($asOf.ManagerBefore)" -eq 'a@contoso.com' -and [int] $asOf.Today -eq 8 -and "$($asOf.ManagerToday)" -eq 'boss@contoso.com' -and [int] $asOf.Earlier -eq 0) `
+    "the directory on a day reads back as it was that day, and a day before the first has nobody ($($asOf.ManagerBefore) then $($asOf.ManagerToday))"
+
+# The same day again: nothing new is kept, and the day's count stays.
+Invoke-SqlText -Sql 'EXEC dash.usp_RefreshDashboard;'
+$d2 = & $dh
+Assert-That ([int] $d2.Kept -eq 12 -and "$($d2.Today)" -eq '8/7/1/2/1') "a second refresh that day keeps nothing more and counts the day the same ($($d2.Kept) rows, day $($d2.Today))"
+
+# Still the same day: the move is taken back, the leaver is back, and the person who joined is gone again.
+Invoke-SqlText -Sql @"
+UPDATE audit.UserDirectory SET ManagerUPN = N'a@contoso.com', ManagerName = N'User A' WHERE UserPrincipalName = N'c@contoso.com';
+INSERT INTO audit.UserDirectory SELECT * FROM dbo.ItDirectoryGone;
+DELETE FROM audit.UserDirectory WHERE UserPrincipalName = N'd@contoso.com';
+EXEC dash.usp_RefreshDashboard;
+"@
+$d3 = & $dh
+Assert-That ([int] $d3.Kept -eq 9 -and "$($d3.Today)" -eq '8/7/0/1/0' -and (& $dhOf 'c@contoso.com') -eq 'in:a@contoso.com:Finance:1:open' -and (& $dhOf 'b@contoso.com') -eq 'in:ceo@contoso.com:Sales:1:open' -and (& $dhOf 'd@contoso.com') -eq '') `
+    "a day holds the directory as last seen on it: a change taken back the same day leaves no row ($($d3.Kept) rows, day $($d3.Today))"
+Assert-That ([int] $d3.TwiceOpen -eq 0 -and [int] $d3.Gaps -eq 0 -and [int] $d3.Empty -eq 0) 'and the rows still follow one another'
+
+# An empty directory is a load that did not run, not everyone leaving.
+Invoke-SqlText -Sql @"
+$dhNextDay
+DROP TABLE IF EXISTS dbo.ItDirectoryAll; SELECT * INTO dbo.ItDirectoryAll FROM audit.UserDirectory;
+DELETE FROM audit.UserDirectory;
+EXEC dash.usp_RefreshDashboard;
+"@
+$d4 = & $dh
+Assert-That ([int] $d4.Kept -eq 9 -and [int] $d4.InNow -eq 8 -and [int] $d4.Days -eq 2) "an empty directory is skipped: nobody is marked as gone and the day has no row ($($d4.InNow) still in, $($d4.Days) days)"
+
+# Someone who leaves and comes back on a later day has a row for each stretch.
+Invoke-SqlText -Sql @"
+INSERT INTO audit.UserDirectory SELECT * FROM dbo.ItDirectoryAll WHERE UserPrincipalName <> N'b@contoso.com';
+EXEC dash.usp_RefreshDashboard;
+$dhNextDay
+INSERT INTO audit.UserDirectory SELECT * FROM dbo.ItDirectoryAll WHERE UserPrincipalName = N'b@contoso.com';
+EXEC dash.usp_RefreshDashboard;
+"@
+$d5 = & $dh
+Assert-That ((& $dhOf 'b@contoso.com') -eq 'in:ceo@contoso.com:Sales:1:ended > out:ceo@contoso.com:Sales:1:ended > in:ceo@contoso.com:Sales:1:open' -and "$($d5.Today)" -eq '8/7/1/0/0' -and [int] $d5.Gaps -eq 0) `
+    "someone who leaves and comes back has a row for each stretch, and counts as added the day they are back ($(& $dhOf 'b@contoso.com'))"
+
+# Someone already gone who comes back and goes again within one day was never in that day's directory.
+Invoke-SqlText -Sql @"
+$dhNextDay
+DELETE FROM audit.UserDirectory WHERE UserPrincipalName = N'b@contoso.com';
+EXEC dash.usp_RefreshDashboard;
+$dhNextDay
+INSERT INTO audit.UserDirectory SELECT * FROM dbo.ItDirectoryAll WHERE UserPrincipalName = N'b@contoso.com';
+UPDATE audit.UserDirectory SET Department = N'Moved' WHERE UserPrincipalName = N'b@contoso.com';
+EXEC dash.usp_RefreshDashboard;
+DELETE FROM audit.UserDirectory WHERE UserPrincipalName = N'b@contoso.com';
+EXEC dash.usp_RefreshDashboard;
+"@
+$d6 = & $dh
+Assert-That ((& $dhOf 'b@contoso.com') -eq 'in:ceo@contoso.com:Sales:1:ended > out:ceo@contoso.com:Sales:1:ended > in:ceo@contoso.com:Sales:1:ended > out:ceo@contoso.com:Sales:1:open' -and "$($d6.Today)" -eq '7/6/0/0/0' -and [int] $d6.Gaps -eq 0 -and [int] $d6.TwiceOpen -eq 0) `
+    "someone gone who comes and goes again the same day stays gone, with no row and no count for it ($(& $dhOf 'b@contoso.com'); day $($d6.Today))"
+Invoke-SqlText -Sql "INSERT INTO audit.UserDirectory SELECT * FROM dbo.ItDirectoryAll WHERE UserPrincipalName = N'b@contoso.com';"
+# The directory is as section 14 made it again, for the sections below.
+Invoke-SqlText -Sql @"
+UPDATE audit.UserDirectory SET AccountEnabled = 1 WHERE UserPrincipalName = N'a@contoso.com';
+DROP TABLE IF EXISTS dbo.ItDirectoryGone; DROP TABLE IF EXISTS dbo.ItDirectoryAll;
+EXEC dash.usp_RefreshDashboard;
+"@
+$dEnd = [int] (Invoke-SqlText -As Scalar -Sql 'SELECT COUNT(*) FROM audit.UserDirectory WHERE AccountEnabled = 1;')
+Assert-That ($dEnd -eq 8) "and the directory is back as it was ($dEnd people)"
+
+# Shared, two ways: IsShared as it always was (viewers only, 0 when not recorded), and IsSharedWithAnyone as the pages mean it.
+Invoke-SqlText -Sql @"
+INSERT INTO dash.AgentInventory (InventoryAgentId, AgentName, ViewerUsers, ViewerGroups, EditorUsers, EditorGroups) VALUES
+    (N'it-share-1', N'Viewers',        1,    0,    0,    0),
+    (N'it-share-2', N'Editors only',   0,    0,    2,    0),
+    (N'it-share-3', N'Nobody',         0,    0,    0,    0),
+    (N'it-share-4', N'Not recorded',   NULL, NULL, NULL, NULL),
+    (N'it-share-5', N'Viewers known',  0,    0,    NULL, NULL),
+    (N'it-share-6', N'Editor group',   NULL, NULL, 0,    3);
+"@
+$sh = @((Invoke-SqlText -As Table -Sql "SELECT CONCAT(ISNULL(CAST(IsShared AS INT), -1), '/', ISNULL(CAST(IsSharedWithAnyone AS INT), -1)) AS R FROM dash.AgentInventory WHERE InventoryAgentId LIKE N'it-share-%' ORDER BY InventoryAgentId;").Rows | ForEach-Object { $_.R }) -join ' '
+$shView = "$(Invoke-SqlText -As Scalar -Sql "SELECT TOP (1) name FROM sys.columns WHERE object_id = OBJECT_ID(N'dash.Agent') ORDER BY column_id DESC;")"
+Invoke-SqlText -Sql "DELETE FROM dash.AgentInventory WHERE InventoryAgentId LIKE N'it-share-%';"
+Assert-That ($sh -eq '1/1 0/1 0/0 0/-1 0/0 0/1') "IsShared stays viewers only, and IsSharedWithAnyone counts editors and leaves the unrecorded NULL ($sh)"
+Assert-That ($shView -eq 'IsSharedWithAnyone') "dash.Agent gains the column after the ones it had ($shView)"
+
 $scope = @((Invoke-SqlText -As Table -Sql @"
 SELECT u.UserPrincipalName FROM dash.fnScopeUsers(N'boss@contoso.com') AS s JOIN bi.DimUser AS u ON u.UserKey = s.UserKey ORDER BY 1;
 "@).Rows | ForEach-Object { $_.UserPrincipalName })

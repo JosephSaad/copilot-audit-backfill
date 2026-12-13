@@ -56,6 +56,7 @@ Nothing else changes: the box lists the values the column holds, the choice is k
 
 ## After a change
 
+- **Check the build** with `.\tools\Test-CopilotUpgrade.ps1 -SqlServer <server>` from the source folder: it confirms the source, the database and the dashboard built into `out\CopilotInsights` are all of the same release, and says what is missing where they are not.
 - **Run the tests** when the build machine can: `dotnet test dashboard\CopilotInsights.Tests`.
 - **The next release replaces your build.** Installing a release's zip over the site puts the released files back, so carry your change into the new source and build again, or send it to be included.
 - **A changed build is yours to support.** Say which files you changed when you report a fault.

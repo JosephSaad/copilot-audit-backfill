@@ -525,6 +525,145 @@ BEGIN
 
     DECLARE @people INT = (SELECT COUNT(*) FROM dash.Person), @closure INT = (SELECT COUNT(*) FROM dash.OrgClosure);
 
+    /* ---- 1b. The directory as it was ----------------------------------------- */
+
+    /* Every change in audit.UserDirectory since the last comparison, kept in dash.PersonHistory, and the day's count
+       in dash.DirectoryDay (see the schema). Left alone when the tables are not there yet, and when the directory is
+       empty: that is a load that has not run, not everyone leaving. No report reads the history, so a failure here is
+       said and the refresh goes on. */
+    IF OBJECT_ID(N'dash.PersonHistory', N'U') IS NOT NULL AND OBJECT_ID(N'dash.DirectoryDay', N'U') IS NOT NULL
+       AND OBJECT_ID(N'audit.UserDirectory', N'U') IS NOT NULL
+    BEGIN
+        BEGIN TRY
+            DROP TABLE IF EXISTS #dirNow;
+            /* Every text column in the database's collation, not tempdb's: they are compared with the history's. */
+            CREATE TABLE #dirNow (Upn NVARCHAR(256) COLLATE DATABASE_DEFAULT NOT NULL PRIMARY KEY, DisplayName NVARCHAR(256) COLLATE DATABASE_DEFAULT NULL,
+                                  ManagerUpn NVARCHAR(256) COLLATE DATABASE_DEFAULT NULL, Department NVARCHAR(200) COLLATE DATABASE_DEFAULT NULL,
+                                  Division NVARCHAR(256) COLLATE DATABASE_DEFAULT NULL, JobTitle NVARCHAR(128) COLLATE DATABASE_DEFAULT NULL,
+                                  EmployeeType NVARCHAR(32) COLLATE DATABASE_DEFAULT NULL, Company NVARCHAR(64) COLLATE DATABASE_DEFAULT NULL,
+                                  Office NVARCHAR(128) COLLATE DATABASE_DEFAULT NULL, City NVARCHAR(128) COLLATE DATABASE_DEFAULT NULL,
+                                  Country NVARCHAR(128) COLLATE DATABASE_DEFAULT NULL, AccountEnabled BIT NULL);
+            EXEC (N'INSERT INTO #dirNow (Upn, DisplayName, ManagerUpn, Department, Division, JobTitle, EmployeeType, Company, Office, City, Country, AccountEnabled)
+                    SELECT UserPrincipalName, FullName, NULLIF(ManagerUPN, N''''), Department, Division, JobTitle, EmployeeType, Company, Office, City, Country, AccountEnabled
+                    FROM audit.UserDirectory;');
+            IF EXISTS (SELECT 1 FROM #dirNow)
+            BEGIN
+                /* Today in the reporting time zone, and never a day before one already kept (a zone changed since). */
+                DECLARE @dirZone SYSNAME = NULL;
+                IF OBJECT_ID(N'bi.RefreshRun', N'U') IS NOT NULL
+                    SET @dirZone = (SELECT TOP (1) ReportingTimeZone FROM bi.RefreshRun ORDER BY RunId DESC);
+                DECLARE @dirDay DATE = CAST(SYSDATETIMEOFFSET() AT TIME ZONE ISNULL(@dirZone, N'UTC') AS DATE);
+                DECLARE @dirLast DATE = (SELECT MAX(ValidFrom) FROM dash.PersonHistory);
+                IF @dirLast > @dirDay SET @dirDay = @dirLast;
+                SET @dirLast = (SELECT MAX([Day]) FROM dash.DirectoryDay);
+                IF @dirLast > @dirDay SET @dirDay = @dirLast;
+
+                /* Whoever differs from their row still open: new to the directory, back in it, or a kept value changed. */
+                DROP TABLE IF EXISTS #dirDiff;
+                SELECT n.Upn, n.DisplayName, n.ManagerUpn, n.Department, n.Division, n.JobTitle, n.EmployeeType, n.Company,
+                       n.Office, n.City, n.Country, n.AccountEnabled, h.ValidFrom AS OpenFrom
+                INTO #dirDiff
+                FROM #dirNow AS n
+                LEFT JOIN dash.PersonHistory AS h ON h.Upn = n.Upn AND h.ValidTo IS NULL
+                WHERE h.Upn IS NULL OR h.InDirectory = 0
+                   OR EXISTS (SELECT n.DisplayName, n.ManagerUpn, n.Department, n.Division, n.JobTitle, n.EmployeeType, n.Company, n.Office, n.City, n.Country, n.AccountEnabled
+                              EXCEPT
+                              SELECT h.DisplayName, h.ManagerUpn, h.Department, h.Division, h.JobTitle, h.EmployeeType, h.Company, h.Office, h.City, h.Country, h.AccountEnabled);
+                /* And whoever is no longer in the directory. */
+                DROP TABLE IF EXISTS #dirGone;
+                SELECT h.Upn, h.ValidFrom AS OpenFrom
+                INTO #dirGone
+                FROM dash.PersonHistory AS h
+                WHERE h.ValidTo IS NULL AND h.InDirectory = 1 AND NOT EXISTS (SELECT 1 FROM #dirNow AS n WHERE n.Upn = h.Upn);
+
+                BEGIN TRANSACTION;
+                /* A row that started today is rewritten: a day holds the directory as last seen on it. */
+                UPDATE h
+                SET InDirectory = 1, DisplayName = d.DisplayName, ManagerUpn = d.ManagerUpn, Department = d.Department, Division = d.Division,
+                    JobTitle = d.JobTitle, EmployeeType = d.EmployeeType, Company = d.Company, Office = d.Office, City = d.City,
+                    Country = d.Country, AccountEnabled = d.AccountEnabled, RecordedUtc = SYSUTCDATETIME()
+                FROM dash.PersonHistory AS h
+                JOIN #dirDiff AS d ON d.Upn = h.Upn
+                WHERE h.ValidTo IS NULL AND h.ValidFrom = @dirDay;
+                /* An older row ends today, and today's begins. */
+                UPDATE h SET ValidTo = @dirDay
+                FROM dash.PersonHistory AS h
+                JOIN #dirDiff AS d ON d.Upn = h.Upn
+                WHERE h.ValidTo IS NULL AND h.ValidFrom < @dirDay;
+                INSERT INTO dash.PersonHistory (Upn, ValidFrom, InDirectory, DisplayName, ManagerUpn, Department, Division, JobTitle, EmployeeType,
+                                                Company, Office, City, Country, AccountEnabled)
+                SELECT d.Upn, @dirDay, 1, d.DisplayName, d.ManagerUpn, d.Department, d.Division, d.JobTitle, d.EmployeeType,
+                       d.Company, d.Office, d.City, d.Country, d.AccountEnabled
+                FROM #dirDiff AS d
+                WHERE d.OpenFrom IS NULL OR d.OpenFrom < @dirDay;
+                /* Someone gone keeps the values last seen, in a row that says they are not in the directory. */
+                UPDATE h SET InDirectory = 0, RecordedUtc = SYSUTCDATETIME()
+                FROM dash.PersonHistory AS h
+                JOIN #dirGone AS g ON g.Upn = h.Upn
+                WHERE h.ValidTo IS NULL AND h.ValidFrom = @dirDay;
+                INSERT INTO dash.PersonHistory (Upn, ValidFrom, InDirectory, DisplayName, ManagerUpn, Department, Division, JobTitle, EmployeeType,
+                                                Company, Office, City, Country, AccountEnabled)
+                SELECT h.Upn, @dirDay, 0, h.DisplayName, h.ManagerUpn, h.Department, h.Division, h.JobTitle, h.EmployeeType,
+                       h.Company, h.Office, h.City, h.Country, h.AccountEnabled
+                FROM dash.PersonHistory AS h
+                JOIN #dirGone AS g ON g.Upn = h.Upn
+                WHERE h.ValidTo IS NULL AND h.ValidFrom < @dirDay;
+                UPDATE h SET ValidTo = @dirDay
+                FROM dash.PersonHistory AS h
+                JOIN #dirGone AS g ON g.Upn = h.Upn
+                WHERE h.ValidTo IS NULL AND h.ValidFrom < @dirDay;
+                /* A row that begins today just as the one before it ended is no change (a value changed and put back
+                   the same day, someone gone and back, or someone gone before who came and went today): today's row
+                   goes and the earlier one stays open. */
+                DROP TABLE IF EXISTS #dirSame;
+                CREATE TABLE #dirSame (Upn NVARCHAR(256) COLLATE DATABASE_DEFAULT NOT NULL PRIMARY KEY);
+                DELETE h
+                OUTPUT deleted.Upn INTO #dirSame (Upn)
+                FROM dash.PersonHistory AS h
+                JOIN dash.PersonHistory AS p ON p.Upn = h.Upn AND p.ValidTo = @dirDay
+                WHERE h.ValidFrom = @dirDay AND h.ValidTo IS NULL AND h.InDirectory = p.InDirectory
+                  AND (h.InDirectory = 0 OR NOT EXISTS (SELECT h.DisplayName, h.ManagerUpn, h.Department, h.Division, h.JobTitle, h.EmployeeType, h.Company, h.Office, h.City, h.Country, h.AccountEnabled
+                                  EXCEPT
+                                  SELECT p.DisplayName, p.ManagerUpn, p.Department, p.Division, p.JobTitle, p.EmployeeType, p.Company, p.Office, p.City, p.Country, p.AccountEnabled));
+                UPDATE p SET ValidTo = NULL
+                FROM dash.PersonHistory AS p
+                JOIN #dirSame AS s ON s.Upn = p.Upn
+                WHERE p.ValidTo = @dirDay;
+                /* Nor is someone first seen today and gone again today: they were never in a day's directory. */
+                DELETE h
+                FROM dash.PersonHistory AS h
+                WHERE h.ValidFrom = @dirDay AND h.InDirectory = 0
+                  AND NOT EXISTS (SELECT 1 FROM dash.PersonHistory AS p WHERE p.Upn = h.Upn AND p.ValidFrom < @dirDay);
+
+                /* The day's count, from the rows that start on it against the rows they ended: the same whether the
+                   directory was compared once today or several times. */
+                DECLARE @dirAdded INT, @dirChanged INT, @dirLeft INT;
+                SELECT @dirAdded = ISNULL(SUM(CASE WHEN h.InDirectory = 1 AND (p.Upn IS NULL OR p.InDirectory = 0) THEN 1 ELSE 0 END), 0),
+                       @dirChanged = ISNULL(SUM(CASE WHEN h.InDirectory = 1 AND p.InDirectory = 1 THEN 1 ELSE 0 END), 0),
+                       @dirLeft = ISNULL(SUM(CASE WHEN h.InDirectory = 0 THEN 1 ELSE 0 END), 0)
+                FROM dash.PersonHistory AS h
+                LEFT JOIN dash.PersonHistory AS p ON p.Upn = h.Upn AND p.ValidTo = @dirDay
+                WHERE h.ValidFrom = @dirDay;
+                MERGE dash.DirectoryDay AS t
+                USING (SELECT @dirDay AS [Day], (SELECT COUNT(*) FROM #dirNow) AS People,
+                              (SELECT COUNT(*) FROM #dirNow WHERE AccountEnabled = 1) AS Enabled) AS s ON t.[Day] = s.[Day]
+                WHEN MATCHED THEN UPDATE SET People = s.People, Enabled = s.Enabled, Added = @dirAdded, Changed = @dirChanged, [Left] = @dirLeft, RecordedUtc = SYSUTCDATETIME()
+                WHEN NOT MATCHED THEN INSERT ([Day], People, Enabled, Added, Changed, [Left]) VALUES (s.[Day], s.People, s.Enabled, @dirAdded, @dirChanged, @dirLeft);
+                COMMIT TRANSACTION;
+
+                SET @msg = CONCAT(N'  Directory history for ', CONVERT(CHAR(10), @dirDay, 120), N': ', FORMAT(@dirAdded, 'N0'), N' added, ',
+                                  FORMAT(@dirChanged, 'N0'), N' changed, ', FORMAT(@dirLeft, 'N0'), N' left.');
+                RAISERROR(N'%s', 0, 1, @msg) WITH NOWAIT;
+            END;
+        END TRY
+        BEGIN CATCH
+            IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+            SET @msg = CONCAT(N'  Directory history was not kept this time (error ', ERROR_NUMBER(), N'): ', LEFT(ERROR_MESSAGE(), 400));
+            /* As text, not as a format: an error can quote a value with a percent sign in it. */
+            RAISERROR(N'%s', 0, 1, @msg) WITH NOWAIT;
+        END CATCH;
+    END;
+
     /* ---- 2. The daily rollup ------------------------------------------------- */
 
     /* Not while a full bi rebuild has not finished, running or stopped part way: the facts are half written.

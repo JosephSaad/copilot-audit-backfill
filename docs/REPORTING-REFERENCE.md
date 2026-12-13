@@ -168,7 +168,7 @@ Step 5 is where the reporting tables change. After it has merged the night's rec
 | 1 | `audit.usp_FlattenCopilotAudit` | `audit.CopilotAudit` (the JSON) | `audit.RawLogFlattened`, `RawLogAccessedResource`, `RawLogContext`, `ValueCatalog`, `AgentCatalog` |
 | 2 | `audit.usp_BuildCopilotSessions` | `RawLogFlattened`, `UserDirectory`, the license history | `audit.CopilotSession`, `audit.CopilotWeeklyRollup` |
 | 3 | `bi.usp_RefreshBi` | `RawLogFlattened`, `RawLogAccessedResource`, `CopilotSession`, `UserDirectory`, `CopilotLicense`, `SessionAppCategory`, and the license-event database | Every `bi` table |
-| 4 | `dash.usp_RefreshDashboard` | The `bi` facts, `UserDirectory`, and for blocked resources' policies `RawLogAccessedResource` | `dash.Person`, `dash.OrgClosure`, `dash.UserDay`, `dash.ResourceDay`, `dash.FlaggedInteraction`, `dash.FlaggedItem`, `dash.AgentUse` |
+| 4 | `dash.usp_RefreshDashboard` | The `bi` facts, `UserDirectory`, and for blocked resources' policies `RawLogAccessedResource` | `dash.Person`, `dash.OrgClosure`, `dash.PersonHistory`, `dash.DirectoryDay`, `dash.UserDay`, `dash.ResourceDay`, `dash.FlaggedInteraction`, `dash.FlaggedItem`, `dash.AgentUse` |
 
 ### What `bi.usp_RefreshBi` does
 
@@ -1227,7 +1227,7 @@ SELECT (SELECT MAX(EndedUtc) FROM bi.RefreshRun) AS [Last refresh (UTC)],
 
 ## 9. The other layers
 
-A report needs more than the `bi` views in three cases. Each needs a grant an administrator makes by hand, and each reads real names whatever privacy mode says.
+A report needs more than the `bi` views in four cases. Each needs a grant an administrator makes by hand, and each reads real names whatever privacy mode says.
 
 ### The agent inventory
 
@@ -1235,7 +1235,7 @@ A report needs more than the `bi` views in three cases. Each needs a grant an ad
 
 | Object | One row per | What it adds |
 |---|---|---|
-| `dash.AgentInventory` | Agent in the workbook | Owner, environment and its kind, authentication, whether it is quarantined, shared or in production, whether web search is on, whether it runs by itself (`IsAutonomous`), matched to the audit log's agent. |
+| `dash.AgentInventory` | Agent in the workbook | Owner, environment and its kind, authentication, whether it is quarantined, shared (`IsSharedWithAnyone`, and the older `IsShared`: see below) or in production, whether web search is on, whether it runs by itself (`IsAutonomous`), matched to the audit log's agent. |
 | `dash.AgentSharingMonth` | Agent in the workbook and month (3.9.15) | How many people and groups could view and edit it, as the month's last load had it: for comparing months. |
 | `dash.AgentChildLink` | Parent agent and child it calls | Connected and child agents. |
 | `dash.Agent` | Agent (a view) | `bi.DimAgent` with the workbook's name and owner first, then the administrator's, then the audit log's; and first use. |
@@ -1253,6 +1253,40 @@ GRANT SELECT ON dash.AgentUse TO CopilotReporting;
 ```
 
 `dash.AgentInventory` and `dash.AgentChildLink` are emptied and filled again each night, in one transaction.
+
+**Shared: which column.** Two columns say whether an agent is shared, on `dash.AgentInventory` and on the view `dash.Agent`. Use `IsSharedWithAnyone` (3.9.16) to match the dashboard.
+
+| Column | 1 | 0 | NULL |
+|---|---|---|---|
+| `IsSharedWithAnyone` | At least one person or group can view or edit the agent | Both viewer counts are recorded as 0 and no editor count is above 0 (an editor count left out counts as none) | The workbook leaves the sharing out (*Not recorded*) |
+| `IsShared` | At least one person or group can view it | Everything else: shared with editors only, shared with nobody, and not recorded | Never |
+
+`IsShared` is kept exactly as it was, so a report built on it gives the figures it gave before. `WHERE IsSharedWithAnyone = 1` is Agent inventory's *Shared agents*, and `= 0` its *Agents not shared*; an agent with NULL is in neither.
+
+### The directory as it was
+
+`bi.Users` and `dash.Person` hold today's organization: the nightly load replaces each person's manager, department and account status, so a figure for last March is cut by this morning's org chart. From 3.9.16 the changes are kept from the day of the upgrade on. Nothing from before it can be brought back, and no page of the dashboard reads the history yet.
+
+| Object | One row per | What it holds |
+|---|---|---|
+| `dash.PersonHistory` | Person and stretch of days over which their directory row stayed the same | Name, manager, department, division, job title, employee type, company, office, city, country and whether the account was enabled, from `ValidFrom` until `ValidTo` (NULL while still so). `InDirectory = 0` from the day someone is no longer in the directory. |
+| `dash.DirectoryDay` | Day the directory was compared | People in the directory, accounts enabled, and how many were added, changed and left that day. A day with no row was not compared. |
+
+Each person as they were on a day:
+
+```sql
+DECLARE @D date = '2027-03-31';
+SELECT h.Upn, h.ManagerUpn, h.Department, h.JobTitle, h.AccountEnabled
+FROM dash.PersonHistory AS h
+WHERE h.ValidFrom <= @D AND (h.ValidTo IS NULL OR h.ValidTo > @D) AND h.InDirectory = 1;
+```
+
+A day before the first `dash.DirectoryDay` row returns nobody: the history starts there, with everyone as they were that day. The days are in the reporting time zone. The grant, if the administrator agrees:
+
+```sql
+GRANT SELECT ON dash.PersonHistory TO CopilotReporting;
+GRANT SELECT ON dash.DirectoryDay TO CopilotReporting;
+```
 
 ### The daily rollups
 

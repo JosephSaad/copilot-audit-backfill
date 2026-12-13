@@ -137,3 +137,4 @@ Work through every step, in this order, before tagging.
    2. Squash-merge it.
    3. Tag `vX.Y.Z` on `main`. The release workflow builds and publishes the zips and their `.sha256` files.
    4. Check that every asset is attached to the release.
+10. **What people are told.** Rewrite `tools/upgrade-check.psd1` for the release (its version, what the release added to the database, files with a text only it has, and a text only its dashboard has), and put what is new for the people who read reports at the top of `WhatsNew.Items` in `dashboard/CopilotInsights/Pages/NavViews.cs`, dropping the oldest once the list passes six. A view added to a page (a `show=` or `only=` choice) goes in `NavViews.Views` beside it, so Find a report finds it. `Release3916Tests` checks both lists against the source.

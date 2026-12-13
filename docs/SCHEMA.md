@@ -2,7 +2,7 @@
 
 Every table and view copilot-audit-backfill 2.3.0 creates in SQL Server, column by column, and the script behind each. Generated from the metadata of copies of the lab's Copilot and license-event databases upgraded by the 2.3.0 installer (27 September 2026), with the notes the scripts' DDL carries. Types are SQL Server's; **no** under Null means NOT NULL.
 
-165 tables (plus 2 left over from 1.x), 40 views, 1959 columns, from 22 scripts.
+167 tables (plus 2 left over from 1.x), 40 views, 1984 columns, from 22 scripts.
 
 **Compatibility.** From 2.6.3, a release adds to this schema and takes nothing away. No table, view, procedure, column, parameter or grant to a role is dropped or renamed; a column keeps its type or widens it; a view keeps its columns in their places, with new ones after them; and a new column or parameter never has to be given. A report or query written against one release runs against the next, and installing over a database in use loses nothing. Every build is checked against the last release's schema, and by installing over 2.6.2 and over the last release ([tools/dev/README.md](../tools/dev/README.md#schema-compatibility)). What replaces something is added beside it, and the old one is marked as replaced here.
 
@@ -25,7 +25,7 @@ Every table and view copilot-audit-backfill 2.3.0 creates in SQL Server, column 
 - [bi: dimensions](#bi-dimensions): [`bi.DimDate`](#bidimdate), [`bi.DimUser`](#bidimuser), [`bi.DimApp`](#bidimapp), [`bi.DimAgent`](#bidimagent), [`bi.DimModel`](#bidimmodel), [`bi.DimSku`](#bidimsku), [`bi.DimLicenseStatus`](#bidimlicensestatus), [`bi.DimLicenseType`](#bidimlicensetype), [`bi.DimSensitivityLabel`](#bidimsensitivitylabel), [`bi.DimFileType`](#bidimfiletype), [`bi.DimResourceType`](#bidimresourcetype), [`bi.DimResourceAction`](#bidimresourceaction), [`bi.DimSite`](#bidimsite)
 - [bi: facts and refresh log](#bi-facts-and-refresh-log): [`bi.FactInteraction`](#bifactinteraction), [`bi.FactSession`](#bifactsession), [`bi.FactLicenseChange`](#bifactlicensechange), [`bi.FactLicensedDay`](#bifactlicensedday), [`bi.FactAccessedResource`](#bifactaccessedresource), [`bi.FactAgentEvent`](#bifactagentevent), [`bi.RebuildInProgress`](#birebuildinprogress), [`bi.RefreshRun`](#birefreshrun)
 - [bi: views Power BI imports](#bi-views-power-bi-imports): [`bi.Interactions`](#biinteractions), [`bi.Sessions`](#bisessions), [`bi.LicenseChanges`](#bilicensechanges), [`bi.LicensedDays`](#bilicenseddays), [`bi.Calendar`](#bicalendar), [`bi.Users`](#biusers), [`bi.Apps`](#biapps), [`bi.Agents`](#biagents), [`bi.Models`](#bimodels), [`bi.Skus`](#biskus), [`bi.LicenseStatuses`](#bilicensestatuses), [`bi.AccessedResources`](#biaccessedresources), [`bi.LicenseTypes`](#bilicensetypes), [`bi.SensitivityLabels`](#bisensitivitylabels), [`bi.ResourceTypes`](#biresourcetypes), [`bi.FileTypes`](#bifiletypes), [`bi.ResourceActions`](#biresourceactions), [`bi.Sites`](#bisites), [`bi.AgentEvents`](#biagentevents), [`bi.OrgSecurity`](#biorgsecurity), [`bi.ValueNames`](#bivaluenames), [`bi.LicensePool`](#bilicensepool), [`bi.DepartmentWeek`](#bidepartmentweek), [`bi.UseCases`](#biusecases), [`bi.JobFamilies`](#bijobfamilies), [`bi.EventMarkers`](#bieventmarkers)
-- [dash: the Copilot Insights dashboard](#dash-the-copilot-insights-dashboard): [`dash.Setting`](#dashsetting), [`dash.CostPrice`](#dashcostprice), [`dash.CostSuite`](#dashcostsuite), [`dash.SkuName`](#dashskuname), [`dash.CopilotSuiteOnly`](#dashcopilotsuiteonly), [`dash.CopilotSuiteHolder`](#dashcopilotsuiteholder), [`dash.WorkbenchDirectory`](#dashworkbenchdirectory), [`dash.RoleGrant`](#dashrolegrant), [`dash.AccessProfile`](#dashaccessprofile), [`dash.AccessProfileRole`](#dashaccessprofilerole), [`dash.ProfileGrant`](#dashprofilegrant), [`dash.RoleConversion`](#dashroleconversion), [`dash.AgentAlias`](#dashagentalias), [`dash.SensitivityLabel`](#dashsensitivitylabel), [`dash.AuditLog`](#dashauditlog), [`dash.Person`](#dashperson), [`dash.OrgClosure`](#dashorgclosure), [`dash.UserDay`](#dashuserday), [`dash.FlaggedInteraction`](#dashflaggedinteraction), [`dash.FlaggedItem`](#dashflaggeditem), [`dash.ResourceDay`](#dashresourceday), [`dash.AgentUse`](#dashagentuse), [`dash.UserWeek`](#dashuserweek), [`dash.UserPeriod`](#dashuserperiod), [`dash.AdoptionDay`](#dashadoptionday), [`dash.UserActivity`](#dashuseractivity), [`dash.UserItemDay`](#dashuseritemday), [`dash.UserItemWeek`](#dashuseritemweek), [`dash.UserItemPeriod`](#dashuseritemperiod), [`dash.SitePerson`](#dashsiteperson), [`dash.HeldDay`](#dashheldday), [`dash.CreditUseDay`](#dashcredituseday), [`dash.CreditUsePeriod`](#dashcredituseperiod), [`dash.ReadMix`](#dashreadmix), [`dash.ReadMixPeriod`](#dashreadmixperiod), [`dash.ResourceItem`](#dashresourceitem), [`dash.ResourcePeriod`](#dashresourceperiod), [`dash.SiteReader`](#dashsitereader), [`dash.SessionSpan`](#dashsessionspan), [`dash.SuccessStory`](#dashsuccessstory), [`dash.SuccessStorySend`](#dashsuccessstorysend), [`dash.ReportSubscription`](#dashreportsubscription), [`dash.ReportSubscriptionSend`](#dashreportsubscriptionsend), [`dash.RefreshRun`](#dashrefreshrun), [`dash.AgentInventory`](#dashagentinventory), [`dash.AgentSharingMonth`](#dashagentsharingmonth), [`dash.AgentChildLink`](#dashagentchildlink), [`dash.AgentInventoryRun`](#dashagentinventoryrun), [`dash.Agent`](#dashagent), [`dash.AgentTracker`](#dashagenttracker), [`dash.AgentTrackerAgent`](#dashagenttrackeragent), [`dash.AgentTrackerControl`](#dashagenttrackercontrol), [`dash.AgentReuseAsset`](#dashagentreuseasset), [`dash.AgentTrackerLoad`](#dashagenttrackerload), [`dash.AgentTrackerColumn`](#dashagenttrackercolumn), [`dash.AgentTrackerControlColumn`](#dashagenttrackercontrolcolumn)
+- [dash: the Copilot Insights dashboard](#dash-the-copilot-insights-dashboard): [`dash.Setting`](#dashsetting), [`dash.CostPrice`](#dashcostprice), [`dash.CostSuite`](#dashcostsuite), [`dash.SkuName`](#dashskuname), [`dash.CopilotSuiteOnly`](#dashcopilotsuiteonly), [`dash.CopilotSuiteHolder`](#dashcopilotsuiteholder), [`dash.WorkbenchDirectory`](#dashworkbenchdirectory), [`dash.RoleGrant`](#dashrolegrant), [`dash.AccessProfile`](#dashaccessprofile), [`dash.AccessProfileRole`](#dashaccessprofilerole), [`dash.ProfileGrant`](#dashprofilegrant), [`dash.RoleConversion`](#dashroleconversion), [`dash.AgentAlias`](#dashagentalias), [`dash.SensitivityLabel`](#dashsensitivitylabel), [`dash.AuditLog`](#dashauditlog), [`dash.Person`](#dashperson), [`dash.OrgClosure`](#dashorgclosure), [`dash.PersonHistory`](#dashpersonhistory), [`dash.DirectoryDay`](#dashdirectoryday), [`dash.UserDay`](#dashuserday), [`dash.FlaggedInteraction`](#dashflaggedinteraction), [`dash.FlaggedItem`](#dashflaggeditem), [`dash.ResourceDay`](#dashresourceday), [`dash.AgentUse`](#dashagentuse), [`dash.UserWeek`](#dashuserweek), [`dash.UserPeriod`](#dashuserperiod), [`dash.AdoptionDay`](#dashadoptionday), [`dash.UserActivity`](#dashuseractivity), [`dash.UserItemDay`](#dashuseritemday), [`dash.UserItemWeek`](#dashuseritemweek), [`dash.UserItemPeriod`](#dashuseritemperiod), [`dash.SitePerson`](#dashsiteperson), [`dash.HeldDay`](#dashheldday), [`dash.CreditUseDay`](#dashcredituseday), [`dash.CreditUsePeriod`](#dashcredituseperiod), [`dash.ReadMix`](#dashreadmix), [`dash.ReadMixPeriod`](#dashreadmixperiod), [`dash.ResourceItem`](#dashresourceitem), [`dash.ResourcePeriod`](#dashresourceperiod), [`dash.SiteReader`](#dashsitereader), [`dash.SessionSpan`](#dashsessionspan), [`dash.SuccessStory`](#dashsuccessstory), [`dash.SuccessStorySend`](#dashsuccessstorysend), [`dash.ReportSubscription`](#dashreportsubscription), [`dash.ReportSubscriptionSend`](#dashreportsubscriptionsend), [`dash.RefreshRun`](#dashrefreshrun), [`dash.AgentInventory`](#dashagentinventory), [`dash.AgentSharingMonth`](#dashagentsharingmonth), [`dash.AgentChildLink`](#dashagentchildlink), [`dash.AgentInventoryRun`](#dashagentinventoryrun), [`dash.Agent`](#dashagent), [`dash.AgentTracker`](#dashagenttracker), [`dash.AgentTrackerAgent`](#dashagenttrackeragent), [`dash.AgentTrackerControl`](#dashagenttrackercontrol), [`dash.AgentReuseAsset`](#dashagentreuseasset), [`dash.AgentTrackerLoad`](#dashagenttrackerload), [`dash.AgentTrackerColumn`](#dashagenttrackercolumn), [`dash.AgentTrackerControlColumn`](#dashagenttrackercontrolcolumn)
 - [dash: operations (2.3.0)](#dash-operations-230): [`dash.Secret`](#dashsecret), [`dash.Subscription`](#dashsubscription), [`dash.NotificationLog`](#dashnotificationlog), [`dash.AlertState`](#dashalertstate), [`dash.Target`](#dashtarget), [`dash.TimeSaving`](#dashtimesaving), [`dash.TrainingAttendance`](#dashtrainingattendance), [`dash.ValueName`](#dashvaluename), [`dash.FlagCase`](#dashflagcase), [`dash.DigestPreference`](#dashdigestpreference), [`dash.DigestSend`](#dashdigestsend), [`dash.LicenseAction`](#dashlicenseaction), [`dash.LicenseContract`](#dashlicensecontract), [`dash.SavedView`](#dashsavedview), [`dash.NonHumanException`](#dashnonhumanexception), [`dash.Reservation`](#dashreservation), [`dash.ReservationRate`](#dashreservationrate), [`dash.TechnologyAllocation`](#dashtechnologyallocation), [`dash.ReservationSnapshot`](#dashreservationsnapshot), [`dash.CreditRoute`](#dashcreditroute), [`dash.CreditChargeSnapshot`](#dashcreditchargesnapshot), [`dash.CreditCommitment`](#dashcreditcommitment), [`dash.TokenRoute`](#dashtokenroute), [`dash.SpendLimit`](#dashspendlimit), [`dash.SpendLimitSnapshot`](#dashspendlimitsnapshot), [`dash.AgentPolicyRule`](#dashagentpolicyrule), [`dash.AgentAction`](#dashagentaction), [`dash.JobFamilyRule`](#dashjobfamilyrule), [`dash.UseCaseRule`](#dashusecaserule), [`dash.EventMarker`](#dasheventmarker), [`dash.Extract`](#dashextract), [`dash.SavingLedger`](#dashsavingledger), [`dash.GitHubIdentityMap`](#dashgithubidentitymap)
 - [Left over from 1.x](#left-over-from-1x)
 
@@ -3557,6 +3557,61 @@ Indexes and constraints:
 - `PK_DashOrgClosure`: primary key, nonclustered (AncestorUpn, DescendantUpn)
 - `IX_DashOrgClosure_Part`: nonclustered (AncestorUpn, Depth) including DescendantKey, DescendantEnabled (3.1.4)
 
+### dash.PersonHistory
+
+*Table.* The directory as it was (3.9.16): a row for each stretch of days over which a person's row in the user directory stayed the same. `dash.usp_RefreshDashboard` compares `audit.UserDirectory` with the rows still open at each refresh and keeps every change; nothing is ever removed. It starts on the day 3.9.16 is installed: nothing from before can be brought back. No report reads it yet; every report still shows today's organization.
+
+A person as they were on a day `@D`: `WHERE ValidFrom <= @D AND (ValidTo IS NULL OR ValidTo > @D)`. The row still open is `ValidTo IS NULL`.
+
+**Script** `Create-CopilotDashboardSchema.sql` · **In** Copilot database
+
+| # | Column | Type | Null | Default / key | Notes |
+|--:|---|---|---|---|---|
+| 1 | `Upn` | nvarchar(256) | **no** | **PK** | the person's sign-in, as `audit.UserDirectory` has it |
+| 2 | `ValidFrom` | date | **no** | **PK** | the first day the directory was seen like this, in the reporting time zone |
+| 3 | `ValidTo` | date | yes |  | the day the next row starts; NULL while it is still so |
+| 4 | `InDirectory` | bit | **no** | `1` | 0: no longer in the directory from `ValidFrom`; the other columns keep what was last seen |
+| 5 | `DisplayName` | nvarchar(256) | yes |  |  |
+| 6 | `ManagerUpn` | nvarchar(256) | yes |  | the manager on those days |
+| 7 | `Department` | nvarchar(200) | yes |  |  |
+| 8 | `Division` | nvarchar(256) | yes |  |  |
+| 9 | `JobTitle` | nvarchar(128) | yes |  |  |
+| 10 | `EmployeeType` | nvarchar(32) | yes |  |  |
+| 11 | `Company` | nvarchar(64) | yes |  |  |
+| 12 | `Office` | nvarchar(128) | yes |  |  |
+| 13 | `City` | nvarchar(128) | yes |  |  |
+| 14 | `Country` | nvarchar(128) | yes |  |  |
+| 15 | `AccountEnabled` | bit | yes |  | whether the account was enabled |
+| 16 | `RecordedUtc` | datetime2(0) | **no** | `sysutcdatetime` | when the row was last written |
+
+A change in any of columns 5 to 15 ends the open row and starts another. A second refresh on the same day rewrites that day's rows, so a day holds the directory as last seen on it, and a value changed and put back the same day leaves no row. A day the directory was empty (a load that did not run) is skipped: nobody is marked as gone.
+
+Indexes and constraints:
+
+- `PK_DashPersonHistory`: primary key, clustered (Upn, ValidFrom)
+- `IX_DashPersonHistory_Open`: nonclustered (ValidTo, Upn)
+- `IX_DashPersonHistory_Manager`: nonclustered (ManagerUpn, ValidFrom)
+
+### dash.DirectoryDay
+
+*Table.* Each day the directory was compared for `dash.PersonHistory` (3.9.16), and what that found. A day with no row was not compared (no refresh ran, or the directory was empty): a change first seen after such a gap happened somewhere in it. The first day is the baseline, on which everyone counts as added.
+
+**Script** `Create-CopilotDashboardSchema.sql` · **In** Copilot database
+
+| # | Column | Type | Null | Default / key | Notes |
+|--:|---|---|---|---|---|
+| 1 | `Day` | date | **no** | **PK** | in the reporting time zone |
+| 2 | `People` | int | **no** |  | in the directory that day |
+| 3 | `Enabled` | int | **no** |  | of those, accounts enabled |
+| 4 | `Added` | int | **no** |  | new to the directory, or back in it |
+| 5 | `Changed` | int | **no** |  | people with a manager, department, title, status or other kept value changed |
+| 6 | `Left` | int | **no** |  | no longer in the directory |
+| 7 | `RecordedUtc` | datetime2(0) | **no** | `sysutcdatetime` | when the day was last compared |
+
+Indexes and constraints:
+
+- `PK_DashDirectoryDay`: primary key, clustered (Day)
+
 ### dash.UserDay
 
 *Table.* One row per person per day with any use or session: the daily rollup behind every page, so the 7- to 365-day periods are exact.
@@ -4213,7 +4268,7 @@ Indexes and constraints:
 | 11 | `ViewerGroups` | int | yes |  |  |
 | 12 | `EditorUsers` | int | yes |  |  |
 | 13 | `EditorGroups` | int | yes |  |  |
-| 14 | `IsShared` | bit | yes |  | computed: ViewerUsers or ViewerGroups above 0 |
+| 14 | `IsShared` | bit | yes |  | computed: ViewerUsers or ViewerGroups above 0. Viewers only, and 0 where the workbook leaves the counts out. Kept as it is; for the meaning the dashboard's pages use, read `IsSharedWithAnyone` |
 | 15 | `InProduction` | bit | **no** | `0` | listed on the AgentsInProd sheet |
 | 16 | `LoadedUtc` | datetime2(0) | **no** | `sysutcdatetime` |  |
 | 17 | `EnvironmentSku` | nvarchar(100) | yes |  | EnvironmentSku (2.5.8): Developer, Production ... |
@@ -4221,6 +4276,9 @@ Indexes and constraints:
 | 19 | `IsQuarantined` | bit | yes |  | IsQuarantined (2.5.8) |
 | 20 | `IsWebSearchEnabled` | bit | yes |  | IsWebSearchEnabled (2.5.8) |
 | 21 | `IsAutonomous` | bit | **no** | `0` | Triggers or Flows set (2.5.8): no interaction does not make it unused |
+| 22 | `IsSharedWithAnyone` | bit | yes |  | computed (3.9.16): 1 when at least one person or group can view or edit the agent (any of the four counts above 0); 0 when both viewer counts are recorded and none is above 0; NULL when the workbook leaves the sharing out (not recorded) |
+
+**Two columns for "shared".** `IsShared` is the first one and stays exactly as it was: viewers only, so an agent shared with editors alone is 0, and an agent whose sharing the workbook leaves out is 0 too. `IsSharedWithAnyone` is what Agent inventory's *Shared agents* and *Agents not shared*, Agent sharing by month and the agent's own page mean by shared: viewers or editors, and NULL, not 0, where it is not recorded. The two differ only for agents shared with editors and no viewers (0 and 1), and agents with no counts (0 and NULL). Use `IsSharedWithAnyone` to match the dashboard; `WHERE IsSharedWithAnyone = 0` is *Agents not shared*.
 
 Indexes and constraints:
 
@@ -4320,8 +4378,9 @@ The workbook's sheets themselves are loaded as they come into `dbo.AgentInventor
 | 6 | `Owner` | nvarchar(256) | yes |  |  |
 | 7 | `FirstSeenUtc` | datetime2(0) | yes |  |  |
 | 8 | `InventoryAgentId` | nvarchar(100) | yes |  | the agent's dash.AgentInventory row (2.5.6) |
-| 9 | `IsShared` | bit | yes |  | (2.5.6) |
+| 9 | `IsShared` | bit | yes |  | (2.5.6) dash.AgentInventory's `IsShared`: viewers only, 0 where not recorded |
 | 10 | `InProduction` | bit | yes |  | (2.5.6) |
+| 11 | `IsSharedWithAnyone` | bit | yes |  | (3.9.16) dash.AgentInventory's `IsSharedWithAnyone`: viewers or editors, NULL where not recorded. The meaning the dashboard's pages use |
 
 ### dash.AgentTracker
 

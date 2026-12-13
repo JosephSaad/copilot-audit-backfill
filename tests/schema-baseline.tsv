@@ -1,4 +1,4 @@
-# release 3.9.15
+# release 3.9.16
 # The shape of the schema this release installs: with the dashboard, the first load's tables and a reporting account.
 # The next release must stay compatible with it; tests/SchemaCompatibility.ps1 has the rules and the columns.
 # Written by tools/dev/schema/Update-SchemaBaseline.ps1. Do not edit it by hand.
@@ -1247,6 +1247,7 @@ C	copilot	dash.AdoptionDay	U	1	DateKey	int	0
 C	copilot	dash.AdoptionDay	U	2	UserKey	int	0	
 C	copilot	dash.Agent	V	1	AgentKey	int	0	
 C	copilot	dash.Agent	V	10	InProduction	bit	1	
+C	copilot	dash.Agent	V	11	IsSharedWithAnyone	bit	1	
 C	copilot	dash.Agent	V	2	AgentId	nvarchar(400)	0	
 C	copilot	dash.Agent	V	3	AgentSource	nvarchar(30)	1	
 C	copilot	dash.Agent	V	4	AgentName	nvarchar(400)	1	
@@ -1302,6 +1303,7 @@ C	copilot	dash.AgentInventory	U	19	IsQuarantined	bit	1
 C	copilot	dash.AgentInventory	U	2	AgentKey	int	1	
 C	copilot	dash.AgentInventory	U	20	IsWebSearchEnabled	bit	1	
 C	copilot	dash.AgentInventory	U	21	IsAutonomous	bit	0	D
+C	copilot	dash.AgentInventory	U	22	IsSharedWithAnyone	bit	1	X
 C	copilot	dash.AgentInventory	U	3	AgentName	nvarchar(400)	1	
 C	copilot	dash.AgentInventory	U	4	OwnerUpn	nvarchar(256)	1	
 C	copilot	dash.AgentInventory	U	5	Environment	nvarchar(400)	1	
@@ -1533,6 +1535,13 @@ C	copilot	dash.DigestSend	U	2	Kind	varchar(16)	0
 C	copilot	dash.DigestSend	U	3	PeriodKey	varchar(16)	0	
 C	copilot	dash.DigestSend	U	4	SentUtc	datetime2(0)	0	D
 C	copilot	dash.DigestSend	U	5	Status	varchar(16)	0	
+C	copilot	dash.DirectoryDay	U	1	Day	date	0	
+C	copilot	dash.DirectoryDay	U	2	People	int	0	
+C	copilot	dash.DirectoryDay	U	3	Enabled	int	0	
+C	copilot	dash.DirectoryDay	U	4	Added	int	0	
+C	copilot	dash.DirectoryDay	U	5	Changed	int	0	
+C	copilot	dash.DirectoryDay	U	6	Left	int	0	
+C	copilot	dash.DirectoryDay	U	7	RecordedUtc	datetime2(0)	0	D
 C	copilot	dash.EventMarker	U	1	MarkerId	int	0	I
 C	copilot	dash.EventMarker	U	2	Day	date	0	
 C	copilot	dash.EventMarker	U	3	Label	nvarchar(100)	0	
@@ -1632,6 +1641,22 @@ C	copilot	dash.Person	U	6	Level	tinyint	1
 C	copilot	dash.Person	U	7	DirectReports	int	0	
 C	copilot	dash.Person	U	8	PeopleBelow	int	0	
 C	copilot	dash.Person	U	9	Sid	varchar(184)	1	
+C	copilot	dash.PersonHistory	U	1	Upn	nvarchar(256)	0	
+C	copilot	dash.PersonHistory	U	10	EmployeeType	nvarchar(32)	1	
+C	copilot	dash.PersonHistory	U	11	Company	nvarchar(64)	1	
+C	copilot	dash.PersonHistory	U	12	Office	nvarchar(128)	1	
+C	copilot	dash.PersonHistory	U	13	City	nvarchar(128)	1	
+C	copilot	dash.PersonHistory	U	14	Country	nvarchar(128)	1	
+C	copilot	dash.PersonHistory	U	15	AccountEnabled	bit	1	
+C	copilot	dash.PersonHistory	U	16	RecordedUtc	datetime2(0)	0	D
+C	copilot	dash.PersonHistory	U	2	ValidFrom	date	0	
+C	copilot	dash.PersonHistory	U	3	ValidTo	date	1	
+C	copilot	dash.PersonHistory	U	4	InDirectory	bit	0	D
+C	copilot	dash.PersonHistory	U	5	DisplayName	nvarchar(256)	1	
+C	copilot	dash.PersonHistory	U	6	ManagerUpn	nvarchar(256)	1	
+C	copilot	dash.PersonHistory	U	7	Department	nvarchar(200)	1	
+C	copilot	dash.PersonHistory	U	8	Division	nvarchar(256)	1	
+C	copilot	dash.PersonHistory	U	9	JobTitle	nvarchar(128)	1	
 C	copilot	dash.ProfileGrant	U	1	GrantId	int	0	I
 C	copilot	dash.ProfileGrant	U	2	Principal	nvarchar(256)	0	
 C	copilot	dash.ProfileGrant	U	3	PrincipalType	varchar(8)	0	
@@ -2694,6 +2719,7 @@ O	copilot	dash.CreditUseDay	U
 O	copilot	dash.CreditUsePeriod	U
 O	copilot	dash.DigestPreference	U
 O	copilot	dash.DigestSend	U
+O	copilot	dash.DirectoryDay	U
 O	copilot	dash.EventMarker	U
 O	copilot	dash.Extract	U
 O	copilot	dash.FlagCase	U
@@ -2709,6 +2735,7 @@ O	copilot	dash.NonHumanException	U
 O	copilot	dash.NotificationLog	U
 O	copilot	dash.OrgClosure	U
 O	copilot	dash.Person	U
+O	copilot	dash.PersonHistory	U
 O	copilot	dash.ProfileGrant	U
 O	copilot	dash.QueryCacheShared	U
 O	copilot	dash.ReadMix	U
