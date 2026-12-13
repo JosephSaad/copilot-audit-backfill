@@ -91,10 +91,10 @@ public class UsabilityLeadershipTests
     public void My_peoples_usage_keeps_its_own_link_to_Person_details()
     {
         var mine = Source("Pages", "Leadership", "MyPeople.cs");
-        Assert.Contains("protected override object? PersonCell(string? name, string upn) =>", mine);
+        Assert.Contains("protected override object? PersonCell(string? name, string? upn) =>", mine);
         Assert.Contains("new Link(name ?? upn, Ctx.Url(PersonDetailsModel.PagePath, extra: \"upn=\" + Uri.EscapeDataString(upn) + OwnDatesQuery));", mine);
         /* The list it is built on calls its own cell, which My people's usage overrides: not the shared one. */
-        Assert.Contains("protected virtual object? PersonCell(string? name, string upn) =>", Source("Pages", "Adhoc", "UserUsage.cs"));
+        Assert.Contains("protected new virtual object? PersonCell(string? name, string? upn) =>", Source("Pages", "Adhoc", "UserUsage.cs"));
     }
 
     /* ---- Departments, apps, agents, resources ---- */

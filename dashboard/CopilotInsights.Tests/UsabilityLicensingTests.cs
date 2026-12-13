@@ -34,7 +34,7 @@ public class UsabilityLicensingTests
     [InlineData("Swap.cs", "PersonCell(r.TakeName, r.TakeUpn), r.TakeUpn, PersonCell(r.TakeManager, r.TakeManagerUpn),")]
     [InlineData("LicenseForCredits.cs", "t.Rows.Add([PersonCell(r.P.Name, r.P.Upn), r.P.Upn, r.P.Department, PersonCell(r.Manager, r.ManagerUpn),")]
     [InlineData("Fading.cs", "t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn),")]
-    [InlineData("Operations.cs", "t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.ManagerName, r.Reason,")]
+    [InlineData("Operations.cs", "t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), r.Reason,")]
     [InlineData("CreditUse.cs", "t.Rows.Add([PersonCell(p.Name, p.Upn), p.Upn, p.Department,")]
     [InlineData("Departures.cs", "t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), r.LeaveUtc.Date,")]
     [InlineData("DirectoryChanges.cs", "t.Rows.Add([r.Day, PersonCell(r.DisplayName, r.Upn), r.Upn, r.Department, KindLabel(r.Kind),")]

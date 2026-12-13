@@ -33,7 +33,7 @@ public class UserUsageModel(PageServices s) : AdhocPage(s)
     /// A person's name in the list: their Person record, for the list's dates (every record, today's too, where none were given), where
     /// the viewer may open it; a page built on this one may link it elsewhere (a link is plain text in the CSV).
     /// </summary>
-    protected virtual object? PersonCell(string? name, string upn) =>
+    protected new virtual object? PersonCell(string? name, string? upn) =>
         PersonRecordCell(name, upn, null, Scope.From is null && Scope.To is null ? "&dates=" + Compliance.PersonModel.AllDates : Scope.DatesQuery());
 
     sealed class Totals

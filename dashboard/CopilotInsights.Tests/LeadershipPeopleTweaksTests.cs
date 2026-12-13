@@ -365,7 +365,7 @@ public class LeadershipPeopleTweaksTests
     [Fact]
     public void A_name_on_my_peoples_usage_opens_person_details_and_stays_text_in_the_CSV()
     {
-        Assert.Contains("protected virtual object? PersonCell(string? name, string upn) =>", Source("Pages", "Adhoc", "UserUsage.cs"));
+        Assert.Contains("protected new virtual object? PersonCell(string? name, string? upn) =>", Source("Pages", "Adhoc", "UserUsage.cs"));
         Assert.Contains("t.Rows.Add([PersonCell(r.Name, r.Upn), r.Upn,", Source("Pages", "Adhoc", "UserUsage.cs"));
         var mine = Source("Pages", "Leadership", "MyPeople.cs");
         Assert.Contains(": new Link(name ?? upn, Ctx.Url(PersonDetailsModel.PagePath, extra: \"upn=\" + Uri.EscapeDataString(upn) + OwnDatesQuery));", mine);
