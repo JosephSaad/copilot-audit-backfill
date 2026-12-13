@@ -871,6 +871,50 @@ SELECT DB_NAME(), USER_NAME(), STRING_AGG(n, N'|') FROM (VALUES {names}) AS o(n)
         || Open(PersonRecordPath, "upn=" + Uri.EscapeDataString(upn) + dates, keepOrg: false, days) is not { } href ? name
         : new Link(name ?? upn, href);
 
+    /* ---- names in lists that open their detail -------------------------------------------------
+       One helper for each kind of thing a list names. Each gives a link only where this viewer may open the
+       detail (Open, the menu's own test), and the plain text otherwise, so a list never shows a link that refuses.
+       A CSV always carries the text. */
+
+    /// <summary>A person's name, opening their Person record: the short name for <see cref="PersonRecordCell"/>.</summary>
+    protected object? PersonCell(string? name, string? upn) => PersonRecordCell(string.IsNullOrWhiteSpace(name) ? upn : name, upn);
+
+    /// <summary>Agent detail's address.</summary>
+    public const string AgentDetailPath = "/agents/detail";
+
+    /// <summary>An agent's name, opening Agent detail: by its key where the audit log knows it, else by its workbook id.</summary>
+    protected object? AgentCell(string? name, int? agentKey, string? inventoryAgentId = null)
+    {
+        if (string.IsNullOrWhiteSpace(name) || (agentKey is null && string.IsNullOrEmpty(inventoryAgentId))) return name;
+        var extra = agentKey is { } k ? $"agent={k}" : "inv=" + Uri.EscapeDataString(inventoryAgentId!);
+        return Open(AgentDetailPath, extra) is { } href ? new Link(name, href) : name;
+    }
+
+    /// <summary>
+    /// An agent owner's name, opening the agents they own (My agents for that owner), for those who may open another
+    /// owner's: organization-wide viewers and administrators. Nothing in privacy mode, as the agent lists have it.
+    /// </summary>
+    protected object? OwnerCell(string? name, string? upn)
+    {
+        if (PrivacyMode) return null;
+        var text = string.IsNullOrWhiteSpace(name) ? upn : name;
+        if (string.IsNullOrWhiteSpace(upn) || !(Viewer.OrgWide || Viewer.AnyAdmin)) return text;
+        return Open("/agents/mine", "owner=" + Uri.EscapeDataString(upn)) is { } href ? new Link(text ?? upn, href) : text;
+    }
+
+    /// <summary>An app's name, opening App detail.</summary>
+    protected object? AppCell(string? name, int? appKey) =>
+        string.IsNullOrWhiteSpace(name) || appKey is null || Open("/apps/detail", $"app={appKey}") is not { } href ? name : new Link(name, href);
+
+    /// <summary>A department's name, opening Departments on it. The made-up rows (no department, smaller departments) stay text.</summary>
+    protected object? DepartmentCell(string? department) =>
+        string.IsNullOrWhiteSpace(department) || department.StartsWith('(') || department.StartsWith("Smaller ", StringComparison.OrdinalIgnoreCase)
+        || Open("/adoption/departments", "dept=" + Uri.EscapeDataString(department)) is not { } href ? department : new Link(department, href);
+
+    /// <summary>An Azure AI resource's name (a Foundry account, an AI app's resource), opening its detail.</summary>
+    protected object? ResourceCell(string? name) =>
+        string.IsNullOrWhiteSpace(name) || Open("/governance/ai-apps/resource", "r=" + Uri.EscapeDataString(name)) is not { } href ? name : new Link(name, href);
+
     /// <summary>A form that posts to one of the page's handlers. On a page with tabs it carries the tab shown, so the page comes back to it.</summary>
     protected string Form(string handler, string body, string? extraQuery = null) =>
         $"<form class=\"admin\" method=\"post\" action=\"{E(Request.Path + "?handler=" + handler + (extraQuery is null ? "" : "&" + extraQuery) + TabQuery + TenantQuery)}\">{Token()}{body}</form>";
