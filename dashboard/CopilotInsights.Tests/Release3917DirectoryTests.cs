@@ -151,7 +151,7 @@ public class Release3917DirectoryTests
         Assert.DoesNotContain("Open(", figure);
         Assert.DoesNotContain("/licensing/leavers", src);
         /* The others open this page's own list with the kind chosen, whose row count is the figure. */
-        Assert.Contains("Ctx.Url(Request.Path, extra: \"kind=\" + kd) + \"#changes\"", src);
+        Assert.Contains("Ctx.Url(Request.Path, extra: \"kind=\" + kd) + \"#p-changes\"", src);
     }
 
     /* ---- One population test ---- */

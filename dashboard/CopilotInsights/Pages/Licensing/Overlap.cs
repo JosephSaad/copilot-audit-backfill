@@ -102,7 +102,9 @@ WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.D
         pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
         var people = peopleTask is null ? pg.Total : await peopleTask;
 
-        Kpis.Add(new("People with an overlap", Num(people), "a Copilot license and another Copilot-family one", people > 0 ? "warn" : null));
+        /* Everyone with an overlap is the list below with no license chosen and no search. */
+        Kpis.Add(new("People with an overlap", Num(people), "a Copilot license and another Copilot-family one", people > 0 ? "warn" : null,
+            Href: people > 0 ? Ctx.Url(Request.Path) + "#p-people" : null));
         Kpis.Add(new("Overlapping products", Num(bySku.Count), "kinds of license held beside Copilot that may repeat what it gives"));
 
         var names = await SkuNames.LoadAsync(Db);   // Product names, not part numbers
@@ -120,13 +122,13 @@ WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.D
             Server = new(pg, Request, ["name", "upn", "dept", "copilot", "others", "idle"]),
         };
         foreach (var r in rows)
-            t.Rows.Add([r.DisplayName, r.UserPrincipalName, r.Department, names.Name(r.CopilotSkus), r.Others is null ? "a second Copilot license" : names.Name(r.Others), r.LastUsed is null ? "Never" : r.LastUsed.Value.Date]);
+            t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, names.Name(r.CopilotSkus), r.Others is null ? "a second Copilot license" : names.Name(r.Others), r.LastUsed is null ? "Never" : r.LastUsed.Value.Date]);
         CsvTable = t;
         var all = sku is null ? "" : $"<p class=\"sub\"><a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path))}\">All licenses</a></p>";
         Panels.Add(new(sku is null ? "People" : $"People holding {names.Name(bySku.FirstOrDefault(b => b.SkuId == sku).Part)}",
             new HtmlString(all + pg.Controls(Request, SortLabels).Value + t.Render().Value),
             "From every license the license tool read for each person at its last run. Copilot-family: a license whose part number (SKU) contains COPILOT, or Copilot Studio's (VIRTUAL_AGENT, CCIBOTS). " +
             "Licenses that cost nothing a user are left out: the Copilot Studio user license (VIRTUAL_AGENT_USL), viral sign-ups and trials. " +
-            "Whether the Copilot license covers the other depends on what the person uses it for: check with them or their manager before removing it.", "full", CsvUrl()));
+            "Whether the Copilot license covers the other depends on what the person uses it for: check with them or their manager before removing it.", "full", CsvUrl()) { Id = "p-people" });
     }
 }

@@ -86,7 +86,7 @@ WHERE f.DateKey BETWEEN @k0 AND @k1 AND f.Change < 0;", Ctx.Args())).ToList();
             var shown = FoldSmall(depts.OrderByDescending(d => d.Removed), d => d.People,
                 small => ("Smaller groups", small.Sum(d => d.People), small.Sum(d => d.Removed), small.Sum(d => d.Active), small.Sum(d => d.Back)), out var folded);
             var dt = new Table { Headers = ["Department", "Removed", "Still in use", "Given back"], Numeric = new HashSet<int> { 1, 2, 3 } };
-            foreach (var d in shown) dt.Rows.Add([d.Name, d.Removed, d.Active, d.Back]);
+            foreach (var d in shown) dt.Rows.Add([DepartmentCell(d.Name), d.Removed, d.Active, d.Back]);
             dt.KeepLast = folded > 0 ? 1 : 0;
             CsvTable = dt;
             Panels.Add(new("Removals by department", dt.Render(), "Still in use: the holder used Copilot in the 30 days before the removal. Given back: a Copilot license was assigned again later." + (folded > 0 ? " " + FoldNote(folded, "department") : ""), "full", CsvUrl()));
@@ -102,9 +102,12 @@ WHERE f.DateKey BETWEEN @k0 AND @k1
 GROUP BY ISNULL(NULLIF(f.ChangedBy, N''), N'(not recorded)')
 ORDER BY COUNT(*) DESC;", Ctx.Args());
             var at = new Table { Headers = ["Changed by", "Assigned", "Removed", "Last change"], Numeric = new HashSet<int> { 1, 2 }, EmptyText = "No changes in the period." };
-            foreach (var a in admins) at.Rows.Add([a.By, a.Added, a.Removed, a.Last]);
+            /* A person the directory knows is shown by name and opens their record; a service, or an account it does not know, stays as recorded. */
+            var names = await NamesAsync(admins.Select(a => a.By));
+            foreach (var a in admins)
+                at.Rows.Add([names(a.By) is { } who && !string.Equals(who, a.By, StringComparison.OrdinalIgnoreCase) ? PersonCell(who, a.By) : a.By, a.Added, a.Removed, a.Last]);
             Panels.Add(new("Who made the changes", at.Render(),
-                "The account the directory recorded for each change: an administrator, or a group-based licensing service. Shown only to the Licensing role."));
+                "The account the directory recorded for each change: an administrator, shown by name where the directory knows them, or a group-based licensing service. Shown only to the Licensing role."));
         }
     }
 }

@@ -106,7 +106,7 @@ FROM {Ctx.PerPerson()} AS p {Ctx.Scope("p.UserKey")} {ReportContext.EnabledJoin(
                          new HashSet<int> { 6, 7, 8, 9, 10, 11, 12 }),
         };
         foreach (var r in rows)
-            t.Rows.Add([r.RankGeneral, r.RankFree, r.RankPremium, r.DisplayName, r.UserPrincipalName, r.Department, r.Licensed ? "Yes" : "No",
+            t.Rows.Add([r.RankGeneral, r.RankFree, r.RankPremium, PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.Licensed ? "Yes" : "No",
                         r.I, r.F, r.P, Pct(Ratio(r.P, r.I)), r.Days, r.PremiumDays]);
         CsvTable = t;
         Panels.Add(new("Ranking", new HtmlString($"<p class=\"sub\">Rank by: {tabs}</p><p class=\"sub\">Show: {lic}</p>" +

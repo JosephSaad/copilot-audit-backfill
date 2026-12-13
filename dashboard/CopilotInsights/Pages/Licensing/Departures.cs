@@ -35,6 +35,7 @@ public sealed class DeparturesModel(PageServices s) : InsightsPage(s)
         public string UserPrincipalName { get; set; } = "";
         public string? Department { get; set; }
         public string? ManagerName { get; set; }
+        public string? ManagerUpn { get; set; }
         public DateTime LeaveUtc { get; set; }
         public string Source { get; set; } = "";
         public DateTime? LicensedSinceUtc { get; set; }
@@ -56,7 +57,7 @@ public sealed class DeparturesModel(PageServices s) : InsightsPage(s)
         var a = ad ?? "CAST(NULL AS DATETIME2(0))";
         var e = entra ?? "CAST(NULL AS DATETIME2(0))";
         return $@"
-WITH l AS (SELECT du.UserKey, du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, du.LicensedSinceUtc,
+WITH l AS (SELECT du.UserKey, du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, du.ManagerUpn, du.LicensedSinceUtc,
                   CASE WHEN {a} IS NOT NULL AND ({e} IS NULL OR {a} <= {e}) THEN {a} ELSE {e} END AS LeaveUtc,
                   CASE WHEN {a} IS NOT NULL AND {e} IS NOT NULL THEN N'AD and Entra' WHEN {a} IS NOT NULL THEN N'AD account expiry' ELSE N'Entra leave date' END AS Source
            FROM bi.FactLicensedDay AS ld {Ctx.Scope("ld.UserKey")}
@@ -84,7 +85,7 @@ x AS (SELECT l.*, CASE WHEN l.LeaveUtc < SYSUTCDATETIME() THEN 1 ELSE 0 END AS P
         var pg = new Paging(Request, Sorts, "date");
         var args = Ctx.Args(new { q = pg.Like, ahead });
         var rows = await Db.QueryAsync<Row>($@"{Cte(ad, entra)}
-SELECT x.DisplayName, x.UserPrincipalName, x.Department, x.ManagerName, x.LeaveUtc, x.Source, x.LicensedSinceUtc, dl.[Date] AS LastUsed, x.Past,
+SELECT x.DisplayName, x.UserPrincipalName, x.Department, x.ManagerName, x.ManagerUpn, x.LeaveUtc, x.Source, x.LicensedSinceUtc, dl.[Date] AS LastUsed, x.Past,
        COUNT(*) OVER () AS TotalRows
 FROM x LEFT JOIN bi.DimDate AS dl ON dl.DateKey = x.LastKey
 WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.Department LIKE @q)
@@ -106,7 +107,7 @@ WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.D
         };
         var today = DateTime.UtcNow.Date;
         foreach (var r in rows)
-            t.Rows.Add([r.DisplayName, r.UserPrincipalName, r.Department, r.ManagerName, r.LeaveUtc.Date, r.Source,
+            t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), r.LeaveUtc.Date, r.Source,
                         r.Past == 1 ? "Past" : (object)(r.LeaveUtc.Date - today).Days, r.LicensedSinceUtc?.Date, r.LastUsed is null ? "Never" : r.LastUsed.Value.Date]);
         CsvTable = t;
         var choices = string.Join(" · ", Aheads.Select(a =>

@@ -32,6 +32,7 @@ public sealed partial class ReservationHoldersModel(PageServices s, ReservationD
         public string UserPrincipalName { get; set; } = "";
         public string? Department { get; set; }
         public string? ManagerName { get; set; }
+        public string? ManagerUpn { get; set; }
         public DateTime? LicensedSinceUtc { get; set; }
         public DateTime? LastUsed { get; set; }
         public string? Category { get; set; }
@@ -73,7 +74,7 @@ WHERE n = 1 ORDER BY Name;");
         };
         var pg = new Paging(Request, Sorts, "name");
         var rows = await Db.QueryAsync<Row>($@"
-SELECT u.DisplayName, u.UserPrincipalName, u.Department, u.ManagerName, u.LicensedSinceUtc, dl.[Date] AS LastUsed, t.Category, COUNT(*) OVER () AS TotalRows
+SELECT u.DisplayName, u.UserPrincipalName, u.Department, u.ManagerName, u.ManagerUpn, u.LicensedSinceUtc, dl.[Date] AS LastUsed, t.Category, COUNT(*) OVER () AS TotalRows
 FROM bi.FactLicensedDay AS ld {Ctx.Scope("ld.UserKey")}
 JOIN bi.DimUser AS u ON u.UserKey = ld.UserKey
 LEFT JOIN dash.TechnologyAllocation AS t ON t.Upn = u.UserPrincipalName AND t.EffectiveFrom <= @day
@@ -94,7 +95,7 @@ WHERE ld.DateKey = @k AND NOT EXISTS (SELECT 1 FROM dash.CopilotSuiteOnly AS so 
             Server = new(pg, Request, ["name", "upn", "dept", "manager", "since", "recent", null]),
         };
         foreach (var r in rows)
-            t.Rows.Add([r.DisplayName, r.UserPrincipalName, r.Department, r.ManagerName, r.LicensedSinceUtc?.Date, r.LastUsed is null ? "Never" : r.LastUsed.Value.Date, r.Category]);
+            t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), r.LicensedSinceUtc?.Date, r.LastUsed is null ? "Never" : r.LastUsed.Value.Date, r.Category]);
         CsvTable = t;
         Kpis.Add(new(name, Num(pg.Total), $"Microsoft 365 Copilot add-on holders on {day:d MMM yyyy}", Href: Open("/leadership/reservations")));
         Panels.Add(new("People", new Microsoft.AspNetCore.Html.HtmlString(pg.Controls(Request, SortLabels).Value + t.Render().Value),

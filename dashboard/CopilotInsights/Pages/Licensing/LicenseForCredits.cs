@@ -30,10 +30,11 @@ public sealed class LicenseForCreditsModel(PageServices s, CreditData creditData
     {
         public int UserKey { get; set; }
         public string? ManagerName { get; set; }
+        public string? ManagerUpn { get; set; }
         public int Days { get; set; }
     }
 
-    sealed record Row(CreditPerson P, string? Manager, int Days);
+    sealed record Row(CreditPerson P, string? Manager, int Days, string? ManagerUpn);
 
     /// <summary>
     /// Everyone without a license today, account enabled, whose billed use is estimated at <paramref name="floor"/> or
@@ -52,13 +53,13 @@ public sealed class LicenseForCreditsModel(PageServices s, CreditData creditData
             ? $"(SELECT p.ActiveDays FROM {Ctx.PerPerson()} AS p WHERE p.UserKey = du.UserKey)"
             : "(SELECT COUNT(*) FROM dash.UserDay AS ud WHERE ud.UserKey = du.UserKey AND ud.DateKey BETWEEN @k0 AND @k1 AND ud.Interactions > 0)";
         var who = (await Db.QueryAsync<Who>($@"
-SELECT du.UserKey, du.ManagerName, ISNULL({days}, 0) AS Days
+SELECT du.UserKey, du.ManagerName, du.ManagerUpn, ISNULL({days}, 0) AS Days
 FROM bi.DimUser AS du
 WHERE du.UserKey IN (SELECT CAST(value AS INT) FROM STRING_SPLIT(@keys, ','))
   AND du.AccountEnabled = 1   -- 3.1.3: enabled today; a departed person (no AccountEnabled) is not listed
   AND NOT EXISTS (SELECT 1 FROM bi.FactLicensedDay AS ld WHERE ld.UserKey = du.UserKey AND ld.DateKey = @k1);",
             Ctx.Args(new { keys = string.Join(",", billed.Select(p => p.UserKey)) }), timeout: 300)).ToDictionary(w => w.UserKey);
-        return (billed.Where(p => who.ContainsKey(p.UserKey)).Select(p => new Row(p, who[p.UserKey].ManagerName, who[p.UserKey].Days)).ToList(), price, v.Currency);
+        return (billed.Where(p => who.ContainsKey(p.UserKey)).Select(p => new Row(p, who[p.UserKey].ManagerName, who[p.UserKey].Days, who[p.UserKey].ManagerUpn)).ToList(), price, v.Currency);
     }
 
     bool AllShown => Request.Query["show"].FirstOrDefault() == "all";
@@ -69,7 +70,9 @@ WHERE du.UserKey IN (SELECT CAST(value AS INT) FROM STRING_SPLIT(@keys, ','))
         var pg = new Paging(Request, Sorts, "credits");
         var cost = rows.Sum(r => r.P.Month.Cost);
         Kpis.Add(new(AllShown ? "Paying in credits" : "Cheaper with a license", Num(rows.Count),
-            AllShown ? "people without a license whose agent use billed credits" : $"people whose credits cost {price:#,0.##} {cur} a month or more, a license's price"));
+            AllShown ? "people without a license whose agent use billed credits" : $"people whose credits cost {price:#,0.##} {cur} a month or more, a license's price",
+            /* Counted before the search: the list below with the same choice and no search is these people. */
+            Href: rows.Count > 0 ? Ctx.Url(Request.Path, extra: AllShown ? "show=all" : "show=cheaper") + "#p-people" : null));
         Kpis.Add(new($"Cost of their credits a month ({cur})", Num((long)cost), $"{Num((long)Math.Round(rows.Sum(r => r.P.Month.Credits)))} credits a month, the same estimate as Credit use",
             Href: Open("/licensing/credit-use"),
             Why: await WhyAsync("Each person's billed agent interactions in the period, brought to 30 days, × the credits each costs (an answer, plus grounding in work data, plus actions), × the pay-as-you-go credit's price.",
@@ -107,7 +110,7 @@ WHERE du.UserKey IN (SELECT CAST(value AS INT) FROM STRING_SPLIT(@keys, ','))
             Server = new(pg, Request, ["name", "upn", "dept", "manager", "use", "agents", "work", "days", "credits", "credits", "credits"], new HashSet<int> { 4, 5, 6, 7, 8, 9, 10 }),
         };
         foreach (var r in page)
-            t.Rows.Add([r.P.Name, r.P.Upn, r.P.Department, r.Manager, r.P.Use.Interactions, r.P.Use.Billed, r.P.Use.BilledWork, r.Days,
+            t.Rows.Add([PersonCell(r.P.Name, r.P.Upn), r.P.Upn, r.P.Department, PersonCell(r.Manager, r.ManagerUpn), r.P.Use.Interactions, r.P.Use.Billed, r.P.Use.BilledWork, r.Days,
                 Math.Round(r.P.Month.Credits), Math.Round(r.P.Month.Cost, 2), Math.Round(r.P.Month.Cost - price, 2)]);
         CsvTable = t;
         var show = string.Join(" · ", new[] { ("cheaper", "Cheaper with a license"), ("all", "Everyone paying in credits") }.Select(o =>

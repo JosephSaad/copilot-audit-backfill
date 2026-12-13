@@ -38,6 +38,7 @@ public sealed class PayAsYouGoModel(PageServices s) : InsightsPage(s)
         public string UserPrincipalName { get; set; } = "";
         public string? Department { get; set; }
         public string? ManagerName { get; set; }
+        public string? ManagerUpn { get; set; }
         public string? CopilotSku { get; set; }
         public DateTime? LicensedSinceUtc { get; set; }
         public long I { get; set; }
@@ -72,7 +73,7 @@ WITH u AS (SELECT p.UserKey, CAST(p.Interactions AS BIGINT) AS I, CAST(p.Premium
                   p.ActiveDays AS Days, p.PremiumDays, p.LastActiveKey AS LastKey
            FROM {Ctx.PerPerson()} AS p {Ctx.Scope("p.UserKey")}   -- each person's sums over the period, as the refresh keeps them
            WHERE p.Interactions > 0),
-x AS (SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, du.CopilotSku, du.LicensedSinceUtc,
+x AS (SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, du.ManagerUpn, du.CopilotSku, du.LicensedSinceUtc,
              u.I, u.P, u.A, u.P + u.A AS Metered, u.P * 1.0 / u.I AS Share, u.Days, u.PremiumDays, dl.[Date] AS LastUsed
       FROM u
       JOIN bi.FactLicensedDay AS ld ON ld.UserKey = u.UserKey AND ld.DateKey = @k1
@@ -91,7 +92,9 @@ SELECT COUNT(*), ISNULL(SUM(x.Metered), 0) FROM #x AS x;", Ctx.Args(new { q = pg
 
         var (candidates, allMetered) = all.Single();
         var saving = candidates * price - Monthly(allMetered);
-        Kpis.Add(new("Pay-as-you-go candidates", Num(candidates), max == 0 ? "no Premium use in the period" : $"Premium use {max}% or less of their interactions in the period"));
+        /* Counted before the search, so the figure opens the list with the same share chosen and no search: the same people. */
+        Kpis.Add(new("Pay-as-you-go candidates", Num(candidates), max == 0 ? "no Premium use in the period" : $"Premium use {max}% or less of their interactions in the period",
+            Href: candidates > 0 ? Ctx.Url(Request.Path, extra: $"max={max}") + "#p-people" : null));
         Kpis.Add(new($"Saving a month ({cur})", Num((long)Math.Max(0, saving)),
             $"{candidates:#,0} licenses at {price:#,0.##} {cur} a month, less what their use would cost in credits",
             Why: await WhyAsync($"Candidates × the Copilot license price ({candidates:#,0} × {price:#,0.##} {cur}), less their metered interactions × the pay-as-you-go cost of an interaction.", "LicenseMonthlyCost", "PaygInteractionCost")));
@@ -111,7 +114,7 @@ SELECT COUNT(*), ISNULL(SUM(x.Metered), 0) FROM #x AS x;", Ctx.Args(new { q = pg
         foreach (var r in rows)
         {
             var credits = Monthly(r.Metered);
-            t.Rows.Add([r.DisplayName, r.UserPrincipalName, r.Department, r.ManagerName, names.Name(r.CopilotSku), r.LicensedSinceUtc?.Date,
+            t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), names.Name(r.CopilotSku), r.LicensedSinceUtc?.Date,
                         r.I, r.P, Pct(Ratio(r.P, r.I)), r.A, r.Days, r.PremiumDays, r.LastUsed?.Date,
                         Math.Round(credits, 2), Math.Round(price - credits, 2)]);
         }

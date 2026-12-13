@@ -73,6 +73,28 @@ public sealed class DirectoryChangesModel(PageServices s) : InsightsPage(s)
         return lines;
     }
 
+    /// <summary>
+    /// True where the only day covered is the first day kept: everyone is new on it, so there is nothing to compare
+    /// it with and no change can be shown yet.
+    /// </summary>
+    public static bool NothingToCompare(DateTime to, DateTime firstKept) => to.Date <= firstKept.Date;
+
+    /// <summary>Under each figure while there is nothing to compare: a 0 then means "not yet", not "none".</summary>
+    public const string NothingYetNote = "no day to compare yet";
+
+    /// <summary>
+    /// The days counted, in words that agree with the period shown above them. Where history starts after the
+    /// period's first day the first day kept is named as that, and where it is the only day covered no range is
+    /// given at all; a last day later than the period's is said to be the latest day compared.
+    /// </summary>
+    public static string DaysSaid(DateTime periodStart, DateTime periodEnd, DateTime from, DateTime to, DateTime firstKept)
+    {
+        if (NothingToCompare(to, firstKept)) return $"since {firstKept:d MMM yyyy}, the first day kept";
+        var first = firstKept.Date > periodStart.Date ? $"{from:d MMM yyyy}, the first day kept," : $"{from:d MMM yyyy}";
+        var last = to.Date > periodEnd.Date ? $"{to:d MMM yyyy}, the latest day compared" : $"{to:d MMM yyyy}";
+        return $"from {first} to {last}";
+    }
+
     static readonly Dictionary<string, string> Sorts = new()
     {
         ["day"] = "x.[Day] DESC, x.DisplayName, x.Upn, x.Kind", ["name"] = "x.DisplayName, x.Upn, x.[Day] DESC",
@@ -148,7 +170,14 @@ FROM x
         pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
 
         var began = $"History begins on {firstKept:d MMM yyyy}, the first day the dashboard kept the directory; nothing before it can be read back.";
-        var days = $"from {from:d MMM yyyy} to {to:d MMM yyyy}";
+        /* The days said as they are counted, so the words never contradict the period above them: where history starts
+           inside the period, or after it, they say so; where the directory was compared after the period's last day, they say that too. */
+        var nothingYet = NothingToCompare(to, firstKept);
+        var days = DaysSaid(Ctx.Start, Ctx.End, from, to, firstKept);
+        if (nothingYet)
+            Notice = $"History starts on {firstKept:d MMM yyyy}, the first day the dashboard kept the directory. There is no earlier day to compare it with yet, so no change can be shown: the first can appear after the next nightly comparison.";
+        else if (firstKept.Date > Ctx.Start.Date)
+            Notice = $"History starts on {firstKept:d MMM yyyy}, the first day the dashboard kept the directory, so only the days from then are covered, not the whole period chosen.";
         var seen = "A change is counted on the day the nightly comparison first saw it: after days that were not compared, it happened somewhere in them.";
         var part = Ctx.Root is null ? "Counted across the whole directory."
             : "Only people who are in this part of the organization today are counted, by their place in it today. Someone who has left the directory has no place in it today, so they are counted only when the whole organization is shown.";
@@ -168,12 +197,12 @@ FROM x
         {
             var n = counts.GetValueOrDefault(kd);
             /* The figure opens the list below with that kind chosen: its count of rows is this number. */
-            Kpis.Add(new(KindHeadline(kd), Num(n), null, null, n > 0 ? Ctx.Url(Request.Path, extra: "kind=" + kd) + "#changes" : null, Tip: tips[kd]));
+            Kpis.Add(new(KindHeadline(kd), Num(n), nothingYet ? NothingYetNote : null, null, n > 0 ? Ctx.Url(Request.Path, extra: "kind=" + kd) + "#p-changes" : null, Tip: tips[kd]));
         }
         /* No link: Licenses on disabled accounts lists every license on a disabled or departed account, whenever it was disabled, which is another number. */
         Kpis.Add(new("Left or disabled, and hold a Copilot license", licDay is null ? "—" : Num(gone), null, licDay is not null && gone > 0 ? "warn" : null,
             Tip: licDay is null ? "No license data has been loaded yet, so nobody can be said to hold a license. " + began
-                : $"People with a Left or a Disabled change {days} who hold a Copilot license on {licDay}. Each person counts once, and someone since enabled again or back in the directory still counts. " +
+                : $"People who hold a Copilot license on {licDay} and have a Left or a Disabled change {days}. Each person counts once, and someone since enabled again or back in the directory still counts. " +
                   $"Licenses on disabled accounts lists every license on a disabled or departed account today, whenever that happened, so its number is not this one. {part} {began}"));
 
         if (Ctx.Root is null)
@@ -197,13 +226,15 @@ FROM x
         var t = new Table
         {
             Headers = ["Day first seen", "Name", "Sign-in", "Department", "What changed", "From", "To", "Holds a Copilot license"],
-            EmptyText = kind is null ? $"No change in the directory was seen {days}." : $"No change of this kind was seen {days}.",
+            EmptyText = nothingYet ? $"History starts on {firstKept:d MMM yyyy}, so there is no day to compare yet and no change to list."
+                : kind is null ? $"No change in the directory was seen {days}." : $"No change of this kind was seen {days}.",
             Server = new(pg, Request, ["day", "name", "upn", "dept", "kind", "from", "to", "license"], new HashSet<int> { 0, 7 }),
         };
         foreach (var r in rows)
         {
             var manager = r.Kind == "Manager";
-            t.Rows.Add([r.Day, r.DisplayName, r.Upn, r.Department, KindLabel(r.Kind), manager ? names(r.FromValue) : r.FromValue, manager ? names(r.ToValue) : r.ToValue,
+            t.Rows.Add([r.Day, PersonCell(r.DisplayName, r.Upn), r.Upn, r.Department, KindLabel(r.Kind),
+                        manager ? PersonCell(names(r.FromValue), r.FromValue) : r.FromValue, manager ? PersonCell(names(r.ToValue), r.ToValue) : r.ToValue,
                         licDay is null ? null : r.Licensed == 1 ? "Yes" : "No"]);
         }
         CsvTable = t;
@@ -216,6 +247,6 @@ FROM x
             "Day first seen: the day the nightly comparison first saw the change. Name and Department: as the directory had them that day. " +
             "What changed: Joined, Left, Disabled, Enabled again, Manager, Department or Job title. From and To: the value before and after; for a manager, their name. " +
             (licDay is null ? "Holds a Copilot license: blank, as no license data has been loaded. " : $"Holds a Copilot license: whether the person holds one on {licDay}, not on the day of the change. ") +
-            $"{seen} {part} {began}", "full", CsvUrl()) { Id = "changes" });
+            $"{seen} {part} {began}", "full", CsvUrl()) { Id = "p-changes" });
     }
 }

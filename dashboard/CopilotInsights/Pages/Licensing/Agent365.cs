@@ -70,7 +70,7 @@ SELECT Department, Tier, InSuite, COUNT(*) FROM marked GROUP BY Department, Tier
         foreach (var d in groups.GroupBy(g => g.Department).Select(g => (Name: g.Key, O: g.Where(x => x.Tier == AgentLicensing.Owner).Sum(x => x.People),
                      D: g.Where(x => x.Tier == AgentLicensing.Delegating).Sum(x => x.People), U: g.Where(x => x.Tier == AgentLicensing.User).Sum(x => x.People)))
                  .Where(d => AtLeastMin(d.O + d.D + d.U) is not null).OrderByDescending(d => d.O + d.D + d.U))
-            dt.Rows.Add([d.Name, d.O, d.D, d.U, d.O + d.D + d.U]);
+            dt.Rows.Add([DepartmentCell(d.Name), d.O, d.D, d.U, d.O + d.D + d.U]);
         CsvTable = dt;
         Panels.Add(new("By department", dt.Render(), $"The people of each department in each tier; departments under {Ctx.MinGroupSize} people are left out.", "full", CsvUrl()));
 
@@ -86,7 +86,7 @@ FROM o JOIN dash.Person AS p ON p.Upn = o.Upn {Ctx.PersonScope("p.Upn")}
 WHERE p.AccountEnabled = 1
 GROUP BY p.Upn, p.DisplayName, p.Department ORDER BY COUNT(DISTINCT o.K) DESC, p.DisplayName;", Ctx.Args());
             var lt = new Table { Headers = ["Owner", "Sign-in", "Department", "Agents", "Agent 365 in a suite"], Numeric = new HashSet<int> { 3 }, EmptyText = "No agent has an owner here." };
-            foreach (var o in list) lt.Rows.Add([o.Name ?? o.Upn, o.Upn, o.Department, o.Agents, o.InSuite ? "Yes" : "No"]);
+            foreach (var o in list) lt.Rows.Add([OwnerCell(o.Name, o.Upn), o.Upn, o.Department, o.Agents, o.InSuite ? "Yes" : "No"]);
             Panels.Add(new("Owners to license", lt.Render(), "Each owner of an agent and how many they own (the first 500), with whether they already hold Agent 365 in Microsoft 365 E7. My agents shows each one's agents.", "full"));
         }
     }

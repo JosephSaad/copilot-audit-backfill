@@ -74,7 +74,7 @@ public sealed partial class ReservationHoldersModel
                 EmptyText = "Nobody holds a Copilot seat here today.",
             };
             foreach (var p in rows)
-                t.Rows.Add([p.DisplayName ?? "(not in the Workbench's directory)", p.UserPrincipalName, p.Direct ? "Directly" : "License group",
+                t.Rows.Add([PersonCell(p.DisplayName ?? "(not in the Workbench's directory)", p.UserPrincipalName), p.UserPrincipalName, p.Direct ? "Directly" : "License group",
                     p.Error is null ? p.State : $"{p.State} ({p.Error})", p.LastActivityDate is { } a ? a.Date : "None reported", p.AccountEnabled ? "Enabled" : "Disabled"]);
             return t;
         }
