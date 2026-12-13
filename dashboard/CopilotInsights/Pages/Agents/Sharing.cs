@@ -211,7 +211,7 @@ WHERE @root IS NULL OR EXISTS (SELECT 1 FROM dash.OrgClosure AS osc WHERE osc.An
         var ownerName = await NamesAsync(page.Select(r => r.Owner));
         foreach (var r in page)
         {
-            var cells = new List<object?> { new Link(r.AgentName, Workbook.DetailUrl(Ctx, r.AgentKey, r.InventoryAgentId)), PrivacyMode ? null : ownerName(r.Owner), r.Environment };
+            var cells = new List<object?> { AgentCell(r.AgentName, r.AgentKey, r.InventoryAgentId), PrivacyMode ? null : OwnerCell(ownerName(r.Owner), r.Owner), r.Environment };
             void Two(object? v0, object? v1) { if (!one) cells.Add(v0); cells.Add(v1); }
             if (!one) cells.Add(r.Change);
             Two(r.From is { } f ? Workbook.SharedText(f.Shared) : "Not listed", r.To is { } g ? Workbook.SharedText(g.Shared) : "Not listed");

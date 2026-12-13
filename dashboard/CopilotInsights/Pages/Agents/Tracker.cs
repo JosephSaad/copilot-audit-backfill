@@ -157,9 +157,16 @@ public abstract class TrackerPage(PageServices s) : InsightsPage(s)
     protected async Task<Func<string?, string?>> PeopleAsync(IEnumerable<string?> signIns) =>
         PrivacyMode ? _ => null : await NamesAsync(signIns);
 
-    /// <summary>An agent's name, opening Agent detail for the inventory's agent where there is one.</summary>
+    /// <summary>An agent's name, opening Agent detail for the inventory's agent where there is one and the viewer may open it.</summary>
     protected object? AgentCell(string name, TrackerAgent? agent) =>
-        agent is null ? name : new Link(name.Length > 0 ? name : agent.AgentName, Workbook.DetailUrl(Ctx, agent.AgentKey, agent.InventoryAgentId));
+        agent is null ? name : AgentCell(name.Length > 0 ? name : agent.AgentName, agent.AgentKey, agent.InventoryAgentId);
+
+    /// <summary>
+    /// A person the tracker names, by the name the directory gives: opening their Person record where the list holds a
+    /// sign-in (the list also takes a name typed by hand, which opens nothing). Nothing in privacy mode.
+    /// </summary>
+    protected object? TrackerPerson(Func<string?, string?> names, string? value) =>
+        PrivacyMode ? null : value is not null && value.Contains('@') ? PersonCell(names(value), value.Trim()) : names(value);
 
     /// <summary>The address of this page's CSV of another list than its main one (?list=).</summary>
     protected string CsvOf(string list)
@@ -337,16 +344,17 @@ public sealed class RegistryModel(PageServices s) : TrackerPage(s)
             {
                 var listed = string.IsNullOrWhiteSpace(i?.TechnicalOwner) ? null : names(i!.TechnicalOwner);
                 var owner = string.IsNullOrWhiteSpace(a?.Owner) ? null : names(a!.Owner);
-                tech = i is null ? owner
+                /* One name alone opens its detail: the agent's owner their agents, the list's technical owner their record. */
+                tech = i is null ? (owner is null ? null : OwnerCell(owner, a!.Owner))
                     : listed is null ? (owner is null ? null : $"The list names none; the agent's owner: {owner}")
-                    : owner is not null && !TrackerBook.SameOwner(i.TechnicalOwner, a!) ? $"{listed} (the agent's owner: {owner})" : listed;
+                    : owner is not null && !TrackerBook.SameOwner(i.TechnicalOwner, a!) ? $"{listed} (the agent's owner: {owner})" : TrackerPerson(names, i.TechnicalOwner);
             }
             var copies = l.OnTracker
                 ? l.Copies.Count == 0 ? "None" : $"{l.Copies.Count:#,0}: " + string.Join(", ", l.Copies.Select(c => (c.Link.Environment ?? c.Agent?.Environment ?? "no environment") + (c.Production ? " (production)" : "")))
                 : null;
-            t.Rows.Add([AgentCell(l.Name, a), a?.InventoryAgentId, Environments(l), i?.BusinessArea, PrivacyMode ? null : names(i?.BusinessOwner), tech, i?.UseCase, i?.Category,
+            t.Rows.Add([AgentCell(l.Name, a), a?.InventoryAgentId, Environments(l), i?.BusinessArea, PrivacyMode ? null : TrackerPerson(names, i?.BusinessOwner), tech, i?.UseCase, i?.Category,
                         i?.LifecycleStage, l.Status, i?.QualifiedIntakeDate?.Date, i?.ProductionDate?.Date, i?.GovernanceStatus, i?.ExpectedHours, i?.ValidatedHours,
-                        i?.ValidatedAmount, i?.ReusedAsset, i?.LastReviewDate?.Date, l.ReviewDue, i?.NextAction, PrivacyMode ? null : names(i?.ActionOwner), i?.DueDate?.Date,
+                        i?.ValidatedAmount, i?.ReusedAsset, i?.LastReviewDate?.Date, l.ReviewDue, i?.NextAction, PrivacyMode ? null : TrackerPerson(names, i?.ActionOwner), i?.DueDate?.Date,
                         copies, a is null ? null : Workbook.SharedText(a.Shared), a?.Shared is null ? null : a.ViewerUsers, a?.Shared is null ? null : a.ViewerGroups,
                         a?.EditorUsers, a?.EditorGroups,
                         a is null ? null : a.People == 0 ? 0 : AtLeastMin(a.People), a?.Interactions, l.InteractionsAllCopies, TrackerBook.MatchLabel(l.MatchKind)]);
@@ -425,7 +433,7 @@ public sealed class TrackerCheckModel(PageServices s) : TrackerPage(s)
             var label = TrackerBook.Checks.First(c => c.Key == f.Check).Label;
             var l = f.Line;
             t.Rows.Add([label, AgentCell(l?.Name ?? f.Agent?.AgentName ?? f.AgentId, f.Agent ?? l?.Agent), l?.Item?.ItemId, l?.Item?.LifecycleStage,
-                        l is null ? f.Agent?.Environment : Environments(l), PrivacyMode ? null : names(l?.Item?.TechnicalOwner), PrivacyMode ? null : names(f.Agent?.Owner), f.Detail]);
+                        l is null ? f.Agent?.Environment : Environments(l), PrivacyMode ? null : TrackerPerson(names, l?.Item?.TechnicalOwner), PrivacyMode ? null : OwnerCell(names(f.Agent?.Owner), f.Agent?.Owner), f.Detail]);
         }
         var tabs = $"<p class=\"sub\"><a href=\"{E(Ctx.Url(Request.Path) + at)}\"{(chosen is null ? " class=\"on\"" : "")}>Every check</a>" +
                    string.Concat(TrackerBook.Checks.Select(c => $" · <a href=\"{E(Ctx.Url(Request.Path, extra: "check=" + c.Key) + at)}\"{(c.Key == chosen ? " class=\"on\"" : "")}>{E(c.Label)}</a>")) + "</p>";

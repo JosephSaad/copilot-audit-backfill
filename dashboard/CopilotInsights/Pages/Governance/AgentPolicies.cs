@@ -50,8 +50,10 @@ public sealed class AgentPoliciesModel(PageServices s, AgentPolicies data, OpsRe
             "The first part of the product that changes Microsoft 365, so it is off until it is set up and turned on. Quarantine is undone by a release; a new owner is a person's decision, never automatic.", "full"));
 
         var ot = new Table { Headers = ["Agent", "Environment", "Owner", "Rule", "Proposed", "Why", "Status", ""], EmptyText = "Nothing is proposed." };
+        /* People by the name the directory gives, for those the page names them to; a sign-in opens its detail. */
+        var person = names ? await NamesAsync(open.Select(a => a.Owner).Concat(history.Select(a => a.DecidedBy))) : null;
         foreach (var a in open)
-            ot.Rows.Add([a.AgentName ?? a.InventoryAgentId, a.Environment, names ? a.Owner ?? "(none)" : "", RuleName(rules, a.RuleId),
+            ot.Rows.Add([AgentCell(a.AgentName ?? a.InventoryAgentId, null, a.InventoryAgentId), a.Environment, names ? a.Owner is null ? "(none)" : OwnerCell(person!(a.Owner), a.Owner) : "", RuleName(rules, a.RuleId),
                 AgentPolicies.ActionText(a.ActionKind) + (a.NewOwnerUpn is { } n && names ? $": {n}" : ""), a.Reason,
                 a.Status == "Approved" ? $"Approved by {a.DecidedBy}" : "Proposed " + a.ProposedUtc.ToString("d MMM", CultureInfo.InvariantCulture),
                 Viewer.IsAdmin ? new HtmlString(a.Status == "Proposed"
@@ -63,7 +65,8 @@ public sealed class AgentPoliciesModel(PageServices s, AgentPolicies data, OpsRe
 
         var ht = new Table { Headers = ["Agent", "Action", "Status", "Decided by", "Done", "Result", "Checked"], EmptyText = "Nothing has been decided yet." };
         foreach (var a in history)
-            ht.Rows.Add([a.AgentName ?? a.InventoryAgentId, AgentPolicies.ActionText(a.ActionKind), a.Status, a.DecidedBy, a.DoneUtc, a.Result, a.CheckedUtc]);
+            ht.Rows.Add([AgentCell(a.AgentName ?? a.InventoryAgentId, null, a.InventoryAgentId), AgentPolicies.ActionText(a.ActionKind), a.Status,
+                names && a.DecidedBy is { } by && by.Contains('@') ? PersonCell(person!(by), by) : a.DecidedBy, a.DoneUtc, a.Result, a.CheckedUtc]);
         CsvTable = ht;
         Panels.Add(new("What was decided and done", ht.Render(), "The last 200, newest first: every decision and every call is also in the audit log.", "full", CsvUrl()));
 
