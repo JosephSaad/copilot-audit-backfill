@@ -50,4 +50,13 @@ public class UsabilitySharedTests
         Assert.Contains("k.Tip ?? (guide is not null && (!figure || k.Why is null) ? k.Note : null)", Source("Pages", "Shared", "_Report.cshtml"));
         Assert.Contains("EmptyText ?? \"Nothing to list here.\"", Source("Pages", "InsightsPage.cs"));
     }
+
+    [Fact]
+    public void A_filter_chip_above_a_list_keeps_the_search_and_the_sort()
+    {
+        var js = Source("wwwroot", "site.js");
+        Assert.Contains("document.querySelectorAll('form.pager').forEach(function (form) {", js);
+        Assert.Contains("if (search && !u.searchParams.has('q')) u.searchParams.set('q', search);", js);
+        Assert.Contains("if (sorted && !u.searchParams.has('s')) u.searchParams.set('s', sorted);", js);
+    }
 }

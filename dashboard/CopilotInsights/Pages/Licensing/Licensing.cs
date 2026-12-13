@@ -284,7 +284,7 @@ GROUP BY l.LicenseType;", Ctx.Args()));
         var named = Viewer.Has(Roles.Licensing) && !PrivacyMode;
         Kpis.Add(new("Unlicensed Copilot Chat users", Num(users), $"accounts enabled today with no Copilot license held on {Ctx.End:d MMM yyyy}, that used Copilot in the period with none of that use under a license",
             Href: named && users > 0 ? Ctx.Url(Request.Path) + "#p-people" : null));
-        Kpis.Add(new("Heavy users without a license", Num(heavy), $"used Copilot on {Heavy} or more of the last 30 days (the HeavyDays setting), whatever period is chosen: the strongest candidates, the same people as the Upgrade list"));
+        Kpis.Add(new("Heavy users without a license", Num(heavy), $"used Copilot on {Heavy} or more of the last 30 days (set in Admin › Targets and assumptions, Heavy user), whatever period is chosen: the strongest candidates, the same people as the Upgrade list"));
         Kpis.Add(new("People without a license", Num(depts.Sum(d => d.People)), $"accounts enabled today in {Here} with no Copilot license held on {Ctx.End:d MMM yyyy}, whether they used Copilot or not: the same people Rollout waves lists"));
 
         Panels.Add(new("Copilot Chat users without a license",

@@ -102,6 +102,25 @@
   document.querySelectorAll('select[data-autosubmit]').forEach(function (s) {
     s.addEventListener('change', function () { if (s.form) send(s.form); });
   });
+  /* A filter chip above a list keeps the search typed and the sort chosen: the chips are links to this page with
+     one filter changed, and the list's own form holds the search and the sort. */
+  document.querySelectorAll('form.pager').forEach(function (form) {
+    var q = form.querySelector('input[name="q"]'), s = form.querySelector('select[name="s"]');
+    var search = q && q.defaultValue ? q.defaultValue : '', sorted = new URLSearchParams(location.search).get('s') || '';
+    if (!search && !sorted) return;
+    var row = form.previousElementSibling;
+    while (row && row.tagName === 'P' && row.classList.contains('sub')) {
+      row.querySelectorAll('a[href]').forEach(function (a) {
+        var u;
+        try { u = new URL(a.getAttribute('href'), location.href); } catch (e) { return; }
+        if (u.origin !== location.origin || u.pathname !== location.pathname) return;
+        if (search && !u.searchParams.has('q')) u.searchParams.set('q', search);
+        if (sorted && !u.searchParams.has('s')) u.searchParams.set('s', sorted);
+        a.setAttribute('href', u.pathname + u.search + u.hash);
+      });
+      row = row.previousElementSibling;
+    }
+  });
   document.querySelectorAll('select[data-navigate]').forEach(function (s) {
     s.addEventListener('change', function () {
       if (!s.value) return;

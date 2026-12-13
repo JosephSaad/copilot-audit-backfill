@@ -343,7 +343,7 @@ public sealed class OptimizeModel(PageServices s) : InsightsPage(s)
         Panels.Add(new("By department", t.Render(),
             "People, licenses held, licenses used, light users and heavy demand count accounts enabled today; On disabled accounts: licenses held by disabled or departed accounts, still paid for. " +
             "Unused licenses: held at least the unused-after days (Admin › Targets and assumptions) by someone who has not used Copilot within them, the protected levels left out, as Licensing › Unused licenses lists them, so licenses on disabled accounts are among them. Light users: license holders who used it on 1 or 2 days in the last 30. " +
-            "Heavy demand: people without a license who used the free Copilot Chat on the heavy-user days or more of the last 30 (the HeavyDays setting, 6 as installed). Suggested change: heavy demand less unused licenses, within the department; negative is licenses to release." +
+            "Heavy demand: people without a license who used the free Copilot Chat on the heavy-user days or more of the last 30 (set in Admin › Targets and assumptions, Heavy user; 6 as installed). Suggested change: heavy demand less unused licenses, within the department; negative is licenses to release." +
             (folded > 0 ? " " + FoldNote(folded, "department") : ""), "full", CsvUrl()));
     }
 }
