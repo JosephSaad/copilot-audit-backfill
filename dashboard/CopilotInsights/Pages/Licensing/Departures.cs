@@ -63,7 +63,7 @@ WITH l AS (SELECT du.UserKey, du.DisplayName, du.UserPrincipalName, du.Departmen
            JOIN bi.DimUser AS du ON du.UserKey = ld.UserKey
            {(ad is null ? "" : "LEFT JOIN audit.UserDirectory AS ud ON ud.UserPrincipalName = du.UserPrincipalName")}
            {(entra is null ? "" : "LEFT JOIN audit.CopilotLicense AS cl ON cl.UserPrincipalName = du.UserPrincipalName")}
-           WHERE ld.DateKey = @k1 AND ISNULL(du.AccountEnabled, 1) = 1 AND ({a} IS NOT NULL OR {e} IS NOT NULL)),
+           WHERE ld.DateKey = (SELECT MAX(DateKey) FROM bi.FactLicensedDay) AND ISNULL(du.AccountEnabled, 1) = 1 AND ({a} IS NOT NULL OR {e} IS NOT NULL)),
 x AS (SELECT l.*, CASE WHEN l.LeaveUtc < SYSUTCDATETIME() THEN 1 ELSE 0 END AS Past,
              ({(Ctx.Rollups ? "SELECT ua.LastActiveKey FROM dash.UserActivity AS ua WHERE ua.UserKey = l.UserKey"   // the last day of use, kept by the refresh
                             : "SELECT MAX(ud2.DateKey) FROM dash.UserDay AS ud2 WHERE ud2.UserKey = l.UserKey AND ud2.Interactions > 0")}) AS LastKey

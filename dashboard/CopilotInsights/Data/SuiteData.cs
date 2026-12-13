@@ -30,7 +30,7 @@ public sealed class SuiteData(Db db, Settings settings, OpsData ops)
     sealed class Rec
     {
         public string Upn { get; set; } = ""; public string SkuPattern { get; set; } = ""; public string? DisplayName { get; set; } public string? Department { get; set; }
-        public int CopilotDays { get; set; } public int CopilotAddOn { get; set; } public int PowerBiAddOn { get; set; } public int PowerBi { get; set; }
+        public int CopilotDays { get; set; } public int CopilotUnused { get; set; } public int CopilotAddOn { get; set; } public int PowerBiAddOn { get; set; } public int PowerBi { get; set; }
         public int Protected { get; set; } public int Enabled { get; set; } public DateTime? CopilotSince { get; set; }
     }
 
@@ -57,7 +57,7 @@ public sealed class SuiteData(Db db, Settings settings, OpsData ops)
         var suites = await SuitesAsync();
         if (suites.Count == 0 || !await ops.HasAsync("audit.UserLicenseSku") || !await ops.HasAsync("audit.LicenseSku"))
             return new(suites, [], false, cur, copilotPrice, biPrice);
-        var idleDays = (int)Math.Clamp(Dec(await settings.StringAsync("CostIdleDays"), 30m), 7, 180);
+        var idleDays = (int)Math.Clamp(Dec(await settings.StringAsync("InactiveDays"), 28m), 7, 180);   // unused: the one rule, for every product
         var hasSuiteMark = await db.ScalarAsync<int>("SELECT CASE WHEN COL_LENGTH(N'audit.LicenseSku', N'CopilotInSuite') IS NULL THEN 0 ELSE 1 END;") == 1;
         /* Disabled or gone as Licenses on disabled accounts says it (OpsData.LeaversAsync): in AD, in Entra, or not found. */
         var hasEntra = await db.ScalarAsync<int>("SELECT CASE WHEN COL_LENGTH(N'audit.CopilotLicense', N'EntraAccountEnabled') IS NULL THEN 0 ELSE 1 END") == 1;
@@ -87,7 +87,7 @@ addon AS (SELECT u.UserPrincipalName AS Upn,
           FROM audit.UserLicenseSku AS u JOIN audit.LicenseSku AS s ON s.SkuId = u.SkuId
           WHERE u.UserPrincipalName IN (SELECT Upn FROM sh) GROUP BY u.UserPrincipalName),
 pbi AS ({(biKnown ? "SELECT UserPrincipalName, MAX(CASE WHEN ISNULL(ActiveDays30, 0) > 0 OR LastActiveUtc >= DATEADD(DAY, -@idleDays, SYSUTCDATETIME()) THEN 1 ELSE 0 END) AS Used FROM audit.PowerPlatformUserActivity WHERE Product = 'Power BI' GROUP BY UserPrincipalName" : "SELECT CAST(NULL AS NVARCHAR(512)) AS UserPrincipalName, 0 AS Used WHERE 1 = 0")})
-SELECT sh.Upn, sh.SkuPattern, du.DisplayName, du.Department, ISNULL(a.P, 0) AS CopilotDays,
+SELECT sh.Upn, sh.SkuPattern, du.DisplayName, du.Department, ISNULL(a.P, 0) AS CopilotDays, CASE WHEN {Pages.Forecasting.ActionsModel.NoPremiumUse} THEN 1 ELSE 0 END AS CopilotUnused,
        ISNULL(ad.Cop, 0) AS CopilotAddOn, ISNULL(ad.Bi, 0) AS PowerBiAddOn,
        {(biKnown ? "ISNULL(b.Used, 0)" : "-1")} AS PowerBi,
        CASE WHEN {ProtectedLevels.Not("sh.Upn", protectedLevels)} THEN 0 ELSE 1 END AS Protected,
@@ -135,7 +135,7 @@ LEFT JOIN audit.CopilotLicense AS cl ON cl.UserPrincipalName = sh.Upn;", c.Args(
             else continue;
             if (held.Count == 0) continue;
             var h = new SuiteHolder(r.Upn, held[0], r.CopilotDays, r.CopilotAddOn == 1, r.PowerBiAddOn == 1, held.Count == 1 ? none : held.Skip(1).ToList(),
-                r.PowerBi < 0 ? null : r.PowerBi == 1, r.Protected == 1, r.Enabled == 1, r.CopilotSince);
+                r.PowerBi < 0 ? null : r.PowerBi == 1, r.Protected == 1, r.Enabled == 1, r.CopilotSince) { UnusedInWindow = r.CopilotUnused == 1 };
             list.Add(new(r.DisplayName, r.Upn, r.Department, h, FitOf(h)));
         }
         /* Each suite's seats: bought and assigned, from the pool. They are the tenant's, so only where the whole organization is shown. */
@@ -149,14 +149,14 @@ GROUP BY cs.SkuPattern;")).Where(x => byPattern.ContainsKey(x.SkuPattern))
 
     /// <summary>
     /// The add-on a holder's suite already covers, as an AI saving, defined once for Costs and savings and Suite
-    /// fit: the Copilot add-on beside E7, unless the revoke list takes it already (unused, licensed 30 days or more), and
+    /// fit: the Copilot add-on beside E7, unless the revoke list takes it already (unused, licensed for the unused-after days or more), and
     /// Power BI Pro beside E5 or E7; for enabled holders not at a protected level, as every list treats them.
     /// </summary>
-    public static (bool Copilot, bool PowerBi) AddOnCopy(SuiteRow r, DateTime today)
+    public static (bool Copilot, bool PowerBi) AddOnCopy(SuiteRow r, DateTime today, int unusedDays)
     {
         var h = r.Holder;
         if (!h.Enabled || h.Protected) return (false, false);
-        var revoked = h.CopilotDays == 0 && (h.CopilotSince is null || (today - h.CopilotSince.Value).TotalDays >= Pages.Forecasting.ActionsModel.RevokeAfterDays);
+        var revoked = h.Unused && (h.CopilotSince is null || (today - h.CopilotSince.Value).TotalDays >= unusedDays);
         return (h.CopilotAddOn && h.Suite.HasCopilot && !revoked, h.PowerBiAddOn && h.Suite.HasPowerBi);
     }
 

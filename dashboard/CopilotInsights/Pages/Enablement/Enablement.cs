@@ -37,7 +37,7 @@ pop AS (SELECT du.UserKey, ISNULL(a.D, 0) AS D, ISNULL(a.I, 0) AS I, ISNULL(a.S,
                {Sql("ISNULL(a.D, 0)")} AS Segment
         FROM bi.DimUser AS du {c.Scope("du.UserKey")}
         LEFT JOIN act AS a ON a.UserKey = du.UserKey
-        WHERE (a.I > 0 OR du.CopilotLicenseToday = N'Licensed') AND du.AccountEnabled = 1)";
+        WHERE (a.I > 0 OR EXISTS (SELECT 1 FROM bi.FactLicensedDay AS hl WHERE hl.UserKey = du.UserKey AND hl.DateKey = @k1)) AND du.AccountEnabled = 1)";
 
     /// <summary>
     /// The working days of the period that the data covers: from its start, or the first day with data when that is

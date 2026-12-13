@@ -201,7 +201,7 @@ public static partial class FieldTips
         ["/agents/registry|stage"] = "The lifecycle stage the tracker gives the row.",
         ["/agents/registry|category"] = "The category the tracker gives the row.",
         ["/agents/registry|area"] = "The business area the tracker gives the row.",
-        ["/agents/registry|status"] = "Not found: no agent matched. Quarantined or No owner: as the agent workbook says. In production: a copy is in a production environment. Else In build.",
+        ["/agents/registry|status"] = "Not found: no agent matched. Quarantined: as the agent workbook says. No owner: the workbook names none, or the one it names is not in the directory or is disabled. In production: a copy is in a production environment. Else In build.",
         ["/agents/registry|match"] = "How the nightly read linked the row to the tenant's agents: by agent ID, by name and owner, by name alone, a name several agents share, or none.",
     };
 

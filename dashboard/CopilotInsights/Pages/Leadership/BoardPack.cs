@@ -130,7 +130,7 @@ public sealed class BoardPackModel(PageServices s, Metrics metrics, OpsReports r
         {
             rt.Rows.Add(["Jailbreak attempts", tr.Sum(x => x.Jailbreak), rp?.Sum(x => x.Jailbreak)]);
             rt.Rows.Add(["Prompt injection detected", tr.Sum(x => x.Injection), rp?.Sum(x => x.Injection)]);
-            rt.Rows.Add(["Blocked resources", tr.Sum(x => x.Blocked), rp?.Sum(x => x.Blocked)]);
+            rt.Rows.Add(["Blocked interactions", tr.Sum(x => x.Blocked), rp?.Sum(x => x.Blocked)]);
         }
         if (Viewer.Has(Roles.Compliance))
             rt.Rows.Add(["Interactions with labeled content", tr.Sum(x => x.Labeled), rp?.Sum(x => x.Labeled)]);
@@ -271,7 +271,7 @@ WITH g AS (SELECT pt.Bucket, pt.Item AS UseCaseKey, SUM(CAST(pt.Interactions AS 
 SELECT uc.UseCase, g.Bucket, SUM(g.N) AS N FROM g {UseCase} GROUP BY uc.UseCase, g.Bucket;", Ctx.Args(), timeout: 300);
         var deptsTask = Db.QueryAsync<(string Dept, int People)>($@"
 SELECT ISNULL(NULLIF(du.Department, N''), N'(no department)'), COUNT(*) FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")}
-WHERE du.AccountEnabled = 1 AND du.DirectoryStatus = N'Found' GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no department)');", Ctx.Args());
+WHERE du.AccountEnabled = 1 GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no department)');", Ctx.Args());
         await Task.WhenAll(byDeptTask, trendTask, deptsTask);
         var byDept = await byDeptTask;
         /* The totals add up the departments: each person has one department, so their people add up too.

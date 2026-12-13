@@ -107,7 +107,7 @@ GROUP BY t.ResourceType, vn.Name;", Ctx.Args());
         /* Each figure opens a page with the same number. Access to labeled content lists these people; the blocked
            count is Security's Blocked resources (the list of people counted people, not blocked interactions). */
         Kpis.Add(new("People", Num(people), "who read labeled content through Copilot, or were blocked from content, in the period; accounts since disabled included", Href: Open("/compliance/access")));
-        Kpis.Add(new("Blocked resources", Num(blocked), "interactions where a Purview policy stopped Copilot reading content", Href: Open("/security")));
+        Kpis.Add(new("Blocked interactions", Num(blocked), "interactions in the period where a Purview policy stopped Copilot reading at least one item; an interaction counts once however many items were stopped", Href: Open("/security")));
 
         var labels = await labelsTask;
         var order = labels.GroupBy(l => l.Label).OrderBy(g => g.Max(l => l.Rank)).ThenByDescending(g => g.Sum(l => l.N)).Select(g => g.Key).ToList();

@@ -12,15 +12,15 @@ These come from Copilot's own audit records (`CopilotInteraction`), which every 
 |---|---|---|
 | Jailbreak attempts | *Security signals*; *Flagged interactions* | `JailbreakDetected` on the record. |
 | Prompt injections in content Copilot read | *Security signals*; *Flagged interactions* | `XPIADetected` on a resource the interaction read. |
-| Resources a policy blocked | *Security signals*; *Flagged interactions* | A resource whose `PolicyDetails` carry an outcome other than None. A resource that only failed to load is not counted. |
-| The policy and rule behind each block (3.9.8) | *Security signals* › *Blocked resources by policy*; *Flagged interactions* › *Blocked by policy* | Read from each blocked resource's `PolicyDetails`: the policy's name, or its id, or its type where the record names neither (*Purview policy (not named)*), with the first rule's name where the record carries one. Only policies whose outcome is other than None. A record purged from the audit tables keeps its block in the totals; its policy shows as *Policy not recorded*. |
+| Resources a policy blocked | *Security signals*; *Flagged interactions* | A resource whose `PolicyDetails` carry an outcome other than None. A resource that only failed to load is not counted. Shown as *Blocked interactions* (3.9.17): an interaction counts once however many resources were stopped. *Content signals* counts the resources themselves, as *Blocked files*. |
+| The policy and rule behind each block (3.9.8) | *Security signals* › *Blocked interactions by policy* (*Blocked resources by policy* before 3.9.17); *Flagged interactions* › *Blocked by policy* | Read from each blocked resource's `PolicyDetails`: the policy's name, or its id, or its type where the record names neither (*Purview policy (not named)*), with the first rule's name where the record carries one. Only policies whose outcome is other than None. A record purged from the audit tables keeps its block in the totals; its policy shows as *Policy not recorded*. |
 | Most sensitive label on a flagged interaction (3.9.8) | *Flagged interactions* › *Most sensitive label*, with a filter | Of the labels on content the interaction read, the one ranked most sensitive on Admin › Reference data. Ranked when the page is read, so a change of ranks shows at once. *No labeled content* filters those without one. |
 | Web search (3.9.8) | *Security signals* › *Web searches* figure and *Web searches over time*; *Apps* | Interactions grounded in a public web search (Bing). Shown as use beside the signals: not added to any signal total, rate or unit figure. |
 | Data loss checks deferred (3.9.13) | *Security signals* › *Data loss checks deferred*; *Models and controls* | Interactions whose record says a data loss prevention check was put off (`DLPEvaluationDeferred`). Read from the refresh's rollups, so a team's view counts its own people. Not added to the signal totals. |
 | Model provider of each answer (3.9.13) | *Security signals* › *Answers by model provider*; *Models and controls* | From `ModelTransparencyDetails`. Answers whose record names no provider show as *(not recorded)*. |
 
 Every figure on *Security signals* that links opens *Flagged interactions* with the same count: the jailbreak and
-injection figures by kind, and each bar of *Blocked resources by policy* by kind and policy (all triage states). The
+injection figures by kind, and each bar of *Blocked interactions by policy* by kind and policy (all triage states). The
 web search figure does not link: there is no list of web searches. *Flagged interactions* is for the Security role
 only; *Security signals* names no one.
 

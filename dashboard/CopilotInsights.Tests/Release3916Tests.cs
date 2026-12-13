@@ -175,7 +175,7 @@ public class Release3916Tests
         Assert.Contains(agents, x => x.Href == "/agents/inventory?show=unshared");
         Assert.DoesNotContain(agents, x => x.Item.Path.StartsWith("/security/"));
 
-        Assert.Empty(WhatsNew.For(Nav.For(V(Sections.Licensing)), null));
+        Assert.All(WhatsNew.For(Nav.For(V(Sections.Licensing)), null), x => Assert.StartsWith("/licensing/", x.Item.Path));   // only what Licensing opens
         Assert.Empty(WhatsNew.For([], null));
 
         /* A view turned off is not announced, and neither is a page turned off. */
@@ -286,10 +286,11 @@ public class Release3916Tests
         Assert.Equal(["dash.DirectoryDay", "dash.PersonHistory"], written);
         Assert.DoesNotContain("PersonHistory", proc[to..]);
 
-        /* No page reads the history yet. */
+        /* The history is read only where it is shown as history: Directory changes, and a person's own record. */
         var pages = Directory.EnumerateFiles(Path.Combine(Root(), "dashboard", "CopilotInsights"), "*.cs*", SearchOption.AllDirectories)
             .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) && !f.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar));
-        Assert.DoesNotContain(pages, f => File.ReadAllText(f) is var t && (t.Contains("dash.PersonHistory") || t.Contains("dash.DirectoryDay")));
+        Assert.Equal(["DirectoryChanges.cs", "PeopleReports.cs"],
+            pages.Where(f => File.ReadAllText(f) is var t && (t.Contains("dash.PersonHistory") || t.Contains("dash.DirectoryDay"))).Select(Path.GetFileName).Order());
 
         Assert.Contains("### dash.PersonHistory", Repo("docs", "SCHEMA.md"));
         Assert.Contains("### dash.DirectoryDay", Repo("docs", "SCHEMA.md"));

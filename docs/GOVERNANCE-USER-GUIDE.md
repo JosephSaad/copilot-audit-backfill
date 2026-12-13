@@ -105,6 +105,8 @@ it.
 
 The dashboard shows the same seats: Leadership › Copilot reservations, by line of business, with each figure opening the page here that shows it, and Licensing › Reservation holders, the people in each tracking group (for the Licensing role).
 
+**The same words as AI Insights (3.9.17).** *Seat held* and *line of business* are this app's words. A seat held is Microsoft's Copilot add-on held by a person at the daily seat read; a line of business is a funding owner and its tracking group. AI Insights' license pages say *license* for what they count, and its Chargeback groups people by a directory attribute (department, division, company, country, office, employee type), not by line of business. The rate (`Seats.RatePerSeatMonth`) and the inactive days (`Seats.InactiveDays`: 28 on a new install, 60 before 3.9.17, and an upgrade keeps the value it has) are kept here, with the seat settings. AI Insights compares them with its own license price and unused-after days, and *Settings that disagree*, on Leadership › How figures are calculated and at the top of Costs and savings, says when they differ: set them to the same figure. [DASHBOARD.md](DASHBOARD.md#definitions-one-meaning-for-each-word) has every definition.
+
 ## LOB finance partner
 
 - **Start here:** your LOB's cost centers and envelopes.

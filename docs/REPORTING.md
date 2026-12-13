@@ -162,7 +162,7 @@ With several tenants, each has its own pair of databases, and so its own Grafana
 
 ## 6. The main figures
 
-These are the definitions the Copilot Insights dashboard and the Power BI model use. Build yours the same way and the three will agree.
+These are the definitions the Copilot Insights dashboard and the Power BI model use. Build yours the same way and the three will agree. The words the dashboard defines once for every page (not licensed, unused, heavy user, shared agent, blocked and nine more, 3.9.17) are in [DASHBOARD.md](DASHBOARD.md#definitions-one-meaning-for-each-word), each with its window of days, its point in time and its setting.
 
 | Figure | Definition |
 |---|---|
@@ -179,8 +179,8 @@ These are the definitions the Copilot Insights dashboard and the Power BI model 
 | Prompts per session | `SUM(PromptCount)` over sessions, divided by Sessions |
 | Multi-turn sessions | Sessions with `IsMultiTurn = 1` |
 | Web-grounded interactions | Rows with `UsedWebSearch = 1` |
-| Security signals | Rows with `JailbreakDetected`, `PromptInjectionDetected` or `HasBlockedResource` set. A web search (`UsedWebSearch`) is use, not a signal, and is not added to them |
-| Blocked resources by policy | `dash.FlaggedItem` rows with `Kind = 'P'` (3.9.8): one per flagged interaction and blocking policy, so an interaction blocked by two policies counts under each. The reference has the query |
+| Security signals | Rows with `JailbreakDetected`, `PromptInjectionDetected` or `HasBlockedResource` set. `HasBlockedResource` is the dashboard's *Blocked interactions*: a Purview policy stopped Copilot reading at least one item, counted once for the interaction. A web search (`UsedWebSearch`) is use, not a signal, and is not added to them |
+| Blocked interactions by policy (*Blocked resources by policy* before 3.9.17) | `dash.FlaggedItem` rows with `Kind = 'P'` (3.9.8): one per flagged interaction and blocking policy, so an interaction blocked by two policies counts under each. The reference has the query |
 
 **Premium and free use.** Every interaction made with a license either needed it or did not. *Premium*: Copilot inside Word, Excel, PowerPoint, Outlook or Teams; Copilot Chat in work mode; a Microsoft agent; or any chat that read work content. *Free*: web Copilot Chat, Copilot Studio agents, and anything done without a license. The nightly refresh decides it once per interaction and stores it in `PremiumUse`. Read the column; do not work the rule out again.
 
@@ -355,7 +355,7 @@ ORDER BY Interactions DESC;
 SELECT CAST(CAST(c.[Date] AS datetime2) AT TIME ZONE '$tz' AT TIME ZONE 'UTC' AS datetime) AS time,
        SUM(CAST(i.JailbreakDetected AS int)) AS [Jailbreak attempts],
        SUM(CAST(i.PromptInjectionDetected AS int)) AS [Prompt injections],
-       SUM(CAST(i.HasBlockedResource AS int)) AS [Blocked resources]
+       SUM(CAST(i.HasBlockedResource AS int)) AS [Blocked interactions]
 FROM bi.Interactions AS i
 JOIN bi.Calendar AS c ON c.DateKey = i.DateKey
 WHERE i.DateKey BETWEEN @from AND @to

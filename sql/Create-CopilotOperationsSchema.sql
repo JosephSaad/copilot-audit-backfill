@@ -997,6 +997,20 @@ END;');
    so a page one server built is read, not built again, by the others. A result is kept under the data's stamp, the
    change count below and the query with its parameters (KeyHash), compressed JSON (Payload). Rows of an older stamp are
    cleared by the server that builds the pages; a row past its time is not read. */
+/* Which release each web server runs, as each last reported itself: one row a server and site folder, written by the
+   site at most once a minute. Admin > Health > Web servers reads it, so a server missed in a rolling upgrade shows. */
+IF OBJECT_ID(N'dash.WebNode', N'U') IS NULL
+    CREATE TABLE dash.WebNode
+    (
+        MachineName  NVARCHAR(128)  NOT NULL,
+        SitePath     NVARCHAR(260)  NOT NULL,            -- the folder the site runs from on that server
+        Version      NVARCHAR(32)   NOT NULL,            -- the release its site is running
+        StartedUtc   DATETIME2(0)   NOT NULL,            -- when its site last started
+        LastSeenUtc  DATETIME2(0)   NOT NULL CONSTRAINT DF_DashWebNode_Seen DEFAULT (SYSUTCDATETIME()),
+        ProcessId    INT            NULL,
+        CONSTRAINT PK_DashWebNode PRIMARY KEY CLUSTERED (MachineName, SitePath)
+    );
+
 IF OBJECT_ID(N'dash.QueryCacheShared', N'U') IS NULL
     CREATE TABLE dash.QueryCacheShared
     (
@@ -1160,6 +1174,7 @@ GRANT INSERT, UPDATE, DELETE ON dash.UseCaseRule TO CopilotInsightsApp;
 GRANT INSERT, UPDATE, DELETE ON dash.EventMarker TO CopilotInsightsApp;
 GRANT INSERT, UPDATE, DELETE ON dash.Extract TO CopilotInsightsApp;
 GRANT INSERT, UPDATE, DELETE ON dash.QueryCacheShared TO CopilotInsightsApp;   -- the web servers' shared report cache
+GRANT INSERT, UPDATE, DELETE ON dash.WebNode TO CopilotInsightsApp;            -- each web server reports its version
 GRANT UPDATE ON dash.CacheGeneration TO CopilotInsightsApp;                      -- a change counted for every web server
 GRANT INSERT ON dash.AuditLog TO CopilotInsightsApp;
 GRANT INSERT ON dash.NotificationLog TO CopilotInsightsApp;

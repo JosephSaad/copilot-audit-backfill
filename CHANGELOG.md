@@ -4,6 +4,125 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.17] - 2026-12-13
+
+One definition for each word the pages count by, which release each web server is running, a helper that upgrades the
+web servers one at a time, and the first pages that read the directory's history.
+
+**Install over 3.9.16:** the database gains a table, a view, a function, an index and a setting, so disable the nightly task, run
+`Install-CopilotAudit.ps1 -Dashboard` on the job server first, then build and deploy the dashboard
+(docs\BUILD-FROM-SOURCE.md), or apply the change bundle from 3.9.16 with Split-ChangeBundle.ps1, run the installer and
+build. Then run `tools\Test-CopilotUpgrade.ps1`, and open Admin > Health > Web servers to see every web server on
+3.9.17. Nobody's access changes, and no role or scheduled task does (the site's own database account gains the right to write its row in the new table). The site's start-up file is not in this release. The job
+server gains `tools\Deploy-CopilotWebFarm.ps1` and `tools\Export-DirectoryHistory.ps1`; no script the nightly run calls
+changed. **Some figures move** with this release: *Changed* below names each page and the direction.
+
+### Added
+
+- **Which release each web server runs: Admin > Health > Web servers.** Each web server's site now reports itself to a
+  new table, `dash.WebNode`, at most once a minute whenever it answers a page or the load balancer's probe: its machine
+  name, its folder, its version and when it started. The tab lists them as Current, Other version or Not seen (no
+  report for 10 minutes), and says so in one line when the servers that answered are on different versions.
+  `tools\Test-CopilotUpgrade.ps1` checks the files on one server's disk; this shows what every server is running.
+- **The probe gives the version.** `/healthz` answers `ok` as before, and now carries an `X-Insights-Version` header;
+  `/healthz?v=1` answers `{"status":"ok","version":"3.9.17"}`. Still no sign-in, and no server or database name.
+- **A helper that upgrades the web servers one at a time:** `tools\Deploy-CopilotWebFarm.ps1`, optional, run on the job
+  server. It copies the built dashboard to each web server in the order given over WinRM (`Copy-Item -ToSession`; no
+  CredSSP and no admin share), keeps each server's own configuration files, copies before it takes the site offline, backs up the site first,
+  checks the server's `/healthz` for the expected version, and stops at the first server that fails after putting its
+  backup back. It refuses a site folder that does not hold the dashboard and a build that is another release.
+  `-CheckOnly` tests the ports and requirements without changing anything, and `-ShowRequirements` prints what
+  WinRM needs and the commands that set it up. It never changes WinRM or a firewall itself.
+- **Directory changes** (Licensing): who joined, left, was disabled or enabled again, or changed manager, department or
+  job title in the period, from the history kept since 3.9.16, with whether each still holds a Copilot license. A
+  person's page gains their **Directory history**. History starts on the first day kept and cannot be read back before
+  it. No existing figure is re-counted "as of" a past day: a person is still counted by today's directory.
+- **`dash.DirectoryAsOf(@day)`** and **`dash.DirectoryChange`** for reports built on the database, and
+  `tools\Export-DirectoryHistory.ps1` (read-only): the directory as it was on a day, the changes between two days, one
+  person's history, or the days kept, to the screen or a CSV file.
+- **Heavy user: active days in the last 30** (`HeavyDays`, default 6), a setting on Admin > Targets and assumptions.
+
+### Changed
+
+Fourteen words had more than one test, depending on the page. Each now has one. docs\DASHBOARD.md lists them
+(*Definitions*), and each figure's information icon states its rule, its days and the day it is taken at.
+
+- **Not licensed** is no Copilot license held on the period's last day, from the license history. *Demand for
+  licenses* moves to it and now counts the same people as *Rollout waves* (they differed by one or two). Adoption,
+  Enablement and the license reports' unlicensed counts move with it: up or down by the few people whose license
+  changed since the period's last day.
+- **A person is counted** when their account is enabled in the directory today. The extra test "and found in the
+  directory" is gone from Renewal sizing, Budget and renewal, Adoption, By license, the board pack, the people reports
+  and the forecast: those counts stay the same or rise by the enabled accounts the directory load did not find. The
+  take-back lists still include holders whose account is gone from the directory (the revoke list leaves out a
+  disabled account, which has its own page), and say so.
+- **Unused** is no use in the *unused after* days (`InactiveDays`, 28 as installed) up to the last day with data, with
+  the license held at least that long. The revoke list used a fixed 30 days: it now follows the setting, so at 28 it
+  lists the same people or a few more, and it no longer changes with the period chosen. Costs and savings and Suite fit
+  count the same people; nobody is on both the revoke and the train list. GitHub Copilot seats and Foundry deployments
+  are idle by the same days (they used their own 30): the same or a few more idle. The *Idle after* field is gone from Admin; its row
+  stays in `dash.Setting`, unread. The 90-day grace for disabled accounts is unchanged.
+- **Heavy user** is Copilot used on 6 or more (`HeavyDays`) of the last 30 days with data, whatever period the page
+  shows. *Demand for licenses* scaled its own number with the period (5 days at 30, 16 at 90): its heavy-user figure is
+  a little lower at 30 days and higher at longer periods, and is now the Upgrade list's people.
+- **Shared agent** is any viewer or editor, person or group. The agent policy rule *shared, not in production* counted
+  viewers only: it now also finds agents shared with editors alone (the same or more). `IsShared` is unchanged in the
+  database.
+- **Agent not used** is no interaction in the period by the people shown, autonomous agents left out. *Agent checks >
+  In production, not used* tested the last use ever: for one team it can now list more. *My agents > Not used in the
+  period* leaves autonomous agents out: the same or fewer.
+- **Agent without an owner** is no owner set, an owner not in the directory, or an owner whose account is disabled;
+  the owner is the workbook's, else the one set in reference data. The registry's *No owner* status and *Agent checks*
+  now include all three (the same or more); the policy rule now reads an owner set in reference data (fewer false
+  "no owner").
+- **License cost** is whole calendar months at the monthly price: everyone who held the add-on on at least one day of
+  a month, once. The month-by-month spend on Costs and savings charged by the day: its Copilot bars are the same or
+  higher. They are the whole tenant's add-on, without people whose Copilot comes inside a suite, so they can still
+  differ from a team's license cost on other pages. Budget and renewal's figure, at the contracts' own prices, is
+  labeled **Contract cost**.
+- **License price** is the one in Admin. *Prices that disagree* is now **Settings that disagree**, and also says when
+  Copilot Seat Management's rate (`Seats.RatePerSeatMonth`) or its idle days (`Seats.InactiveDays`) differ from the
+  settings here. A new Seat Management install starts at 28 idle days; **an existing one keeps the number it has**,
+  and nothing it charges changed.
+- **Seat** is Copilot Seat Management's word. License pool, Overlap and Swap say *licenses bought* and *licenses
+  assigned*. Wording only.
+- **Line of business** is Copilot Seat Management's funding owner and its tracking group. Chargeback says its groups
+  are directory attributes, and the older reservation register says its entries are a leader's organization. Wording
+  only: no charge changed.
+- **Blocked** counts interactions: *Blocked interactions* on Security signals, Compliance, the board pack and Flagged
+  interactions. Content signals counts the items and calls them *Blocked files*. The figures are the same.
+- **"Today" for licenses** is the latest day of license data. *Non-human accounts* and *Departures ahead* read the
+  period's last day: they change only when a period ending earlier is chosen.
+- **Licenses reclaimed** on License action outcomes counts a person once however many exports named them: the same or
+  lower.
+
+### Fixed
+
+- **Making a profile on Admin > Access profiles asked Active Directory after it had started writing**, once for each
+  holder, when *Grants to groups only* was on. It now asks before anything is written, as Admin > Access does; saving a
+  profile asks first too.
+
+### Known limits
+
+- **The web-farm helper's copy to a remote server was not run**: this PC has no second machine. Its checks, its
+  parsing of the probe, what it keeps and which backups it removes are tested; the remote steps are tested only by
+  reading them. Run it with `-CheckOnly` first, then on one server.
+- **A web server is listed only after it answers a page or the probe**, and a server that stops is shown as Not seen
+  after 10 minutes, not at once. Two servers that share a machine name and folder would show as one.
+- **Directory changes starts on the day 3.9.16 was installed.** Earlier changes are not in it.
+- **Copilot Seat Management keeps its own idle days and rate**, in its own database. They are compared and warned
+  about, not overwritten.
+- `HeavyDays` is set on the Admin page; the maintenance script's `SetDashboardSetting` does not take it.
+- The agent policy rule *unused* keeps its own number of days counted from today, since it runs outside any period.
+- **Two idle figures still rest on 30 days because their source does:** a premium Power Platform license (Microsoft's
+  activity export gives active days in 30) and a Foundry *account* on Costs and savings (its request totals are kept
+  for 30 days). Foundry *deployments* follow the setting.
+- **Unused has two tests on the same days, on purpose:** *Unused licenses* and *License optimization* count no Copilot
+  use at all; the revoke list, Costs and savings and Suite fit count no use that needs the license.
+- On a phone-width screen, one long site address on Sensitive content's chart reaches 2 pixels past the chart's edge
+  (found by the layout audit; every other page at every width is clean).
+- The web-farm helper keeps each server's own `appsettings.json` and `web.config`. A release whose notes say either
+  changed is installed with the installer on each server.
 ## [3.9.16] - 2026-12-12
 
 The directory's changes are kept from now on, views inside a report are found by search, a script checks an upgrade,

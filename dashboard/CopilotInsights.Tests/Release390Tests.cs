@@ -229,7 +229,7 @@ public class Release390Tests
         }
         Assert.Contains("ZonePicker(", targets);
         Assert.DoesNotContain("ZonePicker(", access);
-        Assert.Contains("OnPostGeneralAsync(int DefaultDays, int InactiveDays, string? LicenseMonthlyCost, string? LicenseCurrency, string? PaygInteractionCost, string? TimeZone, int? DisabledGraceDays = null)", targets);
+        Assert.Contains("OnPostGeneralAsync(int DefaultDays, int InactiveDays, string? LicenseMonthlyCost, string? LicenseCurrency, string? PaygInteractionCost, string? TimeZone, int? DisabledGraceDays = null, int? HeavyDays = null)", targets);
         /* The same refusals as before. */
         Assert.Contains("if (DisabledGraceDays is < 0 or > 365)", targets);
         /* What decides who sees what stays on Access: the top of the organization and the smallest group shown. */

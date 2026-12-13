@@ -523,6 +523,7 @@ END");
     protected async Task<bool> PrepareAsync()
     {
         /* A section granted across the whole organization widens that section's own pages, and no others. */
+        WebNodes.Beat(HttpContext.RequestServices.GetRequiredService<TenantAccessor>(), HttpContext.RequestServices.GetRequiredService<ILogger<InsightsPage>>());
         var signedIn = await S.Viewers.GetAsync();
         Viewer = signedIn.ForSection(Nav.SectionFor(Request.Path, signedIn)?.Key);
         Ctx = await S.Contexts.CreateAsync(Viewer, Request, forPage: true);

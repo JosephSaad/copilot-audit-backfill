@@ -72,7 +72,7 @@ namespace CopilotInsights.Pages.Adoption
 SELECT ISNULL(NULLIF(du.Department, N''), N'(no department)') AS Dept, CAST(du.LicensedSinceUtc AS DATE) AS Since, du.UserKey
 INTO #c
 FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")}
-WHERE du.CopilotLicenseToday = N'Licensed' AND du.LicensedSinceUtc >= @d0 AND du.LicensedSinceUtc < DATEADD(DAY, 1, @d1) AND du.AccountEnabled = 1;   -- enabled today (3.1.3): not departed either
+WHERE EXISTS (SELECT 1 FROM bi.FactLicensedDay AS hl WHERE hl.UserKey = du.UserKey AND hl.DateKey = @k1) AND du.LicensedSinceUtc >= @d0 AND du.LicensedSinceUtc < DATEADD(DAY, 1, @d1) AND du.AccountEnabled = 1;   -- enabled today (3.1.3): not departed either
 SELECT c.Dept, DATEDIFF(DAY, c.Since, MIN(d.[Date])) AS Days
 FROM #c AS c
 LEFT JOIN dash.UserDay AS ud ON ud.UserKey = c.UserKey AND ud.Interactions > 0 AND ud.DateKey >= CONVERT(INT, CONVERT(CHAR(8), c.Since, 112))

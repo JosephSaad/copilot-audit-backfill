@@ -125,8 +125,7 @@ public sealed record RenewalSize(int Held, int Active, int Projected, int Demand
 /// </summary>
 public static class Renewal
 {
-    /// <summary>Days of use in the last 30 that make someone without a license heavy demand.</summary>
-    public const int Heavy = 6;
+    /* Days of use in the last 30 that make someone without a license heavy demand: ReportContext.HeavyDays (@heavyMin). */
 
     /// <summary>The licenses that cover the use. Pure, for the tests.</summary>
     public static int Target(int active, int projected, int demand, decimal sparePercent) =>
@@ -172,11 +171,11 @@ LEFT JOIN a ON a.UserKey = du.UserKey
 LEFT JOIN ever AS ev ON ev.UserKey = du.UserKey
 {CopilotInsights.Data.ProtectedLevels.Join("pl", "du.UserPrincipalName")}
 {CopilotInsights.Data.OpsData.LastUseJoin("gl", "du.UserKey", c.Rollups)}
-WHERE (du.DirectoryStatus = N'Found' AND du.AccountEnabled = 1) OR ld.UserKey IS NOT NULL OR a.D > 0
+WHERE du.AccountEnabled = 1 OR ld.UserKey IS NOT NULL OR a.D > 0
 GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no department)')
 /* In name order: when the smallest departments are folded together and several are the same size, the one added
    is the first of them, which was whichever the plan returned first, so it changed with the plan. */
-ORDER BY Department;", c.Args(new { k30 = ReportContext.Key(c.End.AddDays(-29)), heavy = Heavy, idle = c.InactiveDays }))).ToList();
+ORDER BY Department;", c.Args(new { k30 = ReportContext.Key(c.End.AddDays(-29)), heavy = c.HeavyDays, idle = c.InactiveDays }))).ToList();
 
     /// <summary>The renewal figure for a context: from its departments' rows when the page already has them.</summary>
     public static async Task<RenewalSize> SizeAsync(Db db, Settings settings, ReportContext c, IReadOnlyCollection<DeptRow>? rows = null) =>
@@ -284,8 +283,8 @@ public sealed class OptimizeModel(PageServices s) : InsightsPage(s)
 
         Kpis.Add(new("Licenses held", Num(held), $"enabled accounts; {Pct(Ratio(active, held))} used in the last 30 days" + (heldDisabled > 0 ? $"; {heldDisabled:#,0} more on disabled accounts" : ""), Href: Open("/licensing")));
         Kpis.Add(new($"Unused for {Ctx.InactiveDays} days or more", Num(idle), $"{Money(idle * price)} a month", idle > 0 ? "crit" : null, Href: Open("/licensing/unused"),
-            Why: await WhyAsync($"Holders with no use at all in {Ctx.InactiveDays} days ({idle:#,0}) × the Copilot license price = {Money(idle * price)} a month. Not the Revoke list on Upgrade, train or revoke, which counts holders with no Premium use in 30 days: some of them used Copilot Chat.", "InactiveDays", "LicenseMonthlyCost")));
-        Kpis.Add(new("Heavy Copilot Chat users", Num(demand), "no license, used it on 6+ of the last 30 days", Href: Open("/forecasting/actions", extra: "kind=upgrade")));
+            Why: await WhyAsync($"Holders with no use at all in {Ctx.InactiveDays} days ({idle:#,0}) × the Copilot license price = {Money(idle * price)} a month. The Revoke list on Upgrade, train or revoke uses the same days, but counts holders with no use that needs the license: some of them used Copilot Chat, which needs none.", "InactiveDays", "LicenseMonthlyCost")));
+        Kpis.Add(new("Heavy Copilot Chat users", Num(demand), $"no license held on {Ctx.End:d MMM}, account enabled, Copilot Chat used on {Ctx.HeavyDays} or more of the last 30 days", Href: Open("/forecasting/actions", extra: "kind=upgrade")));
         Kpis.Add(new("Right size in 13 weeks", Num(target), "licenses to cover forecast use, the spare share and heavy demand; " + (change == 0 ? "as held" : change > 0 ? $"{change:#,0} more than held" : $"{-change:#,0} fewer than held"),
             Why: heldDisabled > 0 ? await WhyAsync($"Set against every license held today ({held + heldDisabled:#,0}), the {heldDisabled:#,0} on disabled or departed accounts included: they are paid for until reclaimed.") : null));
 
@@ -344,7 +343,7 @@ public sealed class OptimizeModel(PageServices s) : InsightsPage(s)
         Panels.Add(new("By department", t.Render(),
             "People, licenses held, licenses used, light users and heavy demand count accounts enabled today; On disabled accounts: licenses held by disabled or departed accounts, still paid for. " +
             "Unused licenses: held at least the unused-after days (Admin › Targets and assumptions) by someone who has not used Copilot within them, the protected levels left out, as Licensing › Unused licenses lists them, so licenses on disabled accounts are among them. Light users: license holders who used it on 1 or 2 days in the last 30. " +
-            "Heavy demand: people without a license who used the free Copilot Chat on 6 or more of the last 30 days. Suggested change: heavy demand less unused licenses, within the department; negative is licenses to release." +
+            "Heavy demand: people without a license who used the free Copilot Chat on the heavy-user days or more of the last 30 (the HeavyDays setting, 6 as installed). Suggested change: heavy demand less unused licenses, within the department; negative is licenses to release." +
             (folded > 0 ? " " + FoldNote(folded, "department") : ""), "full", CsvUrl()));
     }
 }

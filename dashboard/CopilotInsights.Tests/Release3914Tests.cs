@@ -43,7 +43,7 @@ public class Release3914Tests
     {
         var page = Source("Pages", "Security", "SignalPages.cs");
         var content = page[..page.IndexOf("public sealed class AgentsModel", StringComparison.Ordinal)];
-        foreach (var kpi in new[] { "Kpis.Add(new(\"Injected resources\"", "Kpis.Add(new(\"Blocked resources\"" })
+        foreach (var kpi in new[] { "Kpis.Add(new(\"Injected resources\"", "Kpis.Add(new(\"Blocked files\"" })
         {
             var at = content.IndexOf(kpi, StringComparison.Ordinal);
             Assert.True(at >= 0, kpi);

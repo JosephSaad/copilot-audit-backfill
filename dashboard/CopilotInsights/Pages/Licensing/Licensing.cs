@@ -245,10 +245,12 @@ public sealed class DemandModel(PageServices s, Metrics m) : InsightsPage(s)
         ["days"] = "Most days active", ["use"] = "Most interactions", ["name"] = "Name", ["dept"] = "Department",
     };
 
-    /* The people who used Copilot in the period with no licensed use, from each person's sums over it. */
+    /* The people who used Copilot in the period with no licensed use, from each person's sums over it; and the heavy
+       users, by the one rule (ReportContext.HeavyDays): Copilot used on that many of the last 30 days or more. */
     string Unlicensed => $@"
 a AS (SELECT p.UserKey, p.Interactions AS I, p.ActiveDays AS D FROM {Ctx.PerPerson()} AS p
-      WHERE p.Interactions > 0 AND p.LicensedUse = 0)";
+      WHERE p.Interactions > 0 AND p.LicensedUse = 0),
+hv AS (SELECT p.UserKey FROM {Ctx.PerPerson(30, "@k30")} AS p WHERE p.ActiveDays >= @heavyMin)";
 
     protected override async Task BuildAsync()
     {
@@ -257,11 +259,12 @@ a AS (SELECT p.UserKey, p.Interactions AS I, p.ActiveDays AS D FROM {Ctx.PerPers
             Db.QueryAsync<(string Dept, int People, int Users, int Heavy)>($@"
 WITH {Unlicensed}
 SELECT ISNULL(NULLIF(du.Department, N''), N'(no department)'), COUNT(*),
-       COUNT(a.UserKey), COUNT(CASE WHEN a.D >= @heavy THEN 1 END)
+       COUNT(a.UserKey), COUNT(hv.UserKey)
 FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")}
 LEFT JOIN a ON a.UserKey = du.UserKey
-WHERE du.DirectoryStatus = N'Found' AND du.AccountEnabled = 1 AND du.CopilotLicenseToday <> N'Licensed'
-GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no department)');", Ctx.Args(new { heavy = Heavy })),
+LEFT JOIN hv ON hv.UserKey = du.UserKey
+WHERE du.AccountEnabled = 1 AND NOT EXISTS (SELECT 1 FROM bi.FactLicensedDay AS hl WHERE hl.UserKey = du.UserKey AND hl.DateKey = @k1)
+GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no department)');", Ctx.Args(new { k30 = ReportContext.Key(Ctx.End.AddDays(-29)) })),
             /* Each person's interactions by the license type recorded in them (ReportContext.PerItem, kind L: one row a
                person a type), then the enabled among them. Read from every record of the period, it took 16 seconds of
                processor at All data and 160 million interactions. */
@@ -273,9 +276,9 @@ JOIN bi.DimLicenseType AS l ON l.LicenseTypeKey = g.Item
 GROUP BY l.LicenseType;", Ctx.Args()));
         var users = depts.Sum(d => d.Users);
         var heavy = depts.Sum(d => d.Heavy);
-        Kpis.Add(new("Unlicensed Copilot Chat users", Num(users), "enabled accounts with no license that used Copilot Chat in the period"));
-        Kpis.Add(new($"Used it on {Heavy} days or more", Num(heavy), "in the period: the strongest candidates for a license"));
-        Kpis.Add(new("People without a license", Num(depts.Sum(d => d.People)), $"enabled accounts in {Here}, whether they used Copilot or not"));
+        Kpis.Add(new("Unlicensed Copilot Chat users", Num(users), $"accounts enabled today with no Copilot license held on {Ctx.End:d MMM yyyy}, that used Copilot in the period with none of that use under a license"));
+        Kpis.Add(new("Heavy users without a license", Num(heavy), $"used Copilot on {Heavy} or more of the last 30 days (the HeavyDays setting), whatever period is chosen: the strongest candidates, the same people as the Upgrade list"));
+        Kpis.Add(new("People without a license", Num(depts.Sum(d => d.People)), $"accounts enabled today in {Here} with no Copilot license held on {Ctx.End:d MMM yyyy}, whether they used Copilot or not: the same people Rollout waves lists"));
 
         Panels.Add(new("Copilot Chat users without a license",
             Chart.Line(Labels(), [new Series("Copilot Chat only", tr.Select(w => (double?)w.ActiveUnlicensed).ToList(), 2)], Fmt.Count, "People without a license using Copilot Chat"),
@@ -283,8 +286,8 @@ GROUP BY l.LicenseType;", Ctx.Args()));
         var byDept = FoldSmall(depts, d => d.People, small => ("Smaller departments", small.Sum(x => x.People), small.Sum(x => x.Users), small.Sum(x => x.Heavy)), out _)
             .Where(d => d.Users > 0).OrderByDescending(d => d.Heavy).ThenByDescending(d => d.Users).Take(20).ToList();
         Panels.Add(new("Where the demand is",
-            Chart.Bars(byDept.Select(d => new Bar(d.Dept, d.Heavy, Note: $"{d.Users:#,0} used it; {d.Heavy:#,0} on {Heavy}+ days; {d.People:#,0} unlicensed people", Slot: 2)).ToList(), Fmt.Count, "Heavy unlicensed users by department"),
-            $"Unlicensed people who used Copilot Chat on {Heavy} days or more in the period, by department.", "half"));
+            Chart.Bars(byDept.Select(d => new Bar(d.Dept, d.Heavy, Note: $"{d.Users:#,0} used it; {d.Heavy:#,0} heavy users; {d.People:#,0} unlicensed people", Slot: 2)).ToList(), Fmt.Count, "Heavy unlicensed users by department"),
+            $"Heavy users without a license (Copilot used on {Heavy} or more of the last 30 days), by department.", "half"));
 
         Panels.Add(new("License type Copilot recorded",
             Chart.Bars(recorded.OrderByDescending(r => r.N).Select(r => new Bar(r.LicenseType, r.People, Note: $"{r.N:#,0} interactions", Slot: r.LicenseType == "Premium" ? 1 : 2)).ToList(), Fmt.Count, "People by recorded license type"),
@@ -296,9 +299,9 @@ GROUP BY l.LicenseType;", Ctx.Args()));
 WITH {Unlicensed}
 SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, a.D AS ActiveDays, a.I AS Interactions, COUNT(*) OVER () AS TotalRows
 FROM a JOIN bi.DimUser AS du ON du.UserKey = a.UserKey {Ctx.Scope("a.UserKey")}
-WHERE du.CopilotLicenseToday <> N'Licensed' AND du.AccountEnabled = 1
+WHERE NOT EXISTS (SELECT 1 FROM bi.FactLicensedDay AS hl WHERE hl.UserKey = du.UserKey AND hl.DateKey = @k1) AND du.AccountEnabled = 1
   AND (@q IS NULL OR du.DisplayName LIKE @q OR du.UserPrincipalName LIKE @q OR du.Department LIKE @q)
-{pg.OrderAndPage()};", Ctx.Args(new { q = pg.Like }));
+{pg.OrderAndPage()};", Ctx.Args(new { q = pg.Like, k30 = ReportContext.Key(Ctx.End.AddDays(-29)) }));
         pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
         var t = new Table
         {
@@ -310,5 +313,5 @@ WHERE du.CopilotLicenseToday <> N'Licensed' AND du.AccountEnabled = 1
         Panels.Add(new("People without a license using Copilot Chat", new HtmlString(pg.Controls(Request, SortLabels).Value + t.Render().Value), null, "full", CsvUrl()));
     }
 
-    int Heavy => Math.Max(2, Ctx.Days * 5 / 7 / 4);   // a quarter of the working days in the period
+    int Heavy => Ctx.HeavyDays;
 }

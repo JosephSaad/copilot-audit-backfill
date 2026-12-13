@@ -54,7 +54,7 @@ public class Release398Tests
         Assert.Contains("const string sameFlag = \"pi.DateKey = f.DateKey AND pi.UserKey = f.UserKey AND pi.RecordId = f.RecordId\";", flags);
         Assert.Contains("AND EXISTS (SELECT 1 FROM dash.FlaggedItem AS pi WHERE {sameFlag} AND pi.Kind = 'P' AND pi.Item = @policy)", flags);
         Assert.Contains("AND f.HasBlockedResource = 1 AND NOT EXISTS (SELECT 1 FROM dash.FlaggedItem AS pi WHERE {sameFlag} AND pi.Kind = 'P')", flags);
-        Assert.Contains("[\"blocked\"] = (\"Blocked resource\", \"f.HasBlockedResource = 1\")", flags);
+        Assert.Contains("[\"blocked\"] = (\"Blocked interaction\", \"f.HasBlockedResource = 1\")", flags);
         Assert.Contains("[\"any\"] = (\"Any\", \"1 = 1\")", flags);
         /* The filter is in both ways the list is read, so the count above it is the list's. */
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(flags, @"\{\(cases \? Triage\[triage\]\.Sql : ""1 = 1""\)\}\{filter\}").Count);

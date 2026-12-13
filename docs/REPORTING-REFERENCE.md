@@ -278,7 +278,7 @@ With them, a report can show when the data was last refreshed and warn during a 
 
 Nothing in SQL Server limits which people's rows a member of `CopilotReporting` reads. The two existing readers each limit them in their own way:
 
-- The **dashboard** shows a viewer only themselves and the people under them in the org chart, unless they are in the top two levels, hold the role *Company-wide access* (stored as `Organization`) or Ad hoc reporting, or were granted the section for the whole company. It refuses any figure for fewer people than the minimum group size (5 by default).
+- The **dashboard** shows a viewer only themselves and the people under them in the org chart, unless they are in the top two levels, hold the role *Company-wide access* (stored as `Organization`) or Ad hoc reporting, or were granted the section for the whole company. It refuses any figure for fewer people than the minimum group size (10 by default; 5 before 3.1.3).
 - The **Power BI model** has a role, *Organization*, that filters `Users` by `bi.OrgSecurity` and the viewer's sign-in name.
 
 A Grafana data source has one login, shared by every viewer of every dashboard built on it. Decide who may open those dashboards with that in mind. Section 8 shows how to filter by the viewer with `bi.OrgSecurity`, and what that does not protect against.
@@ -335,7 +335,7 @@ One row per Copilot interaction: one audit record of type *CopilotInteraction*. 
 | `UsedWebSearch` | 1 when Copilot grounded the answer in a web search. |
 | `JailbreakDetected` | 1 when the service flagged the prompt as a jailbreak attempt. |
 | `PromptInjectionDetected` | 1 when a resource Copilot read carried a cross-prompt injection: an instruction hidden in content. |
-| `HasBlockedResource` | 1 when Copilot was refused a resource: a failed access, or a Purview policy that blocked it. |
+| `HasBlockedResource` | 1 when a Purview policy stopped Copilot reading at least one resource in the interaction (an outcome other than None in the audit record). A resource that only failed to load does not set it. The dashboard counts these rows as *Blocked interactions*: an interaction once, however many resources were stopped. |
 | `HasSensitivityLabel` | 1 when any resource it read carried a sensitivity label. |
 | `MemoryUpdated` | 1 when the interaction updated Copilot's memory of the user. |
 | `DlpEvaluationDeferred` | 1 when a data loss prevention check was deferred. |
@@ -374,7 +374,7 @@ One row per resource an interaction read: an element of the record's `AccessedRe
 | `FileTypeKey` | Joins to `bi.FileTypes`: a file's extension (*docx*, *xlsx*, *pptx*), and for anything that is not a file, its type. |
 | `SiteKey` | Where it lives. Joins to `bi.Sites`. Key 1 is *(none)*. |
 | `SensitivityLabelKey` | The resource's label. Joins to `bi.SensitivityLabels`. Key 1 is *(none)*. |
-| `IsBlocked` | 1 when Copilot was refused it. |
+| `IsBlocked` | 1 when a Purview policy stopped Copilot reading it; a failed access alone does not set it. The dashboard's *Blocked files*, on Content signals, counts these rows: each resource, so one interaction can give several. |
 | `XPIADetected` | 1 when a cross-prompt injection was found in it. |
 
 There is no key back to the interaction. An interaction and its resources share `UserKey`, `AppKey` and `ActivityHour`, which is not unique. Count resources here and interactions in `bi.Interactions`; do not join the two.
@@ -448,7 +448,7 @@ One row per person seen in the audit data, the licenses or the license history: 
 | `OrgDepth` | How many managers are above the person. |
 | `OrgLevel1` ... `OrgLevel15` | The management chain, top down, by name: `OrgLevel1` is the top of the organization, `OrgLevel<OrgDepth>` the direct manager. Levels below a person's depth are NULL. Group on `OrgLevel2` for "by member of the leadership team". Pseudonyms in privacy mode. |
 | `DirectoryStatus` | `Found` (in AD), `NotFound` (gone from Entra), `Not looked up`. |
-| `CopilotLicenseToday` | `Licensed`, `Not licensed`, `Unknown`. Today's, not the period's. |
+| `CopilotLicenseToday` | `Licensed`, `Not licensed`, `Unknown`. Today's, not the period's. From 3.9.17 no dashboard page reads it to decide who is licensed: *licensed* and *not licensed* are a row, or none, in `bi.LicensedDays` on the period's last day. |
 | `CopilotSku` | The Copilot SKU held today. |
 | `LicensedSinceUtc` | When the current assignment began, from Entra. |
 
@@ -515,8 +515,8 @@ One row per SKU per night: the tenant's seats, from Microsoft Graph's subscribed
 |---|---|
 | `SnapshotDate` | The date of the snapshot. |
 | `SkuPartNumber`, `IsCopilot` | The SKU, and whether it is a Copilot one. |
-| `Bought` | Seats enabled plus those in the grace period. |
-| `Assigned` | Seats assigned to someone. |
+| `Bought` | Licenses bought: those enabled plus those in the grace period. |
+| `Assigned` | Licenses assigned to someone. |
 | `Available` | `Bought` less `Assigned`. |
 | `InGracePeriod`, `Suspended` | Seats past their term. |
 
@@ -638,7 +638,7 @@ FROM bi.Interactions AS i
 WHERE i.DateKey BETWEEN @from AND @to;
 ```
 
-Blocked resources by policy (3.9.8), as *Security signals* counts them: each interaction once under each policy that
+Blocked interactions by policy (3.9.8; *Blocked resources by policy* before 3.9.17), as *Security signals* counts them: each interaction once under each policy that
 blocked content in it, and those whose policy the audit tables no longer hold under none.
 
 ```sql
@@ -1132,7 +1132,7 @@ Signals a day (time series):
 SELECT CAST(CAST(c.[Date] AS datetime2) AT TIME ZONE '$tz' AT TIME ZONE 'UTC' AS datetime) AS time,
        SUM(CAST(i.JailbreakDetected AS int)) AS [Jailbreak attempts],
        SUM(CAST(i.PromptInjectionDetected AS int)) AS [Prompt injections],
-       SUM(CAST(i.HasBlockedResource AS int)) AS [Blocked resources]
+       SUM(CAST(i.HasBlockedResource AS int)) AS [Blocked interactions]
 FROM bi.Interactions AS i
 JOIN bi.Calendar AS c ON c.DateKey = i.DateKey
 WHERE i.DateKey BETWEEN @from AND @to
@@ -1261,7 +1261,7 @@ GRANT SELECT ON dash.AgentUse TO CopilotReporting;
 | `IsSharedWithAnyone` | At least one person or group can view or edit the agent | Both viewer counts are recorded as 0 and no editor count is above 0 (an editor count left out counts as none) | The workbook leaves the sharing out (*Not recorded*) |
 | `IsShared` | At least one person or group can view it | Everything else: shared with editors only, shared with nobody, and not recorded | Never |
 
-`IsShared` is kept exactly as it was, so a report built on it gives the figures it gave before. `WHERE IsSharedWithAnyone = 1` is Agent inventory's *Shared agents*, and `= 0` its *Agents not shared*; an agent with NULL is in neither.
+`IsShared` is kept exactly as it was, so a report built on it gives the figures it gave before. `WHERE IsSharedWithAnyone = 1` is Agent inventory's *Shared agents*, and `= 0` its *Agents not shared*; an agent with NULL is in neither. From 3.9.17 the Agent policies rule *shared, not in production* reads `IsSharedWithAnyone` too (`IsShared` before, which missed an agent shared with editors only). *Widely shared* is not a column: it is Agent registry's threshold for listing an agent that is not on the tracker, at least 5 people by name (`AgentTrackerMinShared`) or a group.
 
 ### The directory as it was
 
@@ -1431,7 +1431,9 @@ When a Grafana figure and the dashboard's disagree, the cause is nearly always o
 | Difference | The dashboard's rule |
 |---|---|
 | **The period's end** | The last complete day with data: the last day before today, in the reporting time zone, that has any use. Today is left out, since it is still arriving. A Grafana range that ends *now* includes today. |
-| **The period's length** | 7, 14, 30, 90, 180 or 365 days, ending on that day. "30 days" is that day and the 29 before it. |
+| **The period's length** | 7, 14, 30, 90, 180, 365 or 730 days, or all the data from the first day with data: eight choices, each ending on that day. "30 days" is that day and the 29 before it. |
+| **Who is counted, licensed, unused or heavy** | One rule each from 3.9.17, on every page. A person counted has an account enabled today. Licensed is a row in `bi.LicensedDays` on the period's last day. Unused is no use in the unused-after days (`InactiveDays` in `dash.Setting`, 28 as installed). A heavy user used Copilot on `HeavyDays` (6 as installed) or more of the 30 days ending on the period's last day, whatever the period's length. [DASHBOARD.md](DASHBOARD.md#definitions-one-meaning-for-each-word) has all fourteen definitions. |
+| **Blocked** | A count of interactions (`HasBlockedResource = 1`), labeled *Blocked interactions*. Content signals' *Blocked files* counts resources (`IsBlocked = 1`), so it is the larger number. |
 | **Scope** | A viewer sees their own part of the organization unless they are in its top two levels or hold *Organization*. Compare as someone who sees everyone. |
 | **Small groups** | Any group under the minimum size is combined or left out. |
 | **Daily charts** | Drawn to two days before the last record's day. The KPIs and tables count those two days. |
@@ -1460,6 +1462,8 @@ The dashboard also answers JSON at `/api/v1` (usage, units, security, license po
 
 ## 11. Words used here
 
+The dashboard's own words (not licensed, a person counted, unused, heavy user, shared agent, blocked and eight more) have one definition each from 3.9.17. [DASHBOARD.md](DASHBOARD.md#definitions-one-meaning-for-each-word) lists them with what is counted, the window of days, the point in time and the setting behind each.
+
 | Word | Meaning |
 |---|---|
 | Interaction | One prompt and its response: one audit record. |
@@ -1471,7 +1475,7 @@ The dashboard also answers JSON at `/api/v1` (usage, units, security, license po
 | Maker | A person who created or changed an agent. |
 | Resource | Something Copilot read to answer: a file, a mail, a message, a web search. |
 | Reporting time zone | The one zone every day and hour in `bi` is cut in. |
-| Minimum group size | The smallest group the dashboard shows a figure for. 5 by default. |
+| Minimum group size | The smallest group the dashboard shows a figure for. 10 by default (5 before 3.1.3). |
 | Privacy mode | The setting under which names are pseudonyms. |
 | Flatten | To write every field of a record's JSON into columns. |
 | Shred | To read license events or agent events out of their records. |

@@ -106,11 +106,11 @@ WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.D
         Kpis.Add(new("Overlapping products", Num(bySku.Count), "kinds of license held beside Copilot that may repeat what it gives"));
 
         var names = await SkuNames.LoadAsync(Db);   // Product names, not part numbers
-        var st = new Table { Headers = ["License held as well", "People", "Seats bought", "Seats assigned"], Numeric = new HashSet<int> { 1, 2, 3 }, EmptyText = "No overlap." };
+        var st = new Table { Headers = ["License held as well", "People", "Licenses bought", "Licenses assigned"], Numeric = new HashSet<int> { 1, 2, 3 }, EmptyText = "No overlap." };
         foreach (var b in bySku)
             st.Rows.Add([new HtmlString($"<a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: $"sku={b.SkuId}"))}\"{(b.SkuId == sku ? " class=\"on\"" : "")}>{WebUtility.HtmlEncode(names.Name(b.Part))}</a>"),
                          b.People, b.Bought, b.Assigned]);
-        Panels.Add(new("By license", st.Render(), "Each license held alongside the Copilot license, with how many of the tenant's seats of it are bought and assigned. Open one to list its holders.", "half"));
+        Panels.Add(new("By license", st.Render(), "Each license held alongside the Copilot license, with how many of the tenant's licenses of it are bought and assigned. Open one to list its holders.", "half"));
 
         var t = new Table
         {

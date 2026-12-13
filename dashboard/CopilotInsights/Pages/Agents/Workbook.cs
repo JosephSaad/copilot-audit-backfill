@@ -438,9 +438,9 @@ public sealed class ChecksModel(PageServices s) : InsightsPage(s)
         ("quarantined", "Quarantined, but used", "Breach", "The workbook marks it quarantined, and people used it in the period."),
         ("websearch", "Web search off, but it searched the web", "Breach", "The workbook says web search is off; interactions in the period searched the web."),
         ("noauth", "No authentication, but used", "Review", "Anyone who can reach it can use it, and people did."),
-        ("ownergone", "Owner gone, still used", "Review", "Its owner is not in the directory or is disabled, and people still use it."),
+        ("ownergone", "No active owner, still used", "Review", "No owner is set, or its owner is not in the directory or is disabled (the one rule Agents without an owner lists), and people used it in the period."),
         ("dev", $"Developer environment, {DevPeople} people or more", "Review", "Used like a production agent: move it to a production environment."),
-        ("produnused", "In production, not used", "Review", "On the AgentsInProd sheet, with no interaction in the period, and not autonomous."),
+        ("produnused", "In production, not used", "Review", "On the AgentsInProd sheet, with no interaction in the period (by the people you are showing), and not autonomous: the same rule as Agents not used."),
     ];
 
     sealed class Finding
@@ -487,9 +487,9 @@ CROSS APPLY (VALUES
     (CASE WHEN x.IsQuarantined = 1 AND x.N > 0 THEN N'quarantined' END),
     (CASE WHEN x.IsWebSearchEnabled = 0 AND x.WebSearches > 0 THEN N'websearch' END),
     (CASE WHEN x.N > 0 AND (x.Authentication LIKE N'%no auth%' OR x.Authentication IN (N'None', N'No authentication')) THEN N'noauth' END),
-    (CASE WHEN x.OwnerGone = 1 AND x.Owner1 IS NOT NULL AND x.N > 0 THEN N'ownergone' END),
+    (CASE WHEN (x.Owner1 IS NULL OR x.OwnerGone = 1) AND x.N > 0 THEN N'ownergone' END),
     (CASE WHEN x.EnvironmentSku IN (N'Developer', N'Trial', N'Sandbox') AND x.InProduction = 0 AND x.People >= @dev THEN N'dev' END),
-    (CASE WHEN x.InProduction = 1 AND ISNULL(x.LastKey, 0) < @k0 AND x.IsAutonomous = 0 THEN N'produnused' END)) AS c([Check])
+    (CASE WHEN x.InProduction = 1 AND x.N = 0 AND x.IsAutonomous = 0 THEN N'produnused' END)) AS c([Check])
 WHERE c.[Check] IS NOT NULL
 ORDER BY x.N DESC, x.Name;", Ctx.Args(new { dev = DevPeople }));
 

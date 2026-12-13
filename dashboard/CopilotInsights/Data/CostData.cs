@@ -72,7 +72,7 @@ public sealed class CostData(Db db, Settings settings, OpsData ops, OpsReports r
         var discount = Dec(await settings.StringAsync("FabricReservedDiscount"), 0.41m);
         var flowMinutes = Dec(await settings.StringAsync("FlowMinutesPerRun"), 3m);
         var biMinutes = Dec(await settings.StringAsync("PowerBiCopilotMinutes"), 3m);
-        var idleDays = (int)Math.Clamp(Dec(await settings.StringAsync("CostIdleDays"), 30m), 7, 180);
+        var idleDays = c.InactiveDays;   // unused: the one rule, for every product
         /* Seats kept unassigned on purpose, for joiners and moves: not a saving. */
         var sparePercent = Math.Clamp(Dec(await settings.StringAsync("SpareSeatPercent"), 10m), 0, 100);
 
@@ -176,18 +176,18 @@ FROM (SELECT lic.UserKey AS L,
         var suiteCopilotValue = Math.Round(copilotValue * suiteUse, 2);
         var addOnValue = copilotValue - suiteCopilotValue;
         /* The add-on held beside a suite with Copilot in it: paid twice. Those the revoke rule takes already (unused,
-           licensed over 30 days, not protected) are counted there, not twice. */
+           licensed for the unused-after days, not protected) are counted there, not twice. */
         var today = c.End.Date;
-        var twiceCopilot = fit.Rows.Count(r => SuiteData.AddOnCopy(r, today).Copilot);
+        var twiceCopilot = fit.Rows.Count(r => SuiteData.AddOnCopy(r, today, c.InactiveDays).Copilot);
         /* Power BI Pro beside a suite that includes it, as Suite fit counts it (protected people kept, disabled ones leavers). */
-        var twicePowerBi = fit.Rows.Count(r => SuiteData.AddOnCopy(r, today).PowerBi);
+        var twicePowerBi = fit.Rows.Count(r => SuiteData.AddOnCopy(r, today, c.InactiveDays).PowerBi);
         string SuitesWith(Func<Suite, bool> has) => string.Join(" and ", fit.Rows.Select(r => r.Holder.Suite).Where(has).Select(s => s.Name).Distinct().OrderBy(n => n, StringComparer.Ordinal));
         if (counts.Licensed > 0)
         {
             sources.Add("Microsoft 365 Copilot: the audit log and the licenses from Graph");
             if (counts.Revoke > 0)
                 opps.Add(new(CostAreas.Copilot, OpportunityKind.Save, $"Revoke {counts.Revoke:#,0} unused Copilot license{(counts.Revoke == 1 ? "" : "s")}",
-                    $"{counts.Revoke:#,0} people licensed over {Pages.Forecasting.ActionsModel.RevokeAfterDays} days used nothing that needs the license in the last 30, at {CostRules.Money(copilotPrice, cur)} each.",
+                    $"{counts.Revoke:#,0} people licensed over {c.InactiveDays} days used nothing that needs the license in the last {c.InactiveDays} (the unused-after days), at {CostRules.Money(copilotPrice, cur)} each.",
                     "Export the list from Upgrade, train or revoke and remove the licenses; give them to the people who ask.", counts.Revoke * copilotPrice, 0, "High", "/forecasting/actions?kind=revoke"));
             if (leavers > 0)
                 opps.Add(new(CostAreas.Copilot, OpportunityKind.Save, $"Take back {leavers:#,0} license{(leavers == 1 ? "" : "s")} from disabled accounts",
@@ -204,7 +204,7 @@ FROM (SELECT lic.UserKey AS L,
                     "Book them into a hands-on session with a champion from their department; review in 30 days.", 0, counts.Train * copilotPrice, "Medium", "/forecasting/actions?kind=train"));
             if (counts.Upgrade > 0)
                 opps.Add(new(CostAreas.Copilot, OpportunityKind.Grow, $"License {counts.Upgrade:#,0} heavy free Copilot Chat users",
-                    $"{counts.Upgrade:#,0} people without a license used free Copilot Chat on 6 or more days in the last 30: the work content they cannot reach is the value the license adds.",
+                    $"{counts.Upgrade:#,0} people without a license used free Copilot Chat on {c.HeavyDays} or more days in the last 30 (heavy users): the work content they cannot reach is the value the license adds.",
                     "Hand them the licenses reclaimed above before buying more.", 0, counts.Upgrade * copilotPrice, "Low", "/forecasting/actions?kind=upgrade"));
             if (CostRules.HeldTwice(CostAreas.Copilot, "Microsoft 365 Copilot", SuitesWith(s => s.HasCopilot), twiceCopilot, copilotPrice, cur, "/licensing/suites?copy=addon") is { } tw) opps.Add(tw);
             if (CostRules.Unassigned(CostAreas.Copilot, "Microsoft 365 Copilot", addOnBought, addOnAssigned, copilotPrice, cur, spare: CostRules.Spare(addOnBought, sparePercent)) is { } un) opps.Add(un);
@@ -522,7 +522,7 @@ SELECT cost.Account, cost.Cost, cost.Days, ISNULL(req.Requests, 0) FROM cost LEF
             {
                 sources.Add($"Foundry and Azure OpenAI: {accts.Count} accounts from Azure Cost Management and Azure Monitor");
                 foreach (var a in accts)
-                    if (CostRules.IdleAccount(a.Account, CostRules.Monthly(a.Cost, a.Days), a.Requests, 30, cur) is { } o) opps.Add(o);
+                    if (CostRules.IdleAccount(a.Account, CostRules.Monthly(a.Cost, a.Days), a.Requests, 30 /* the days the request totals cover, not the unused-after setting */, cur) is { } o) opps.Add(o);
                 details.Add(new(CostAreas.Foundry, "Each account", ["Account", $"A month ({cur})", "Requests (30 days)", $"A thousand requests ({cur})"],
                     [.. accts.OrderByDescending(a => a.Cost).Select(a => new object?[] { a.Account, Math.Round(CostRules.Monthly(a.Cost, a.Days)), a.Requests,
                         a.Requests > 0 ? (object)Math.Round(CostRules.Monthly(a.Cost, a.Days) / a.Requests * 1000, 2) : "nothing answered" })],
@@ -584,26 +584,17 @@ WHERE la.Kind IN ('revoke', 'leaver', 'nonhuman')
         var end = new DateTime(c.End.Year, c.End.Month, 1);
         var rows = new List<(DateTime Month, string Area, decimal Spend)>();
         var k0 = ReportContext.Key(first); var k1 = ReportContext.Key(end.AddDays(-1));
-        /* The add-on's days only: someone whose Copilot comes inside a suite today is left out of every month, an
-           approximation where they moved to it in the window. Once the refresh keeps each day's holders (dash.HeldDay),
-           a month is the sum of its days, less the suite-only holders' days, met only when there are any: six months of
-           license days were 25 million rows met with the directory by sign-in, 1.7 s of processor a visit. */
-        var monthsSql = c.Held
-            ? @"WITH h AS (SELECT hd.DateKey / 100 AS Ym, SUM(CAST(hd.Held AS BIGINT)) AS N FROM dash.HeldDay AS hd
-                           WHERE hd.DateKey BETWEEN @k0 AND @k1 GROUP BY hd.DateKey / 100),
-                    s AS (SELECT ld.DateKey / 100 AS Ym, COUNT_BIG(*) AS N FROM dash.CopilotSuiteOnly AS cso
-                          JOIN bi.DimUser AS du ON du.UserPrincipalName = cso.Upn
-                          JOIN bi.FactLicensedDay AS ld ON ld.UserKey = du.UserKey AND ld.DateKey BETWEEN @k0 AND @k1
-                          GROUP BY ld.DateKey / 100)
-                SELECT h.Ym, CAST(h.N - ISNULL(s.N, 0) AS INT) FROM h LEFT JOIN s ON s.Ym = h.Ym WHERE h.N - ISNULL(s.N, 0) > 0;"
-            : @"SELECT ld.DateKey / 100, COUNT(*) FROM bi.FactLicensedDay AS ld JOIN bi.DimUser AS du ON du.UserKey = ld.UserKey
-                WHERE ld.DateKey BETWEEN @k0 AND @k1 AND NOT EXISTS (SELECT 1 FROM dash.CopilotSuiteOnly AS cso WHERE cso.Upn = du.UserPrincipalName)
-                GROUP BY ld.DateKey / 100;";
-        foreach (var r in await db.QueryAsync<(int Ym, int PersonDays)>(monthsSql, new { k0, k1 }))
-        {
-            var m = new DateTime(r.Ym / 100, r.Ym % 100, 1);
-            rows.Add((m, CostAreas.Copilot, r.PersonDays * copilotPrice / DateTime.DaysInMonth(m.Year, m.Month)));
-        }
+        /* The add-on only: someone whose Copilot comes inside a suite today is left out of every month, an approximation
+           where they moved to it in the window. */
+        /* License cost, the one rule (OpsReports.LicenseMonthsAsync): everyone who held the add-on on at least one day of
+           the month, once, at the monthly price. A license held one day of a month costs that month in full. */
+        foreach (var r in await db.QueryAsync<(int Ym, int People)>(@"
+SELECT x.Ym, COUNT(*) FROM (SELECT ld.DateKey / 100 AS Ym, ld.UserKey FROM bi.FactLicensedDay AS ld
+                           WHERE ld.DateKey BETWEEN @k0 AND @k1
+                             AND NOT EXISTS (SELECT 1 FROM dash.CopilotSuiteOnly AS cso JOIN bi.DimUser AS du ON du.UserPrincipalName = cso.Upn WHERE du.UserKey = ld.UserKey)
+                           GROUP BY ld.DateKey / 100, ld.UserKey) AS x
+GROUP BY x.Ym;", new { k0, k1 }))
+            rows.Add((new DateTime(r.Ym / 100, r.Ym % 100, 1), CostAreas.Copilot, r.People * copilotPrice));
         async Task Add(string table, string sql, object? args = null)
         {
             if (!await ops.HasAsync(table)) return;

@@ -82,8 +82,9 @@ public static class NavText
         ["/licensing/leavers"] = ("Licenses on accounts that are disabled or have left: nobody can use them.", "Policy breaches"),
         ["/licensing/non-person"] = ("Copilot licenses on service, shared, test and other accounts that are not a person.", "Policy breaches"),
         ["/licensing/departures"] = ("License holders due to leave: reclaim each license on the last day.", "Changes ahead"),
+        ["/licensing/directory-changes"] = ("Who joined, left, was disabled or changed manager, department or title, since history began.", "Directory history"),
 
-        ["/security"] = ("Jailbreak attempts, prompt injection and blocked resources: how many, when, and in which units.", null),
+        ["/security"] = ("Jailbreak attempts, prompt injection and blocked interactions: how many, when, and in which units.", null),
         ["/security/content"] = ("Labeled answers, web searches with labeled content, and where injected content came from.", null),
         ["/security/agents"] = ("Agent sign-in changes, shares, admin unblocks and setting changes, and signals by agent.", null),
         ["/security/guests"] = ("Copilot use by guest accounts, and the organizations they come from.", null),

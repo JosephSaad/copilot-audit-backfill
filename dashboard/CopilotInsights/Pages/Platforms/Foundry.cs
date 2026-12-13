@@ -88,7 +88,7 @@ ORDER BY d.Account, d.Deployment;", Ctx.Args());
         await Db.ScalarAsync<string?>("SELECT TOP (1) Currency FROM audit.FoundryCostDay WHERE Currency IS NOT NULL GROUP BY Currency ORDER BY COUNT(*) DESC;") ?? "USD";
 
     protected async Task<(int IdleDays, int WarnDays, int LowPercent)> RulesAsync() =>
-        ((int)Math.Clamp(await S.Settings.IntAsync("CostIdleDays", 30), 7, 180), Math.Clamp(await S.Settings.IntAsync("ModelRetirementWarnDays", 90), 7, 365),
+        (Ctx.InactiveDays, Math.Clamp(await S.Settings.IntAsync("ModelRetirementWarnDays", 90), 7, 365),
          Math.Clamp(await S.Settings.IntAsync("PtuLowUtilizationPercent", 50), 1, 100));
 }
 
@@ -207,7 +207,7 @@ public sealed class FoundryDeploymentsModel(PageServices s) : FoundryPage(s)
                 d.Owner ?? "(no owner tag)"]);
         CsvTable = t;
         Panels.Add(new("Each deployment", new HtmlString(filters + t.Render().Value),
-            $"Requests and tokens in the period, from Azure Monitor. Last used: the newest day with a request. Idle: none in the {idleDays} days to the newest day loaded (CostIdleDays). " +
+            $"Requests and tokens in the period, from Azure Monitor. Last used: the newest day with a request. Idle: no request in the {idleDays} days to the newest day loaded (the unused-after days, InactiveDays, the one rule every product uses). " +
             $"Retires: the day Azure stops serving the model, or its SKU, where it is deployed; flagged within {warnDays} days (ModelRetirementWarnDays). Reserved capacity: a provisioned deployment's daily use, under {lowPercent}% flagged (PtuLowUtilizationPercent).",
             "full", CsvUrl()));
     }

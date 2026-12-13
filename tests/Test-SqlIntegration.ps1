@@ -5465,6 +5465,70 @@ DELETE FROM dash.AgentTrackerControlColumn WHERE ColumnName IN (N'Security Revie
     Remove-Item -LiteralPath $trDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+# 33. The directory's history read back: dash.DirectoryAsOf gives everyone's row on a day, and dash.DirectoryChange
+# one row for each change, from each row of dash.PersonHistory against the row it ended. The rows are the test's own,
+# on days long before any the refresh kept, so the first of them is the first day kept; they are taken away at the end.
+# Three days were compared: 1, 2 and 5 January 2020. Days 3 and 4 were not.
+Write-Host "`n33. The directory's history read back (dash.DirectoryAsOf, dash.DirectoryChange)" -ForegroundColor Cyan
+$dhClean = "DELETE FROM dash.PersonHistory WHERE Upn LIKE N'it-dh-%'; DELETE FROM dash.DirectoryDay WHERE [Day] IN ('2020-01-01', '2020-01-02', '2020-01-05');"
+try {
+    Invoke-SqlText -Sql @"
+$dhClean
+INSERT INTO dash.DirectoryDay ([Day], People, Enabled, Added, Changed, [Left]) VALUES ('2020-01-01', 4, 4, 4, 0, 0), ('2020-01-02', 4, 3, 1, 3, 1), ('2020-01-05', 5, 5, 1, 2, 0);
+INSERT INTO dash.PersonHistory (Upn, ValidFrom, ValidTo, InDirectory, DisplayName, ManagerUpn, Department, JobTitle, AccountEnabled) VALUES
+    /* a: disabled on the 2nd, enabled again on the 5th. */
+    (N'it-dh-a@contoso.com', '2020-01-01', '2020-01-02', 1, N'IT History A', N'it-dh-boss@contoso.com', N'Finance', N'Analyst', 1),
+    (N'it-dh-a@contoso.com', '2020-01-02', '2020-01-05', 1, N'IT History A', N'it-dh-boss@contoso.com', N'Finance', N'Analyst', 0),
+    (N'it-dh-a@contoso.com', '2020-01-05', NULL,         1, N'IT History A', N'it-dh-boss@contoso.com', N'Finance', N'Analyst', 1),
+    /* b: gone on the 2nd, back on the 5th under another manager, which is a return and not a change of manager. */
+    (N'it-dh-b@contoso.com', '2020-01-01', '2020-01-02', 1, N'IT History B', N'it-dh-a@contoso.com', N'Sales', N'Seller', 1),
+    (N'it-dh-b@contoso.com', '2020-01-02', '2020-01-05', 0, N'IT History B', N'it-dh-a@contoso.com', N'Sales', N'Seller', 1),
+    (N'it-dh-b@contoso.com', '2020-01-05', NULL,         1, N'IT History B', N'it-dh-boss@contoso.com', N'Sales', N'Seller', 1),
+    /* c: a new manager on the 2nd; on the 5th no manager, another department and a first job title, three changes on one day. */
+    (N'it-dh-c@contoso.com', '2020-01-01', '2020-01-02', 1, N'IT History C', N'it-dh-a@contoso.com', N'Finance', NULL, 1),
+    (N'it-dh-c@contoso.com', '2020-01-02', '2020-01-05', 1, N'IT History C', N'it-dh-boss@contoso.com', N'Finance', NULL, 1),
+    (N'it-dh-c@contoso.com', '2020-01-05', NULL,         1, N'IT History C', NULL, N'Legal', N'Counsel', 1),
+    /* d: first seen on the 2nd, after the first day kept. */
+    (N'it-dh-d@contoso.com', '2020-01-02', NULL,         1, N'IT History D', N'it-dh-boss@contoso.com', N'Sales', N'Seller', 1),
+    /* e: there from the first day; on the 2nd a department of nothing became an empty one, which is no change. */
+    (N'it-dh-e@contoso.com', '2020-01-01', '2020-01-02', 1, N'IT History E', N'it-dh-boss@contoso.com', NULL, N'Clerk', 1),
+    (N'it-dh-e@contoso.com', '2020-01-02', NULL,         1, N'IT History E', N'it-dh-boss@contoso.com', N'', N'Clerk', 1);
+"@
+    $dhAsOf = { param([string] $Day) (Invoke-SqlText -As Table -Sql @"
+SELECT COUNT(*) AS Known, COUNT(DISTINCT a.Upn) AS People, COUNT(CASE WHEN a.InDirectory = 1 THEN 1 END) AS InIt,
+       COUNT(CASE WHEN a.InDirectory = 1 AND a.AccountEnabled = 1 THEN 1 END) AS Enabled,
+       ISNULL(MAX(CASE WHEN a.Upn = N'it-dh-c@contoso.com' THEN ISNULL(a.ManagerUpn, N'(none)') END), N'(not there)') AS ManagerOfC
+FROM dash.DirectoryAsOf(@day) AS a WHERE a.Upn LIKE N'it-dh-%';
+"@ -Parameters @{ '@day' = [datetime] $Day }).Rows[0] }
+    $dhSaid = { param($r) "$($r.Known)/$($r.People)/$($r.InIt)/$($r.Enabled)/$($r.ManagerOfC)" }
+    Assert-That ((& $dhSaid (& $dhAsOf '2019-12-31')) -eq '0/0/0/0/(not there)') "a day before the first day kept has nobody ($(& $dhSaid (& $dhAsOf '2019-12-31')))"
+    Assert-That ((& $dhSaid (& $dhAsOf '2020-01-01')) -eq '4/4/4/4/it-dh-a@contoso.com') "the first day kept reads back as it was: four people, all enabled ($(& $dhSaid (& $dhAsOf '2020-01-01')))"
+    Assert-That ((& $dhSaid (& $dhAsOf '2020-01-02')) -eq '5/5/4/3/it-dh-boss@contoso.com') `
+        "the next day has one row for each person known: one joined, one is kept as gone, one is disabled, one has a new manager ($(& $dhSaid (& $dhAsOf '2020-01-02')))"
+    Assert-That ((& $dhSaid (& $dhAsOf '2020-01-04')) -eq (& $dhSaid (& $dhAsOf '2020-01-02'))) 'a day that was not compared reads as the last day that was'
+    Assert-That ((& $dhSaid (& $dhAsOf '2020-01-05')) -eq '5/5/5/5/(none)') "and the last day has everyone back and enabled, one with no manager ($(& $dhSaid (& $dhAsOf '2020-01-05')))"
+
+    $dhChanges = { param([string] $Where) @((Invoke-SqlText -As Table -Sql @"
+SELECT CONCAT(CONVERT(CHAR(5), c.[Day], 110), N' ', SUBSTRING(c.Upn, 7, 1), N' ', c.Kind, N' ', ISNULL(REPLACE(REPLACE(c.FromValue, N'it-dh-', N''), N'@contoso.com', N''), N'-'), N'>',
+              ISNULL(REPLACE(REPLACE(c.ToValue, N'it-dh-', N''), N'@contoso.com', N''), N'-')) AS C
+FROM dash.DirectoryChange AS c WHERE c.Upn LIKE N'it-dh-%' AND $Where ORDER BY c.[Day], c.Upn, c.Kind;
+"@).Rows | ForEach-Object { [string] $_.C }) -join ' | ' }
+    $dhDay2 = & $dhChanges "c.[Day] = '2020-01-02'"
+    Assert-That ($dhDay2 -eq '01-02 a Disabled Enabled>Disabled | 01-02 b Left In the directory>Not in the directory | 01-02 c Manager a>boss | 01-02 d Joined ->In the directory') `
+        "each change is a row on the day it was first seen: disabled, left, a new manager, joined ($dhDay2)"
+    $dhDay5 = & $dhChanges "c.[Day] BETWEEN '2020-01-03' AND '2020-01-05'"
+    Assert-That ($dhDay5 -eq '01-05 a Enabled Disabled>Enabled | 01-05 b Joined Not in the directory>In the directory | 01-05 c Department Finance>Legal | 01-05 c JobTitle ->Counsel | 01-05 c Manager boss>-') `
+        "one day's row gives each of its changes; someone back in the directory joined again, and their new manager is not a change of manager ($dhDay5)"
+    Assert-That ((& $dhChanges "c.[Day] = '2020-01-01'") -eq '') 'nobody joined on the first day kept: everyone was new on it'
+    Assert-That ((& $dhChanges "c.Upn = N'it-dh-e@contoso.com'") -eq '') 'a department of nothing that became an empty one is no change'
+    $dhKinds = [int] (Invoke-SqlText -As Scalar -Sql "SELECT COUNT(*) FROM dash.DirectoryChange WHERE Kind NOT IN (N'Joined', N'Left', N'Disabled', N'Enabled', N'Manager', N'Department', N'JobTitle');")
+    $dhTwice = [int] (Invoke-SqlText -As Scalar -Sql 'SELECT COUNT(*) FROM (SELECT Upn, [Day], Kind FROM dash.DirectoryChange GROUP BY Upn, [Day], Kind HAVING COUNT(*) > 1) AS x;')
+    Assert-That ($dhKinds -eq 0 -and $dhTwice -eq 0) "over everything kept, a change is one of the seven kinds and is given once ($dhKinds, $dhTwice)"
+}
+finally {
+    Invoke-SqlText -Sql $dhClean
+}
+
 # ---------------------------------------------------------------------------
 Write-Host ''
 if ($script:Failures.Count) {

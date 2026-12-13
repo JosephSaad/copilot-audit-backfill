@@ -48,7 +48,7 @@ public static class NonHuman
         pattern.Trim().ToLowerInvariant().Split('@')[0].Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]").Replace('*', '%');
 
     /// <summary>
-    /// The CTE "x": every enabled account in the directory holding a Copilot license on @k1, in <paramref name="scopeJoin"/>,
+    /// The CTE "x": every enabled account in the directory holding a Copilot license on the latest day of license data, in <paramref name="scopeJoin"/>,
     /// with a flag for each signal, Breach (any signal and not confirmed a person) and the confirmation if there is one.
     /// The last day of use is not here: working it out for every license holder was half this query's time, and
     /// only the page's list shows it, for the rows it shows (<see cref="LastUsed"/>). Fills <paramref name="args"/> with
@@ -87,7 +87,7 @@ WITH s AS (SELECT du.UserKey, du.DisplayName, du.UserPrincipalName, du.Departmen
                                LOWER(du.DisplayName) {bin} AS N) AS v
            LEFT JOIN audit.CopilotLicense AS cl ON cl.UserPrincipalName = du.UserPrincipalName
            {(exceptions ? "LEFT JOIN dash.NonHumanException AS ex ON ex.Upn = du.UserPrincipalName" : "")}
-           WHERE ld.DateKey = @k1 AND ISNULL(du.AccountEnabled, 1) = 1 AND du.DirectoryStatus = N'Found'
+           WHERE ld.DateKey = (SELECT MAX(DateKey) FROM bi.FactLicensedDay) AND ISNULL(du.AccountEnabled, 1) = 1
              AND (cl.UserPrincipalName IS NULL OR ISNULL(cl.DirectoryStatus, N'Found') = N'Found')),
 x AS (SELECT s.*, CAST(CASE WHEN (s.Guest = 1 OR s.NameLike = 1 OR s.NoChart = 1 OR s.TypeMatch = 1 OR s.GroupMatch = 1) AND s.Reason IS NULL THEN 1 ELSE 0 END AS BIT) AS Breach,
              CAST(CASE WHEN s.Reason IS NOT NULL THEN 1 ELSE 0 END AS BIT) AS Confirmed

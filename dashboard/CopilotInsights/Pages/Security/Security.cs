@@ -70,7 +70,7 @@ GROUP BY CASE WHEN mo.ModelName IS NULL OR mo.ModelName IN (N'', N'(not reported
         var people = await peopleTask;
         Kpis.Add(new("Jailbreak attempts", Num(jb), all > 0 ? $"{jb * 1000.0 / all:0.00} per 1,000 interactions" : null, jb > 0 ? "crit" : null, Href: Open("/security/flags", extra: "kind=jailbreak&status=any")));
         Kpis.Add(new("Prompt injections", Num(inj), all > 0 ? $"{inj * 1000.0 / all:0.00} per 1,000 interactions" : null, inj > 0 ? "crit" : null, Href: Open("/security/flags", extra: "kind=injection&status=any")));
-        Kpis.Add(new("Blocked resources", Num(blk), "interactions where a Purview policy stopped Copilot reading content"));
+        Kpis.Add(new("Blocked interactions", Num(blk), "interactions in the period where a Purview policy stopped Copilot reading at least one item; an interaction counts once however many items were stopped. Content signals counts the items: Blocked files"));
         Kpis.Add(new("People involved", Num(people), "with a jailbreak attempt or prompt injection in the period, accounts since disabled included"));
         var deferred = await deferredTask;
         Kpis.Add(new("Data loss checks deferred", Num(deferred), (all > 0 ? $"{Pct(Ratio(deferred, all))} of interactions; " : "") + "Purview could not check the prompt, answer or grounding for data loss prevention before Copilot answered", deferred > 0 ? "warn" : null));
@@ -81,17 +81,17 @@ GROUP BY CASE WHEN mo.ModelName IS NULL OR mo.ModelName IN (N'', N'(not reported
             Chart.Columns(Labels(), [
                 new Series("Jailbreak", tr.Select(w => (double?)w.Jailbreak).ToList(), 8),
                 new Series("Prompt injection", tr.Select(w => (double?)w.Injection).ToList(), 2),
-                new Series("Blocked resource", tr.Select(w => (double?)w.Blocked).ToList(), 7),
+                new Series("Blocked interaction", tr.Select(w => (double?)w.Blocked).ToList(), 7),
             ], Fmt.Count, "Security signals", stacked: false),
             "Jailbreak: a prompt written to make Copilot ignore its rules. Prompt injection: instructions hidden in something Copilot read (a file, an email, a web page) that try to steer it. " +
-            $"Blocked resource: content a Purview policy stopped Copilot from reading (an outcome other than None in the audit record). Content that only failed to load is not counted. {TrendNote}"));
+            $"Blocked interaction: one where a Purview policy stopped Copilot from reading (an outcome other than None in the audit record). Content that only failed to load is not counted. {TrendNote}"));
 
         var blockedBy = await policyTask;
         if (policies)
-            Panels.Add(new("Blocked resources by policy",
+            Panels.Add(new("Blocked interactions by policy",
                 Chart.Bars(blockedBy.OrderByDescending(p => p.N).ThenBy(p => p.Policy ?? "\uffff").Take(12)
                     .Select(p => new Bar(p.Policy ?? NoPolicy, p.N, Open("/security/flags", extra: "kind=blocked&status=any&policy=" + Uri.EscapeDataString(p.Policy ?? "-")), Slot: 7)).ToList(),
-                    Fmt.Count, "Blocked resources by policy"),
+                    Fmt.Count, "Blocked interactions by policy"),
                 "The Purview policies that stopped Copilot reading content, by the interactions they blocked, from each blocked resource's policy details in the audit record: " +
                 "the policy's name, or its id or type where the record names none. An interaction blocked by two policies counts under each. " +
                 $"{NoPolicy}: the record's resources are no longer in the audit tables (purged), so its policy cannot be read. The 12 policies with the most blocks.", "half"));
@@ -114,7 +114,7 @@ GROUP BY CASE WHEN mo.ModelName IS NULL OR mo.ModelName IN (N'', N'(not reported
         Panels.Add(new("When jailbreak attempts and prompt injections happen",
             Chart.Heatmap(days, Enumerable.Range(0, 24).Select(h => h.ToString("00")).ToList(), grid, Fmt.Count, "Jailbreak attempts and prompt injections by weekday and hour",
                 unit: "flagged interactions", unitOne: "flagged interaction", column: h => $"{h}:00 to {h}:59"),
-            $"Interactions with a jailbreak attempt or prompt injection, by weekday and hour, in {DataZone}. Blocked resources are not included. A cluster outside working hours is worth a look."));
+            $"Interactions with a jailbreak attempt or prompt injection, by weekday and hour, in {DataZone}. Blocked interactions are not included. A cluster outside working hours is worth a look."));
 
         var apps = await appsTask;
         Panels.Add(new("By app",
@@ -139,7 +139,7 @@ GROUP BY CASE WHEN mo.ModelName IS NULL OR mo.ModelName IN (N'', N'(not reported
                 rates[r, c] = series.TryGetValue((shown[r].Unit, buckets[c].Key), out var p) && p.Interactions > 0 ? p.Flags * 1000.0 / p.Interactions : null;
         Panels.Add(new("By unit over time, per 1,000 interactions",
             Chart.Heatmap(shown.Select(u => u.Name).ToList(), Labels(), rates, Fmt.Decimal1, "Security signals per 1,000 interactions, by unit over time", unit: "signals per 1,000 interactions"),
-            $"Jailbreak attempts, prompt injections and blocked resources together, per 1,000 interactions, for each part of the organization one level below. Darker is a higher rate. Units under {Ctx.MinGroupSize} people are left out. {TrendNote}"));
+            $"Jailbreak attempts, prompt injections and blocked interactions together, per 1,000 interactions, for each part of the organization one level below. Darker is a higher rate. Units under {Ctx.MinGroupSize} people are left out. {TrendNote}"));
 
         Panels.Add(new("Which Purview signals this page covers", Coverage(),
             "Microsoft Purview reports more about AI use than Copilot's audit records carry. This is where each signal is in the dashboard, what it takes where it is not, and what is not loaded. docs/SECURITY-COVERAGE.md has the detail."));
@@ -216,7 +216,7 @@ public sealed class FlagsModel(PageServices s) : InsightsPage(s)
         ["all"] = ("All signals", "(f.JailbreakDetected = 1 OR f.PromptInjectionDetected = 1 OR f.HasBlockedResource = 1)"),
         ["jailbreak"] = ("Jailbreak", "f.JailbreakDetected = 1"),
         ["injection"] = ("Prompt injection", "f.PromptInjectionDetected = 1"),
-        ["blocked"] = ("Blocked resource", "f.HasBlockedResource = 1"),
+        ["blocked"] = ("Blocked interaction", "f.HasBlockedResource = 1"),
     };
 
     sealed class Row

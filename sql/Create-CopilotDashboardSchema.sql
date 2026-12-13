@@ -50,7 +50,8 @@ USING (VALUES
     ('OrgTopUpn',    CAST(NULL AS NVARCHAR(400)), N'UPN of the top of the organization (the CEO). They and their direct reports see the whole organization. Empty: taken from the org chart (OrgTopUpnDetected).'),
     ('MinGroupSize', N'10',  N'Breakdowns hide groups with fewer people than this, folding them into "Smaller groups", so a group total cannot reveal one person.'),
     ('DefaultDays',  N'30', N'Days shown when a page opens: 7, 14, 30, 90, 180 or 365.'),
-    ('InactiveDays', N'28', N'A licensed person with no Copilot use for this many days counts as not using their license.'),
+    ('InactiveDays', N'28', N'The one rule for unused and idle: a Copilot license, a GitHub Copilot seat, a premium Power Platform license or a model deployment with no use for this many days counts as unused.'),
+    ('HeavyDays', N'6', N'A heavy user used Copilot on this many or more of the last 30 days with data: the upgrade list, Demand for licenses and Renewal sizing.'),
     ('LicenseMonthlyCost', N'30', N'What one Copilot license costs a month, for the license recommendations.'),
     ('LicenseCurrency', N'USD', N'The currency LicenseMonthlyCost is in.'),
     ('MaxViewerLevel', N'0', N'Who can open the dashboard (2.4.4): 0 everyone in the directory; N levels 1 to N below the top, and anyone granted a role other than Admin. Set in Admin > Access.'),
@@ -59,7 +60,7 @@ USING (VALUES
     ('FabricReservedDiscount', N'0.41', N'2.6.6: what a one-year reservation takes off a Fabric capacity''s pay-as-you-go price, as a fraction (0.41 is 41%).'),
     ('FlowMinutesPerRun', N'3', N'2.6.6: the minutes one run of a cloud flow saves, where the flow inventory gives none for it.'),
     ('PowerBiCopilotMinutes', N'3', N'2.6.6: the minutes one Copilot in Power BI or Fabric request saves an analyst.'),
-    ('CostIdleDays', N'30', N'2.6.6: a GitHub Copilot seat, a premium Power Platform license or a model deployment unused this many days counts as idle.'),
+    ('CostIdleDays', N'30', N'2.6.6: a GitHub Copilot seat, a premium Power Platform license or a model deployment unused this many days counts as idle. Kept for older dashboards: the dashboard reads InactiveDays now.'),
     /* What Licensing > Credit use estimates Copilot Credits and tokens with. */
     ('CreditsPerAnswer', N'2', N'2.6.6: Copilot Credits a billed agent answer costs (a generative answer).'),
     ('CreditsPerGrounding', N'10', N'2.6.6: Copilot Credits grounding a billed answer in the organization''s data (Microsoft Graph) adds.'),
@@ -542,7 +543,8 @@ IF OBJECT_ID(N'dash.OrgClosure', N'U') IS NULL
     The directory as it was, day by day. dash.Person and audit.UserDirectory hold today's org chart and account status
     only, and a past day cannot be read back from AD later. From the first refresh after these tables exist,
     dash.usp_RefreshDashboard keeps every change it finds in audit.UserDirectory: one row for each stretch of days over
-    which a person's row stayed the same. Nothing reads them yet; every report still shows today's organization.
+    which a person's row stayed the same. Licensing > Directory changes and the Person record show them as history,
+    what changed and when; every count in every report is still of today's organization.
 
       dash.PersonHistory   a person as the directory had them from ValidFrom (a day in the reporting time zone) until
                            ValidTo, the day the next row starts; NULL while it is still so. Someone no longer in the
@@ -589,6 +591,60 @@ IF OBJECT_ID(N'dash.DirectoryDay', N'U') IS NULL
         [Left]       INT           NOT NULL,           -- no longer in the directory
         RecordedUtc  DATETIME2(0)  NOT NULL CONSTRAINT DF_DashDirectoryDay_Recorded DEFAULT (SYSUTCDATETIME())
     );
+
+/* The rows that start on a day, found by the day: what dash.DirectoryChange reads for a period. */
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dash.PersonHistory') AND name = N'IX_DashPersonHistory_From')
+    EXEC (N'CREATE INDEX IX_DashPersonHistory_From ON dash.PersonHistory (ValidFrom, Upn);');
+
+/*
+    The history read back. Both show what the directory held and what changed in it, from the first day kept; neither
+    is a second way to count people, and no report's figures are worked out from them.
+
+      dash.DirectoryAsOf (@day)   everyone's row on a day: one row per person known by then, as dash.PersonHistory
+                                  has them. Someone who had left by that day has InDirectory = 0, so the directory as
+                                  it was is WHERE InDirectory = 1. A day before the first day kept gives no rows; a day
+                                  after the last comparison gives the directory as last seen.
+      dash.DirectoryChange        one row per change, on the day (Day) the comparison first saw it:
+                                    Joined      new to the directory (FromValue NULL), or back in it after leaving.
+                                                The first day kept is left out: everyone was new on it.
+                                    Left        no longer in the directory.
+                                    Disabled    the account went from enabled to disabled.
+                                    Enabled     the account went from disabled to enabled.
+                                    Manager, Department, JobTitle
+                                                the value changed between two days the person was in the directory;
+                                                FromValue and ToValue hold it before and after (the manager's sign-in).
+                                  One day's row of a person can give several changes. A change first seen after days
+                                  that were not compared happened somewhere in them.
+*/
+EXEC (N'
+CREATE OR ALTER FUNCTION dash.DirectoryAsOf (@day DATE)
+RETURNS TABLE
+AS
+RETURN
+SELECT h.Upn, h.ValidFrom, h.ValidTo, h.InDirectory, h.DisplayName, h.ManagerUpn, h.Department, h.Division, h.JobTitle,
+       h.EmployeeType, h.Company, h.Office, h.City, h.Country, h.AccountEnabled, h.RecordedUtc
+FROM dash.PersonHistory AS h
+WHERE h.ValidFrom <= @day AND (h.ValidTo IS NULL OR h.ValidTo > @day);');
+
+/* Each row of dash.PersonHistory against the row it ended (the same person, ValidTo = this row's ValidFrom, found
+   on the clustered key), and each kind of change the two show as a row of its own. */
+EXEC (N'
+CREATE OR ALTER VIEW dash.DirectoryChange
+AS
+SELECT h.Upn, h.ValidFrom AS [Day], v.Kind, v.FromValue, v.ToValue
+FROM dash.PersonHistory AS h
+LEFT JOIN dash.PersonHistory AS p ON p.Upn = h.Upn AND p.ValidTo = h.ValidFrom
+CROSS APPLY (VALUES
+    (N''Joined'', CASE WHEN h.InDirectory = 1 AND (p.InDirectory = 0 OR (p.Upn IS NULL AND h.ValidFrom > (SELECT MIN(d.[Day]) FROM dash.DirectoryDay AS d))) THEN 1 ELSE 0 END,
+        CASE WHEN p.Upn IS NULL THEN NULL ELSE CAST(N''Not in the directory'' AS NVARCHAR(256)) END, CAST(N''In the directory'' AS NVARCHAR(256))),
+    (N''Left'', CASE WHEN h.InDirectory = 0 AND p.InDirectory = 1 THEN 1 ELSE 0 END, N''In the directory'', N''Not in the directory''),
+    (N''Disabled'', CASE WHEN h.InDirectory = 1 AND p.InDirectory = 1 AND p.AccountEnabled = 1 AND h.AccountEnabled = 0 THEN 1 ELSE 0 END, N''Enabled'', N''Disabled''),
+    (N''Enabled'', CASE WHEN h.InDirectory = 1 AND p.InDirectory = 1 AND p.AccountEnabled = 0 AND h.AccountEnabled = 1 THEN 1 ELSE 0 END, N''Disabled'', N''Enabled''),
+    (N''Manager'', CASE WHEN h.InDirectory = 1 AND p.InDirectory = 1 AND ISNULL(p.ManagerUpn, N'''') <> ISNULL(h.ManagerUpn, N'''') THEN 1 ELSE 0 END, p.ManagerUpn, h.ManagerUpn),
+    (N''Department'', CASE WHEN h.InDirectory = 1 AND p.InDirectory = 1 AND ISNULL(p.Department, N'''') <> ISNULL(h.Department, N'''') THEN 1 ELSE 0 END, p.Department, h.Department),
+    (N''JobTitle'', CASE WHEN h.InDirectory = 1 AND p.InDirectory = 1 AND ISNULL(p.JobTitle, N'''') <> ISNULL(h.JobTitle, N'''') THEN 1 ELSE 0 END, p.JobTitle, h.JobTitle)
+    ) AS v (Kind, Hit, FromValue, ToValue)
+WHERE v.Hit = 1;');
 
 IF OBJECT_ID(N'dash.UserDay', N'U') IS NULL
     CREATE TABLE dash.UserDay

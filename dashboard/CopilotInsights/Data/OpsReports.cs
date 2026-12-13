@@ -53,7 +53,7 @@ public sealed class OpsReports(Db db, Metrics metrics, OpsData ops, ReportContex
     public static ReportContext Window(ReportContext c, DateTime end, int days, bool wholeOrganization = false) => new()
     {
         Viewer = c.Viewer, Days = days, Start = end.AddDays(-(days - 1)), End = end, LastRecord = c.LastRecord, Root = wholeOrganization ? null : c.Root, RootName = wholeOrganization ? null : c.RootName, PathBase = c.PathBase,
-        MinGroupSize = c.MinGroupSize, InactiveDays = c.InactiveDays, OrgTopUpn = c.OrgTopUpn, PrivacyMode = c.PrivacyMode,
+        MinGroupSize = c.MinGroupSize, InactiveDays = c.InactiveDays, HeavyDays = c.HeavyDays, OrgTopUpn = c.OrgTopUpn, PrivacyMode = c.PrivacyMode,
         Rollups = c.Rollups, RolledDays = RolledFor(c, end), RolledItemDays = RolledItemsFor(c, end),
         CreditDays = c.CreditDays, RolledCreditDays = end == c.End ? c.RolledCreditDays : new HashSet<int>(), ItemKinds = c.ItemKinds, Held = c.Held,
     };
@@ -73,7 +73,7 @@ public sealed class OpsReports(Db db, Metrics metrics, OpsData ops, ReportContex
     public static ReportContext Tenant(ReportContext c) => new()
     {
         Viewer = c.Viewer, Days = 30, Start = c.End.AddDays(-29), End = c.End, LastRecord = c.LastRecord, Root = null, PathBase = c.PathBase,
-        MinGroupSize = c.MinGroupSize, InactiveDays = c.InactiveDays, OrgTopUpn = c.OrgTopUpn, PrivacyMode = c.PrivacyMode,
+        MinGroupSize = c.MinGroupSize, InactiveDays = c.InactiveDays, HeavyDays = c.HeavyDays, OrgTopUpn = c.OrgTopUpn, PrivacyMode = c.PrivacyMode,
         Rollups = c.Rollups, RolledDays = c.RolledDays, RolledItemDays = c.RolledItemDays, CreditDays = c.CreditDays, RolledCreditDays = c.RolledCreditDays, ItemKinds = c.ItemKinds, Held = c.Held,
     };
 
@@ -169,7 +169,7 @@ WHERE oc.AncestorUpn = @root AND oc.DescendantUpn IN (SELECT t.RootUpn FROM dash
         var scoped = new ReportContext
         {
             Viewer = now.Viewer, Days = 30, Start = now.End.AddDays(-29), End = now.End, LastRecord = now.LastRecord, Root = r.RootUpn, PathBase = now.PathBase,
-            MinGroupSize = now.MinGroupSize, InactiveDays = now.InactiveDays, OrgTopUpn = now.OrgTopUpn, PrivacyMode = now.PrivacyMode,
+            MinGroupSize = now.MinGroupSize, InactiveDays = now.InactiveDays, HeavyDays = now.HeavyDays, OrgTopUpn = now.OrgTopUpn, PrivacyMode = now.PrivacyMode,
             Rollups = now.Rollups, RolledDays = now.RolledDays, RolledItemDays = now.RolledItemDays, CreditDays = now.CreditDays, RolledCreditDays = now.RolledCreditDays, ItemKinds = now.ItemKinds, Held = now.Held,
         };
         var baseEnd = r.StartDate.Date.AddDays(-1);
@@ -268,7 +268,7 @@ SELECT k.Kind, COUNT(*) FROM bi.DimUser AS du {c.Scope("du.UserKey")}
 LEFT JOIN a ON a.UserKey = du.UserKey LEFT JOIN lic ON lic.UserKey = du.UserKey
 CROSS APPLY (
     {picks}) AS k (Kind)
-GROUP BY k.Kind;", new { k30, k1 = c.EndKey, d1 = c.End, root = c.Root })).ToDictionary(x => x.Kind, x => x.N);
+GROUP BY k.Kind;", c.Args(new { k30 }))).ToDictionary(x => x.Kind, x => x.N);
         var result = new Dictionary<string, int>();
         for (var i = 0; i < kinds.Count; i++) result[kinds[i].Key] = counts.GetValueOrDefault(i);
         return result;
@@ -388,7 +388,7 @@ GROUP BY k.Kind;", new { k30, k1 = c.EndKey, d1 = c.End, root = c.Root })).ToDic
                 NotCompared();
                 e.Kpi("Jailbreak attempts", tr.Sum(x => x.Jailbreak), tp?.Sum(x => x.Jailbreak));
                 e.Kpi("Prompt injections", tr.Sum(x => x.Injection), tp?.Sum(x => x.Injection));
-                e.Kpi("Blocked resources", tr.Sum(x => x.Blocked), tp?.Sum(x => x.Blocked));
+                e.Kpi("Blocked interactions", tr.Sum(x => x.Blocked), tp?.Sum(x => x.Blocked));
                 e.Kpi("Labeled content", tr.Sum(x => x.Labeled), tp?.Sum(x => x.Labeled));
                 var units = SmallGroups.Shown(await metrics.UnitsAsync(c), u => u.People, c.MinGroupSize).OrderByDescending(u => u.Flags).Take(10).ToList();
                 e.Table("Units with the most signals", ["Unit", "People", "Signals", "Labeled interactions"],

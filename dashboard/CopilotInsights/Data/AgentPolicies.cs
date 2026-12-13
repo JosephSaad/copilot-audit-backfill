@@ -68,10 +68,12 @@ public sealed class AgentPolicies(Db db, CreditData credits)
             {
                 NoOwner => await db.QueryAsync<Hit>(@"
 SELECT i.InventoryAgentId, i.AgentName, i.Environment,
-       CASE WHEN i.OwnerUpn IS NULL THEN N'It has no owner.' ELSE CONCAT(N'Its owner, ', i.OwnerUpn, N', is disabled or has left.') END AS Reason,
+       CASE WHEN ow.Owner IS NULL THEN N'It has no owner.' ELSE CONCAT(N'Its owner, ', ow.Owner, N', is disabled or has left.') END AS Reason,
        m.Upn AS NewOwnerUpn
 FROM dash.AgentInventory AS i
-LEFT JOIN dash.Person AS o ON o.Upn = i.OwnerUpn
+LEFT JOIN dash.AgentAlias AS al ON al.AgentKey = i.AgentKey
+CROSS APPLY (SELECT NULLIF(LTRIM(RTRIM(COALESCE(i.OwnerUpn, al.Owner))), N'') AS Owner) AS ow
+LEFT JOIN dash.Person AS o ON o.Upn = ow.Owner
 LEFT JOIN dash.Person AS m ON m.Upn = o.ManagerUpn AND m.AccountEnabled = 1
 WHERE ISNULL(i.IsQuarantined, 0) = 0 AND (o.Upn IS NULL OR o.AccountEnabled = 0)
   AND ISNULL(i.LastPublishedAt, i.CreatedAt) <= DATEADD(DAY, -@days, SYSUTCDATETIME());", new { days = r.Days ?? 30 }),
@@ -85,9 +87,9 @@ WHERE ISNULL(i.IsQuarantined, 0) = 0 AND i.IsAutonomous = 0
   AND ISNULL(i.CreatedAt, '19000101') <= DATEADD(DAY, -@days, SYSUTCDATETIME())
   AND (u.LastDateKey IS NULL OR d.[Date] <= DATEADD(DAY, -@days, CAST(SYSUTCDATETIME() AS DATE)));", new { days = r.Days ?? 90 }),
                 SharedNotCertified => await db.QueryAsync<Hit>(@"
-SELECT i.InventoryAgentId, i.AgentName, i.Environment, CONCAT(N'Shared with ', ISNULL(i.ViewerUsers, 0), N' people and ', ISNULL(i.ViewerGroups, 0), N' groups, and not in production.') AS Reason, CAST(NULL AS NVARCHAR(256)) AS NewOwnerUpn
+SELECT i.InventoryAgentId, i.AgentName, i.Environment, CONCAT(N'Shared with ', ISNULL(i.ViewerUsers, 0) + ISNULL(i.EditorUsers, 0), N' people and ', ISNULL(i.ViewerGroups, 0) + ISNULL(i.EditorGroups, 0), N' groups, to view or to edit, and not in production.') AS Reason, CAST(NULL AS NVARCHAR(256)) AS NewOwnerUpn
 FROM dash.AgentInventory AS i
-WHERE ISNULL(i.IsQuarantined, 0) = 0 AND i.IsShared = 1 AND i.InProduction = 0
+WHERE ISNULL(i.IsQuarantined, 0) = 0 AND i.IsSharedWithAnyone = 1 AND i.InProduction = 0
   AND ISNULL(i.CreatedAt, '19000101') <= DATEADD(DAY, -@days, SYSUTCDATETIME());", new { days = r.Days ?? 30 }),
                 CostlyFewUsers => await CostlyAsync(r, c),
                 _ => [],

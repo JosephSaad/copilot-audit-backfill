@@ -43,8 +43,8 @@ public sealed class SuitesModel(PageServices s, SuiteData suites) : InsightsPage
         var moving = v.Rows.Where(r => r.Fit.Move is not SuiteMove.Keep).OrderByDescending(r => r.Fit.Saving + r.Fit.AtStake).ThenBy(r => r.Name ?? r.Upn).ToList();
         var spare = decimal.TryParse(await S.Settings.StringAsync("SpareSeatPercent"), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var sp) ? sp : 10m;   // Seats kept spare on purpose
         var sum = SuiteData.Summarize(v, 0, spare);
-        var twice = v.Rows.Where(r => SuiteData.AddOnCopy(r, today) is (true, _) or (_, true)).ToList();
-        decimal Worth(SuiteRow r) { var (cp, pb) = SuiteData.AddOnCopy(r, today); return (cp ? v.CopilotPrice : 0) + (pb ? v.PowerBiPrice : 0); }
+        var twice = v.Rows.Where(r => SuiteData.AddOnCopy(r, today, Ctx.InactiveDays) is (true, _) or (_, true)).ToList();
+        decimal Worth(SuiteRow r) { var (cp, pb) = SuiteData.AddOnCopy(r, today, Ctx.InactiveDays); return (cp ? v.CopilotPrice : 0) + (pb ? v.PowerBiPrice : 0); }
         var held = v.Rows.GroupBy(r => r.Holder.Suite.Name).OrderByDescending(g => g.First().Holder.Suite.Tier).ThenBy(g => g.Key)
             .Select(g => (g.First().Holder.Suite, g.Count())).ToList();
         return new Prep(v, moving, sum, twice, twice.Sum(Worth), held);
@@ -72,7 +72,7 @@ public sealed class SuitesModel(PageServices s, SuiteData suites) : InsightsPage
         var summary = prep.Summary;
         /* The add-on a suite covers, as Costs and savings counts it (SuiteData.AddOnCopy), so the two pages agree. */
         var today = Ctx.End.Date;
-        decimal CopyWorth(SuiteRow r) { var (cp, pb) = SuiteData.AddOnCopy(r, today); return (cp ? v.CopilotPrice : 0) + (pb ? v.PowerBiPrice : 0); }
+        decimal CopyWorth(SuiteRow r) { var (cp, pb) = SuiteData.AddOnCopy(r, today, Ctx.InactiveDays); return (cp ? v.CopilotPrice : 0) + (pb ? v.PowerBiPrice : 0); }
         var copies = prep.Copies;
 
         Kpis.Add(new("Suite holders", Num(v.Rows.Count), $"{Count(v.Rows.Select(r => r.Holder.Suite.Name).Distinct().Count(), "suite")} held"));
@@ -105,7 +105,7 @@ public sealed class SuitesModel(PageServices s, SuiteData suites) : InsightsPage
         if (!v.PowerBiKnown && v.Rows.Any(r => r.Holder.Suite.HasPowerBi && !r.Holder.Suite.HasCopilot))
             Notice = "Power BI activity is not loaded, so whether E5's Power BI Pro is used is not known, and no E5 holder is offered a move. Load it with tools\\Import-CostCsv.ps1 -Table PowerPlatformUserActivity.";
 
-        string CopyWhy(SuiteRow r) => SuiteData.AddOnCopy(r, today) switch
+        string CopyWhy(SuiteRow r) => SuiteData.AddOnCopy(r, today, Ctx.InactiveDays) switch
         {
             (true, true) => $"{r.Holder.Suite.Name} includes Microsoft 365 Copilot and Power BI Pro, and both are held as add-ons as well.",
             (true, _) => $"{r.Holder.Suite.Name} includes Microsoft 365 Copilot, and the add-on is held as well.",

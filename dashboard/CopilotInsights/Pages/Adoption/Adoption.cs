@@ -99,7 +99,7 @@ SELECT du.UserKey, CAST(du.LicensedSinceUtc AS DATE) AS Since,
        DATEFROMPARTS(YEAR(du.LicensedSinceUtc), MONTH(du.LicensedSinceUtc), 1) AS Cohort
 INTO #c
 FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")}
-WHERE du.CopilotLicenseToday = N'Licensed' AND du.AccountEnabled = 1 AND du.LicensedSinceUtc >= DATEADD(MONTH, -12, @d1);
+WHERE EXISTS (SELECT 1 FROM bi.FactLicensedDay AS hl WHERE hl.UserKey = du.UserKey AND hl.DateKey = @k1) AND du.AccountEnabled = 1 AND du.LicensedSinceUtc >= DATEADD(MONTH, -12, @d1);
 SELECT DISTINCT c.UserKey, DATEDIFF(DAY, c.Since, d.[Date]) / 7 AS K
 INTO #a
 FROM #c AS c JOIN dash.UserDay AS ud ON ud.UserKey = c.UserKey AND ud.Interactions > 0
@@ -130,7 +130,7 @@ GROUP BY c.Cohort, k.K;", Ctx.Args());
 WITH f AS (SELECT du.UserKey, CAST(du.LicensedSinceUtc AS DATE) AS Since,
                   {FirstUse.Key(Ctx, "du.UserKey")} AS FirstKey
            FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")}
-           WHERE du.CopilotLicenseToday = N'Licensed' AND du.AccountEnabled = 1 AND du.LicensedSinceUtc IS NOT NULL),
+           WHERE EXISTS (SELECT 1 FROM bi.FactLicensedDay AS hl WHERE hl.UserKey = du.UserKey AND hl.DateKey = @k1) AND du.AccountEnabled = 1 AND du.LicensedSinceUtc IS NOT NULL),
 g AS (SELECT CASE WHEN FirstKey IS NULL THEN 7
                   ELSE CASE WHEN DATEDIFF(DAY, Since, DATEFROMPARTS(FirstKey / 10000, FirstKey / 100 % 100, FirstKey % 100)) <= 0 THEN 1
                             WHEN DATEDIFF(DAY, Since, DATEFROMPARTS(FirstKey / 10000, FirstKey / 100 % 100, FirstKey % 100)) <= 7 THEN 2
@@ -254,7 +254,7 @@ SELECT ISNULL(NULLIF(du.Department, N''), N'(no department)') AS Department,
 FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")}
 LEFT JOIN act AS a ON a.UserKey = du.UserKey
 LEFT JOIN bi.FactLicensedDay AS ld ON ld.UserKey = du.UserKey AND ld.DateKey = @k1
-WHERE du.DirectoryStatus = N'Found' AND du.AccountEnabled = 1
+WHERE du.AccountEnabled = 1
 GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no department)');", Ctx.Args());
         var shown = FoldSmall(rows, r => r.People, small => new Row
         {
@@ -310,7 +310,7 @@ public sealed class NotStartedModel(PageServices s) : InsightsPage(s)
     /// <summary>Who the list holds, for its own count and Adoption's: the figure and the list it opens agree.</summary>
     internal static string Who(ReportContext c) => $@"
 FROM bi.DimUser AS du {c.Scope("du.UserKey")}
-WHERE du.CopilotLicenseToday = N'Licensed' AND du.LicensedSinceUtc <= DATEADD(DAY, -14, @d1)
+WHERE EXISTS (SELECT 1 FROM bi.FactLicensedDay AS hl WHERE hl.UserKey = du.UserKey AND hl.DateKey = @k1) AND du.LicensedSinceUtc <= DATEADD(DAY, -14, @d1)
   AND NOT {FirstUse.Ever(c, "du.UserKey")}
   AND {CopilotInsights.Data.ProtectedLevels.Not("du.UserPrincipalName")}";
 

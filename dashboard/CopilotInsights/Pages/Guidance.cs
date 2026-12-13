@@ -62,9 +62,10 @@ public static class Guidance
         ["/licensing/suites"] = new("See which of E3, E5 and E7 fits each holder, and what a move down saves.", "Drop the copies now; agree each move down with the manager, and with security for E5."),
         ["/licensing/reservation-holders"] = new("See who holds the reserved licenses of an organization or line of business.", "Map anyone under no leader or no line of business; reclaim what is unused before reserving more."),
         ["/licensing/departures"] = new("Reclaim licenses on the last day, not weeks after.", "Plan the leavers' removals; export the ones past their date now."),
+        ["/licensing/directory-changes"] = new("See who joined, left, was disabled or moved in the directory, and on which day.", "Check the people who left or were disabled and still hold a license; reclaim it."),
 
         // Security
-        ["/security"] = new("Watch jailbreak attempts, prompt injection and blocked resources.", "Look into a rise, and adjust policy where it clusters."),
+        ["/security"] = new("Watch jailbreak attempts, prompt injection and blocked interactions.", "Look into a rise, and adjust policy where it clusters."),
         ["/security/content"] = new("Watch labeled answers and where injected content comes from.", "Clean up the sites holding injected content, and check web searches made with labeled content."),
         ["/security/agents"] = new("Watch changes that widen or weaken agents.", "Check each sign-in change, unblock and tenant setting change, and give agents built by guests an owner."),
         ["/security/guests"] = new("Watch how guest accounts use Copilot.", "Check the home organizations with signals, and review their access."),
