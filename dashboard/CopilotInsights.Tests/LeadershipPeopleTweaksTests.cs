@@ -323,7 +323,7 @@ public class LeadershipPeopleTweaksTests
         Assert.Contains("Headers = [\"When (UTC)\", \"App\", \"Agent\", \"Searched the web\"]", plain);
         foreach (var col in new[] { "Security signals", "Touched labeled content", "Resources read", "Record id", "signals", "labeled", "resources", "record" })
             Assert.DoesNotContain(col, plain);
-        Assert.Contains(": [r.CreatedUtc, r.App, r.Agent, r.UsedWebSearch ? \"Yes\" : \"\"]);", body);
+        Assert.Contains(": [r.CreatedUtc, AppCell(r.App, r.AppKey), AgentCell(r.Agent, r.AgentKey), r.UsedWebSearch ? \"Yes\" : \"\"]);", body);
         /* Person record as it was: its columns, its sorts. */
         Assert.Contains("Headers = [\"When (UTC)\", \"App\", \"Agent\", \"Searched the web\", \"Security signals\", \"Touched labeled content\", \"Resources read\", \"Record id\"]", body);
         Assert.Contains("[\"new\", \"app\", \"agent\", \"web\", \"signals\", \"labeled\", \"resources\", \"record\"]", body);

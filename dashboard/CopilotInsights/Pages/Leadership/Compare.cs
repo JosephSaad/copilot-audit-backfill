@@ -103,7 +103,7 @@ public sealed class CompareModel(PageServices s, Metrics m) : InsightsPage(s)
             $"Each team's interactions at each point divided by all its enabled people, whether they used Copilot or not. Interactions include use by people since disabled. {TrendNote}", "half"));
 
         /* Where each team uses Copilot: each app's share of the team's interactions, the busiest apps of the two together. */
-        var (appsA, appsB) = await Queries(AppsAsync(A.Ctx), AppsAsync(B.Ctx));
+        var ((appsA, keysA), (appsB, keysB)) = await Queries(AppsAsync(A.Ctx), AppsAsync(B.Ctx));
         var names = appsA.Keys.Union(appsB.Keys, StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(n => appsA.GetValueOrDefault(n) + appsB.GetValueOrDefault(n)).Take(8).ToList();
         if (names.Count > 0)
@@ -113,7 +113,7 @@ public sealed class CompareModel(PageServices s, Metrics m) : InsightsPage(s)
             foreach (var n in names)
             {
                 double? sa = Ratio(appsA.GetValueOrDefault(n), totalA), sb = Ratio(appsB.GetValueOrDefault(n), totalB);
-                apps.Rows.Add([n, sa is null ? null : Pct(sa), sb is null ? null : Pct(sb), sa is null || sb is null ? null : Points(sa.Value - sb.Value)]);
+                apps.Rows.Add([AppCell(n, keysA.GetValueOrDefault(n) ?? keysB.GetValueOrDefault(n)), sa is null ? null : Pct(sa), sb is null ? null : Pct(sb), sa is null || sb is null ? null : Points(sa.Value - sb.Value)]);
             }
             Panels.Add(new("Where each team uses Copilot", apps.Render(),
                 "Each app's share of the team's interactions in the period: the eight busiest apps of the two teams together. Difference is in percentage points, the first team against the second."));
@@ -145,14 +145,18 @@ SELECT TOP (2) p.Upn FROM dash.Person AS p {Ctx.PersonScope("p.Upn")} WHERE p.Di
         return (new Side(upn, c.RootName ?? upn, c, t, trend), null);
     }
 
-    async Task<Dictionary<string, long>> AppsAsync(ReportContext c) =>
-        (await Db.QueryAsync<(string App, long N)>($@"
+    /// <summary>Each app's interactions by its name, and the app's key where the name is one app's (it opens App detail).</summary>
+    async Task<(Dictionary<string, long> N, Dictionary<string, int?> Keys)> AppsAsync(ReportContext c)
+    {
+        var rows = await Db.QueryAsync<(string App, long N, int? AppKey)>($@"
 WITH g AS (SELECT it.Item AS AppKey, SUM(CAST(it.Interactions AS BIGINT)) AS N FROM {c.PerItem('A')} AS it {c.Scope("it.UserKey")}
            GROUP BY it.Item)   -- 2.7.4: counted per key, then named; each person's use of each app from the nightly totals
-SELECT COALESCE(vn.Name, a.App), SUM(g.N)
+SELECT COALESCE(vn.Name, a.App), SUM(g.N), CASE WHEN MIN(a.AppKey) = MAX(a.AppKey) THEN CAST(MIN(a.AppKey) AS INT) END
 FROM g JOIN bi.DimApp AS a ON a.AppKey = g.AppKey
 LEFT JOIN dash.ValueName AS vn ON vn.ColumnId = 2 AND vn.Value = a.App   -- 2.7.1: the app's name
-GROUP BY COALESCE(vn.Name, a.App);", c.Args())).ToDictionary(r => r.App, r => r.N, StringComparer.OrdinalIgnoreCase);
+GROUP BY COALESCE(vn.Name, a.App);", c.Args());
+        return (rows.ToDictionary(r => r.App, r => r.N, StringComparer.OrdinalIgnoreCase), rows.ToDictionary(r => r.App, r => r.AppKey, StringComparer.OrdinalIgnoreCase));
+    }
 
     double? AdoptionRatio(Side s) => s.T.LicensedNow >= Ctx.MinGroupSize ? Ratio(s.T.ActiveLicensed, s.T.LicensedNow) : null;
     string AdoptionOf(Side s) => Pct(AdoptionRatio(s));

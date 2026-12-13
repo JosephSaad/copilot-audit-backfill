@@ -81,7 +81,7 @@ public sealed class ModelTokensModel(PageServices s, GatewayTokens data) : Insig
         {
             var f = u.First();
             var tok = u.Sum(l => l.Total);
-            t.Rows.Add([f.L2Name ?? f.L2Upn, f.L3Upn is null ? "(the whole unit)" : f.L3Name ?? f.L3Upn, C(u.Sum(l => l.Prompt)), C(u.Sum(l => l.Completion)), C(tok), Pct(Ratio(tok, total)), C(u.Sum(l => l.Calls)),
+            t.Rows.Add([Executive(f.L2Name, f.L2Upn), f.L3Upn is null ? "(the whole unit)" : Executive(f.L3Name, f.L3Upn), C(u.Sum(l => l.Prompt)), C(u.Sum(l => l.Completion)), C(tok), Pct(Ratio(tok, total)), C(u.Sum(l => l.Calls)),
                 string.Join(", ", u.GroupBy(l => l.Model).OrderByDescending(g => g.Sum(l => l.Total)).Select(g => g.Key.Length == 0 ? "(not stamped)" : g.Key).Take(4))]);
         }
         if (looseTokens > 0) t.Rows.Add(["In no business unit", "", C(loose.Sum(l => l.Prompt)), C(loose.Sum(l => l.Completion)), C(looseTokens), Pct(Ratio(looseTokens, total)), C(loose.Sum(l => l.Calls)), ""]);
@@ -97,6 +97,9 @@ public sealed class ModelTokensModel(PageServices s, GatewayTokens data) : Insig
 
         if (Viewer.IsAdmin) await AdminAsync(loose);
     }
+
+    /// <summary>An L2 or L3 executive by name, opening their record where the viewer may; in privacy mode as text.</summary>
+    object? Executive(string? name, string? upn) => PrivacyMode ? name ?? upn : PersonCell(name, upn);
 
     async Task AdminAsync(List<GatewayTokens.Line> loose)
     {
@@ -115,7 +118,7 @@ public sealed class ModelTokensModel(PageServices s, GatewayTokens data) : Insig
         var routes = await data.RoutesAsync();
         var rt = new Table { Headers = ["Value", "L2 executive", "L3 executive", "From", "To", "Note", ""], EmptyText = "No route yet: values that are sign-ins need none." };
         foreach (var r in routes)
-            rt.Rows.Add([r.GatewayValue, r.L2Name ?? r.L2Upn, r.L3Upn is null ? "(the whole unit)" : r.L3Name ?? r.L3Upn, r.EffectiveFrom, r.EffectiveTo, r.Note,
+            rt.Rows.Add([r.GatewayValue, Executive(r.L2Name, r.L2Upn), r.L3Upn is null ? "(the whole unit)" : Executive(r.L3Name, r.L3Upn), r.EffectiveFrom, r.EffectiveTo, r.Note,
                 new HtmlString((r.EffectiveTo is null ? InlineForm("endroute", Hidden("id", r.RouteId) + Input("end", "End on", null, 10, "date") + Button("End", quiet: true)) : "") +
                     Form("delroute", Hidden("id", r.RouteId) + RemoveBox($"Remove the route of {r.GatewayValue} from {r.EffectiveFrom:yyyy-MM-dd}")))]);
         var add = "<h3>Route a value</h3>" + Form("route",

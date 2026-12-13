@@ -88,9 +88,9 @@ GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no department)'), p.Segment;", Ct
         var breadthTask = Db.QueryAsync<(int Apps, int N)>($@"
 WITH u AS (SELECT it.UserKey, COUNT(*) AS Apps FROM {Ctx.PerItem('A')} AS it {Ctx.Scope("it.UserKey")} GROUP BY it.UserKey)
 SELECT CASE WHEN u.Apps >= 5 THEN 5 ELSE u.Apps END, COUNT(*) FROM u {ReportContext.EnabledJoin("u.UserKey")} GROUP BY CASE WHEN u.Apps >= 5 THEN 5 ELSE u.Apps END ORDER BY 1;", Ctx.Args());
-        var appsTask = Db.QueryAsync<(string App, int People)>($@"
+        var appsTask = Db.QueryAsync<(string App, int People, int AppKey)>($@"
 WITH g AS (SELECT it.Item AS AppKey, it.UserKey FROM {Ctx.PerItem('A')} AS it {Ctx.Scope("it.UserKey")})   -- 2.7.4: counted per key, then named
-SELECT COALESCE(vn.Name, a.App), COUNT(DISTINCT g.UserKey) FROM g {ReportContext.EnabledJoin("g.UserKey")} JOIN bi.DimApp AS a ON a.AppKey = g.AppKey
+SELECT COALESCE(vn.Name, a.App), COUNT(DISTINCT g.UserKey), CAST(MIN(a.AppKey) AS INT) FROM g {ReportContext.EnabledJoin("g.UserKey")} JOIN bi.DimApp AS a ON a.AppKey = g.AppKey
 LEFT JOIN dash.ValueName AS vn ON vn.ColumnId = 2 AND vn.Value = a.App
 GROUP BY a.App, vn.Name;", Ctx.Args());
         await Task.WhenAll(tTask, trTask, unitsTask, breadthTask, appsTask);
@@ -118,7 +118,7 @@ GROUP BY a.App, vn.Name;", Ctx.Args());
         foreach (var d in big)
         {
             var n = units.Where(u => u.Unit == d).Sum(u => u.N);
-            tbl.Rows.Add([d, n, .. Segments.Order.Select(sg => (object?)Pct(Ratio(units.Where(u => u.Unit == d && u.Segment == sg).Sum(u => u.N), n)))]);
+            tbl.Rows.Add([DepartmentCell(d), n, .. Segments.Order.Select(sg => (object?)Pct(Ratio(units.Where(u => u.Unit == d && u.Segment == sg).Sum(u => u.N), n)))]);
         }
         CsvTable = tbl;
         Panels.Add(new("Segments by department", tbl.Render(), $"The twelve largest departments, as a share of each one's people. Departments under {Ctx.MinGroupSize} people are left out.", "half", CsvUrl()));
@@ -136,7 +136,7 @@ GROUP BY a.App, vn.Name;", Ctx.Args());
             "People using Copilot in the period, by how many Microsoft 365 apps they used it in. One app often means Copilot Chat only.", "half"));
 
         var apps = await appsTask;
-        Panels.Add(new("People per app", Chart.Bars(apps.OrderByDescending(a => a.People).Select(a => new Bar(a.App, Ratio(a.People, t.Active), Note: $"{a.People:#,0} people")).ToList(), Fmt.Percent, "Share of active people per app", 1),
+        Panels.Add(new("People per app", Chart.Bars(apps.OrderByDescending(a => a.People).Select(a => new Bar(a.App, Ratio(a.People, t.Active), Open("/apps/detail", $"app={a.AppKey}"), $"{a.People:#,0} people")).ToList(), Fmt.Percent, "Share of active people per app", 1),
             "Of the people using Copilot in the period, the share who used it in each app. Low shares for Excel or PowerPoint suggest where training would help.", "half"));
     }
 }
@@ -167,6 +167,7 @@ public sealed class PeopleModel(PageServices s) : InsightsPage(s)
         public string? Department { get; set; }
         public string? JobTitle { get; set; }
         public string? ManagerName { get; set; }
+        public string? ManagerUpn { get; set; }
         public string Segment { get; set; } = "";
         public int D { get; set; }
         public int I { get; set; }
@@ -185,7 +186,7 @@ public sealed class PeopleModel(PageServices s) : InsightsPage(s)
         var pg = new Paging(Request, Sorts, seg is "Power" or "Regular" ? "days" : "dept");
         var rows = await Db.QueryAsync<Row>($@"
 WITH {Segments.People(Ctx)}
-SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.JobTitle, du.ManagerName, p.Segment, p.D, p.I, p.S, p.MT,
+SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.JobTitle, du.ManagerName, du.ManagerUpn, p.Segment, p.D, p.I, p.S, p.MT,
        dl.[Date] AS Last, COUNT(*) OVER () AS TotalRows
 FROM pop AS p JOIN bi.DimUser AS du ON du.UserKey = p.UserKey
 LEFT JOIN bi.DimDate AS dl ON dl.DateKey = p.LastKey
@@ -201,7 +202,7 @@ WHERE (p.Segment = @seg OR (@seg = @nudge AND p.Segment IN (N'One-off', N'Not st
             Server = new(pg, Request, ["name", "upn", "dept", "title", "manager", "days", "inter", "mt", "recent"], new HashSet<int> { 5, 6, 7, 8 }),
         };
         foreach (var r in rows)
-            t.Rows.Add([r.DisplayName, r.UserPrincipalName, r.Department, r.JobTitle, r.ManagerName, r.D, r.I, Pct(Ratio(r.MT, r.S)), r.Last]);
+            t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.JobTitle, r.ManagerName is null ? null : PersonCell(r.ManagerName, r.ManagerUpn), r.D, r.I, Pct(Ratio(r.MT, r.S)), r.Last]);
         CsvTable = t;
         Kpis.Add(new(seg, Num(pg.Total), $"people in this segment; segments count the days used out of the period's {w} working days"));
         var tabs = string.Join(" · ", Segments.Order.Append(Segments.Nudge).Select(sg =>

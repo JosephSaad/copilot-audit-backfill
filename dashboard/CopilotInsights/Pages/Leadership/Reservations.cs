@@ -98,7 +98,8 @@ public sealed partial class ReservationsModel(PageServices s, ReservationData da
             object name = holders is not null && !v.IsSnapshot ? new Link(o.Name, Open("/licensing/reservation-holders", "res=" + Uri.EscapeDataString(o.OrgId))!) : o.Name;
             var why = o.LeaderMissing ? " (leader not in the directory)" : o.SharedLeader ? " (leader on another organization too)" : "";
             /* Privacy mode names nobody, a leader included. */
-            var leader = o.LeaderUpn is null ? "(no one: a pool)" : PrivacyMode ? "(named in the register)" : o.LeaderName ?? o.LeaderUpn;
+            /* The leader's name opens their record, where they are in the directory and the viewer may open it. */
+            object? leader = o.LeaderUpn is null ? "(no one: a pool)" : PrivacyMode ? "(named in the register)" : o.LeaderMissing ? o.LeaderName ?? o.LeaderUpn : PersonCell(o.LeaderName, o.LeaderUpn);
             t.Rows.Add([name, o.OrgId, leader, o.CostCenter, o.Reserved, o.Allocated, o.Unused, o.Over, o.Billable,
                 o.Utilization is { } u ? Pct(u) : "N/A", new HtmlString(StatusCell(o.Status) + H(why)), M(ReservationRules.Monthly(o.Billable, v.Rate))]);
         }
@@ -231,8 +232,12 @@ public sealed partial class ReservationsModel(PageServices s, ReservationData da
     {
         var reg = await Db.QueryAsync<RegRow>("SELECT ReservationId, OrgId, Name, LeaderUpn, CostCenter, Reserved, EffectiveFrom, EffectiveTo, Note FROM dash.Reservation ORDER BY OrgId, EffectiveFrom;");
         var rt = new Table { Headers = ["Org ID", "Organization", "Leader", "Cost center", "Reserved", "From", "To", "Note", ""], Numeric = new HashSet<int> { 4 }, EmptyText = "The register is empty." };
+        /* Leaders by name, opening their record; an organization in effect today opens its people, as in Organizations. */
+        var leaderName = PrivacyMode ? null : await NamesAsync(reg.Select(r => r.LeaderUpn));
+        object Org(RegRow r) => r.EffectiveFrom <= DateTime.Today && (r.EffectiveTo is null || r.EffectiveTo >= DateTime.Today)
+            && Open("/licensing/reservation-holders", "res=" + Uri.EscapeDataString(r.OrgId)) is { } people ? new Link(r.Name, people) : r.Name;
         foreach (var r in reg)
-            rt.Rows.Add([r.OrgId, r.Name, r.LeaderUpn, r.CostCenter, r.Reserved, r.EffectiveFrom, r.EffectiveTo, r.Note,
+            rt.Rows.Add([r.OrgId, Org(r), leaderName is null ? r.LeaderUpn : Named(leaderName, r.LeaderUpn), r.CostCenter, r.Reserved, r.EffectiveFrom, r.EffectiveTo, r.Note,
                 /* Ended on a day, so past months keep it, or removed as entered by mistake. */
                 new HtmlString((r.EffectiveTo is null ? InlineForm("endreserve", Hidden("id", r.ReservationId) + Input("end", "End on", null, 10, "date") + Button("End", quiet: true)) : "") +
                     Form("delreserve", Hidden("id", r.ReservationId) + RemoveBox($"Remove {r.Name} from {r.EffectiveFrom:yyyy-MM-dd}")))]);
@@ -261,14 +266,21 @@ public sealed partial class ReservationsModel(PageServices s, ReservationData da
         var tech = await Db.QueryAsync<(string Upn, string Category, string Owner, string? Ref, DateTime From, DateTime? Review, string? Note)>(
             "SELECT Upn, Category, Owner, ApprovalRef, EffectiveFrom, ReviewDate, Note FROM dash.TechnologyAllocation ORDER BY Category, Upn;");
         var tt = new Table { Headers = ["Account", "Category", "Owner", "Approval", "From", "Review by", "Note", ""], EmptyText = "No Technology-funded allocations yet." };
+        /* An account opens its record; an accountable owner entered as a sign-in is shown by name and opens theirs. */
+        var ownerName = PrivacyMode ? null : await NamesAsync(tech.Select(r => r.Owner.Contains('@') ? r.Owner : null));
         foreach (var r in tech)
-            tt.Rows.Add([r.Upn, r.Category, r.Owner, r.Ref, r.From, r.Review, r.Note, new HtmlString(Form("deltech", Hidden("upn", r.Upn) + RemoveBox($"Remove {r.Upn} from the Technology pool")))]);
+            tt.Rows.Add([PrivacyMode ? r.Upn : PersonRecordCell(r.Upn, r.Upn), r.Category, ownerName is null ? r.Owner : Named(ownerName, r.Owner), r.Ref, r.From, r.Review, r.Note, new HtmlString(Form("deltech", Hidden("upn", r.Upn) + RemoveBox($"Remove {r.Upn} from the Technology pool")))]);
         Panels.Add(new("Technology-funded register", new HtmlString(tt.Render().Value + "<h3>Approve an allocation</h3>" + Form("tech",
             Input("upn", "Account's sign-in", null, 26) + Select("category", "Category", TechCategories, "Service") + Input("owner", "Accountable owner", null, 22) +
             Input("approval", "Approval reference", null, 12) + Input("from", "From", DateTime.Today.ToString("yyyy-MM-dd"), 10, "date") +
             Input("review", "Review by", DateTime.Today.AddMonths(6).ToString("yyyy-MM-dd"), 10, "date") + Input("note", "Note", null, 20) + Button("Approve"))),
             "Executive, service, test, shared, migration and exception accounts whose license the Technology pool funds: never charged to a line of business, and counted once there.", "half"));
     }
+
+    /// <summary>A sign-in as the person's name, opening their record, where the directory has them; else the sign-in as it is.</summary>
+    object? Named(Func<string?, string?> names, string? signIn) =>
+        string.IsNullOrWhiteSpace(signIn) ? signIn
+        : names(signIn) is { } name && !string.Equals(name, signIn.Trim(), StringComparison.OrdinalIgnoreCase) ? PersonCell(name, signIn.Trim()) : signIn;
 
     static readonly string[] TechCategories = ["Executive", "Service", "Test", "Shared", "Migration", "Exception"];
 
