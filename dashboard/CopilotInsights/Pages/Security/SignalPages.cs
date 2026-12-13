@@ -64,7 +64,7 @@ LEFT JOIN dash.ValueName AS vn ON vn.ColumnId = 31 AND vn.Value = t.ResourceType
         Kpis.Add(new("Labeled answers", Num(own), (all > 0 ? $"{Pct(Ratio(own, all))} of interactions; " : "") + "the prompt or Copilot's answer carries a sensitivity label of its own"));
         Kpis.Add(new("Web search with labeled content", Num(webLabeled), "interactions that searched the public web while Copilot had labeled content in hand: a lead to check, not a leak", webLabeled > 0 ? "warn" : null));
         Kpis.Add(new("Injected resources", Num(injected.Sum(r => r.N)), $"files, emails and pages with a prompt injection, in {injected.Select(r => r.Site).Distinct().Count():#,0} sites; Flagged interactions lists the interactions", injected.Count > 0 ? "crit" : null));
-        Kpis.Add(new("Blocked resources", Num(blocked.Sum(r => r.N)), "items a Purview policy stopped Copilot reading; Security signals and Flagged interactions count the interactions"));
+        Kpis.Add(new("Blocked files", Num(blocked.Sum(r => r.N)), "files and other items a Purview policy stopped Copilot reading in the period, each item counted; one interaction can have several. Blocked interactions, on Security signals and Flagged interactions, counts the interactions"));
 
         Panels.Add(new("Labeled answers and web searches with labeled content over time",
             Chart.Columns(Labels(), [
@@ -191,7 +191,7 @@ GROUP BY a.AgentName, a.AgentSource;", Ctx.Args()) : Task.FromResult(new List<(s
             Panels.Add(new("Security signals by agent",
                 Chart.Bars(byAgent.OrderByDescending(a => a.Jb + a.Inj + a.Blk).Take(15)
                     .Select(a => new Bar($"{a.Agent} ({a.Source})", a.Jb + a.Inj + a.Blk, Note: $"jailbreak {a.Jb:#,0}, injection {a.Inj:#,0}, blocked {a.Blk:#,0}", Slot: 8)).ToList(), Fmt.Count, "Security signals by agent"),
-                "The 15 agents with the most jailbreak attempts, prompt injections and blocked resources in interactions they answered. Interactions with no agent are left out. Hover for each kind.", "half"));
+                "The 15 agents with the most jailbreak attempts, prompt injections and blocks by a Purview policy in interactions they answered. Interactions with no agent are left out. Hover for each kind.", "half"));
 
         var named = Viewer.Has(Roles.Security) && !PrivacyMode && Ctx.Root is null;
         var list = await listTask;

@@ -24,7 +24,7 @@ public sealed partial class ReservationsModel(PageServices s, ReservationData da
     public override string Persona => "Leadership";
     public override string? OwnWindow => "today's licenses";
     public override bool UsesFilters => false;
-    public override string Intro => _seats.On ? LinesOfBusinessIntro : "Each line of business's reserved Microsoft 365 Copilot seats against the add-on licenses its people hold, and what that bills: reserved, allocated, unused, over, billable and the monthly obligation, by organization.";
+    public override string Intro => _seats.On ? LinesOfBusinessIntro : "Each leader's organization in the register (a leader and everyone under them in the directory; a line of business, in Copilot Seat Management, is a funding owner and its tracking group), with its reserved Microsoft 365 Copilot licenses against the add-on licenses its people hold, and what that bills: reserved, allocated, unused, over, billable and the monthly obligation, by organization.";
 
     static string H(string? s) => WebUtility.HtmlEncode(s ?? "");
 

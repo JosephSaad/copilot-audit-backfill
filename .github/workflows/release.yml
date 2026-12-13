@@ -86,6 +86,9 @@ jobs:
       - name: Test-ReportingReference
         shell: pwsh
         run: pwsh -NoProfile -File tests/Test-ReportingReference.ps1
+      - name: Test-DeployWebFarm
+        shell: pwsh
+        run: pwsh -NoProfile -File tests/Test-DeployWebFarm.ps1
 
   sql-integration:
     # See ci.yml: Linux only because service containers require a Linux runner.

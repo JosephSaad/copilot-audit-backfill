@@ -39,11 +39,11 @@ public static class Assumptions
         new("PaygInteractionCost", "Pay-as-you-go cost of an interaction", "Prices", Targets, "PaygInteractionCost", "Better on pay-as-you-go, Costs and savings", "0.12"),
         new("ReservationRate", "Copilot reservation rate in force, a license a month", "Prices", Reservations, "rate",
             "Copilot reservations (monthly and remaining obligation), month-end snapshots", null, AssumptionKind.Rate),
-        new("InactiveDays", "Unused after", "Use and thresholds", Targets, "InactiveDays", "Unused licenses, Use ranking, the license recommendations", "28", Unit: "days"),
+        new("InactiveDays", "Unused after", "Use and thresholds", Targets, "InactiveDays", "Every unused or idle count: Unused licenses, Use ranking, the revoke list, Costs and savings, Suite fit, GitHub seats, Foundry deployments", "28", Unit: "days"),
+        new("HeavyDays", "Heavy user: active days in the last 30", "Use and thresholds", Targets, "HeavyDays", "The upgrade list, Demand for licenses, License optimization, Budget and renewal, Costs and savings", "6", Unit: "days"),
         new("DisabledGraceDays", "Disabled accounts: reclaim after, since last use", "Use and thresholds", Targets, "DisabledGraceDays",
             "Licenses on disabled accounts, Costs and savings, Suite fit, the daily brief, the start page, the leavers alert", "90", Unit: "days"),
         new("SpareSeatPercent", "Spare seats kept unassigned, of those bought", "Use and thresholds", Targets, "SpareSeatPercent", "Costs and savings (unassigned seats: Copilot and each license without its own share)", "10", Unit: "%"),
-        new("CostIdleDays", "Idle after (seats, Power Platform licenses, AI accounts)", "Use and thresholds", Targets, "CostIdleDays", "Costs and savings, Suite fit", "30", Unit: "days"),
         new("MinGroupSize", "Minimum group size", "Use and thresholds", Access, "MinGroupSize", "Every breakdown: smaller groups are folded together", "10", Unit: "people"),
         new("MinutesSavedDefault", "Minutes one interaction saves (apps without their own figure)", "Value", Targets, "MinutesSavedDefault",
             "Value and time saved, Costs and savings (Copilot's value), Board pack", "6", Unit: "minutes"),
@@ -92,7 +92,8 @@ public static class Assumptions
     /// What disagrees: the Copilot license's price as Targets and assumptions sets it against the reservation rate in force and
     /// the contracts' price on Budget and renewal. Each line says both values and where each is set. Pure, for the tests.
     /// </summary>
-    public static IReadOnlyList<string> Conflicts(decimal? licensePrice, decimal? rate, DateTime? rateFrom, decimal? contractPrice, string cur)
+    public static IReadOnlyList<string> Conflicts(decimal? licensePrice, decimal? rate, DateTime? rateFrom, decimal? contractPrice, string cur,
+        decimal? seatRate = null, int? unusedDays = null, int? seatInactiveDays = null)
     {
         var lines = new List<string>();
         static string M(decimal v) => v.ToString("#,0.##", CultureInfo.InvariantCulture);
@@ -101,6 +102,12 @@ public static class Assumptions
                       $"and the reservation rate in force{(rateFrom is { } f ? $" since {f:d MMM yyyy}" : "")} is {M(r)} {cur} on Leadership › Copilot reservations. If {M(r)} is what is paid, set it there too.");
         if (licensePrice is { } lp2 && contractPrice is { } cp && cp != lp2)
             lines.Add($"The Copilot contracts on Forecasting › Budget and renewal average {M(cp)} {cur} a seat a month, against {M(lp2)} {cur} in Admin › Targets and assumptions.");
+        /* Copilot Seat Management keeps its own rate and its own idle days, in its own database: one price and one idle
+           rule means the two agree, and this says so where they do not. */
+        if (licensePrice is { } lp3 && seatRate is { } sr && sr != lp3)
+            lines.Add($"Copilot Seat Management charges {M(sr)} {cur} a seat a month (Seats.RatePerSeatMonth, among its seat settings on Seat groups), against {M(lp3)} {cur} in Admin › Targets and assumptions. One price: set them to the same figure.");
+        if (unusedDays is { } ud && seatInactiveDays is { } sd && sd != ud)
+            lines.Add($"A license counts as unused after {ud} days here (unused-after, Admin › Targets and assumptions), and a seat is proposed for reclaim after {sd} days in Copilot Seat Management (Seats.InactiveDays, among its seat settings on Seat groups). One rule: set them to the same number.");
         return lines;
     }
 }
@@ -155,13 +162,14 @@ public sealed class AssumptionData(Db db, OpsData ops)
     }
 
     /// <summary>The register's conflicts now (see <see cref="Assumptions.Conflicts"/>).</summary>
-    public async Task<IReadOnlyList<string>> ConflictsAsync(IReadOnlyList<AssumptionValue> values)
+    public async Task<IReadOnlyList<string>> ConflictsAsync(IReadOnlyList<AssumptionValue> values, decimal? seatRate = null, int? seatInactiveDays = null)
     {
         decimal? Dec(string key) => decimal.TryParse(values.FirstOrDefault(v => v.Def.Key == key)?.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var d) ? d : null;
         var rate = await RateAsync();
         decimal? contract = null;
         if (await ops.HasAsync("dash.LicenseContract"))
             contract = (await db.QueryAsync<decimal?>("SELECT SUM(Seats * MonthlyPrice) / NULLIF(SUM(Seats), 0) FROM dash.LicenseContract WHERE RenewalDate IS NULL OR RenewalDate >= CAST(GETDATE() AS DATE);")).SingleOrDefault() is { } c ? Math.Round(c, 2) : null;
-        return Assumptions.Conflicts(Dec("LicenseMonthlyCost"), rate?.Rate, rate?.From, contract, values.FirstOrDefault(v => v.Def.Key == "LicenseCurrency")?.Value ?? "USD");
+        return Assumptions.Conflicts(Dec("LicenseMonthlyCost"), rate?.Rate, rate?.From, contract, values.FirstOrDefault(v => v.Def.Key == "LicenseCurrency")?.Value ?? "USD",
+            seatRate, (int?)Dec("InactiveDays"), seatInactiveDays);
     }
 }

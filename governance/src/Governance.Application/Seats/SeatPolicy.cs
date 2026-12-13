@@ -144,7 +144,7 @@ public sealed record SeatSettings(
     int InactiveDays,
     string UsagePeriod)
 {
-    public static readonly SeatSettings Default = new(4, 1, 45, 25, 30.00m, "USD", "DECISION_DATE", "CALENDAR", 60, "D90");
+    public static readonly SeatSettings Default = new(4, 1, 45, 25, 30.00m, "USD", "DECISION_DATE", "CALENDAR", 28, "D90");
 
     /// <summary>Which funding owner (by code) pays for the seats no line of business claims; empty: none, a row of their own.</summary>
     public string NoLobChargedTo { get; init; } = "";

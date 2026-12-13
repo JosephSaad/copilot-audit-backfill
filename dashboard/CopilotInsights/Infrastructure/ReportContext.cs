@@ -245,6 +245,9 @@ public sealed partial class ReportContext
     public bool PrivacyMode { get; init; }
     public required int MinGroupSize { get; init; }
     public required int InactiveDays { get; init; }
+    /// <summary>Days of use in the last 30 from which someone is a heavy user (the HeavyDays setting): one number for Demand for licenses, the upgrade list and the renewal figure.</summary>
+    public int HeavyDays { get; init; } = DefaultHeavyDays;
+    public const int DefaultHeavyDays = 6;
     public string? OrgTopUpn { get; init; }
     public IReadOnlyList<OrgUnit> Breadcrumb { get; init; } = [];
     public IReadOnlyList<OrgUnit> Children { get; init; } = [];
@@ -517,13 +520,14 @@ public sealed partial class ReportContext
     public string PersonScope(string upnExpr) =>
         Root is null ? "" : $"JOIN dash.OrgClosure AS psc ON psc.AncestorUpn = @root AND psc.DescendantUpn = {upnExpr}";
 
-    /// <summary>The standard parameters: @root, @d0/@d1 (dates), @k0/@k1 (date keys), @k7 (the last 7 days' first key), @minGroup, @inactiveKey.</summary>
+    /// <summary>The standard parameters: @root, @d0/@d1 (dates), @k0/@k1 (date keys), @k7 (the last 7 days' first key), @minGroup, @inactiveKey (the first day of the unused window), @unusedDays (its length) and @heavyMin (a heavy user's days in 30).</summary>
     public Dapper.DynamicParameters Args(object? extra = null)
     {
         var d = new Dapper.DynamicParameters(new
         {
             root = Root, d0 = Start, d1 = End, k0 = StartKey, k1 = EndKey, k7 = Key(End.AddDays(-6)),
             minGroup = MinGroupSize, inactiveKey = Key(End.AddDays(-(InactiveDays - 1))), daily = Daily ? 1 : 0,
+            unusedDays = InactiveDays, heavyMin = HeavyDays,
         });
         if (extra is not null) d.AddDynamicParams(extra);
         return d;
@@ -588,7 +592,8 @@ public sealed class ReportContextFactory(Db db, Settings settings, DataStamp sta
         if (!ReportContext.DayChoices.Contains(defaultDays)) defaultDays = 30;
         var days = requestedDays is int dq && ReportContext.DayChoices.Contains(dq) ? dq : defaultDays;
         var minGroup = await settings.IntAsync("MinGroupSize", 10);
-        var inactive = await settings.IntAsync("InactiveDays", 28);
+        var inactive = Math.Clamp(await settings.IntAsync("InactiveDays", 28), 7, 180);
+        var heavyDays = Math.Clamp(await settings.IntAsync("HeavyDays", ReportContext.DefaultHeavyDays), 1, 30);
         /* Set by an admin, or else found in the org chart by the refresh. */
         var top = await settings.StringAsync("OrgTopUpn") ?? await settings.StringAsync("OrgTopUpnDetected");
 
@@ -695,7 +700,7 @@ ORDER BY c.Depth DESC", new { root, stop = stopAt });
         {
             Viewer = viewer, Days = days, Choice = choice, Start = start, End = end, LastRecord = lastRecord, Root = root, RootName = rootName, OrgAsked = asked, OrgWhy = why,
             PrivacyMode = privacy,
-            MinGroupSize = minGroup, InactiveDays = inactive, OrgTopUpn = top, Breadcrumb = crumbs, Children = children,
+            MinGroupSize = minGroup, InactiveDays = inactive, HeavyDays = heavyDays, OrgTopUpn = top, Breadcrumb = crumbs, Children = children,
             Rollups = t.Built, RolledDays = t.Days, RolledItemDays = t.ItemDays, ItemKinds = t.Kinds, CreditDays = t.Credit, RolledCreditDays = t.CreditDays, Held = t.Held, ResourceTotals = t.Resources,
         };
     }

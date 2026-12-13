@@ -151,7 +151,7 @@ public class SeatLobModel(SeatQueries seats, SeatCommands commands, CopilotInsig
     [BindProperty(SupportsGet = true, Name = "edit")] public Guid? EditId { get; set; }
     public SeatLobDetail D { get; private set; } = new();
     public IReadOnlyList<Option> People { get; private set; } = Array.Empty<Option>();
-    public int InactiveDays { get; private set; } = 60;
+    public int InactiveDays { get; private set; } = 28;
 
     /// <summary>The Copilot Studio period on show, in weeks (?studio=4, 13 or 26).</summary>
     [BindProperty(SupportsGet = true, Name = "studio")] public int? StudioWeeksAsked { get; set; }

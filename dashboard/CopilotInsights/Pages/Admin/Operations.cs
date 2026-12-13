@@ -260,7 +260,7 @@ public sealed class NotificationsModel(PageServices s, Notifier notifier, OpsRep
                 $"<label><input type=\"checkbox\" name=\"AiBudgetAlert\" value=\"1\"{(V("AiBudgetAlert") != "0" ? " checked" : "")}/> Alert, once a week, on an AI budget in Azure forecast to go over (to the licensing addresses)</label>" +
                 $"<label><input type=\"checkbox\" name=\"EventLogAlerts\" value=\"1\"{(V("EventLogAlerts") != "0" ? " checked" : "")}/> Also write alerts to the Windows Application log (source Copilot Insights)</label>" +
                 Button("Save"))),
-                "A security signal (jailbreak attempts, prompt injections, blocked resources, sensitive labeled content) alerts when a day's count reaches its threshold, or when the day is the spike factor times its 28-day daily average. Drops and spikes in use are those on Adoption › Drops and spikes. Label order is set in Admin › Reference data. " +
+                "A security signal (jailbreak attempts, prompt injections, blocked interactions, sensitive labeled content) alerts when a day's count reaches its threshold, or when the day is the spike factor times its 28-day daily average. Drops and spikes in use are those on Adoption › Drops and spikes. Label order is set in Admin › Reference data. " +
                 "Defaults: stale after 36 hours; 1 jailbreak attempt, 1 prompt injection and 25 blocked-resource interactions a day; 1 sensitive labeled interaction a day, with no label order set (off); spike factor 3; a drop at 50% below usual, a spike at 200% above; the pool at 95% assigned; the certificate 30 days before it expires; both boxes ticked.", "half"));
         }
 
@@ -684,6 +684,7 @@ public sealed class AssumptionsModel(PageServices s) : AdminPage(s)
             Panels.Add(new("General settings", new HtmlString(Form("general",
                 Select("DefaultDays", "Default period", ReportContext.DayChoices.Select(d => (d.ToString(), ReportContext.ChoiceLabel(d))), set.GetValueOrDefault("DefaultDays")) +
                 Input("InactiveDays", "Unused after (days)", set.GetValueOrDefault("InactiveDays"), 4, "number") +
+                Input("HeavyDays", "Heavy user: active days in the last 30", set.GetValueOrDefault("HeavyDays") ?? ReportContext.DefaultHeavyDays.ToString(), 4, "number") +
                 Input("DisabledGraceDays", "Disabled accounts: reclaim after (days since last use)", set.GetValueOrDefault("DisabledGraceDays") ?? OpsData.DefaultGraceDays.ToString(), 4, "number") +
                 Input("LicenseMonthlyCost", "Copilot license cost a month, after discount", set.GetValueOrDefault("LicenseMonthlyCost"), 6) +
                 Input("LicenseCurrency", "Currency", set.GetValueOrDefault("LicenseCurrency"), 4) +
@@ -692,7 +693,8 @@ public sealed class AssumptionsModel(PageServices s) : AdminPage(s)
                 Button("Save settings")) +
                 Fold("What each setting does", "<ul class=\"tips sub\">" +
                 "<li><b>Default period.</b> The period every report opens with, until the viewer chooses another at the top of the page. Default 30 days.</li>" +
-                "<li><b>Unused after.</b> The days without any Copilot use after which a Copilot license counts as unused, wherever a report counts unused licenses. 7 to 180; default 30.</li>" +
+                "<li><b>Unused after.</b> The one rule for unused and idle. A Copilot license counts as unused when its holder has no Copilot use in this many days up to the last day with data, and has held it at least that long; the revoke list, Costs and savings and Suite fit count the same people. A GitHub Copilot seat and a Foundry deployment count as idle by the same number of days (a premium Power Platform license also needs no active day in Microsoft's own 30-day count). Copilot Seat Management keeps its own number (Seats.InactiveDays, among its seat settings on Seat groups): Targets and assumptions warns when the two differ. 7 to 180; default 28.</li>" +
+                "<li><b>Heavy user.</b> Someone who used Copilot on this many or more of the last 30 days with data, whatever period a page shows. Without a license they are on the upgrade list and counted on Demand for licenses; with one, License optimization and Budget and renewal keep their license. 1 to 30; default 6.</li>" +
                 "<li><b>Disabled accounts: reclaim after.</b> A license on a disabled account counts as reclaimable only once this many days have passed since its last Copilot use, so someone on leave or disabled by mistake keeps it meanwhile. A license never used, or on an account gone from the directory, is reclaimable at once. 0 to 365; default 90.</li>" +
                 "<li><b>License cost a month, and currency.</b> The price of one Microsoft 365 Copilot license a month, after any discount, used wherever a cost or a saving is shown. Default 30 USD.</li>" +
                 "<li><b>Pay-as-you-go cost an interaction.</b> What one agent or work-grounded chat interaction costs in Copilot Credits without a license, for Licensing &gt; Better on pay-as-you-go: 0.12 is 12 credits (a generative answer, 2, and tenant data, 10) at 0.01 each. Default 0.12.</li>" +
@@ -767,7 +769,6 @@ public sealed class AssumptionsModel(PageServices s) : AdminPage(s)
                 Input("FabricReservedDiscount", "Fabric reservation discount, as a fraction (0.41 is 41%)", V("FabricReservedDiscount"), 6) +
                 Input("FlowMinutesPerRun", "Minutes one flow run saves (default)", V("FlowMinutesPerRun"), 5) +
                 Input("PowerBiCopilotMinutes", "Minutes one Copilot in Power BI request saves", V("PowerBiCopilotMinutes"), 5) +
-                Input("CostIdleDays", "Idle after (days): GitHub seats, Power Platform licenses, AI accounts", V("CostIdleDays"), 4, "number") +
                 Input("SpareSeatPercent", "Spare seats kept unassigned (% of those bought)", V("SpareSeatPercent"), 4) + Button("Save")) + pt.Render().Value),
                 "What Leadership › Costs and savings counts with. The prices are list prices in USD when installed: put in what your agreement pays, a month for a license or a GB, " +
                 "and per credit for a credit. A license is matched to Graph's license pool by its SKU part number. Hourly cost is under Time saved, above. " +
@@ -807,7 +808,7 @@ public sealed class AssumptionsModel(PageServices s) : AdminPage(s)
     }
 
     /// <summary>The settings every report counts with (the General tab). They were saved by Admin › Access; the checks are the same.</summary>
-    public Task<IActionResult> OnPostGeneralAsync(int DefaultDays, int InactiveDays, string? LicenseMonthlyCost, string? LicenseCurrency, string? PaygInteractionCost, string? TimeZone, int? DisabledGraceDays = null) => AdminChangeAsync(async () =>
+    public Task<IActionResult> OnPostGeneralAsync(int DefaultDays, int InactiveDays, string? LicenseMonthlyCost, string? LicenseCurrency, string? PaygInteractionCost, string? TimeZone, int? DisabledGraceDays = null, int? HeavyDays = null) => AdminChangeAsync(async () =>
     {
         TimeZone = string.IsNullOrWhiteSpace(TimeZone) ? null : TimeZone.Trim();
         if (TimeZone is not null)
@@ -816,6 +817,7 @@ public sealed class AssumptionsModel(PageServices s) : AdminPage(s)
         if (!ReportContext.DayChoices.Contains(DefaultDays)) throw new ArgumentException("the default period must be one of the periods offered.");
         if (InactiveDays is < 7 or > 180) throw new ArgumentException("unused-after must be 7 to 180 days.");
         if (DisabledGraceDays is < 0 or > 365) throw new ArgumentException("the grace period for disabled accounts must be 0 to 365 days.");
+        if (HeavyDays is < 1 or > 30) throw new ArgumentException("the active days that make a heavy user must be 1 to 30.");
         if (!decimal.TryParse(LicenseMonthlyCost, NumberStyles.Number, CultureInfo.InvariantCulture, out var cost) || cost < 0 || cost > 10000)
             throw new ArgumentException("the license cost is a number, such as 30 or 31.50.");
         if (!decimal.TryParse(string.IsNullOrWhiteSpace(PaygInteractionCost) ? "0.12" : PaygInteractionCost, NumberStyles.Number, CultureInfo.InvariantCulture, out var payg) || payg < 0 || payg > 100)
@@ -824,7 +826,7 @@ public sealed class AssumptionsModel(PageServices s) : AdminPage(s)
         if (LicenseCurrency.Length is < 1 or > 8) throw new ArgumentException("the currency is a short code, such as USD or CAD.");
         var values = new Dictionary<string, string?>
         {
-            ["DefaultDays"] = DefaultDays.ToString(), ["InactiveDays"] = InactiveDays.ToString(),
+            ["DefaultDays"] = DefaultDays.ToString(), ["InactiveDays"] = InactiveDays.ToString(), ["HeavyDays"] = (HeavyDays ?? await S.Settings.IntAsync("HeavyDays", ReportContext.DefaultHeavyDays)).ToString(),
             ["DisabledGraceDays"] = (DisabledGraceDays ?? OpsData.DefaultGraceDays).ToString(),
             ["LicenseMonthlyCost"] = cost.ToString(CultureInfo.InvariantCulture), ["LicenseCurrency"] = LicenseCurrency,
             ["PaygInteractionCost"] = payg.ToString(CultureInfo.InvariantCulture), [Zones.Setting] = TimeZone,
@@ -882,7 +884,7 @@ IF @@ROWCOUNT = 0 INSERT INTO dash.Setting (Name, Value, UpdatedBy) VALUES (@n, 
         return $"{name} ({pattern}): {p.ToString("0.##", CultureInfo.InvariantCulture)}, {(on ? "on" : "off")}.";
     });
 
-    public Task<IActionResult> OnPostCostsAsync(string? FabricReservedDiscount, string? FlowMinutesPerRun, string? PowerBiCopilotMinutes, string? CostIdleDays, string? SpareSeatPercent) => AdminChangeAsync(async () =>
+    public Task<IActionResult> OnPostCostsAsync(string? FabricReservedDiscount, string? FlowMinutesPerRun, string? PowerBiCopilotMinutes, string? SpareSeatPercent) => AdminChangeAsync(async () =>
     {
         static decimal Num(string? v, string what, decimal min, decimal max) =>
             decimal.TryParse(v, NumberStyles.Number, CultureInfo.InvariantCulture, out var d) && d >= min && d <= max ? d : throw new ArgumentException($"{what} is a number from {min} to {max}.");
@@ -891,7 +893,6 @@ IF @@ROWCOUNT = 0 INSERT INTO dash.Setting (Name, Value, UpdatedBy) VALUES (@n, 
             ["FabricReservedDiscount"] = Num(FabricReservedDiscount, "the reservation discount", 0, 0.9m).ToString(CultureInfo.InvariantCulture),
             ["FlowMinutesPerRun"] = Num(FlowMinutesPerRun, "the minutes a flow run saves", 0, 240).ToString(CultureInfo.InvariantCulture),
             ["PowerBiCopilotMinutes"] = Num(PowerBiCopilotMinutes, "the minutes a Copilot in Power BI request saves", 0, 240).ToString(CultureInfo.InvariantCulture),
-            ["CostIdleDays"] = SettingWriter.Int(CostIdleDays, "Unused after", 7, 180).ToString(CultureInfo.InvariantCulture),
             ["SpareSeatPercent"] = Num(string.IsNullOrWhiteSpace(SpareSeatPercent) ? "10" : SpareSeatPercent, "the spare seats' share", 0, 100).ToString(CultureInfo.InvariantCulture),
         }));
     });

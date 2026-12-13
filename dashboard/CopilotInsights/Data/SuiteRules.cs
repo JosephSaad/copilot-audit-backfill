@@ -18,7 +18,13 @@ public sealed record Suite(string Pattern, string Name, string Family, int Tier,
 /// licensed for Copilot since when.
 /// </summary>
 public sealed record SuiteHolder(string Upn, Suite Suite, int CopilotDays, bool CopilotAddOn, bool PowerBiAddOn, IReadOnlyList<Suite> Others,
-    bool? UsesPowerBi, bool Protected, bool Enabled, DateTime? CopilotSince);
+    bool? UsesPowerBi, bool Protected, bool Enabled, DateTime? CopilotSince)
+{
+    /// <summary>No use that needs the license in the unused-after days: the revoke rule's own test (ActionsModel.NoPremiumUse).</summary>
+    public bool Unused => UnusedInWindow ?? CopilotDays == 0;
+    /// <summary>What the query read for the unused-after days; where it was not read, the last 30 days stand in.</summary>
+    public bool? UnusedInWindow { get; init; }
+}
 
 /// <summary>What fits a suite holder better, if anything; CutSeats is a suite's seats bought and assigned to nobody (not a person's).</summary>
 public enum SuiteMove { Keep, Reclaim, DropDuplicate, Train, Downgrade, DowngradeWithCopilot, DowngradeWithPowerBi, CutSeats }
@@ -85,9 +91,9 @@ public static class SuiteRules
         {
             if (h.CopilotSince is { } since && (today - since).TotalDays < NewLicenseDays)
                 return new(SuiteMove.Keep, null, 0, 0, "", $"Licensed for Copilot under {NewLicenseDays} days ago.", "");
-            if (h.CopilotDays == 0)
+            if (h.Unused)
                 return new(SuiteMove.Downgrade, lower.Name, step, 0, "Medium",
-                    $"No use that needs the Copilot license in the last 30 days: {lower.Name} costs {CostRules.Money(step, cur)} less a month.", CheckE7);
+                    $"No use that needs the Copilot license in the unused-after days: {lower.Name} costs {CostRules.Money(step, cur)} less a month.", CheckE7);
             if (h.CopilotDays <= Pages.Forecasting.ActionsModel.LightMax)
                 return new(SuiteMove.Train, null, 0, step, "Medium",
                     $"Copilot's licensed features on {h.CopilotDays} day{(h.CopilotDays == 1 ? "" : "s")} in 30: train before deciding; {CostRules.Money(step, cur)} a month of {s.Name} over {lower.Name} rides on it.", CheckE7);

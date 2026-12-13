@@ -98,7 +98,7 @@ public sealed class ByLicenseModel(PageServices s) : InsightsPage(s)
         var licSql = LicenseSql(lic);
         /* The people of the license type in the viewer's scope: every query below starts from them, so the scope holds throughout. */
         var pop = $@"p AS (SELECT du.UserKey FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")}
-           WHERE du.DirectoryStatus = N'Found' AND du.AccountEnabled = 1{licSql})";
+           WHERE du.AccountEnabled = 1{licSql})";
         var pg = new Paging(Request, Sorts, "spent");
         var sortText = pg.SortKey switch
         {
@@ -185,7 +185,7 @@ JOIN bi.DimUser AS du ON du.UserKey = x.UserKey;", Ctx.Args());
         /* The conversations, sorted on their own narrow columns first and named afterwards: sorting millions of rows with
            their names took four seconds for a year, this one. */
         var search = $@"ps AS (SELECT du.UserKey, du.DisplayName, du.UserPrincipalName FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")}
-           WHERE du.DirectoryStatus = N'Found' AND du.AccountEnabled = 1{licSql}
+           WHERE du.AccountEnabled = 1{licSql}
              AND (@q IS NULL OR du.DisplayName LIKE @q OR du.UserPrincipalName LIKE @q OR du.Department LIKE @q))";
         var sessionsTask = Db.QueryAsync<Session>($@"
 WITH {search},

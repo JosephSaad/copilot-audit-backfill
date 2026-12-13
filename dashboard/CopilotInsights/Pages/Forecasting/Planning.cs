@@ -73,7 +73,7 @@ JOIN bi.FactLicensedDay AS ld ON ld.UserKey = du.UserKey AND ld.DateKey = @k1
         var spareSeats = (int)Math.Ceiling(basis * (1 + size.SparePercent / 100m)) - basis;
 
         Kpis.Add(new("Seats under contract", Num(seats), contracts.Count == 0 ? "no contracts entered yet" : $"{Count(contracts.Count, "contract")}; the tenant shows {bought:#,0} bought"));
-        Kpis.Add(new("License cost", $"{monthly:#,0} {cur}", $"a month; {monthly * 12:#,0} {cur} a year",
+        Kpis.Add(new("Contract cost", $"{monthly:#,0} {cur}", $"a month, at the contracts' own prices; {monthly * 12:#,0} {cur} a year. License cost on other pages is licenses × the license price in Admin",
             Why: await WhyAsync($"The sum, for each contract below, of its seats × its price a month: {seats:#,0} seats, {monthly:#,0} {cur}. The contracts' own prices, not Admin's license price; How figures are calculated says where they differ.", "LicenseCurrency")));
         Kpis.Add(new("Next renewal", next is null ? "—" : next.RenewalDate.ToString("d MMM yyyy"),
             next is null ? null : $"{next.Name}, in {(next.RenewalDate - DateTime.Today).Days} days", next is not null && (next.RenewalDate - DateTime.Today).Days <= 90 ? "warn" : null));
@@ -174,7 +174,7 @@ lic AS (SELECT UserKey FROM bi.FactLicensedDay WHERE DateKey = @k1),
 dept AS (SELECT ISNULL(NULLIF(du.Department, N''), N'(no department)') AS Dept, COUNT(lic.UserKey) AS L,
                 COUNT(CASE WHEN lic.UserKey IS NOT NULL AND a.I > 0 THEN 1 END) AS AL
          FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")} LEFT JOIN lic ON lic.UserKey = du.UserKey LEFT JOIN a ON a.UserKey = du.UserKey
-         WHERE du.AccountEnabled = 1 AND du.DirectoryStatus = N'Found'
+         WHERE du.AccountEnabled = 1
          GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no department)')),
 c AS (SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, du.JobTitle, ISNULL(a.D, 0) AS D, ISNULL(a.I, 0) AS I,
              CASE WHEN dept.L >= @minGroup THEN 100.0 * dept.AL / dept.L END AS DeptAdoption,
@@ -183,7 +183,7 @@ c AS (SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName
       LEFT JOIN lic ON lic.UserKey = du.UserKey
       LEFT JOIN a ON a.UserKey = du.UserKey
       LEFT JOIN dept ON dept.Dept = ISNULL(NULLIF(du.Department, N''), N'(no department)')
-      WHERE lic.UserKey IS NULL AND du.AccountEnabled = 1 AND du.DirectoryStatus = N'Found'
+      WHERE lic.UserKey IS NULL AND du.AccountEnabled = 1
         AND (@dept IS NULL OR du.Department = @dept))
 SELECT {select} FROM c {tail}";
 
@@ -311,11 +311,12 @@ FROM o GROUP BY Kind, Day, ExportedBy ORDER BY Day DESC, Kind;", Ctx.Args());
         if (batches.Count == 0) { Notice = "No license exports yet. They are recorded when someone downloads a bulk file or script from Upgrade, train or revoke, Licenses on disabled accounts, or Rollout waves."; return; }
 
         int Done(Batch b) => b.Kind is "upgrade" or "wave" ? b.LicensedNow : b.People - b.LicensedNow;
-        var reclaimed = batches.Where(b => b.Kind is "revoke" or "leaver" or "nonhuman").Sum(Done);
+        /* A person once, however many exports named them: someone exported on two days is one license reclaimed. */
+        var reclaimed = await Db.ScalarAsync<int>(Base + "SELECT COUNT(DISTINCT Upn) FROM o WHERE Kind IN ('revoke', 'leaver', 'nonhuman') AND LicensedNow = 0;", Ctx.Args());
         var given = batches.Where(b => b.Kind is "upgrade" or "wave").ToList();
         Kpis.Add(new("People exported", Num(batches.Sum(b => b.People)), $"in {Count(batches.Count, "export")}"));
         Kpis.Add(new("Changes applied", Pct(Ratio(batches.Sum(Done), batches.Sum(b => b.People))), "the license is where the export said it should be"));
-        Kpis.Add(new("Licenses reclaimed", Num(reclaimed), $"{reclaimed * price:#,0} {cur} a month saved",
+        Kpis.Add(new("Licenses reclaimed", Num(reclaimed), $"people named on a revoke, leaver or non-human export who hold no Copilot license on the latest day of license data, each counted once: {reclaimed * price:#,0} {cur} a month saved",
             Why: await WhyAsync($"Licenses taken back after a revoke, leaver or non-human export ({reclaimed:#,0}) × the Copilot license price ({price:#,0.##} {cur}).", "LicenseMonthlyCost")));
         Kpis.Add(new("New licenses in use", Pct(Ratio(given.Sum(b => b.UsedSince), given.Sum(b => b.LicensedNow))), "of the people licensed through an upgrade or wave export, the share who used Copilot since"));
 

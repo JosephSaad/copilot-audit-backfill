@@ -99,6 +99,8 @@ Copy the address from your browser's address bar and send it. The address carrie
 
 **How it is worked out.** Under a headline figure, **How it is worked out** opens the figure's own formula in words: what is counted, over what, and what it is divided by.
 
+**One meaning for each word.** *Not licensed*, *unused*, *heavy user*, *shared agent*, *blocked* and nine other words mean the same on every page (3.9.17): the same people or things are counted, over the same days. [DASHBOARD.md](DASHBOARD.md#definitions-one-meaning-for-each-word) lists each one with what is counted, over which days, as of when, and the setting an administrator changes.
+
 **About these reports.** Under an open section's links in the list, **About these reports** opens a panel of that section's reports, each with the question it answers.
 
 ## Read a chart

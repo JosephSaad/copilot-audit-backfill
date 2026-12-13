@@ -63,7 +63,7 @@ GROUP BY g.Domain;", Ctx.Args());
             Kpis.Add(new("Holding a Copilot license", Num(licensed),
                 confirmed == 0 ? "licenses in this tenant assigned to enabled guest accounts" : $"licenses in this tenant assigned to enabled guest accounts; {confirmed:#,0} confirmed as a person by an administrator",
                 licensed > confirmed ? "warn" : null, Href: licensed > 0 ? Open(Nav.NonHuman, "why=guest") : null));
-            Kpis.Add(new("Security signals", Num(rows.Sum(r => r.Flags)), "jailbreak attempts, prompt injections and blocked resources, by all guests", rows.Sum(r => r.Flags) > 0 ? "crit" : null));
+            Kpis.Add(new("Security signals", Num(rows.Sum(r => r.Flags)), "jailbreak attempts, prompt injections and blocked interactions, by all guests", rows.Sum(r => r.Flags) > 0 ? "crit" : null));
             if (rows.Count == 0) { Notice = $"No guest accounts are in Copilot's records for {Here}."; return; }
 
             var named = Viewer.Has(Roles.Security) && !PrivacyMode;
@@ -196,6 +196,33 @@ namespace CopilotInsights.Pages.Compliance
             public int TotalRows { get; set; }
         }
 
+        /// <summary>
+        /// The person's rows in the directory's history, newest first: each stretch of days over which the directory
+        /// held them the same way. Asked only for a person the page has already found among those the viewer may see
+        /// (<see cref="WhoQuery"/>), so it opens no one the record itself does not. History shown as history: no
+        /// figure on the page is worked out from it. Null where the history is not kept, or holds nothing of them.
+        /// </summary>
+        async Task<Panel?> DirectoryHistoryAsync(string upn)
+        {
+            if (await Db.ScalarAsync<int>("SELECT CASE WHEN OBJECT_ID(N'dash.PersonHistory', N'U') IS NULL OR OBJECT_ID(N'dash.DirectoryDay', N'U') IS NULL THEN 0 ELSE 1 END;") != 1) return null;
+            var began = (await Db.QueryAsync<DateTime?>("SELECT MIN([Day]) FROM dash.DirectoryDay;")).FirstOrDefault();
+            if (began is not { } first) return null;
+            var kept = await Db.QueryAsync<(DateTime From, DateTime? Until, bool In, bool? Enabled, string? Manager, string? Department, string? JobTitle)>(@"
+SELECT h.ValidFrom, h.ValidTo, h.InDirectory, h.AccountEnabled, h.ManagerUpn, h.Department, h.JobTitle
+FROM dash.PersonHistory AS h WHERE h.Upn = @upn ORDER BY h.ValidFrom DESC;", new { upn });
+            var note = $"History begins on {first:d MMM yyyy}, the first day the dashboard kept the directory; nothing before it can be read back.";
+            if (kept.Count == 0)
+                return new("Directory history", new HtmlString($"<p class=\"muted\">The directory's history holds no row for this person. {E(note)}</p>"), null, "full");
+            var names = await NamesAsync(kept.Select(r => r.Manager));
+            var t = new Table { Headers = ["From", "Until", "In the directory", "Account enabled", "Manager", "Department", "Job title"], Sortable = false };
+            foreach (var r in kept)
+                t.Rows.Add([r.From, r.Until is { } until ? until : "Still so", r.In ? "Yes" : "No", r.Enabled is null ? null : r.Enabled.Value ? "Yes" : "No", names(r.Manager), r.Department, r.JobTitle]);
+            return new("Directory history", new HtmlString($"<p class=\"sub\">{E(note)}</p>" + t.Render().Value),
+                "Each row is a stretch of days over which the directory held this person the same way, newest first. From: the first day the nightly comparison saw them so. " +
+                "Until: the day the next row starts; Still so for the row that holds today. In the directory: No from the day they were no longer in it, with the values last seen. " +
+                "A change first seen after days that were not compared happened somewhere in them. The figures on this page are not worked out from these rows. " + note, "full");
+        }
+
         protected override async Task BuildAsync()
         {
             var upn = Request.Query["upn"].FirstOrDefault()?.Trim();
@@ -218,6 +245,7 @@ SELECT du.UserKey, du.UserPrincipalName, du.DisplayName, du.Department, du.JobTi
                 "SELECT SkuPartNumber, CapabilityStatus, UpdatedUtc FROM audit.CopilotLicense WHERE UserPrincipalName = @upn;", new { upn })).FirstOrDefault();
             if (lic.Updated is not null) { d.Rows.Add(["License (license tool)", $"{lic.Sku} {lic.Status}".Trim()]); d.Rows.Add(["License read", lic.Updated]); }
             Panels.Add(new("Directory and license", d.Render(), null, "half"));
+            if (await DirectoryHistoryAsync(who.UserPrincipalName) is { } history) Panels.Add(history);
 
             /* The days covered: the period, or dates of the viewer's own where the page takes them, read as the list
                that gave them reads them: a blank date is open and a To before the From is the From, so every record
@@ -360,10 +388,10 @@ WITH act AS (SELECT pp.UserKey, pp.Interactions AS I, pp.LicensedUse AS L, pp.Ac
              FROM {Ctx.PerPerson()} AS pp),   -- each person's sums over the period, from the totals the refresh keeps
 /* Everyone with use is in a family, so the families' use adds up to the total (3.1.3); only accounts enabled today
    count among the people, as in Metrics.ByAttributeAsync. */
-fam AS (SELECT du.UserKey, ISNULL(r.Family, N'(no family)') AS Family, CASE WHEN du.DirectoryStatus = N'Found' AND du.AccountEnabled = 1 THEN 1 ELSE 0 END AS En
+fam AS (SELECT du.UserKey, ISNULL(r.Family, N'(no family)') AS Family, CASE WHEN du.AccountEnabled = 1 THEN 1 ELSE 0 END AS En
         FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")}
         OUTER APPLY (SELECT TOP (1) jr.Family FROM dash.JobFamilyRule AS jr WHERE du.JobTitle LIKE jr.Pattern ORDER BY jr.Priority, jr.RuleId) AS r
-        WHERE (du.DirectoryStatus = N'Found' AND du.AccountEnabled = 1) OR EXISTS (SELECT 1 FROM act AS x WHERE x.UserKey = du.UserKey))
+        WHERE (du.AccountEnabled = 1) OR EXISTS (SELECT 1 FROM act AS x WHERE x.UserKey = du.UserKey))
 SELECT fam.Family AS Name, COUNT(CASE WHEN fam.En = 1 THEN 1 END) AS People, COUNT(CASE WHEN ld.UserKey IS NOT NULL AND fam.En = 1 THEN 1 END) AS Licensed,
        COUNT(CASE WHEN a.I > 0 AND fam.En = 1 THEN 1 END) AS Active, COUNT(CASE WHEN a.L > 0 AND ld.UserKey IS NOT NULL AND fam.En = 1 THEN 1 END) AS ActiveLicensed,
        ISNULL(SUM(CAST(a.I AS BIGINT)), 0) AS Interactions, ISNULL(SUM(CAST(a.D AS BIGINT)), 0) AS ActiveDays,

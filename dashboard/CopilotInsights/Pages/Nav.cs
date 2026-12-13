@@ -79,7 +79,7 @@ public static class Nav
             new("Better with a license", "/licensing/license-for-credits", Roles.Licensing), new("Fading use", "/licensing/fading", Roles.Licensing),
             new("Overlapping licenses", "/licensing/overlap", Roles.Licensing), new("Suite fit", "/licensing/suites", Roles.Licensing), new("Reservation holders", "/licensing/reservation-holders", Roles.Licensing), new("Credit use", "/licensing/credit-use", Roles.Licensing),
             new("Licenses on disabled accounts", "/licensing/leavers", Roles.Licensing), new("Copilot on non-human accounts", NonHuman, Roles.Licensing),
-            new("Departures ahead", "/licensing/departures", Roles.Licensing)], Roles.Licensing, Sections.Licensing),
+            new("Departures ahead", "/licensing/departures", Roles.Licensing), new("Directory changes", "/licensing/directory-changes", Roles.Licensing)], Roles.Licensing, Sections.Licensing),
         new("Security", "Security operations", [
             new("Security signals", "/security"), new("Content signals", "/security/content"), new("Agent signals", "/security/agents"), new("Guests and external users", "/security/guests"),
             new("Flagged interactions", "/security/flags", Roles.Security), new("Copilot on non-human accounts", NonHuman, Roles.Security)], Roles.Security, Sections.Security),

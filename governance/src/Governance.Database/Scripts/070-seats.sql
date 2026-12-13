@@ -379,7 +379,7 @@ USING (VALUES
     ('Seats.Currency',               N'USD',   N'Currency of the seat chargeback rate.'),
     ('Seats.IncreaseEffective',      N'DECISION_DATE', N'When an approved increase takes effect: DECISION_DATE or NEXT_MONTH. Open Finance parameter (Section 6.10).'),
     ('Seats.ChargebackYear',         N'CALENDAR', N'Chargeback commitment period: CALENDAR (January to December). Open Finance parameter: how it lines up with the April EA cycle (Section 6.10).'),
-    ('Seats.InactiveDays',           N'60',    N'A seat with no Copilot activity for this many days is proposed for reclaim.'),
+    ('Seats.InactiveDays',           N'28',    N'A seat with no Copilot activity for this many days is proposed for reclaim. Keep it the same as the unused-after days in AI Insights (Admin > Targets and assumptions).'),
     ('Seats.LowUseInteractions',     N'10',    N'A line of business''s people list: a seat holder with some Copilot use but fewer interactions than this in the weeks chosen is under Low use.'),
     ('Seats.UsagePeriod',            N'D90',   N'Period read from the Copilot usage report (D7, D30, D90, D180).'),
     ('Seats.NoLobChargedTo',         N'',      N'Who pays for seats no line of business claims: a funding owner''s code, or empty for a row of their own, charged to no line of business. Open Finance decision.'),

@@ -54,13 +54,17 @@ public sealed class CostsModel(PageServices s, CostData costs) : InsightsPage(s)
             "LicenseMonthlyCost", "Price:POWERAPPS_PER_USER", "Price:POWER_BI_PRO", "Price:POWERAUTOMATE_ATTENDED_RPA", "Price:DATAVERSE_DATABASE_GB", "LicenseCurrency");
         _why["save"] = await WhyAsync("The sum of the savings below. Each is a count the data shows × the price that would stop being paid: an unused license, an idle seat, a license held twice. " +
             "A cut that takes a license under its volume price counts what it really saves, and a cut that gives up more Dataverse capacity than is spare is less the add-on capacity it would need.",
-            "LicenseMonthlyCost", "SpareSeatPercent", "InactiveDays", "CostIdleDays", "PaygInteractionCost", "FabricReservedDiscount");
+            "LicenseMonthlyCost", "SpareSeatPercent", "InactiveDays", "PaygInteractionCost", "FabricReservedDiscount");
         _why["value"] = await WhyAsync($"Hours saved × what an hour is worth ({CostRules.Money(v.HourlyCost, cur)}): Copilot's interactions × the minutes one saves in each app, the flows' successful runs × the minutes a run saves, and Copilot in Power BI's requests × its minutes, ÷ 60.",
             "HourlyCost", "MinutesSavedDefault", "AppMinutes", "FlowMinutesPerRun", "PowerBiCopilotMinutes");
         _why["roi"] = await WhyAsync("Value a month ÷ spend a month: both rest on the assumptions above.", "HourlyCost", "LicenseMonthlyCost");
         _why["done"] = await WhyAsync("Copilot licenses taken back after this dashboard's exports named them × the Copilot license price. Saved to date: each month since the first was taken back, the licenses gone by the month's end at the price then, added up (the saving ledger, dash.SavingLedger).", "LicenseMonthlyCost");
         var register = HttpContext.RequestServices.GetRequiredService<AssumptionData>();
-        _conflicts = await register.ConflictsAsync(await register.AllAsync());
+        /* Copilot Seat Management's own rate and idle days, where it is on, to compare with the settings here. */
+        global::Governance.Application.Seats.SeatSettings? seatSettings = null;
+        try { if (HttpContext.RequestServices.GetService<global::Governance.Web.Infrastructure.WorkbenchSeats>()?.Queries(true) is { } seatQueries) seatSettings = await seatQueries.SettingsAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Failure(ex, "Copilot Seat Management's settings could not be read for comparison"); }
+        _conflicts = await register.ConflictsAsync(await register.AllAsync(), seatSettings?.RatePerSeatMonth, seatSettings?.InactiveDays);
         var csv = new Table { Headers = ["Kind", "Area", "Opportunity", "Evidence", "What to do", $"Saving a month ({cur})", $"Saving a year ({cur})", $"At stake a month ({cur})", "Confidence"],
                               Numeric = new HashSet<int> { 5, 6, 7 } };
         foreach (var o in v.Opportunities) csv.Rows.Add([o.Kind.ToString(), o.Area, o.Title, o.Evidence, o.Action, Math.Round(o.Saving), Math.Round(o.Saving * 12), Math.Round(o.AtStake), o.Confidence]);
@@ -110,7 +114,7 @@ public sealed class CostsModel(PageServices s, CostData costs) : InsightsPage(s)
         var after = spend - saving;
         var sb = new StringBuilder("<div class=\"cboard\">");
         /* Assumptions that disagree come first: every figure below rests on them. */
-        foreach (var c in _conflicts) sb.Append($"<p class=\"conflict\" role=\"status\"><b>Prices disagree.</b> {E(c)}" +
+        foreach (var c in _conflicts) sb.Append($"<p class=\"conflict\" role=\"status\"><b>Settings disagree.</b> {E(c)}" +
             (Whole("/leadership/assumptions") is { } hu ? $" <a href=\"{E(hu)}\">How figures are calculated</a>" : "") + "</p>");
 
         /* The headline in a sentence: what is spent, what comes back, and what taking the savings would do. */
@@ -200,7 +204,7 @@ public sealed class CostsModel(PageServices s, CostData costs) : InsightsPage(s)
             var series = CostAreas.All.Where(a => months.Any(m => m.ByArea.ContainsKey(a.Name)))
                 .Select(a => new Series(a.Name, months.Select(m => m.ByArea.TryGetValue(a.Name, out var x) ? (double?)(double)x : null).ToList(), a.Slot)).ToList();
             var chart = Chart.Columns(labels, series, Fmt.Count, $"Spend a month by area, {cur}, the last six whole months");
-            wide.Add(cls => Card($"Spend by month ({cur})", "The last six whole months by area. Copilot from the add-on's licensed days; the other licenses from the license pool's daily counts; the rest from what each source billed. A source shows from the first month it covers.",
+            wide.Add(cls => Card($"Spend by month ({cur})", "The last six whole months by area. Copilot: everyone in the whole tenant who held the add-on on at least one day of the month, at the license price (a license held one day costs the month, as the period's license cost counts it; people whose Copilot comes inside a suite are in the suite's cost, not here); the other licenses from the license pool's daily counts; the rest from what each source billed. A source shows from the first month it covers.",
                 cls, chart is ChartSvg c ? c.Render(Narrow ? 320 : cls == "c12" ? 900 : 720) : chart.Value ?? ""));
         }
         if (v.Suites is { } su) narrow.Add(cls => SuitesCard(su, cur, cls, Open));

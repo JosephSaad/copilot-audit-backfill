@@ -14,10 +14,17 @@ public sealed class ActionsModel(PageServices s) : InsightsPage(s)
     public override string Intro => "Named recommendations from the last 30 days: people without a license who use Copilot Chat often, to upgrade to a Premium (Microsoft 365 Copilot) license; "
         + "license holders who barely use what the license gives, to train; and licenses with no Premium use, to revoke.";
 
-    public override string? OwnWindow => "the last 30 days";
-    public const int UpgradeDays = 6;   // of the last 30, on the free Copilot Chat
+    public override string? OwnWindow => "the last 30 days; unused licenses by the unused-after days";
     public const int LightMax = 2;      // days of use in 30 with a license: train
-    public const int RevokeAfterDays = 30;
+
+    /*
+        No use that needs the license in the unused window: the days from @inactiveKey (the InactiveDays setting, the same
+        days Unused licenses counts) to @k1. Read from a.U, each person's Premium days over that window, which the
+        activity CTE below carries beside the last 30 days' D, P and I.
+    */
+    public const string NoPremiumUse = "ISNULL(a.U, 0) = 0";
+    /* Its opposite, for the train rule: a light user is one the revoke rule does not take, so nobody is on both lists. */
+    public const string PremiumUse = "a.U > 0";
 
     /*
         a.D: days with any Copilot use in the last 30. a.P: days with use that needs the Premium license
@@ -27,11 +34,11 @@ public sealed class ActionsModel(PageServices s) : InsightsPage(s)
     */
     public static readonly Dictionary<string, (string Label, string Where, string Action)> Kinds = new()
     {
-        ["upgrade"] = ("Upgrade to Premium", $"lic.UserKey IS NULL AND a.D >= {UpgradeDays}", "Upgrade to Premium"),
+        ["upgrade"] = ("Upgrade to Premium", "lic.UserKey IS NULL AND a.D >= @heavyMin", "Upgrade to Premium"),
         /* Train and revoke leave out the protected levels: everyone who reads Kinds, the page, its files, Swap, the counts, the digest and the API, does too. */
-        ["train"] = ("Train", $"lic.UserKey IS NOT NULL AND a.P BETWEEN 1 AND {LightMax} AND {Data.ProtectedLevels.Not("du.UserPrincipalName")} AND {Data.CopilotSuites.NotOnlyInSuite("du.UserPrincipalName")}", "Train, then review"),
+        ["train"] = ("Train", $"lic.UserKey IS NOT NULL AND a.P BETWEEN 1 AND {LightMax} AND {PremiumUse} AND {Data.ProtectedLevels.Not("du.UserPrincipalName")} AND {Data.CopilotSuites.NotOnlyInSuite("du.UserPrincipalName")}", "Train, then review"),
         /* Nor a Copilot held only through a suite (E7): it cannot be taken off alone. */
-        ["revoke"] = ("Revoke", $"lic.UserKey IS NOT NULL AND ISNULL(a.P, 0) = 0 AND (du.LicensedSinceUtc IS NULL OR du.LicensedSinceUtc <= DATEADD(DAY, -{RevokeAfterDays}, @d1)) AND {Data.ProtectedLevels.Not("du.UserPrincipalName")} AND {Data.CopilotSuites.NotOnlyInSuite("du.UserPrincipalName")}", "Revoke"),
+        ["revoke"] = ("Revoke", $"lic.UserKey IS NOT NULL AND {NoPremiumUse} AND (du.LicensedSinceUtc IS NULL OR du.LicensedSinceUtc <= DATEADD(DAY, -@unusedDays, @d1)) AND {Data.ProtectedLevels.Not("du.UserPrincipalName")} AND {Data.CopilotSuites.NotOnlyInSuite("du.UserPrincipalName")}", "Revoke"),
     };
 
     /// <summary>
@@ -44,8 +51,11 @@ public sealed class ActionsModel(PageServices s) : InsightsPage(s)
         var ready = await db.ScalarAsync<int>(@"SELECT CASE WHEN COL_LENGTH(N'dash.UserDay', N'PremiumUse') IS NOT NULL
     AND EXISTS (SELECT 1 FROM dash.UserDay WHERE DateKey BETWEEN @k30 AND @k1 AND PremiumUse > 0) THEN 1 ELSE 0 END;", new { k30, k1 }) == 1;
         var p = ready ? "COUNT(CASE WHEN ud.PremiumUse > 0 THEN 1 END)" : "COUNT(CASE WHEN ud.Interactions > 0 THEN 1 END)";
-        return $@"a AS (SELECT ud.UserKey, COUNT(CASE WHEN ud.Interactions > 0 THEN 1 END) AS D, {p} AS P, SUM(ud.Interactions) AS I
-           FROM dash.UserDay AS ud WHERE ud.DateKey BETWEEN @k30 AND @k1 GROUP BY ud.UserKey)";
+        return $@"a30 AS (SELECT ud.UserKey, COUNT(CASE WHEN ud.Interactions > 0 THEN 1 END) AS D, {p} AS P, SUM(ud.Interactions) AS I
+           FROM dash.UserDay AS ud WHERE ud.DateKey BETWEEN @k30 AND @k1 GROUP BY ud.UserKey),
+un AS (SELECT ud.UserKey, {p} AS P FROM dash.UserDay AS ud WHERE ud.DateKey BETWEEN @inactiveKey AND @k1 GROUP BY ud.UserKey),
+a AS (SELECT COALESCE(a30.UserKey, un.UserKey) AS UserKey, ISNULL(a30.D, 0) AS D, ISNULL(a30.P, 0) AS P, ISNULL(a30.I, 0) AS I, ISNULL(un.P, 0) AS U
+      FROM a30 FULL JOIN un ON un.UserKey = a30.UserKey)";
     }
 
     /// <summary>
@@ -58,8 +68,11 @@ public sealed class ActionsModel(PageServices s) : InsightsPage(s)
         var k1 = c.EndKey;
         var ready = await db.ScalarAsync<int>(@"SELECT CASE WHEN COL_LENGTH(N'dash.UserDay', N'PremiumUse') IS NOT NULL
     AND EXISTS (SELECT 1 FROM dash.UserDay WHERE DateKey BETWEEN @k30 AND @k1 AND PremiumUse > 0) THEN 1 ELSE 0 END;", new { k30, k1 }) == 1;
-        return $@"a AS (SELECT p.UserKey, p.ActiveDays AS D, {(ready ? "p.PremiumDays" : "p.ActiveDays")} AS P, p.Interactions AS I
-           FROM {c.PerPerson(30, "@k30")} AS p)";
+        return $@"a30 AS (SELECT p.UserKey, p.ActiveDays AS D, {(ready ? "p.PremiumDays" : "p.ActiveDays")} AS P, p.Interactions AS I
+           FROM {c.PerPerson(30, "@k30")} AS p),
+un AS (SELECT p.UserKey, {(ready ? "p.PremiumDays" : "p.ActiveDays")} AS P FROM {c.PerPerson(c.InactiveDays, "@inactiveKey")} AS p),
+a AS (SELECT COALESCE(a30.UserKey, un.UserKey) AS UserKey, ISNULL(a30.D, 0) AS D, ISNULL(a30.P, 0) AS P, ISNULL(a30.I, 0) AS I, ISNULL(un.P, 0) AS U
+      FROM a30 FULL JOIN un ON un.UserKey = a30.UserKey)";
     }
 
     /// <summary>
@@ -256,9 +269,9 @@ LEFT JOIN bi.DimLicenseType AS t ON t.LicenseTypeKey = rec.LicenseTypeKey;", new
             $"<a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: "kind=" + kv.Key))}\"{(kv.Key == kind ? " class=\"on\"" : "")}>{kv.Value.Label}</a>"));
         var rule = kind switch
         {
-            "upgrade" => $"No Premium license, and used the free Copilot Chat on {UpgradeDays} or more of the last 30 days: they already rely on it.",
+            "upgrade" => $"A heavy user with no license: no Copilot license held on {Ctx.End:d MMM yyyy}, an account enabled today, and Copilot Chat used on {Ctx.HeavyDays} or more of the last 30 days (the HeavyDays setting, the same rule as Demand for licenses and the renewal figure).",
             "train" => $"A Premium license whose Premium features (Copilot in Word, Excel, PowerPoint, Outlook or Teams, Copilot Chat in work mode, or work content read) were used on only 1 to {LightMax} days in the last 30: a short session or a champion usually changes that. Review again after 30 days.",
-            _ => $"A Premium license held for at least {RevokeAfterDays} days with no Premium use in the last 30: no record shows Copilot in an app, Copilot Chat in work mode, or work content read. Web Copilot Chat and agents need no license, so they do not count. Offer training first if the role needs Copilot; otherwise revoke and reassign.",
+            _ => $"A Premium license held for at least {Ctx.InactiveDays} days with no Premium use in the last {Ctx.InactiveDays} (the InactiveDays setting, the same days Unused licenses counts): no record shows Copilot in an app, Copilot Chat in work mode, or work content read. Web Copilot Chat and agents need no license, so they do not count. Offer training first if the role needs Copilot; otherwise revoke and reassign.",
         };
         /* Upgrade and revoke change a license: offer them as files an administrator applies. The dashboard changes nothing. */
         var exports = kind == "train" || pg.Total == 0 ? "" :

@@ -529,7 +529,7 @@ BEGIN
 
     /* Every change in audit.UserDirectory since the last comparison, kept in dash.PersonHistory, and the day's count
        in dash.DirectoryDay (see the schema). Left alone when the tables are not there yet, and when the directory is
-       empty: that is a load that has not run, not everyone leaving. No report reads the history, so a failure here is
+       empty: that is a load that has not run, not everyone leaving. Only the history pages read it, so a failure here is
        said and the refresh goes on. */
     IF OBJECT_ID(N'dash.PersonHistory', N'U') IS NOT NULL AND OBJECT_ID(N'dash.DirectoryDay', N'U') IS NOT NULL
        AND OBJECT_ID(N'audit.UserDirectory', N'U') IS NOT NULL

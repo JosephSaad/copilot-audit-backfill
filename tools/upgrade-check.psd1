@@ -2,12 +2,12 @@
 # few before it that a server may have skipped) put in each place. Rewritten at each release; a test keeps Version in
 # step with the changelog, and checks that every file and text named here is in the source.
 @{
-    Version = '3.9.16'
+    Version = '3.9.17'
 
     # In the Copilot database. Tables and views by name; a column as schema.table.column; a procedure with a text its
     # definition must hold, which says the procedure is this release's and not an older one left in place.
-    Tables     = @('dash.PersonHistory', 'dash.DirectoryDay', 'dash.AgentSharingMonth')
-    Views      = @('dash.vGovernedGrant', 'dash.vGovernedProfile')
+    Tables     = @('dash.PersonHistory', 'dash.DirectoryDay', 'dash.AgentSharingMonth', 'dash.WebNode')
+    Views      = @('dash.vGovernedGrant', 'dash.vGovernedProfile', 'dash.DirectoryChange')
     Columns    = @('dash.AgentInventory.IsSharedWithAnyone', 'dash.Agent.IsSharedWithAnyone')
     Procedures = @(
         @{ Name = 'dash.usp_RefreshDashboard'; Contains = 'dash.PersonHistory' }
@@ -15,7 +15,12 @@
 
     # In the source folder: pages, scripts and guides, each with a text only this release has in it.
     Files = @(
-        @{ Path = 'CHANGELOG.md'; Contains = '## [3.9.16]' }
+        @{ Path = 'CHANGELOG.md'; Contains = '## [3.9.17]' }
+        @{ Path = 'dashboard\CopilotInsights\Infrastructure\WebNodes.cs'; Contains = 'public static class WebNodes' }
+        @{ Path = 'dashboard\CopilotInsights\Infrastructure\ReportContext.cs'; Contains = 'heavyMin = HeavyDays' }
+        @{ Path = 'sql\Create-CopilotOperationsSchema.sql'; Contains = 'CREATE TABLE dash.WebNode' }
+        @{ Path = 'tools\Deploy-CopilotWebFarm.ps1'; Contains = 'BackupRoot' }
+        @{ Path = 'tools\Export-DirectoryHistory.ps1'; Contains = 'DirectoryAsOf' }
         @{ Path = 'dashboard\CopilotInsights\Pages\NavViews.cs'; Contains = 'public static class WhatsNew' }
         @{ Path = 'dashboard\CopilotInsights\Pages\Shared\_Layout.cshtml'; Contains = 'NavViews.Of(' }
         @{ Path = 'dashboard\CopilotInsights\wwwroot\site.js'; Contains = 'data-view' }
@@ -31,5 +36,5 @@
     Guides = 20
 
     # In the built dashboard (CopilotInsights.dll): a text only this release's pages have.
-    DashboardText = 'Find a report finds views'
+    DashboardText = 'Directory changes: joined, left, moved'
 }

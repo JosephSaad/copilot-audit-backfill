@@ -15,7 +15,7 @@ public abstract class GitHubPage(PageServices s) : PlatformPage(s)
             ? (await Db.QueryAsync<(string Item, decimal Price)>("SELECT Item, MonthlyPrice FROM dash.CostPrice WHERE Item IN ('GITHUB_COPILOT_BUSINESS', 'GITHUB_COPILOT_ENTERPRISE');")).ToDictionary(x => x.Item, x => x.Price)
             : [];
         return (prices.GetValueOrDefault("GITHUB_COPILOT_BUSINESS", 19), prices.GetValueOrDefault("GITHUB_COPILOT_ENTERPRISE", 39),
-                (int)Math.Clamp(await S.Settings.IntAsync("CostIdleDays", 30), 7, 180));
+                Ctx.InactiveDays);
     }
 
     /// <summary>The SQL that says whether a seat is idle, as Costs and savings counts it (see <see cref="PlatformRules.IsIdleSeat"/>).</summary>
@@ -188,7 +188,7 @@ WHERE 1 = 1 {scope} {(show is null ? "" : "AND " + Shows[show].Sql)}
         CsvTable = t;
         Panels.Add(new("Seats", new HtmlString(filters + pg.Controls(Request, new Dictionary<string, string> { ["login"] = "Login", ["name"] = "Person", ["last"] = "Least recently used" }).Value + t.Render().Value),
             "Person: from the enterprise's SCIM identities (managed users), or an administrator's list of logins and people. Left: the person is disabled or gone from the directory. " +
-            $"Idle: no use in {idleDays} days (CostIdleDays), as Costs and savings counts it.", "full", CsvUrl()));
+            $"Idle: no use in the last {idleDays} days (the unused-after days, InactiveDays, the one rule every product uses), as Costs and savings counts it.", "full", CsvUrl()));
     }
 }
 

@@ -1,4 +1,4 @@
-# release 3.9.16
+# release 3.9.17
 # The shape of the schema this release installs: with the dashboard, the first load's tables and a reporting account.
 # The next release must stay compatible with it; tests/SchemaCompatibility.ps1 has the rules and the columns.
 # Written by tools/dev/schema/Update-SchemaBaseline.ps1. Do not edit it by hand.
@@ -1535,6 +1535,27 @@ C	copilot	dash.DigestSend	U	2	Kind	varchar(16)	0
 C	copilot	dash.DigestSend	U	3	PeriodKey	varchar(16)	0	
 C	copilot	dash.DigestSend	U	4	SentUtc	datetime2(0)	0	D
 C	copilot	dash.DigestSend	U	5	Status	varchar(16)	0	
+C	copilot	dash.DirectoryAsOf	IF	1	Upn	nvarchar(256)	0	
+C	copilot	dash.DirectoryAsOf	IF	10	EmployeeType	nvarchar(32)	1	
+C	copilot	dash.DirectoryAsOf	IF	11	Company	nvarchar(64)	1	
+C	copilot	dash.DirectoryAsOf	IF	12	Office	nvarchar(128)	1	
+C	copilot	dash.DirectoryAsOf	IF	13	City	nvarchar(128)	1	
+C	copilot	dash.DirectoryAsOf	IF	14	Country	nvarchar(128)	1	
+C	copilot	dash.DirectoryAsOf	IF	15	AccountEnabled	bit	1	
+C	copilot	dash.DirectoryAsOf	IF	16	RecordedUtc	datetime2(0)	0	
+C	copilot	dash.DirectoryAsOf	IF	2	ValidFrom	date	0	
+C	copilot	dash.DirectoryAsOf	IF	3	ValidTo	date	1	
+C	copilot	dash.DirectoryAsOf	IF	4	InDirectory	bit	0	
+C	copilot	dash.DirectoryAsOf	IF	5	DisplayName	nvarchar(256)	1	
+C	copilot	dash.DirectoryAsOf	IF	6	ManagerUpn	nvarchar(256)	1	
+C	copilot	dash.DirectoryAsOf	IF	7	Department	nvarchar(200)	1	
+C	copilot	dash.DirectoryAsOf	IF	8	Division	nvarchar(256)	1	
+C	copilot	dash.DirectoryAsOf	IF	9	JobTitle	nvarchar(128)	1	
+C	copilot	dash.DirectoryChange	V	1	Upn	nvarchar(256)	0	
+C	copilot	dash.DirectoryChange	V	2	Day	date	0	
+C	copilot	dash.DirectoryChange	V	3	Kind	nvarchar(10)	0	
+C	copilot	dash.DirectoryChange	V	4	FromValue	nvarchar(256)	1	
+C	copilot	dash.DirectoryChange	V	5	ToValue	nvarchar(256)	1	
 C	copilot	dash.DirectoryDay	U	1	Day	date	0	
 C	copilot	dash.DirectoryDay	U	2	People	int	0	
 C	copilot	dash.DirectoryDay	U	3	Enabled	int	0	
@@ -2097,6 +2118,12 @@ C	copilot	dash.ValueName	U	3	Name	nvarchar(200)	0
 C	copilot	dash.ValueName	U	4	Note	nvarchar(400)	1	
 C	copilot	dash.ValueName	U	5	UpdatedBy	nvarchar(256)	0	
 C	copilot	dash.ValueName	U	6	UpdatedUtc	datetime2(0)	0	D
+C	copilot	dash.WebNode	U	1	MachineName	nvarchar(128)	0	
+C	copilot	dash.WebNode	U	2	SitePath	nvarchar(260)	0	
+C	copilot	dash.WebNode	U	3	Version	nvarchar(32)	0	
+C	copilot	dash.WebNode	U	4	StartedUtc	datetime2(0)	0	
+C	copilot	dash.WebNode	U	5	LastSeenUtc	datetime2(0)	0	D
+C	copilot	dash.WebNode	U	6	ProcessId	int	1	
 C	copilot	dash.WorkbenchDirectory	V	1	Domain	nvarchar(400)	1	
 C	copilot	dash.fnReservationMember	IF	1	ReservationId	int	0	
 C	copilot	dash.fnReservationMember	IF	2	UserKey	int	0	
@@ -2374,6 +2401,7 @@ G	copilot	CopilotInsightsApp	DELETE	dash.TokenRoute
 G	copilot	CopilotInsightsApp	DELETE	dash.TrainingAttendance
 G	copilot	CopilotInsightsApp	DELETE	dash.UseCaseRule
 G	copilot	CopilotInsightsApp	DELETE	dash.ValueName
+G	copilot	CopilotInsightsApp	DELETE	dash.WebNode
 G	copilot	CopilotInsightsApp	EXECUTE	audit.ReportingTimeZone
 G	copilot	CopilotInsightsApp	EXECUTE	dash.fnValueName
 G	copilot	CopilotInsightsApp	EXECUTE	dash.usp_ApplyRetention
@@ -2425,6 +2453,7 @@ G	copilot	CopilotInsightsApp	INSERT	dash.TokenRoute
 G	copilot	CopilotInsightsApp	INSERT	dash.TrainingAttendance
 G	copilot	CopilotInsightsApp	INSERT	dash.UseCaseRule
 G	copilot	CopilotInsightsApp	INSERT	dash.ValueName
+G	copilot	CopilotInsightsApp	INSERT	dash.WebNode
 G	copilot	CopilotInsightsApp	SELECT	SCHEMA::bi
 G	copilot	CopilotInsightsApp	SELECT	SCHEMA::dash
 G	copilot	CopilotInsightsApp	SELECT	audit.AIAppResource
@@ -2520,6 +2549,7 @@ G	copilot	CopilotInsightsApp	UPDATE	dash.TokenRoute
 G	copilot	CopilotInsightsApp	UPDATE	dash.TrainingAttendance
 G	copilot	CopilotInsightsApp	UPDATE	dash.UseCaseRule
 G	copilot	CopilotInsightsApp	UPDATE	dash.ValueName
+G	copilot	CopilotInsightsApp	UPDATE	dash.WebNode
 G	copilot	CopilotReporting	SELECT	bi.AccessedResources
 G	copilot	CopilotReporting	SELECT	bi.AgentEvents
 G	copilot	CopilotReporting	SELECT	bi.Agents
@@ -2719,6 +2749,8 @@ O	copilot	dash.CreditUseDay	U
 O	copilot	dash.CreditUsePeriod	U
 O	copilot	dash.DigestPreference	U
 O	copilot	dash.DigestSend	U
+O	copilot	dash.DirectoryAsOf	IF
+O	copilot	dash.DirectoryChange	V
 O	copilot	dash.DirectoryDay	U
 O	copilot	dash.EventMarker	U
 O	copilot	dash.Extract	U
@@ -2782,6 +2814,7 @@ O	copilot	dash.UserItemWeek	U
 O	copilot	dash.UserPeriod	U
 O	copilot	dash.UserWeek	U
 O	copilot	dash.ValueName	U
+O	copilot	dash.WebNode	U
 O	copilot	dash.WorkbenchDirectory	V
 O	copilot	dash.fnReservationMember	IF
 O	copilot	dash.fnScopeUsers	IF
@@ -2862,6 +2895,7 @@ P	copilot	bi.usp_WeeklyCopilotReport	P	1	@WeekEnding	date	0	1
 P	copilot	bi.usp_WeeklyCopilotReport	P	2	@Weeks	int	0	1
 P	copilot	bi.usp_WeeklyCopilotReport	P	3	@ChatEnabled	varchar(16)	0	1
 P	copilot	bi.usp_WeeklyCopilotReport	P	4	@GroupCount	varchar(8)	0	1
+P	copilot	dash.DirectoryAsOf	IF	1	@day	date	0	0
 P	copilot	dash.fnReservationMember	IF	1	@AsOf	date	0	0
 P	copilot	dash.fnScopeUsers	IF	1	@RootUpn	nvarchar(256)	0	0
 P	copilot	dash.fnValueName	FN	1	@ColumnId	smallint	0	0

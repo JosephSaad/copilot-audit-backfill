@@ -376,7 +376,7 @@ public sealed class RegistryModel(PageServices s) : TrackerPage(s)
             $"One line for each row of the onboarding tracker, and for each agent {listedWhen} that no row links to (Admin › Agent tracker sets how many people). Onboarding copies an agent from one environment to the next, each copy with its own ID: " +
             "a row's agent ID is the copy that counts (the production copy where there is one), its environment the copies' environments, and its people, interactions and sharing those of the copy that counts; Interactions, all copies, adds the other copies'. " +
             "Shared: the agent workbook counts at least one person or group who can view or edit it. " +
-            "Status: Not found (no agent matched), Quarantined (the agent workbook says so), No owner (the workbook names none), In production (a copy is in a production environment), else In build. " +
+            "Status: Not found (no agent matched), Quarantined (the agent workbook says so), No owner (the workbook names none, or the one it names is not in the directory or is disabled), In production (a copy is in a production environment), else In build. " +
             "The technical owner is the list's; where the agent's owner differs, both are shown. Next review due: the list's next review date, else the review interval after the last review, else after the production date. " +
             $"People are left out where fewer than {Ctx.MinGroupSize} used an agent." +
             (Ctx.Root is null ? "" : " For your part of the organization: the rows whose technical or business owner is in it, or whose agent's owner is.") +

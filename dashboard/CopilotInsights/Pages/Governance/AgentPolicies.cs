@@ -79,8 +79,8 @@ public sealed class AgentPoliciesModel(PageServices s, AgentPolicies data, OpsRe
                     Select("enabled", "On", new[] { ("1", "On"), ("0", "Off") }, r.Enabled ? "1" : "0") +
                     Select("auto", "Approves itself", new[] { ("0", "No"), ("1", "Yes (Notify and Quarantine only)") }, r.AutoApprove ? "1" : "0") + Button("Save", quiet: true))) : (object)""]);
         Panels.Add(new("Rules", new HtmlString(rt.Render().Value + (Viewer.IsAdmin ? Form("check", Button("Check the rules now", "Check every rule turned on now and propose what they find?")) : "")),
-            "Checked each night after the refresh. No owner: the agent workbook's owner is disabled, gone or not set. Unused: no interaction in the days set (autonomous agents are left out, they work unseen). " +
-            "Costly for few people: Credit use's estimate of the agent's credits a month. Shared and not certified: shared with people or groups and not on the workbook's production list.", "full"));
+            "Checked each night after the refresh. No owner: no owner is set (in the agent workbook, or in reference data where the workbook names none), or the owner is not in the directory or is disabled. Unused: no interaction in the days set (autonomous agents are left out, they work unseen). " +
+            "Costly for few people: Credit use's estimate of the agent's credits a month. Shared and not certified: at least one person or group can view or edit it, and it is not on the workbook's production list.", "full"));
     }
 
     static string RuleName(IReadOnlyList<AgentPolicies.Rule> rules, int? id) =>

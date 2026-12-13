@@ -48,7 +48,7 @@ public sealed class HealthModel(PageServices s) : AdminPage(s)
 {
     public override string Title => "Health";
     public override string Intro => "Is the data current, and did the last run work? The figures answer that; under them, a tab each for the steps of the pipeline and a manual refresh, the directory behind who sees what, the certificates and the other sources, and how the reports are kept fast.";
-    public static readonly IReadOnlyList<PageTab> Parts = [new("pipeline", "Pipeline"), new("directory", "Directory"), new("sources", "Certificates and sources"), new("speed", "Report speed")];
+    public static readonly IReadOnlyList<PageTab> Parts = [new("pipeline", "Pipeline"), new("directory", "Directory"), new("sources", "Certificates and sources"), new("servers", "Web servers"), new("speed", "Report speed")];
     public override IReadOnlyList<PageTab> Tabs => Parts;
 
     /* A step by a name that says what it is, with a line on what it does ("bi star schema" and "Dashboard rollups"
@@ -250,6 +250,34 @@ FROM w;")).Single();
                 Form("refresh", "<input type=\"hidden\" name=\"days\" value=\"0\"/>" + Button("Rebuild every day", "Rebuild every day of the rollups? On a large tenant this takes minutes.", quiet: true)) +
                 rt.Render().Value),
                 "The scheduled backfill refreshes the dashboard after each run. Refresh by hand after changing the directory, the top of the organization or app categories."));
+        }
+
+        if (OnTab("servers"))
+        {
+            /* Which release each web server runs, as each last reported itself: a server a rolling upgrade missed shows here. */
+            var nodes = await WebNodes.ReadAsync(Db);
+            var now = DateTime.UtcNow;
+            var wt = new Table { Zone = Zone, Headers = ["Web server", "Site folder", "Version", "Started (UTC)", "Last seen (UTC)", "State"], Sortable = false,
+                                 EmptyText = "No web server has reported itself yet. Install-CopilotAudit.ps1 -Dashboard adds the table this needs (dash.WebNode); each server then reports within a minute of answering a page." };
+            foreach (var n in nodes)
+            {
+                var st = WebNodes.State(n, InsightsRelease.Version, now);
+                wt.Rows.Add([n.MachineName, n.SitePath, n.Version, n.StartedUtc, n.LastSeenUtc,
+                    st == "Current" ? "Current" : st == "Other version" ? $"Other version: this server runs {InsightsRelease.Version}" : $"Not seen for {(now - n.LastSeenUtc).TotalMinutes:#,0} minutes"]);
+            }
+            var live = nodes.Where(n => WebNodes.State(n, InsightsRelease.Version, now) != "Not seen").ToList();
+            var versions = live.Select(n => n.Version).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            var listed = string.Join(", ", live.Select(n => n.Version).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(v => v, StringComparer.OrdinalIgnoreCase));
+            var verdict = nodes.Count == 0 ? ""
+                : live.Count == 0 ? $"<p class=\"warn\">No web server has reported in the last {WebNodes.Quiet.TotalMinutes:0} minutes.</p>"
+                : versions > 1 ? $"<p class=\"warn\">{live.Count:#,0} web servers answered in the last {WebNodes.Quiet.TotalMinutes:0} minutes, on {versions} different versions ({E(listed)}). An upgrade is part way: finish it on the servers still on the older one.</p>"
+                : $"<p>{live.Count:#,0} web server{(live.Count == 1 ? "" : "s")} answered in the last {WebNodes.Quiet.TotalMinutes:0} minutes, all on {E(live.FirstOrDefault()?.Version ?? InsightsRelease.Version)}.</p>";
+            Panels.Add(new("Web servers", new HtmlString(verdict + wt.Render().Value),
+                $"The page you are reading came from {Environment.MachineName}, on version {InsightsRelease.Version}. Web server: the machine's name. Site folder: where the site runs from on it. " +
+                "Version: the release that server's site is running now, as it reported itself, not what is on its disk. Started: when its site last started (after an upgrade or a recycle). " +
+                $"Last seen: the last time it reported, which it does at most once a minute when it answers a page or the load balancer's probe ({HealthProbe.Path}). " +
+                $"State: Current (the same version as this server), Other version (finish or roll back the upgrade there), or Not seen (no report for {WebNodes.Quiet.TotalMinutes:0} minutes: stopped, out of the load balancer, or serving nobody). " +
+                $"A server not seen for 30 days is dropped from the list. The probe also answers with its version: the {WebNodes.Header} header, or {HealthProbe.Path}?v=1.", "full"));
         }
 
         if (!OnTab("speed")) return;

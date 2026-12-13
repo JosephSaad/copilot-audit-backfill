@@ -21,7 +21,7 @@ public static class NavViews
         ["/agents/inventory"] =
         [
             new("Shared agents", "show=shared", "The agents at least one person or group can view or edit, the most used first.", "/agents/shared"),
-            new("Agents not shared", "show=unshared", "The agents shared with nobody beyond their owner, the most used first.", "/agents/unshared"),
+            new("Agents not shared", "show=unshared", "The agents nobody is recorded as able to view or edit, the most used first.", "/agents/unshared"),
             new("Agents in production", "show=production", "The agents the workbook lists as in production, with their channels.", "/agents/production"),
             new("Agents not used", "only=unused", "The current agents nobody used in the period, autonomous ones left out."),
         ],
@@ -92,11 +92,11 @@ public static class WhatsNew
 
     public static readonly IReadOnlyList<Item> Items =
     [
+        new("Directory changes: joined, left, moved", "/licensing/directory-changes", null, "Who joined, left, was disabled or changed manager, department or job title in the period, and whether they still hold a Copilot license."),
+        new("Which version each web server runs", "/admin/health", null, "Admin, Health, Web servers: every web server's release as it last reported itself, so one missed in an upgrade shows."),
         new("Find a report finds views", "/agents/inventory", "show=unshared", "Type \"not shared\", \"idle\" or \"take back\" in Find a report: views inside a page are now listed under it, such as Agents not shared."),
         new("Agent sharing by month", "/agents/sharing", null, "Who each agent was shared with in one month against another, and its use in each."),
         new("Onboarded agents, most used first", "/agents/registry", "on=tracker&s=most", "The onboarding tracker's agents ranked by their interactions."),
-        new("Content signals", "/security/content", null, "Labeled answers, web searches with labeled content, and where injected content came from."),
-        new("Agent signals", "/security/agents", null, "Agent sign-in changes, shares, admin unblocks and setting changes."),
     ];
 
     /// <summary>

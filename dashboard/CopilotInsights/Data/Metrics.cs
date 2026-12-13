@@ -292,7 +292,7 @@ u AS (SELECT k.Unit, oc.DescendantEnabled AS AccountEnabled, oc.DescendantKey AS
       OUTER APPLY (SELECT du.UserKey FROM bi.DimUser AS du WHERE m.DescendantKey IS NULL AND du.UserPrincipalName = m.Upn) AS dk
       WHERE m.DescendantEnabled IS NOT NULL OR pe.Found = 1)" : $@"
 u AS (SELECT ISNULL(NULLIF(du.Division, N''), N'(no division)') AS Unit, du.AccountEnabled, du.UserKey
-      FROM bi.DimUser AS du {c.Scope("du.UserKey")} WHERE du.DirectoryStatus = N'Found')";
+      FROM bi.DimUser AS du {c.Scope("du.UserKey")})";
 
     /* The members are met with each person's sums by a hash join, named in the statement: left to itself, the optimizer
        guessed a few members and looked each one up (re-aggregating dash.UserDay once per person before the totals,
@@ -452,7 +452,7 @@ LEFT JOIN act AS a ON a.UserKey = du.UserKey
 LEFT JOIN bi.FactLicensedDay AS ld ON ld.UserKey = du.UserKey AND ld.DateKey = @k1
 /* Everyone with use is in a group, so the groups' use adds up to the total (3.1.3): a person disabled or gone
    from the directory since counts in no group's people, and their use stays in the group the directory last gave them. */
-WHERE (du.DirectoryStatus = N'Found' AND du.AccountEnabled = 1) OR a.UserKey IS NOT NULL
+WHERE du.AccountEnabled = 1 OR a.UserKey IS NOT NULL
 GROUP BY {expr};", c.Args());
     }
 

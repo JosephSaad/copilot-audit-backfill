@@ -48,14 +48,18 @@ public sealed class AssumptionRegisterModel(PageServices s, AssumptionData regis
     protected override async Task BuildAsync()
     {
         var all = await register.AllAsync();
-        var conflicts = await register.ConflictsAsync(all);
+        /* Copilot Seat Management's own rate and idle days, where it is on, to compare with the settings here. */
+        global::Governance.Application.Seats.SeatSettings? seatSettings = null;
+        try { if (HttpContext.RequestServices.GetService<global::Governance.Web.Infrastructure.WorkbenchSeats>()?.Queries(true) is { } seatQueries) seatSettings = await seatQueries.SettingsAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Failure(ex, "Copilot Seat Management's settings could not be read for comparison"); }
+        var conflicts = await register.ConflictsAsync(all, seatSettings?.RatePerSeatMonth, seatSettings?.InactiveDays);
         var defaults = all.Count(a => a.IsDefault && a.Def.Kind is AssumptionKind.Setting or AssumptionKind.Price);
         Kpis.Add(new("Assumptions", Num(all.Count), "prices, values and thresholds the figures use"));
         Kpis.Add(new("Still as installed", Num(defaults), "never set for this organization: list prices and published estimates", defaults > 0 ? "warn" : null));
-        Kpis.Add(new("Prices that disagree", Num(conflicts.Count), conflicts.Count == 0 ? "none" : "settle them before quoting a figure", conflicts.Count > 0 ? "crit" : null));
+        Kpis.Add(new("Settings that disagree", Num(conflicts.Count), conflicts.Count == 0 ? "none: one license price and one unused rule across the license pages, the contracts, the reservation rate and Copilot Seat Management" : "the license price or the unused-after days differ between two places: settle them before quoting a figure", conflicts.Count > 0 ? "crit" : null));
 
         if (conflicts.Count > 0)
-            Panels.Add(new("Prices that disagree", new HtmlString(string.Concat(conflicts.Select(c => $"<p class=\"conflict\">{E(c)}</p>"))),
+            Panels.Add(new("Settings that disagree", new HtmlString(string.Concat(conflicts.Select(c => $"<p class=\"conflict\">{E(c)}</p>"))),
                 "Each figure uses the price where it is set; when the same thing has two prices, the pages that use each disagree."));
 
         foreach (var g in all.GroupBy(a => a.Def.Group))

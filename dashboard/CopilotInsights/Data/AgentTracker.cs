@@ -576,13 +576,13 @@ public sealed class TrackerBook
         i.NextReviewDate?.Date ?? i.LastReviewDate?.Date.AddMonths(Rules.ReviewMonths) ?? i.ProductionDate?.Date.AddMonths(Rules.ReviewMonths);
 
     /// <summary>
-    /// A line's status: Not found (no agent matched), Quarantined (the inventory says so), No owner (the inventory names none),
+    /// A line's status: Not found (no agent matched), Quarantined (the inventory says so), No owner (the inventory names none, or the one it names has left or is disabled),
     /// In production (a copy is a production copy), else In build.
     /// </summary>
     public static string StatusOf(bool onTracker, TrackerAgent? agent, bool hasProductionCopy) =>
         onTracker && agent is null ? "Not found"
         : agent is not null && agent.IsQuarantined ? "Quarantined"
-        : agent is not null && string.IsNullOrWhiteSpace(agent.Owner) ? "No owner"
+        : agent is not null && (string.IsNullOrWhiteSpace(agent.Owner) || agent.OwnerGone) ? "No owner"
         : hasProductionCopy ? "In production"
         : "In build";
 

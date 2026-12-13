@@ -273,6 +273,12 @@ ORDER BY g.ProfileId, g.Principal;");
         if (maxDays is < 1 or > 3650) throw new ArgumentException("access lasts 1 to 3,650 days, or leave it empty.");
         var roles = Posted(role, wide, adminPage, section, orgWide, named);
         NoNewStories(roles, id is { } had ? await RolesOfAsync(had) : []);
+        /* Grants to groups only: who holds the profile directly as a person. AD is asked here, when the save begins and
+           before it writes anything, as Admin › Access asks it. */
+        var heldByPeople = 0;
+        if (id is { } asked && await GroupGrants.OnlyAsync(S.Settings))
+            heldByPeople = (await Db.QueryAsync<(string Principal, string? Type)>("SELECT Principal, PrincipalType FROM dash.ProfileGrant WHERE ProfileId = @pid;", new { pid = asked }))
+                .Count(h => !string.Equals(h.Type, "Group", StringComparison.OrdinalIgnoreCase) || (h.Principal.Contains('\\') && !GroupGrants.AdGroup(h.Principal)));
         var url = AccessProfiles.RequestUrl(requestUrl);
         static string? Cut(string? s, int n) => string.IsNullOrWhiteSpace(s) ? null : s.Trim()[..Math.Min(n, s.Trim().Length)];
         var by = Viewer.Upn ?? Viewer.WindowsName;
@@ -281,15 +287,10 @@ ORDER BY g.ProfileId, g.Principal;");
         {
             if (await GivesAdminAsync(pid) && !Viewer.IsAdmin) throw new ArgumentException("only a full administrator can change a profile that gives Admin.");
             /* Grants to groups only: a profile a person holds directly may be narrowed, not widened. */
-            if (await GroupGrants.OnlyAsync(S.Settings))
-            {
-                /* A person: recorded as one, or a DOMAIN\name that AD does not confirm is a group (before 3.9.13 a name
-                   could be marked Group unchecked, and a grant matches the signed-in account by name whatever its type). */
-                var people = (await Db.QueryAsync<(string Principal, string? Type)>("SELECT Principal, PrincipalType FROM dash.ProfileGrant WHERE ProfileId = @pid;", new { pid }))
-                    .Count(h => !string.Equals(h.Type, "Group", StringComparison.OrdinalIgnoreCase) || (h.Principal.Contains('\\') && !GroupGrants.AdGroup(h.Principal)));
-                if (people > 0 && GroupGrants.Widens(await RolesOfAsync(pid), roles))
-                    throw new ArgumentException($"{people} people (or names AD does not confirm are groups) hold this profile directly, so it can be narrowed but not widened: {GroupGrants.Refusal}");
-            }
+            /* A person: recorded as one, or a DOMAIN\name that AD does not confirm is a group (a name could once be
+               marked Group unchecked, and a grant matches the signed-in account by name whatever its type). */
+            if (heldByPeople > 0 && GroupGrants.Widens(await RolesOfAsync(pid), roles))
+                throw new ArgumentException($"{heldByPeople} people (or names AD does not confirm are groups) hold this profile directly, so it can be narrowed but not widened: {GroupGrants.Refusal}");
             if (await Db.ExecuteAsync(@"UPDATE dash.AccessProfile SET Name = @name, Description = @description, OwnerUpn = @owner, ApproverPrincipal = @approver,
        MaxDays = @maxDays, RequestUrl = @url, UpdatedBy = @by, UpdatedUtc = SYSUTCDATETIME() WHERE ProfileId = @id;", args) == 0)
                 throw new ArgumentException("that profile is gone.");
@@ -316,12 +317,12 @@ OUTPUT inserted.ProfileId VALUES (@name, @description, @owner, @approver, @maxDa
         for (var n = 2; await Db.ScalarAsync<int>("SELECT COUNT(*) FROM dash.AccessProfile WHERE Name = @name;", new { name }) > 0; n++)
             name = $"{name.TrimEnd(' ', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9').TrimEnd()} {n}";
         var by = Viewer.Upn ?? Viewer.WindowsName;
-        var id = await Db.ScalarAsync<int>("INSERT INTO dash.AccessProfile (Name, UpdatedBy) OUTPUT inserted.ProfileId VALUES (@name, @by);", new { name, by });
-        await WriteRolesAsync(id, roles);
-        var granted = 0;
+        /* Who holds exactly this bundle today, role by role: each is given the profile, and keeps their grants. Worked
+           out before anything is written: with grants to groups only, AD is asked about each name, which can take
+           seconds, and asked after the profile was added it ran while the save held its locks. */
+        var holders = new List<(string Who, string Type, string? Name)>();
         if (grantHolders)
         {
-            /* Who holds exactly this bundle today, role by role: each is given the profile, and keeps their grants. */
             var all = (await ViewerService.GrantsAsync(Db)).Where(g => g.ProfileId is null).ToList();
             var want = AccessProfiles.Key(roles);
             /* Grants to groups only: people keep their role-by-role grants and are not given the profile. */
@@ -333,11 +334,20 @@ OUTPUT inserted.ProfileId VALUES (@name, @description, @owner, @approver, @maxDa
             {
                 var t = types.GetValueOrDefault(who);
                 if (groupsOnly && ((t.Type ?? "User") == "User" || (who.Contains('\\') && !GroupGrants.AdGroup(who)))) continue;
+                holders.Add((who, t.Type ?? "User", t.Name));
+            }
+        }
+        var id = await Db.ScalarAsync<int>("INSERT INTO dash.AccessProfile (Name, UpdatedBy) OUTPUT inserted.ProfileId VALUES (@name, @by);", new { name, by });
+        await WriteRolesAsync(id, roles);
+        var granted = 0;
+        {
+            foreach (var (who, heldType, heldName) in holders)
+            {
                 granted += await Db.ExecuteAsync(@"
 IF NOT EXISTS (SELECT 1 FROM dash.ProfileGrant WHERE Principal = @who AND ProfileId = @id)
     INSERT INTO dash.ProfileGrant (Principal, PrincipalType, PrincipalObjectId, PrincipalName, ProfileId, Note, GrantedBy)
     VALUES (@who, @type, @oid, @pname, @id, N'Made from their role-by-role grants', @by);",
-                    new { who, type = t.Type ?? "User", oid = EntraPrincipal.TryParse(who, out var g) ? g : (Guid?)null, pname = t.Name, id, by }) > 0 ? 1 : 0;
+                    new { who, type = heldType, oid = EntraPrincipal.TryParse(who, out var g) ? g : (Guid?)null, pname = heldName, id, by }) > 0 ? 1 : 0;
             }
         }
         return $"Added the profile {name}: it gives {AccessProfiles.Describe(roles, _seatsOnly)}." +

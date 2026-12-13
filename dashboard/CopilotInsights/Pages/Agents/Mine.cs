@@ -57,7 +57,7 @@ public sealed class MineModel(PageServices s, CreditData creditData) : InsightsP
             "SELECT AgentKey, AgentName, AgentSource, FirstSeenUtc FROM dash.Agent WHERE Owner = @owner AND AgentSource <> N'(no agent)';", args);
         var hasInventory = await Db.ScalarAsync<int>("SELECT CASE WHEN OBJECT_ID(N'dash.AgentInventory', N'U') IS NULL THEN 0 ELSE 1 END;") == 1;
         var listed = hasInventory
-            ? await Db.QueryAsync<(string Id, string? Name, int? AgentKey, DateTime? CreatedAt)>("SELECT InventoryAgentId, AgentName, AgentKey, CreatedAt FROM dash.AgentInventory WHERE OwnerUpn = @owner;", args)
+            ? await Db.QueryAsync<(string Id, string? Name, int? AgentKey, DateTime? CreatedAt, bool IsAutonomous)>("SELECT InventoryAgentId, AgentName, AgentKey, CreatedAt, IsAutonomous FROM dash.AgentInventory WHERE OwnerUpn = @owner;", args)
             : [];
         if (mine.Count == 0 && listed.Count == 0)
         {
@@ -88,7 +88,7 @@ WHERE u.Item IN @keys GROUP BY u.Item, u.Bucket;", Ctx.Args(new { keys }));
         var axis = Labels();
         var used = rows.Where(r => r.N > 0).ToList();
         var usedKeys = used.Select(r => r.AgentKey).ToHashSet();
-        var idleListed = listed.Where(l => l.AgentKey is null || !usedKeys.Contains(l.AgentKey.Value)).ToList();
+        var idleListed = listed.Where(l => !l.IsAutonomous && (l.AgentKey is null || !usedKeys.Contains(l.AgentKey.Value))).ToList();   // not used: the one rule, autonomous agents left out
         var people = used.Where(r => AtLeastMin(r.People) is not null).Sum(r => r.People);   // the agents shown only: a small one is not worked out by subtraction
         var total = Math.Max(mine.Count, 0) + listed.Count(l => l.AgentKey is null || mine.All(m => m.AgentKey != l.AgentKey));
         var isNew = (Row r) => r.FirstSeenUtc.Date >= Ctx.Start;
@@ -101,7 +101,7 @@ WHERE u.Item IN @keys GROUP BY u.Item, u.Bucket;", Ctx.Args(new { keys }));
             Kpis.Add(new($"Copilot Credits a month (estimate)", Num((long)Math.Round(creditOf.Values.Sum(m => m.Credits))),
                 $"{CostRules.Money(Math.Round(creditOf.Values.Sum(m => m.Cost)), credits.Currency)} a month, from their billed use, estimated as Credit use estimates it", "warn", Href: Open("/agents/credits")));
         if (listed.Count > 0)
-            Kpis.Add(new("Not used in the period", Num(idleListed.Count), "in the agent list, with no interaction: retire them, or tell people they are there", idleListed.Count > 0 ? "warn" : "good"));
+            Kpis.Add(new("Not used in the period", Num(idleListed.Count), $"in the agent list, with no interaction from {Ctx.Start:d MMM} to {Ctx.End:d MMM yyyy}; autonomous agents, which run without a chat, are left out: retire them, or tell people they are there", idleListed.Count > 0 ? "warn" : "good"));
 
         var t = new Table
         {

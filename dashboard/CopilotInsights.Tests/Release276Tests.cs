@@ -110,8 +110,8 @@ public class Release276Tests
         var program = File.ReadAllText(Path.Combine(Root(), "dashboard", "CopilotInsights", "Program.cs"));
         Assert.Contains("app.MapMethods(HealthProbe.Path, [\"GET\", \"HEAD\"], HealthProbe.AnswerAsync).AllowAnonymous();", program);
         var probe = File.ReadAllText(Path.Combine(Root(), "dashboard", "CopilotInsights", "Infrastructure", "HealthProbe.cs"));
-        Assert.Contains("Results.Text(\"ok\"", probe);
-        Assert.Contains("Results.Text(\"unavailable\"", probe);
+        Assert.Contains("(ok ? \"ok\" : \"unavailable\", \"text/plain\")", probe);   // the plain words a load balancer matches
+        Assert.Contains("statusCode: StatusCodes.Status503ServiceUnavailable", probe);
         Assert.DoesNotContain("ex.Message", probe);
         Assert.Contains("\"$location/healthz\"", File.ReadAllText(Path.Combine(Root(), "dashboard", "Install-CopilotInsights.ps1")));
     }
