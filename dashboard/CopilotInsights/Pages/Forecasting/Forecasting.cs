@@ -336,7 +336,7 @@ public sealed class OptimizeModel(PageServices s) : InsightsPage(s)
         foreach (var r in shown)
         {
             var delta = r.Demand - r.Idle;
-            t.Rows.Add([r.Department, r.People, r.Held, r.HeldDisabled, r.Active, r.Idle, r.Light, r.Demand, delta == 0 ? "—" : delta > 0 ? $"+{delta:#,0}" : $"{delta:#,0}",
+            t.Rows.Add([DepartmentCell(r.Department), r.People, r.Held, r.HeldDisabled, r.Active, r.Idle, r.Light, r.Demand, delta == 0 ? "—" : delta > 0 ? $"+{delta:#,0}" : $"{delta:#,0}",
                         delta == 0 ? "—" : (delta > 0 ? "+" : "-") + Money(Math.Abs(delta) * price)]);
         }
         CsvTable = t;

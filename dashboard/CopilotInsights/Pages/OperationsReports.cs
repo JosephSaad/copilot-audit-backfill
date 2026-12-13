@@ -37,11 +37,14 @@ namespace CopilotInsights.Pages.Adoption
                 "How far each target has come: where it stands now, over its goal."));
             var tb = new Table { Headers = ["Target", "For", "Before it started", "Now", "Should be by now", "Goal", "Due", "Status", "Note"], Numeric = new HashSet<int> { 2, 3, 4, 5 } };
             foreach (var t in mine)
-                tb.Rows.Add([Label(t.Metric), t.RootName ?? t.RootUpn ?? "Whole organization", Round(t.Baseline), Round(t.Current), Round(t.Expected), (double)t.TargetValue,
+                tb.Rows.Add([Label(t.Metric), For(t.RootName, t.RootUpn), Round(t.Baseline), Round(t.Current), Round(t.Expected), (double)t.TargetValue,
                              t.DueDate, new HtmlString($"<span class=\"status-{(t.Status is "Met" or "On track" ? "ok" : t.Status == "Behind" ? "warn" : t.Status == "Missed" ? "bad" : "warn")}\">{E(t.Status)}</span>"), t.Note]);
             CsvTable = tb;
             Panels.Add(new("Every target", tb.Render(), "Adoption: licensed people who used Copilot, over people licensed. Share of people active: people who used Copilot, over everyone in the directory. People active: the number of people who used Copilot. People are accounts enabled today. Before it started: where the measure stood when the target was set. Should be by now: where a straight line from there to the goal would be today.", "full", CsvUrl()));
         }
+
+        /// <summary>Whose part of the organization a target is for: the manager at its head, by name, opening their record; in privacy mode as text.</summary>
+        object? For(string? name, string? upn) => upn is null ? name ?? "Whole organization" : PrivacyMode ? name ?? upn : PersonCell(name, upn);
 
         static double? Round(double? v) => v is null ? null : Math.Round(v.Value, 1);
         public static string Label(string metric) => metric switch { "Adoption" => "Adoption", "ActiveShare" => "Share of people active", _ => "People active" };
@@ -117,7 +120,7 @@ GROUP BY h.UserKey, h.Dept, h.Since;", Ctx.Args());
             var shown = FoldSmall(depts.OrderByDescending(d => d.People), d => d.People,
                 small => ("Smaller groups", small.Sum(d => d.People), small.Sum(d => d.Started), new List<int>()), out var folded);
             var tb = new Table { Headers = DeptHeaders, Numeric = new HashSet<int> { 1, 2, 3 } };
-            foreach (var d in shown) tb.Rows.Add([d.Name, d.People, d.Started, d.Median.Count >= Ctx.MinGroupSize ? d.Median[d.Median.Count / 2] : null]);
+            foreach (var d in shown) tb.Rows.Add([DepartmentCell(d.Name), d.People, d.Started, d.Median.Count >= Ctx.MinGroupSize ? d.Median[d.Median.Count / 2] : null]);
             tb.KeepLast = folded > 0 ? 1 : 0;
             CsvTable = tb;
             Panels.Add(new("By department", tb.Render(), folded > 0 ? FoldNote(folded, "department") : null, "full", CsvUrl()));
@@ -142,7 +145,7 @@ GROUP BY h.UserKey, h.Dept, h.Since;", Ctx.Args());
             Kpis.Add(new("Drops in use", Num(found.Count(a => a.Kind == "Drop")), $"{drop}% or more below usual", found.Any(a => a.Kind == "Drop") ? "warn" : null));
             Kpis.Add(new("Spikes in use", Num(found.Count(a => a.Kind == "Spike")), $"{spike}% or more above usual"));
             var tb = new Table { Headers = ["Day", "Department", "Drop or spike", "Interactions", "Usual for the weekday", "Change"], Numeric = new HashSet<int> { 3, 4 }, EmptyText = "Nothing stood out in the last two weeks." };
-            foreach (var a in found) tb.Rows.Add([a.Day, a.Unit, a.Kind, a.Value, Math.Round(a.Baseline), $"{a.Change:+0%;-0%}"]);
+            foreach (var a in found) tb.Rows.Add([a.Day, DepartmentCell(a.Unit), a.Kind, a.Value, Math.Round(a.Baseline), $"{a.Change:+0%;-0%}"]);
             CsvTable = tb;
             Panels.Add(new("Days that stood out", tb.Render(), $"The thresholds are set in Admin › Alerts and digests, which can also email them. Up to {Ctx.End:d MMM yyyy}.", "full", CsvUrl()));
             var top = found.Select(a => a.Unit).Distinct().Take(8).ToList();
@@ -189,7 +192,7 @@ namespace CopilotInsights.Pages.Leadership
                 "Set the minutes each app saves in Admin › Targets and assumptions.", "half"));
             var shown = FoldSmall(v.ByDepartment, d => d.People, OpsReports.CombineValue, out var folded);
             var tb = new Table { Headers = ["Department", "People using Copilot", "Interactions", "Hours saved", $"Estimated value ({cur})", "Hours per person"], Numeric = new HashSet<int> { 1, 2, 3, 4, 5 } };
-            foreach (var d in shown) tb.Rows.Add([d.Name, d.People, d.Interactions, Math.Round(d.Hours), Math.Round(d.Value), d.People > 0 ? Math.Round(d.Hours / d.People, 1) : null]);
+            foreach (var d in shown) tb.Rows.Add([DepartmentCell(d.Name), d.People, d.Interactions, Math.Round(d.Hours), Math.Round(d.Value), d.People > 0 ? Math.Round(d.Hours / d.People, 1) : null]);
             tb.KeepLast = folded > 0 ? 1 : 0;
             CsvTable = tb;
             Panels.Add(new("By department", tb.Render(), folded > 0 ? FoldNote(folded, "department") : null, "half", CsvUrl()));
@@ -379,7 +382,7 @@ ORDER BY a.FirstSeenUtc DESC;", Ctx.Args());
             var ownerName = await NamesAsync(rows.Select(r => r.Owner));   // Owners by name
             foreach (var r in rows)
                 /* The name opens Agent detail, as on every other list of agents. */
-                tb.Rows.Add([new Link(r.AgentName + (r.Named ? "" : " (unnamed)"), Ctx.Url("/agents/detail", extra: $"agent={r.AgentKey}")), r.AgentSource, ownerName(r.Owner), r.FirstSeenUtc.Date, r.LastUsed,
+                tb.Rows.Add([new Link(r.AgentName + (r.Named ? "" : " (unnamed)"), Ctx.Url("/agents/detail", extra: $"agent={r.AgentKey}")), r.AgentSource, OwnerCell(ownerName(r.Owner), r.Owner), r.FirstSeenUtc.Date, r.LastUsed,
                              r.People == 0 ? 0 : AtLeastMin(r.People), r.Interactions]);
             CsvTable = tb;
             Panels.Add(new("Every agent", tb.Render(), $"People are left out where fewer than {Ctx.MinGroupSize} used an agent; named users are on Agents › Agent detail for the Agents role.", "full", CsvUrl()));
@@ -515,7 +518,7 @@ SELECT * FROM scored WHERE Rank <= @per ORDER BY Dept, Rank;", Ctx.Args(new { pe
             Kpis.Add(new("Departments with candidates", Num(rows.Select(r => r.Dept).Distinct().Count()), "with at least one person who used Copilot in the period"));
             Kpis.Add(new("Champion candidates", Num(rows.Count), $"up to {per} per department (Admin › Targets and assumptions)"));
             var tb = new Table { Headers = ["Department", "Rank", "Name", "Sign-in", "Job title", "Days active", "Apps used (most in a day)", "Share of sessions with a follow-up", "Interactions"], Numeric = new HashSet<int> { 5, 6, 8 } };
-            foreach (var r in rows) tb.Rows.Add([r.Dept, r.Rank, r.DisplayName, r.UserPrincipalName, r.JobTitle, r.Days, r.Apps, Pct(r.MultiTurnShare), r.Interactions]);
+            foreach (var r in rows) tb.Rows.Add([DepartmentCell(r.Dept), r.Rank, PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.JobTitle, r.Days, r.Apps, Pct(r.MultiTurnShare), r.Interactions]);
             CsvTable = tb;
             Panels.Add(new("Candidates by department", tb.Render(), "Ranked within each department by days active, then by apps used, then by the share of their sessions with a follow-up (a second prompt in the same conversation). Only accounts enabled today are suggested.", "full", CsvUrl()));
         }

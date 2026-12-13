@@ -90,7 +90,7 @@ public sealed class BoardPackModel(PageServices s, Metrics metrics, OpsReports r
         {
             var tt = new Table { Headers = ["Target", "For", "Now", "Should be by now", "Due", "Status"] };
             foreach (var r in targets)
-                tt.Rows.Add([$"{Adoption.TargetsModel.Label(r.Metric)} {r.TargetValue:0.#}{(r.Metric == "ActivePeople" ? "" : "%")}", r.RootName ?? r.RootUpn ?? "Whole organization",
+                tt.Rows.Add([$"{Adoption.TargetsModel.Label(r.Metric)} {r.TargetValue:0.#}{(r.Metric == "ActivePeople" ? "" : "%")}", r.RootUpn is null ? r.RootName ?? "Whole organization" : PrivacyMode ? r.RootName ?? r.RootUpn : PersonCell(r.RootName, r.RootUpn),
                     r.Current is null ? null : Math.Round(r.Current.Value, 1), r.Expected is null ? null : Math.Round(r.Expected.Value, 1), r.DueDate,
                     new HtmlString($"<span class=\"{(r.Status is "Met" or "On track" ? "status-ok" : r.Status == "Behind" ? "status-warn" : "status-bad")}\">{E(r.Status)}</span>")]);
             Panels.Add(new("Targets", tt.Render(), null, "half"));
@@ -307,7 +307,7 @@ WHERE du.AccountEnabled = 1 GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no de
         var mix = new Table { Headers = ["Department", .. names, "Interactions"], Numeric = new HashSet<int>(Enumerable.Range(1, names.Count + 1)) };
         foreach (var d in deptPeople.Where(d => big.Contains(d.Key)).OrderByDescending(d => d.Value).Take(25))
         {
-            var row = new List<object?> { d.Key };
+            var row = new List<object?> { DepartmentCell(d.Key) };
             row.AddRange(names.Select(n => (object?)Pct(Ratio(byDept.Where(x => x.Department == d.Key && Key(x.UseCase) == n).Sum(x => x.N), d.Value))));
             row.Add(d.Value);
             mix.Rows.Add([.. row]);

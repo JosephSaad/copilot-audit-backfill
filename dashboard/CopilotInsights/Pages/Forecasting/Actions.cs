@@ -141,6 +141,7 @@ LEFT JOIN bi.DimLicenseType AS t ON t.LicenseTypeKey = rec.LicenseTypeKey;";
         public string UserPrincipalName { get; set; } = "";
         public string? Department { get; set; }
         public string? ManagerName { get; set; }
+        public string? ManagerUpn { get; set; }
         public int Days { get; set; }
         public int PremiumDays { get; set; }
         public int Interactions { get; set; }
@@ -192,7 +193,7 @@ ORDER BY du.UserPrincipalName;", Ctx.Args(new { k30 }));
         var (count, rows) = await Db.QueryTwoAsync<int, Row>($@"
 WITH {await ActivitySqlAsync(Db, Ctx, k30)},
 lic AS (SELECT UserKey FROM bi.FactLicensedDay WHERE DateKey = @k1)
-SELECT du.UserKey, du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, ISNULL(a.D, 0) AS Days, ISNULL(a.P, 0) AS PremiumDays, ISNULL(a.I, 0) AS Interactions,
+SELECT du.UserKey, du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, du.ManagerUpn, ISNULL(a.D, 0) AS Days, ISNULL(a.P, 0) AS PremiumDays, ISNULL(a.I, 0) AS Interactions,
        du.LicensedSinceUtc,
        CASE WHEN @kind = 'upgrade' THEN ISNULL(a.D, 0) * 100000 + ISNULL(a.I, 0)
             WHEN @kind = 'train' THEN 100000 - ISNULL(a.I, 0)
@@ -254,7 +255,7 @@ LEFT JOIN bi.DimLicenseType AS t ON t.LicenseTypeKey = rec.LicenseTypeKey;", new
                     ? "Licensed" + (r.LicensedSinceUtc is null ? "" : $" {(Ctx.End - r.LicensedSinceUtc.Value.Date).Days} days ago") + " and never used"
                     : $"No use for {(Ctx.End - r.LastUsed.Value.Date).Days} days",
             };
-            t.Rows.Add([r.DisplayName, r.UserPrincipalName, r.Department, r.ManagerName, Kinds[kind].Action, r.Days, r.PremiumDays, r.Interactions, r.LastUsed, r.LicensedSinceUtc?.Date, r.RecordedLicense, why]);
+            t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.ManagerName is null ? null : PersonCell(r.ManagerName, r.ManagerUpn), Kinds[kind].Action, r.Days, r.PremiumDays, r.Interactions, r.LastUsed, r.LicensedSinceUtc?.Date, r.RecordedLicense, why]);
         }
         CsvTable = t;
 

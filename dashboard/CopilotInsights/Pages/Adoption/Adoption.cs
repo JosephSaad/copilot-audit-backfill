@@ -338,6 +338,7 @@ WHERE EXISTS (SELECT 1 FROM bi.FactLicensedDay AS hl WHERE hl.UserKey = du.UserK
         public string? Department { get; set; }
         public string? JobTitle { get; set; }
         public string? ManagerName { get; set; }
+        public string? ManagerUpn { get; set; }
         public DateTime? LicensedSinceUtc { get; set; }
         public int TotalRows { get; set; }
     }
@@ -346,7 +347,7 @@ WHERE EXISTS (SELECT 1 FROM bi.FactLicensedDay AS hl WHERE hl.UserKey = du.UserK
     {
         var pg = new Paging(Request, Sorts, "since");
         var rows = await Db.QueryAsync<Row>($@"
-SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.JobTitle, du.ManagerName, du.LicensedSinceUtc, COUNT(*) OVER () AS TotalRows
+SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.JobTitle, du.ManagerName, du.ManagerUpn, du.LicensedSinceUtc, COUNT(*) OVER () AS TotalRows
 {Who(Ctx)}
   AND (@q IS NULL OR du.DisplayName LIKE @q OR du.UserPrincipalName LIKE @q OR du.Department LIKE @q)
 {pg.OrderAndPage()};", Ctx.Args(new { q = pg.Like }));
@@ -358,8 +359,9 @@ SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.JobTitle, du.Mana
             /* Days licensed sorts by the same key as Licensed since: longest first. */
             Server = new(pg, Request, ["name", "upn", "dept", "title", "manager", "since", "since"], new HashSet<int> { 6 }),
         };
+        /* The name opens the person's record, and the manager's theirs, where the viewer may open it. */
         foreach (var r in rows)
-            t.Rows.Add([r.DisplayName, r.UserPrincipalName, r.Department, r.JobTitle, r.ManagerName, r.LicensedSinceUtc?.Date,
+            t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.JobTitle, r.ManagerName is null ? null : PersonCell(r.ManagerName, r.ManagerUpn), r.LicensedSinceUtc?.Date,
                         r.LicensedSinceUtc is null ? null : (Ctx.End - r.LicensedSinceUtc.Value.Date).Days]);
         CsvTable = t;
         Kpis.Add(new("Licensed, not started", Num(pg.Total), "licensed at least 14 days ago, never used Copilot"));

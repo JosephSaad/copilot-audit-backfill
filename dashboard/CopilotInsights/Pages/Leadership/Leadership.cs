@@ -138,10 +138,10 @@ public sealed class MixModel(PageServices s, Metrics m) : InsightsPage(s)
            The agents are listed with their names first: joined straight to dash.Agent, a view, its names were worked
            out row by row. An agent's people are counted on its own key, where each person has one row; a name that
            several keys share counts each person once, from their rows of all of them. */
-        var agentsTask = Db.QueryAsync<(string AgentName, long N, int People)>($@"
+        var agentsTask = Db.QueryAsync<(string AgentName, long N, int People, int? AgentKey)>($@"
 SELECT ag.AgentKey, ag.AgentName, COUNT(*) OVER (PARTITION BY ag.AgentName) AS Keys INTO #ag FROM dash.Agent AS ag WHERE ag.AgentSource <> N'(no agent)';
 WITH g AS (SELECT it.Item, it.UserKey, it.Interactions FROM {Ctx.PerItem('G')} AS it {Ctx.Scope("it.UserKey")})
-SELECT ag.AgentName, SUM(x.N) AS N, SUM(x.People) AS People   -- people: enabled accounts (3.1.3)
+SELECT ag.AgentName, SUM(x.N) AS N, SUM(x.People) AS People, CAST(MIN(ag.AgentKey) AS INT) AS AgentKey   -- people: enabled accounts (3.1.3); the key of a name one agent has
 FROM (SELECT g.Item, SUM(CAST(g.Interactions AS BIGINT)) AS N, COUNT(CASE WHEN {CopilotInsights.Infrastructure.ReportContext.IsEnabled()} THEN 1 END) AS People
       FROM g {CopilotInsights.Infrastructure.ReportContext.EnabledJoin("g.UserKey", left: true)}
       WHERE g.Item IN (SELECT AgentKey FROM #ag WHERE Keys = 1)
@@ -149,16 +149,16 @@ FROM (SELECT g.Item, SUM(CAST(g.Interactions AS BIGINT)) AS N, COUNT(CASE WHEN {
 JOIN #ag AS ag ON ag.AgentKey = x.Item
 GROUP BY ag.AgentName
 UNION ALL
-SELECT ag.AgentName, SUM(CAST(g.Interactions AS BIGINT)), COUNT(DISTINCT CASE WHEN {CopilotInsights.Infrastructure.ReportContext.IsEnabled()} THEN g.UserKey END)
+SELECT ag.AgentName, SUM(CAST(g.Interactions AS BIGINT)), COUNT(DISTINCT CASE WHEN {CopilotInsights.Infrastructure.ReportContext.IsEnabled()} THEN g.UserKey END), CAST(NULL AS INT)
 FROM g JOIN #ag AS ag ON ag.AgentKey = g.Item AND ag.Keys > 1
 {CopilotInsights.Infrastructure.ReportContext.EnabledJoin("g.UserKey", left: true)}
 GROUP BY ag.AgentName
 ORDER BY 2 DESC;", Ctx.Args());
-        var rows = await Db.QueryAsync<(DateTime Bucket, string App, long N)>($@"
+        var rows = await Db.QueryAsync<(DateTime Bucket, string App, long N, int? AppKey)>($@"
 WITH g AS (SELECT pt.Bucket, pt.Item AS AppKey, SUM(CAST(pt.Interactions AS BIGINT)) AS N
            FROM {Ctx.PerItemPoint('A')} AS pt {Ctx.Scope("pt.UserKey")}
            GROUP BY pt.Bucket, pt.Item)
-SELECT g.Bucket, COALESCE(vn.Name, a.App), SUM(g.N)
+SELECT g.Bucket, COALESCE(vn.Name, a.App), SUM(g.N), CASE WHEN MIN(a.AppKey) = MAX(a.AppKey) THEN CAST(MIN(a.AppKey) AS INT) END   -- the app's key, where the name is one app's
 FROM g JOIN bi.DimApp AS a ON a.AppKey = g.AppKey
 LEFT JOIN dash.ValueName AS vn ON vn.ColumnId = 2 AND vn.Value = a.App   -- 2.7.1: the app's name, as Apps shows it
 GROUP BY g.Bucket, COALESCE(vn.Name, a.App);", Ctx.Args());
@@ -186,11 +186,13 @@ GROUP BY g.Bucket, COALESCE(vn.Name, a.App);", Ctx.Args());
             ], Fmt.Percent, "Copilot Chat and agent share"),
             $"Copilot Chat: interactions in the Copilot Chat app, with a Premium license or without. Through an agent: interactions an agent answered. {TrendNote}", "half"));
 
-        var byApp = rows.GroupBy(r => r.App).Select(g => new Bar(g.Key, g.Sum(r => r.N))).OrderByDescending(b => b.Value).ToList();
+        /* A bar opens the app's or the agent's detail, where the name is one app's or one agent's and the viewer may open it. */
+        var byApp = rows.GroupBy(r => r.App).Select(g => new Bar(g.Key, g.Sum(r => r.N),
+            g.Select(r => r.AppKey).Distinct().ToList() is [{ } appKey] ? Open("/apps/detail", $"app={appKey}") : null)).OrderByDescending(b => b.Value).ToList();
         Panels.Add(new("Interactions by app, whole period", Chart.Bars(byApp, Fmt.Count, "Interactions by app"), null, "half"));
 
         var agents = await agentsTask;
-        Panels.Add(new("Most-used agents", Chart.Bars(agents.Take(10).Select(a => new Bar(a.AgentName, a.N, Note: AgentPeople(a.People))).ToList(), Fmt.Count, "Interactions by agent"),
+        Panels.Add(new("Most-used agents", Chart.Bars(agents.Take(10).Select(a => new Bar(a.AgentName, a.N, a.AgentKey is { } agentKey ? Open(AgentDetailPath, $"agent={agentKey}") : null, AgentPeople(a.People))).ToList(), Fmt.Count, "Interactions by agent"),
             $"Each bar is an agent's interactions in the period. Agents' friendly names come from Admin › Reference data. How many people used an agent is shown only where it is {Ctx.MinGroupSize} or more."));
     }
 }

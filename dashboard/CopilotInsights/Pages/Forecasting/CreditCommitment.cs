@@ -104,8 +104,10 @@ WHERE d.Product = 'Copilot Studio' AND d.Billing = 'PayAsYouGo' AND d.[Day] BETW
 GROUP BY d.EnvironmentName, r.Path, r.OrgId ORDER BY 5 DESC;", new { s = c.StartDate, e = c.EndDate < st.AsOf ? c.EndDate : st.AsOf });
         var t = new Table { Headers = ["Environment", "Path", "Line of business", "Credits", $"Drawn ({c.Currency})", "Share"], Numeric = new HashSet<int> { 3, 4, 5 }, EmptyText = "Nothing drawn yet." };
         var sum = top.Sum(x => x.Credits);
+        /* A line of business opens Credit chargeback, which charges it, where the viewer may open that. */
+        var chargeback = Open("/leadership/credit-chargeback");
         foreach (var x in top.Take(25))
-            t.Rows.Add([x.Env, x.Path is null ? "Not routed" : CreditPaths.Label(x.Path), x.OrgName ?? x.OrgId, x.Credits.ToString("#,0", CultureInfo.InvariantCulture), M(x.Credits * c.DrawRate), sum > 0 ? Pct((double)(x.Credits / sum)) : ""]);
+            t.Rows.Add([x.Env, x.Path is null ? "Not routed" : CreditPaths.Label(x.Path), (x.OrgName ?? x.OrgId) is { } lob && chargeback is not null ? new Link(lob, chargeback) : x.OrgName ?? x.OrgId, x.Credits.ToString("#,0", CultureInfo.InvariantCulture), M(x.Credits * c.DrawRate), sum > 0 ? Pct((double)(x.Credits / sum)) : ""]);
         CsvTable = t;
         Panels.Add(new("Who draws most", t.Render(), "The environments whose metered credits draw on the commitment, with the route Leadership › Credit chargeback gives them. Who uses the credits, person by person and agent by agent, is on Licensing › Credit use and Agents › Agents costing credits.", "half", CsvUrl()));
 
