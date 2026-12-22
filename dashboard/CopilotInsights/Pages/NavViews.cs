@@ -38,22 +38,22 @@ public static class NavViews
         ],
         ["/platforms/foundry/deployments"] =
         [
-            new("Idle deployments", "show=" + CopilotInsights.Data.PlatformRules.Idle, "Model deployments no request has reached lately."),
+            new("Idle deployments", "show=" + CopilotInsights.Data.PlatformRules.Idle, "Model deployments no request has reached in the unused-after days (28 unless changed)."),
             new("Deployments retiring soon", "show=" + CopilotInsights.Data.PlatformRules.Retiring, "Deployments whose model retires within the warning period."),
             new("Reserved capacity under-used", "show=" + CopilotInsights.Data.PlatformRules.PtuLow, "Provisioned deployments using little of the capacity paid for."),
         ],
         ["/platforms/github/seats"] =
         [
-            new("Idle GitHub Copilot seats", "show=idle", "Seats with no activity lately."),
+            new("Idle GitHub Copilot seats", "show=idle", "Seats with no activity in the unused-after days (28 unless changed), counted from the data's last day."),
             new("GitHub Copilot seats never used", "show=never", "Seats assigned and never used."),
             new("GitHub Copilot seats held by people who have left", "show=left", "Seats on accounts that are disabled or gone from the directory."),
             new("GitHub Copilot seats with no person matched", "show=unmatched", "Seats whose GitHub account matches nobody in the directory."),
         ],
         ["/forecasting/actions"] =
         [
-            new("People to upgrade to a license", "kind=upgrade", "People with no license who already rely on the free Copilot Chat."),
+            new("People ready for a license", "kind=upgrade", "People with no license who already rely on Copilot Chat."),
             new("License holders to train", "kind=train", "People who hold a license and barely use it."),
-            new("Licenses to take back", "kind=revoke", "People who hold a license and have not used it."),
+            new("Licenses to revoke", "kind=revoke", "People who hold a license and have not used it in the unused-after days (28 unless changed)."),
         ],
     };
 
@@ -96,7 +96,7 @@ public static class WhatsNew
         new("The weekly report on a page", "/weekly-report", null, "The weekly email's table, charts and notes for any week, exactly as emailed, with every week before it."),
         new("Your people's agents and their use", "/leadership/my-agents", null, "The agents your people created, own or used, wherever they were built, with how often they used each."),
         new("Names in a list open their details", "/licensing/unused", null, "A person, a manager, an agent, an app or a department named in a list is a link to its own page, and every report ends with See also: the reports most often opened next."),
-        new("Find a report finds views", "/agents/inventory", "show=unshared", "Type \"not shared\", \"idle\" or \"take back\" in Find a report: views inside a page are now listed under it, such as Agents not shared."),
+        new("Find a report finds views", "/agents/inventory", "show=unshared", "Type \"not shared\", \"idle\" or \"revoke\" in Find a report: views inside a page are now listed under it, such as Agents not shared."),
         new("Agent sharing by month", "/agents/sharing", null, "Who each agent was shared with in one month against another, and its use in each."),
     ];
 
