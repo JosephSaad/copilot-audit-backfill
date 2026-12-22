@@ -64,7 +64,7 @@ public class SeatWeeklyModel(SeatQueries seats, SeatCommands commands) : GovPage
         return Csv(Lines.Select(l => new
         {
             WeekStart = v!.WeekStart.ToString("yyyy-MM-dd"), WeekEnding = v.WeekEnding.ToString("yyyy-MM-dd"), l.Status, Lob = l.Name, l.TrackingGroup,
-            Kind = l.IsNoLob ? "No LOB" : l.IsCentralCost ? "Central cost" : "Charged",
+            Kind = l.IsNoLob ? "No line of business" : l.IsCentralCost ? "Central cost" : "Charged",
             ReservedLicenses = l.Reserved, PeakSeats = l.PeakSeats, LowSeats = l.LowSeats, AverageSeats = l.AvgSeats, WeekEndSeats = l.WeekEndSeats,
             ChargedSeats = l.ChargeSeats, WeeklyCharge = l.Charge, Overage = l.Overage, DaysMeasured = l.DaysMeasured, WeeklyRate = l.Rate, l.Currency,
             CertifiedBy = l.CertifiedByName, Certified = l.CertifiedUtc?.ToString("yyyy-MM-dd HH:mm"),

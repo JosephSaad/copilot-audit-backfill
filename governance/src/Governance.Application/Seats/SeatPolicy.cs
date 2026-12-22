@@ -84,7 +84,7 @@ public static class SeatPolicy
             return "No purchase-gate baseline is set yet: an administrator sets the unassigned count it starts from" + (forAdmin ? " (Seats.GateBaselineUnassigned)." : ".");
         var g = PurchaseGate(s.GateBaselineUnassigned, unassigned, s.PurchaseGatePercent);
         static string N(int n) => n.ToString("#,0", CultureInfo.InvariantCulture);
-        return $"{N(g.Assigned)} of the {N(s.GateBaselineUnassigned)} unassigned seats counted at the baseline are now assigned ({g.Share.ToString("0%", CultureInfo.InvariantCulture)}). " +
+        return $"{N(g.Assigned)} of the {N(s.GateBaselineUnassigned)} unassigned licenses counted at the baseline are now assigned ({g.Share.ToString("0%", CultureInfo.InvariantCulture)}). " +
                (g.Reached ? $"The {s.PurchaseGatePercent}% gate is reached: a purchase may be considered, with a buffer of {N(g.Buffer)}."
                           : $"The gate is {s.PurchaseGatePercent}%: {N(Math.Max(0, unassigned - g.Buffer))} more to assign before a purchase is considered, leaving a buffer of {N(g.Buffer)}.");
     }

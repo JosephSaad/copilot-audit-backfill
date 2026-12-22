@@ -253,7 +253,7 @@ GROUP BY {bucketSql};", Args());
             $"<a href=\"{E(Ctx.Url(Request.Path, days: n, extra: "upn=" + Uri.EscapeDataString(who.UserPrincipalName)))}\">{E(ReportContext.ChoiceLabel(n))}</a>"));
         var note = $"<p class=\"sub\">Only the days they held a Copilot seat in your line of business, inside the period: {E(words)}.</p>";
         var activeDays = trend.Sum(x => x.Days);
-        Kpis.Add(new("Days active", Num(activeDays), $"of the {heldDays:#,0} days they held a seat in your line of business, in the period"));
+        Kpis.Add(new("Days active", Num(activeDays), $"of the {heldDays:#,0} days they held a seat in your line of business, in the period", Metric: "seat-days-active"));
         Kpis.Add(new("Interactions per active day", activeDays > 0 ? $"{trend.Sum(x => x.Interactions) / (double)activeDays:#,0.0}" : "\u2014", "on the days they used Copilot"));
         Panels.Add(new("Use over time",
             new HtmlString(note + $"<p class=\"sub\">Show: {windows}</p>" + Sized(Chart.Columns(axis, [
@@ -282,10 +282,10 @@ JOIN dash.Agent AS ag ON ag.AgentKey = f.AgentKey
 WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1
 {pg.OrderAndPage()};", Args(), timeout: 300);
         pg.Total = recs.FirstOrDefault()?.TotalRows ?? 0;
-        Kpis.Add(new("Interactions on the days held", Num(pg.Total), "each one a prompt from this person and Copilot's answer, on the days they held a seat in your line of business"));
+        Kpis.Add(new("Interactions on the days held", Num(pg.Total), "on the days they held a seat in your line of business", Term: "interaction"));
         var t = new Table
         {
-            Zone = Zone, Headers = ["When (UTC)", "App", "Agent", "Searched the web"], EmptyText = "No interactions on the days they held a seat in your line of business.",
+            Zone = Zone, Headers = ["When (UTC)", "App", "Agent", "Web search"], EmptyText = "No interactions on the days they held a seat in your line of business.",
             Server = new(pg, Request, ["new", "app", "agent", "web"], new HashSet<int> { 0, 3 }),
         };
         foreach (var r in recs)
@@ -302,10 +302,10 @@ WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1
     static readonly (string Label, string Help)[] SummaryFields =
     [
         ("Name", "The person's name in the directory, with their sign-in under it."),
-        ("Department", "Their department in the directory, as the nightly load last read it."),
+        ("Department", "As the nightly load last read it."),
         ("Manager", "Who they report to in the directory."),
         ("Job title", "Their job title in the directory."),
-        ("Licensed since", "Since when the person has held the Microsoft 365 Copilot license they hold today, from the license tool. Blank for someone with no Copilot license."),
+        ("Licensed since", "From the license tool. Blank for someone with no Copilot license."),
         ("Last used on the days held", "The last day they used Copilot on the days they held a seat in your line of business, inside the period. None: no Copilot use on those days."),
     ];
 
@@ -329,7 +329,8 @@ WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1
         for (var i = 0; i < SummaryFields.Length; i++)
         {
             var (label, help) = SummaryFields[i];
-            sb.Append($"<div><dt>{InfoTip.After(label, help)}</dt><dd>{Value(values[i])}");
+            var term = Glossary.For(null, label);
+            sb.Append($"<div><dt>{InfoTip.After(label, Glossary.Tip(term, help), null, term?.Key)}</dt><dd>{Value(values[i])}");
             if (i == 0 && who.DisplayName is not null) sb.Append($"<span class=\"psub\">{E(who.UserPrincipalName)}</span>");
             sb.Append("</dd></div>");
         }

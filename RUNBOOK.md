@@ -87,7 +87,7 @@ Every 30 seconds it prints a progress line:
 | `audit.CopilotAudit` | Every record once: final attempt per window, boundary duplicates removed. Clustered columnstore. Full JSON kept compressed in `AuditDataGz`. |
 | `audit.vCopilotAuditRecord` | The same records in the **Purview export's shape**: `RecordId, CreationDate, RecordType, Operation, UserId, AuditData, AssociatedAdminUnits`, with `AuditData` decompressed. SQL written against the portal CSV import can point here. |
 | `audit.CopilotInteraction` | Slim reporting table: `ActivityDate`, `UserPrincipalName`, `AppHost`, `AppIdentity`, `ModelName`, `ModelProvider`, `ThreadId`, `PromptCount`, `AccessedResourceCount`, `UsedWebSearch`. |
-| `audit.vCopilotDailyUsage` | Interactions, active users, prompts and web-grounded interactions per day per app. Ready for Power BI. |
+| `audit.vCopilotDailyUsage` | Interactions, active users, prompts and web searches per day per app. Ready for Power BI. |
 
 `ActivityDate` uses the **reporting time zone** for day boundaries, with daylight saving: the zone stored in the database, which `SELECT audit.ReportingTimeZone();` shows. `Install-CopilotAudit.ps1 -ReportingTimeZone` sets it; left out, a new database gets the installing server's own zone (2.4.10), and one the installer never set falls back to Eastern time. `@ReportingTimeZone` at the top of `sql/Finalize-CopilotAudit.sql` is only that fallback: the stored zone replaces it, so editing it changes nothing. Every other timestamp stays UTC.
 

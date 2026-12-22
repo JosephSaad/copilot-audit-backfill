@@ -17,7 +17,7 @@
         <tr>
             <partial name="_Th" model='("code", "Code", "The Finance cost-center code, as it appears in Entra employeeOrgData.costCenter.")' />
             <partial name="_Th" model='("name", "Name", "Finance name.")' />
-            <partial name="_Th" model='("owner", "Funding owner", "The LOB or Enterprise Shared unit it belongs to today.")' />
+            <partial name="_Th" model='("owner", "Funding owner", "The line of business or Enterprise Shared unit it belongs to today.")' />
             <partial name="_Th" model='("validated", "Finance validated", "Activation checklist item 3: Finance confirms the mapping.")' />
             <th scope="col"><span class="sr-only">Actions</span></th>
         </tr>
@@ -47,7 +47,7 @@
                 <div class="field"><label for="cc" class="req">Code <help>The cost center code as Finance uses it, and as it appears in Entra (employeeOrgData).</help></label><input id="cc" name="code" required maxlength="100" /></div>
                 <div class="field"><label for="cn" class="req">Name <help>The cost center's name.</help></label><input id="cn" name="name" required maxlength="200" /></div>
                 <div class="field"><label for="cf">Finance node <help>Where it sits in the Finance hierarchy.</help></label><input id="cf" name="financeNode" maxlength="100" /></div>
-                <div class="field"><label for="co" class="req">Funding owner <help>The LOB or Enterprise Shared unit that owns this cost center from now on.</help></label><select id="co" name="fundingOwnerId" required>@foreach (var o in Model.Owners) { <option value="@o.Value">@o.Text</option> }</select></div>
+                <div class="field"><label for="co" class="req">Funding owner <help>The line of business or Enterprise Shared unit that owns this cost center from now on.</help></label><select id="co" name="fundingOwnerId" required>@foreach (var o in Model.Owners) { <option value="@o.Value">@o.Text</option> }</select></div>
             </div>
             <button class="btn btn-ghost mt" type="submit">Add</button>
         </form>

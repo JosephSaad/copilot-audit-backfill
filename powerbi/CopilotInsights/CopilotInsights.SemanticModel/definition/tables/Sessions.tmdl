@@ -2,17 +2,17 @@
 table Sessions
 	lineageTag: 9f930a8a-382f-547f-bf1b-7c963d62624e
 
-	/// Number of Copilot sessions.
+	/// One sitting with Copilot: a person's interactions with less than an hour between them, on the same day, in any app.
 	measure Sessions = COUNTROWS ( Sessions )
 		formatString: #,0
 		lineageTag: e6014a17-c484-56c2-a343-eb53fc588734
 
-	/// Average prompts in a session.
+	/// The average number of prompts in a session.
 	measure 'Prompts per session' = DIVIDE ( SUM ( Sessions[PromptCount] ), [Sessions] )
 		formatString: #,0.0
 		lineageTag: c1fad6ba-606e-57af-813f-44f88678ff9e
 
-	/// Sessions with more than one prompt.
+	/// A session with more than one prompt: the person asked a follow-up instead of stopping at one answer.
 	measure 'Multi-turn sessions' = CALCULATE ( [Sessions], Sessions[IsMultiTurn] = TRUE () )
 		formatString: #,0
 		lineageTag: 988d62ba-956e-5db1-b778-d4e69fd9e416
