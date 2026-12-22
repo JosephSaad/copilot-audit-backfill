@@ -307,7 +307,7 @@ GROUP BY {bucketSql};", Keys());
             }
             long At(DateTime b, Func<(DateTime Bucket, long Interactions, long Sessions, int Days), long> f) => trend.Where(x => x.Bucket == b).Sum(f);
             var windows = string.Join(" · ", ReportContext.DayChoices.Select(n =>
-                $"<a href=\"{E(Ctx.Url(Request.Path, days: n, extra: "upn=" + Uri.EscapeDataString(who.UserPrincipalName)))}\"{(n == Ctx.Choice && own is null ? " class=\"on\"" : "")}>{E(ReportContext.ChoiceLabel(n))}</a>"));
+                $"<a href=\"{E(Ctx.Url(Request.Path, days: n, extra: "upn=" + Uri.EscapeDataString(who.UserPrincipalName) + ForQuery))}\"{(n == Ctx.Choice && own is null ? " class=\"on\"" : "")}>{E(ReportContext.ChoiceLabel(n))}</a>"));
             var ownNote = covered is null ? "" : OwnDates is (null, null)
                 ? "<p class=\"sub\">Showing all the data, every record to the latest loaded, as the list you came from did. Choose a period to leave it.</p>"
                 : $"<p class=\"sub\">Showing your own dates, {E(covered)}, in place of the period, as the list you came from did. Choose a period to leave them.</p>";

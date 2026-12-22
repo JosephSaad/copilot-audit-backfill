@@ -89,7 +89,9 @@ public class AgentOnboardingAccessTests
     public void A_page_of_a_section_not_granted_is_refused_by_the_page_itself()
     {
         var page = Source("dashboard", "CopilotInsights", "Pages", "InsightsPage.cs");
-        Assert.Contains("else if (!Nav.SectionOpen(Request.Path, Viewer, HiddenReports) && Nav.SectionOf(Request.Path) is { Key: not null } g)", page);
+        Assert.Contains("if (!shared && !Nav.SectionOpen(Request.Path, Viewer, HiddenReports) && Nav.SectionOf(Request.Path) is { Key: not null } g)", page);
+        /* Only a view of a leader's organization, checked on this request, passes it, on the three pages a view opens. */
+        Assert.Contains("Denied = ViewingFor is not null ? Refusal(true) :", page);
         Assert.Contains("Viewer = signedIn.ForSection(Nav.SectionFor(Request.Path, signedIn)?.Key);", page);
         /* The three pages say which section they are in, so the page's header and color follow it. */
         Assert.Contains("public override string Persona => \"Agent onboarding\";", Source("dashboard", "CopilotInsights", "Pages", "Agents", "Tracker.cs"));

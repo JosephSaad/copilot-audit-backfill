@@ -118,17 +118,17 @@ public class Release3919SeatPersonTests
         foreach (var who in new[] { SeatAdmin(7), CentralRole(), new WebPrincipal() })
             Assert.Equal(SeatPersonModel.PrivacyClosed, Refused(Page(who, privacy: true)));
         /* The same words as every page that names people. */
-        Assert.Contains($"Denied = \"{SeatPersonModel.PrivacyClosed}\";", Source("Pages", "InsightsPage.cs"));
+        Assert.Contains($"return \"{SeatPersonModel.PrivacyClosed}\";", Source("Pages", "InsightsPage.cs"));
     }
 
     [Fact]
     public void The_pages_own_rule_is_checked_with_the_others_on_the_page_its_download_and_its_email()
     {
         var page = Source("Pages", "InsightsPage.cs");
-        Assert.Contains("else if (await RefusalAsync() is { } own) Denied = own;", page);
+        Assert.Contains("if (Denied is null && await RefusalAsync() is { } own) Denied = own;", page);
         Assert.Contains("protected virtual Task<string?> RefusalAsync() => Task.FromResult<string?>(null);", page);
         /* After the role check and before anything is built: the download and the email go through PrepareAsync too. */
-        Assert.True(page.IndexOf("else if (await RefusalAsync()", StringComparison.Ordinal) > page.IndexOf("else if (RequiredRole is not null && !Viewer.Has(RequiredRole))", StringComparison.Ordinal));
+        Assert.True(page.IndexOf("if (Denied is null && await RefusalAsync()", StringComparison.Ordinal) > page.IndexOf("Denied = ViewingFor is not null ? Refusal(true)", StringComparison.Ordinal));
         Assert.Contains("if (!await PrepareAsync()) return Page();\n        await BuildAsync();", page);
     }
 

@@ -446,8 +446,8 @@ public sealed partial class AccessModel(PageServices s) : AdminPage(s)
 
     public const string Address = "/admin/access", ProfilesAddress = "/admin/profiles";
 
-    /// <summary>The page's parts: who holds what, the profiles, the rules that apply to everyone, and one person's access worked out.</summary>
-    public static readonly IReadOnlyList<PageTab> Parts = [new("people", "People and groups"), new("profiles", "Profiles"), new("rules", "Rules"), new("check", "Check access")];
+    /// <summary>The page's parts: who holds what, the profiles, the rules that apply to everyone, one person's access worked out, and the views of leaders' organizations given to others.</summary>
+    public static readonly IReadOnlyList<PageTab> Parts = [new("people", "People and groups"), new("profiles", "Profiles"), new("rules", "Rules"), new("check", "Check access"), new("views", "Organization views")];
 
     /// <summary>The Admin page a part needs: Profiles its own, as when it was a page; the others Access.</summary>
     public static string RightOf(string tab) => tab == "profiles" ? ProfilesAddress : Address;
@@ -514,6 +514,7 @@ public sealed partial class AccessModel(PageServices s) : AdminPage(s)
         if (On("profiles")) await BuildProfilesAsync();
         if (On("rules")) await BuildRulesAsync();
         if (On("check")) await BuildCheckAsync();
+        if (On("views")) await BuildViewsAsync();
     }
 
     /* ---- Rules: what applies to everyone ---- */

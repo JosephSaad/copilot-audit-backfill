@@ -236,7 +236,8 @@ public class Release320Tests
         /* To the person's own address only. */
         Assert.Contains("MailConfig.Recipients(address)", sender);
         var page = Repo("dashboard", "CopilotInsights", "Pages", "InsightsPage.cs");
-        Assert.Contains("await S.Audit.WriteAsync(Viewer, \"Email\", Request.Path, Ctx.ScopeLabel", page);
+        Assert.Contains("await S.Audit.WriteAsync(Viewer, \"Email\", Request.Path, AuditScope", page);
+        Assert.Contains("protected string AuditScope => ViewingFor is { } g ? Delegation.AuditScope(g) : Ctx.ScopeLabel;", page);
         /* A send now is kept apart from the request that asked for it. */
         Assert.Contains("ExecutionContext.SuppressFlow()", sender);
     }

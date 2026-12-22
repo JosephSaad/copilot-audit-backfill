@@ -98,6 +98,13 @@ public static partial class FieldTips
         ["/admin/access|approver"] = "Who approves a request for it, as people asking are told: a person or a group (optional). The approval itself is set in the access package.",
         ["/admin/access|maxDays"] = "How long access lasts once granted, as the access package sets it, in days (optional). Shown beside the request link.",
         ["/admin/access|requestUrl"] = "Where people ask for the profile: its Entra access package's My Access link, https:// only (optional). Shown to anyone refused a page it opens.",
+        /* Views of a leader's organization: shared by the leader on My people's usage, or by an administrator in Admin › Access. */
+        ["/leadership/my-people|person"] = "One of the people who report to you, at any depth: their name or sign-in (UPN). They see your organization on My people's usage, My people's agents and Person details, as you see it there, and nothing else of yours.",
+        ["/leadership/my-people|days"] = "How long the view lasts from today, at most 90 days. It stops working at its end; renew it before then to keep it.",
+        ["/admin/access|leader"] = "The leader whose organization is shown: their name or sign-in (UPN). Anyone with people reporting to them in the directory.",
+        ["/admin/access|person"] = "Who may see it: anyone in the directory, inside the leader's organization or not. They see it on My people's usage, My people's agents and Person details only, as the leader sees it there.",
+        ["/admin/access|days"] = "How long the view lasts from today, at most 90 days. It stops working at its end; renew it before then to keep it.",
+        ["/admin/access|reason"] = "Why this person needs to see the leader's organization (required, up to 400 characters). The leader sees it beside the view, and it is kept in the audit log.",
         /* Admin › Alerts and digests. */
         ["/admin/notifications|name"] = "A name for the digest, shown in its subject line.",
         ["recipients"] = "Email addresses, separated by commas or semicolons.",

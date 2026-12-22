@@ -1175,6 +1175,7 @@ GRANT INSERT, UPDATE, DELETE ON dash.EventMarker TO CopilotInsightsApp;
 GRANT INSERT, UPDATE, DELETE ON dash.Extract TO CopilotInsightsApp;
 GRANT INSERT, UPDATE, DELETE ON dash.QueryCacheShared TO CopilotInsightsApp;   -- the web servers' shared report cache
 GRANT INSERT, UPDATE, DELETE ON dash.WebNode TO CopilotInsightsApp;            -- each web server reports its version
+IF OBJECT_ID(N'dash.OrgDelegation', N'U') IS NOT NULL GRANT INSERT, UPDATE ON dash.OrgDelegation TO CopilotInsightsApp;   -- a view of a leader's organization given, renewed or ended; never deleted
 GRANT UPDATE ON dash.CacheGeneration TO CopilotInsightsApp;                      -- a change counted for every web server
 GRANT INSERT ON dash.AuditLog TO CopilotInsightsApp;
 GRANT INSERT ON dash.NotificationLog TO CopilotInsightsApp;

@@ -1455,6 +1455,36 @@ IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'SubscriptionWaitUntil')
     INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
     VALUES (N'SubscriptionWaitUntil', N'12:00', N'When the night''s refresh has not ended by a subscription''s time, it waits for it until this time (HH:mm), then goes with a note giving the newest data''s date.', N'install');
 
+/* ---- Views of a leader's organization ---------------------------------------------------------------------------------
+   A leader lets one of their own people see their organization on Leadership's My people's usage, My people's agents and
+   Person details, as they see it there (GivenAs Leader); an administrator gives the same view of any leader's organization
+   to anyone, with a reason (GivenAs Admin). Pages only: never by email, never the leader's other sections, never passed on.
+   Every view ends at most 90 days after it is given or last renewed (EndsUtc); ending one early sets EndedUtc. Rows are
+   never deleted: the table is the history, and every grant, renewal, end and page viewed is in dash.AuditLog too.
+     LeaderSignIn  the account the leader gave it from, so a grant made to that account counts for the leader, as a
+                   report subscription keeps its SignInName (null for an administrator's view). */
+IF OBJECT_ID(N'dash.OrgDelegation', N'U') IS NULL
+    CREATE TABLE dash.OrgDelegation
+    (
+        DelegationId  INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_DashOrgDelegation PRIMARY KEY,
+        LeaderUpn     NVARCHAR(256)   NOT NULL,   -- whose organization is shown
+        DelegateUpn   NVARCHAR(256)   NOT NULL,   -- who may see it
+        GivenByUpn    NVARCHAR(256)   NOT NULL,   -- who gave it: the leader, or the administrator
+        GivenAs       VARCHAR(10)     NOT NULL CONSTRAINT CK_DashOrgDelegation_GivenAs CHECK (GivenAs IN ('Leader', 'Admin')),
+        LeaderSignIn  NVARCHAR(256)   NULL,
+        Reason        NVARCHAR(400)   NULL,       -- an administrator's reason (required for Admin)
+        GivenUtc      DATETIME2(0)    NOT NULL CONSTRAINT DF_DashOrgDelegation_Given DEFAULT (SYSUTCDATETIME()),
+        EndsUtc       DATETIME2(0)    NOT NULL,
+        RenewedUtc    DATETIME2(0)    NULL,
+        RenewedByUpn  NVARCHAR(256)   NULL,
+        EndedUtc      DATETIME2(0)    NULL,
+        EndedByUpn    NVARCHAR(256)   NULL,
+        CONSTRAINT CK_DashOrgDelegation_Ends CHECK (EndsUtc > GivenUtc AND EndsUtc <= DATEADD(DAY, 90, ISNULL(RenewedUtc, GivenUtc))),
+        CONSTRAINT CK_DashOrgDelegation_Reason CHECK (GivenAs <> 'Admin' OR (Reason IS NOT NULL AND LEN(Reason) > 0)),
+        INDEX IX_DashOrgDelegation_Delegate NONCLUSTERED (DelegateUpn, LeaderUpn) INCLUDE (GivenAs, EndsUtc, EndedUtc),
+        INDEX IX_DashOrgDelegation_Leader NONCLUSTERED (LeaderUpn) INCLUDE (DelegateUpn, GivenAs, EndsUtc, EndedUtc)
+    );
+
 /*
     Copilot Studio personal (developer) environments: who has one, from the list the platform team keeps (a SharePoint
     list: a sign-in per row, the request's status, the environment's ID). Read each night by

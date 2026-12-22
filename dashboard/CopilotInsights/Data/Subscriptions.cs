@@ -166,8 +166,9 @@ public static class Subscriptions
         return q.Length == 0 ? null : q.Length > 1000 ? q[..q.LastIndexOf('&', 1000)] : q;
     }
 
-    /* Dates of the person's own choosing (a manager's own people, from and to) are not kept: an email on a schedule covers its period, which moves. */
-    static readonly HashSet<string> Skipped = new(["d", "handler", "p", "tenant", "sort", "dir", "add", "id", "q", "home", "from", "to"], StringComparer.OrdinalIgnoreCase);
+    /* Dates of the person's own choosing (a manager's own people, from and to) are not kept: an email on a schedule covers its period, which moves.
+       Nor a leader's organization shared with them (for): a shared view is for the pages only, and the save refuses one. */
+    static readonly HashSet<string> Skipped = new(["d", "handler", "p", "tenant", "sort", "dir", "add", "id", "q", "home", "from", "to", "for"], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The report's address as sent: its path, the period and the kept filters.</summary>
     public static string Address(string path, int days, string? query) =>
