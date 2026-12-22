@@ -146,14 +146,14 @@ public class GlossaryTests
         Assert.Contains("var pterm = Glossary.For(p.Term, p.Title);", report);
         var page = Repo("dashboard", "CopilotInsights", "Pages", "InsightsPage.cs");
         Assert.Contains("var term = Glossary.For(Terms is { } terms && terms.TryGetValue(Headers[i], out var key) ? key : null, Headers[i]);", page);
-        Assert.Contains("string? Term = null);", page);
+        Assert.Contains("string? Term = null, string? Metric = null);", page);
         var tip = Repo("dashboard", "CopilotInsights", "Infrastructure", "InfoTip.cs");
         Assert.Contains("data-term=", tip);
         var layout = Repo("dashboard", "CopilotInsights", "Pages", "Shared", "_Layout.cshtml");
         Assert.Contains("<aside id=\"terms\"", layout);
         Assert.Contains("href=\"/glossary\"", layout);
         var js = Repo("dashboard", "CopilotInsights", "wwwroot", "site.js");
-        Assert.Contains("document.querySelectorAll('main [data-term]')", js);
+        Assert.Contains("keysOf('data-term')", js);
         Assert.Contains("open.textContent = 'Terms on this page';", js);
         var targets = Repo("dashboard", "CopilotInsights", "Directory.Build.targets");
         Assert.Contains("LogicalName=\"Glossary.json\"", targets);

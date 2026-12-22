@@ -3005,7 +3005,7 @@
       "short": "In Copilot Seat Management: a Copilot license held by a person, counted at the daily read against a line of business.",
       "more": "Seat Management keeps its own counts, read each morning; the license pages count licensed people on the period's last day.",
       "examples": [
-        "Dana holds a Copilot license and is in the Retail tracking group: one Retail seat."
+        "Dana holds a Copilot license and is in the Marketing tracking group: one Marketing seat."
       ],
       "words": [
         "Seat",
@@ -3028,7 +3028,7 @@
       "short": "In Copilot Seat Management: a funding owner and its tracking group, charged for the seats its members hold. Holders in no group are No LOB.",
       "more": "Only Seat Management uses this word.",
       "examples": [
-        "Retail Banking funds the seats of everyone in its tracking group."
+        "Marketing funds the seats of everyone in its tracking group."
       ],
       "words": [
         "Line of business",
@@ -3053,7 +3053,7 @@
       "short": "The person or budget that pays for a line of business's seats.",
       "more": "Each line of business has one funding owner and one or more tracking groups.",
       "examples": [
-        "The head of Retail is the funding owner of Retail Banking."
+        "The head of Marketing is the funding owner of Marketing."
       ],
       "words": [
         "Funding owner",
@@ -3073,7 +3073,7 @@
       "short": "A directory group whose members' seats are charged to a line of business.",
       "more": "Someone in two tracking groups is a duplicate to review.",
       "examples": [
-        "SG-Copilot-Retail lists the people whose seats Retail Banking pays for."
+        "Copilot-Seats-Marketing lists the people whose seats Marketing pays for."
       ],
       "words": [
         "Tracking group",
@@ -4133,7 +4133,7 @@
       "short": "The grouping the AI gateway stamps on model calls, matched to an L2 and L3 executive.",
       "more": "Not a unit of the org chart, and not a line of business.",
       "examples": [
-        "Calls stamped retail are routed to the Retail executives' business unit."
+        "Calls stamped marketing are routed to the marketing executives' business unit."
       ],
       "words": [
         "Business unit",
@@ -4233,7 +4233,7 @@
       "short": "The team an AI app's resource belongs to on the resource map, guessed from its name until an administrator sets it.",
       "more": "Not a line of business.",
       "examples": [
-        "retail-prod-aif-0147 is guessed to belong to Retail."
+        "mkt-prod-ai-01 is guessed to belong to Marketing."
       ],
       "words": [
         "Owning team"
