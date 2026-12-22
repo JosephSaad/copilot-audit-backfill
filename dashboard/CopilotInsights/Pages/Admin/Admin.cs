@@ -1680,7 +1680,7 @@ WHERE (@days = 0 OR a.AtUtc >= DATEADD(DAY, -@days, SYSUTCDATETIME())) AND (@kin
         {
             var c = counts.FirstOrDefault(x => x.Kind == kn);
             Kpis.Add(new(KindName(kn, many: true), Num(c.N), c.N == 0 ? "none in this period" : $"by {Count(c.People, "person", "people")}",
-                kn == "Denied" && c.N > 0 ? "crit" : null));
+                kn == "Denied" && c.N > 0 ? "crit" : null, Metric: "dashboard-activity"));
         }
         var t = new Table
         {
