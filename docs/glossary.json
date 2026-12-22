@@ -23,7 +23,7 @@
     {
       "key": "cost",
       "name": "Cost and savings",
-      "what": "What licenses cost, and what taking back unused ones saves."
+      "what": "What licenses and AI services cost, and what acting on the findings saves."
     },
     {
       "key": "agents",
@@ -32,8 +32,8 @@
     },
     {
       "key": "seats",
-      "name": "Seat Management",
-      "what": "Seats reserved and held for each line of business, and the weekly certification."
+      "name": "Reservations and Seat Management",
+      "what": "Licenses reserved for each group, the seats Seat Management tracks, and what each group is charged."
     },
     {
       "key": "security",
@@ -44,49 +44,59 @@
       "key": "platforms",
       "name": "Other AI tools",
       "what": "GitHub Copilot, Azure AI Foundry and other AI tools beside Microsoft 365 Copilot."
+    },
+    {
+      "key": "data",
+      "name": "Data and settings",
+      "what": "Where the figures come from, how fresh they are, and the settings behind them."
     }
   ],
   "terms": [
-    {
-      "key": "period",
-      "name": "Period",
-      "section": "time",
-      "short": "The days a page covers, such as the last 30 days. Every figure on the page uses the same days.",
-      "more": "A period counts whole days only, in the reporting time zone, and ends on the last day that has complete data, which is usually two days ago because Microsoft's audit records arrive late. You choose the period at the top of a report.",
-      "examples": [
-        "On 22 December, \"Last 30 days\" covers 21 November to 20 December: the last 30 complete days."
-      ],
-      "words": [
-        "Period"
-      ],
-      "alsoCalled": [
-        "date range",
-        "timeframe"
-      ],
-      "notSameAs": [],
-      "status": "agreed"
-    },
     {
       "key": "interaction",
       "name": "Interaction",
       "section": "usage",
       "short": "One question or request to Copilot and its answer. It is the basic unit every usage figure counts.",
-      "more": "Microsoft records each prompt a person sends to Copilot, in any app, in its audit log; each record is one interaction. Asking a follow-up question in the same chat is a second interaction.",
+      "more": "Microsoft records each prompt a person sends to Copilot, in any app or agent, in its audit log; each record is one interaction. Interactions by accounts since disabled stay in the totals.",
       "examples": [
         "Dana asks Copilot in Teams to summarize a meeting, then asks it to draft a reply: 2 interactions."
       ],
       "words": [
         "Interactions",
         "Interaction count",
-        "Copilot interactions"
+        "Copilot interactions",
+        "Interactions in the period"
       ],
       "alsoCalled": [
-        "prompt",
+        "actions taken",
+        "number of actions taken",
         "query",
         "event"
       ],
       "notSameAs": [
-        "session"
+        "session",
+        "prompt",
+        "call"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "prompt",
+      "name": "Prompt",
+      "section": "usage",
+      "short": "What a person types or says to Copilot in one turn. Each interaction holds one prompt and Copilot's answer.",
+      "more": "Reports count interactions, not prompts; the Power BI model's prompt count is kept for analysts.",
+      "examples": [
+        "Dana types \"Summarize this thread\": one prompt, and with Copilot's reply, one interaction."
+      ],
+      "words": [
+        "Prompts"
+      ],
+      "alsoCalled": [
+        "question"
+      ],
+      "notSameAs": [
+        "interaction"
       ],
       "status": "agreed"
     },
@@ -94,22 +104,24 @@
       "key": "session",
       "name": "Session",
       "section": "usage",
-      "short": "One sitting with Copilot: a person's interactions with less than an hour between them, on the same day.",
-      "more": "A new session starts when a person comes back to Copilot after an hour or more, or on a new day. Sessions show how often people return to Copilot; interactions show how much they ask once there.",
+      "short": "One sitting with Copilot: a person's interactions with less than an hour between them, on the same day, in any app.",
+      "more": "A new session starts after a gap of an hour or more, or on a new day. A training session is something else.",
       "examples": [
         "Dana asks Copilot 3 things between 9:00 and 9:20, then 1 more at 14:00: 2 sessions and 4 interactions."
       ],
       "words": [
-        "Sessions"
+        "Sessions",
+        "Copilot sessions"
       ],
       "alsoCalled": [
         "conversation",
-        "chat",
-        "visit"
+        "visit",
+        "chat"
       ],
       "notSameAs": [
         "interaction",
-        "multi-turn-session"
+        "multi-turn-session",
+        "training-session"
       ],
       "status": "agreed"
     },
@@ -117,20 +129,77 @@
       "key": "multi-turn-session",
       "name": "Multi-turn session",
       "section": "usage",
-      "short": "A session with more than one interaction: the person asked a follow-up instead of stopping at one answer.",
-      "more": "Follow-ups are a sign that people work with Copilot rather than try it once, so a higher share of multi-turn sessions usually means deeper use.",
+      "short": "A session with more than one prompt: the person asked a follow-up instead of stopping at one answer.",
+      "more": "Follow-ups are a sign that people work with Copilot rather than try it once, so a higher share usually means deeper use.",
       "examples": [
         "Dana asks for a summary, then asks Copilot to shorten it: one multi-turn session."
       ],
       "words": [
         "Multi-turn sessions",
-        "Sessions of several turns"
+        "Sessions with a follow-up",
+        "Share of sessions with a follow-up"
       ],
       "alsoCalled": [
-        "conversation"
+        "conversation",
+        "Conversations, not one-off questions"
       ],
       "notSameAs": [
+        "session",
+        "one-prompt-session"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "one-prompt-session",
+      "name": "One-prompt session",
+      "section": "usage",
+      "short": "A session with a single prompt: the person asked once and left.",
+      "more": "The opposite of a multi-turn session. Many one-prompt sessions often mean people use Copilot like a search box.",
+      "examples": [
+        "Sam asks Copilot for a meeting time and closes it: one one-prompt session."
+      ],
+      "words": [
+        "One-prompt sessions"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "multi-turn-session"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "prompts-per-session",
+      "name": "Prompts per session",
+      "section": "usage",
+      "short": "The average number of prompts in a session.",
+      "more": "Higher means longer back-and-forth with Copilot. It is an average, so a few long sessions can raise it.",
+      "examples": [
+        "Dana has 2 sessions, one of 1 prompt and one of 5: 3 prompts per session."
+      ],
+      "words": [
+        "Prompts per session"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
         "session"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "followed-up",
+      "name": "People who followed up",
+      "section": "usage",
+      "short": "People who had at least one multi-turn session in the period: they asked Copilot a follow-up at least once.",
+      "more": "A share of the people who used Copilot in the period.",
+      "examples": [
+        "Of 10 people who used Copilot, 6 asked a follow-up at least once: 60% followed up."
+      ],
+      "words": [
+        "People who followed up"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "multi-turn-session"
       ],
       "status": "agreed"
     },
@@ -147,61 +216,81 @@
         "Active users",
         "People active",
         "Active people",
-        "Users active"
+        "Users active",
+        "People using Copilot",
+        "Used Copilot",
+        "People who used it"
       ],
       "alsoCalled": [
         "engaged user",
-        "user"
+        "Active",
+        "Share active of people"
       ],
       "notSameAs": [
         "adoption",
-        "licensed"
+        "licensed",
+        "share-active"
       ],
       "status": "agreed"
     },
     {
-      "key": "licensed",
-      "name": "Licensed",
-      "section": "licenses",
-      "short": "Holds a Microsoft 365 Copilot license on the last day of the period, as Microsoft's license records show.",
-      "more": "A license given on the last day counts; one taken away before it does not. Copilot included in a suite license counts as licensed too. Only accounts enabled in the directory are counted.",
+      "key": "share-active",
+      "name": "Share active",
+      "section": "usage",
+      "short": "Of the people in a group, the share who used Copilot at least once in the period.",
+      "more": "On Usage by license the group is the holders of one license; in targets it is everyone in the part of the organization.",
       "examples": [
-        "Dana's license was assigned on 15 December: for the last 30 days ending 20 December, Dana is licensed."
+        "40 people in Finance, 30 of them used Copilot: share active 75%."
       ],
       "words": [
-        "Licensed",
-        "Licensed people",
-        "Licensed users",
-        "License holders",
-        "Licensed today"
+        "Share active",
+        "Share of people active"
       ],
-      "alsoCalled": [
-        "seat holder",
-        "assigned"
-      ],
+      "alsoCalled": [],
       "notSameAs": [
-        "seat",
+        "adoption",
         "active-user"
       ],
       "status": "agreed"
     },
     {
-      "key": "adoption",
-      "name": "Adoption",
-      "section": "licenses",
-      "short": "Of the people who hold a Copilot license, the share who used Copilot at least once in the period.",
-      "more": "It answers whether the licenses bought are being used. People without a license are left out of both sides of the share.",
+      "key": "inactive-person",
+      "name": "Inactive person",
+      "section": "usage",
+      "short": "A person counted in a group who had no Copilot interaction at all in the period.",
+      "more": "On Usage by license this means a license holder who did not use Copilot. It is not the same as an unused license, which looks back 28 days.",
       "examples": [
-        "200 people hold a license and 150 of them used Copilot in the last 30 days: adoption is 75%."
+        "Sam holds a license and did not use Copilot in the last 30 days: Sam is inactive."
       ],
       "words": [
-        "Adoption",
-        "Adoption rate",
-        "License adoption"
+        "Inactive people",
+        "Share inactive"
       ],
       "alsoCalled": [
-        "utilization",
-        "uptake"
+        "idle user"
+      ],
+      "notSameAs": [
+        "unused-license",
+        "active-user"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "active-day",
+      "name": "Active day",
+      "section": "usage",
+      "short": "A day on which a person had at least one Copilot interaction.",
+      "more": "Days are cut in the reporting time zone. Many rules count active days: engagement levels, heavy users, the action lists.",
+      "examples": [
+        "Dana used Copilot on Monday and Thursday this week: 2 active days."
+      ],
+      "words": [
+        "Active days",
+        "Days active",
+        "Days used"
+      ],
+      "alsoCalled": [
+        "days of use"
       ],
       "notSameAs": [
         "active-user"
@@ -209,24 +298,240 @@
       "status": "agreed"
     },
     {
-      "key": "unused-license",
-      "name": "Unused license",
-      "section": "licenses",
-      "short": "A Copilot license whose holder has not used Copilot for 28 days or more, and has held it at least that long.",
-      "more": "The number of days is a setting (Admin, unused after), 28 unless changed. A license given recently is not unused yet, however little it is used. These licenses are the candidates to take back.",
+      "key": "weeks-active",
+      "name": "Weeks active",
+      "section": "usage",
+      "short": "Whole Saturday-to-Friday weeks in which a person had at least one active day.",
+      "more": "Days outside a whole week are not counted, so a short range may show none.",
       "examples": [
-        "Dana has held a license since June and last used Copilot on 10 November: on 20 December the license is unused."
+        "Over 4 whole weeks, Dana used Copilot in 3 of them: 3 weeks active."
       ],
       "words": [
-        "Unused licenses"
+        "Weeks active"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "active-day"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "premium-use",
+      "name": "Premium use",
+      "section": "usage",
+      "short": "Copilot use that needs a Copilot license: Copilot in Word, Excel, PowerPoint, Outlook or Teams, Copilot Chat at work, or work files read.",
+      "more": "Copilot Chat on the web and agents need no license, so they are not Premium use. The revoke and train lists are built on it.",
+      "examples": [
+        "Dana asks Copilot in Word to rewrite a page: Premium use. Asking Copilot Chat on the web about the weather is not."
+      ],
+      "words": [
+        "Premium use",
+        "Premium interactions",
+        "Days with Premium use"
       ],
       "alsoCalled": [
-        "idle license",
-        "inactive license",
-        "wasted license"
+        "licensed use",
+        "paid use"
       ],
       "notSameAs": [
+        "free-use",
+        "copilot-license"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "premium-user",
+      "name": "Premium user",
+      "section": "usage",
+      "short": "A person who used at least one feature that needs a Copilot license in the period.",
+      "more": "Every Premium user holds a license; not every license holder is a Premium user.",
+      "examples": [
+        "Sam holds a license but only used Copilot Chat on the web: Sam is not a Premium user."
+      ],
+      "words": [
+        "Premium users"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "premium-use",
         "licensed"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "free-use",
+      "name": "Free use",
+      "section": "usage",
+      "short": "Copilot use that needs no Copilot license: Copilot Chat on the web, agents, and any use by someone without a license.",
+      "more": "Agents may still cost Copilot Credits even when the use is free of a license.",
+      "examples": [
+        "Priya, who holds no license, asks Copilot Chat to draft an email: free use."
+      ],
+      "words": [
+        "Free use",
+        "Free interactions"
+      ],
+      "alsoCalled": [
+        "free tier",
+        "Starter"
+      ],
+      "notSameAs": [
+        "premium-use"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "copilot-chat",
+      "name": "Copilot Chat",
+      "section": "usage",
+      "short": "Microsoft's Copilot chat app, in Microsoft 365 and on the web. On the web it needs no license; at work, with files, it does.",
+      "more": "Copilot Chat is an app. The weekly email's split of use with and without a license is a different thing.",
+      "examples": [
+        "Priya opens Copilot Chat in the browser and asks a question: an interaction in Copilot Chat."
+      ],
+      "words": [
+        "Copilot Chat",
+        "Copilot Chat interactions",
+        "In Copilot Chat"
+      ],
+      "alsoCalled": [
+        "Chat"
+      ],
+      "notSameAs": [
+        "use-without-a-license",
+        "app"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "microsoft-365-copilot",
+      "name": "Microsoft 365 Copilot",
+      "section": "usage",
+      "short": "Copilot inside Microsoft 365 apps such as Word, Excel, Outlook and Teams, which comes with a Copilot license.",
+      "more": "The license is the Copilot license; this term is the product people use.",
+      "examples": [
+        "Dana uses Copilot in Outlook to summarize a thread: Microsoft 365 Copilot."
+      ],
+      "words": [
+        "Microsoft 365 Copilot"
+      ],
+      "alsoCalled": [
+        "M365 Copilot"
+      ],
+      "notSameAs": [
+        "copilot-license",
+        "copilot-chat"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "app",
+      "name": "App",
+      "section": "usage",
+      "short": "The Microsoft 365 app a person used Copilot in, such as Teams, Outlook, Word or Copilot Chat.",
+      "more": "Not the same as an AI app beyond Copilot, which is another company tool that calls an AI model.",
+      "examples": [
+        "Dana used Copilot in Teams and Word this week: 2 apps."
+      ],
+      "words": [
+        "App",
+        "Apps in use"
+      ],
+      "alsoCalled": [
+        "workload"
+      ],
+      "notSameAs": [
+        "ai-app"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "engagement-level",
+      "name": "Engagement level",
+      "section": "usage",
+      "short": "People grouped by how many working days of the period they used Copilot: Power, Regular, Occasional, One-off, or No use in the period.",
+      "more": "Power: half or more of the working days (3 or more). Regular: a fifth or more (2 or more). Occasional: 2 days or more. One-off: 1 day. Counted among enabled people licensed or active in the period.",
+      "examples": [
+        "In a period with 20 working days, Dana used Copilot on 12: Dana is a Power user."
+      ],
+      "words": [
+        "Engagement level",
+        "Engagement segments",
+        "Segment",
+        "Regular user",
+        "Regular users",
+        "Regular",
+        "Occasional user",
+        "Occasional users",
+        "Occasional",
+        "One-off user",
+        "One-off users",
+        "One-off"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "heavy-user"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "power-user",
+      "name": "Power user",
+      "section": "usage",
+      "short": "Used Copilot on at least half of the period's working days, and on 3 days or more.",
+      "more": "Power is an engagement level of the chosen period. Heavy user is a different rule over the last 30 days.",
+      "examples": [
+        "20 working days, Dana used Copilot on 11: a Power user."
+      ],
+      "words": [
+        "Power users"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "heavy-user",
+        "engagement-level"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "no-use-in-period",
+      "name": "No use in the period",
+      "section": "usage",
+      "short": "A license holder who did not use Copilot at all in the period.",
+      "more": "An engagement level. Not the same as Not started (never used since the license began) or an unused license (28 days).",
+      "examples": [
+        "Sam has held a license for a year but did not use Copilot in the last 30 days: no use in the period."
+      ],
+      "words": [
+        "No use in the period",
+        "Licensed people with no use in the period"
+      ],
+      "alsoCalled": [
+        "Not started (engagement level)",
+        "Licensed users not using Copilot"
+      ],
+      "notSameAs": [
+        "not-started",
+        "unused-license"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "need-a-nudge",
+      "name": "Need a nudge",
+      "section": "usage",
+      "short": "People who hold a license or used Copilot in the period but used it on one day or none: the One-off users and those with no use.",
+      "more": "A list for managers and champions to follow up, not a license decision.",
+      "examples": [
+        "Sam used Copilot once this month and Priya, licensed, not at all: both need a nudge."
+      ],
+      "words": [
+        "Need a nudge"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "engagement-level",
+        "no-use-in-period"
       ],
       "status": "agreed"
     },
@@ -234,8 +539,8 @@
       "key": "heavy-user",
       "name": "Heavy user",
       "section": "usage",
-      "short": "A person who used Copilot on 6 or more of the last 30 days.",
-      "more": "Heavy users are the people for whom Copilot is part of the working week. The number of days is a setting, 6 unless changed.",
+      "short": "A person who used Copilot on 6 or more of the last 30 days, whatever period the page shows. 6 unless an administrator changes it.",
+      "more": "Heavy users are the people for whom Copilot is part of the working week. Any Copilot use counts as a day.",
       "examples": [
         "Dana used Copilot on 8 different days in the last 30: Dana is a heavy user."
       ],
@@ -243,11 +548,2598 @@
         "Heavy users"
       ],
       "alsoCalled": [
-        "power user",
-        "champion"
+        "frequent user"
       ],
       "notSameAs": [
+        "power-user",
         "active-user"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "not-started",
+      "name": "Not started",
+      "section": "usage",
+      "short": "A person who has held a Copilot license for 14 days or more and has never used Copilot.",
+      "more": "Someone licensed more recently is not counted yet. Not the same as No use in the period, which asks only about the chosen days.",
+      "examples": [
+        "Sam was given a license on 1 November and has never used Copilot: on 20 December Sam has not started."
+      ],
+      "words": [
+        "Not started",
+        "Licensed, not started"
+      ],
+      "alsoCalled": [
+        "never used"
+      ],
+      "notSameAs": [
+        "no-use-in-period",
+        "not-used-yet"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "not-used-yet",
+      "name": "Not used yet",
+      "section": "usage",
+      "short": "A person whose Copilot license began in the period and who has not used Copilot since.",
+      "more": "Used on the New license holders page to welcome people in their first weeks.",
+      "examples": [
+        "Priya was licensed on 10 December and has not opened Copilot: not used yet."
+      ],
+      "words": [
+        "Not used yet"
+      ],
+      "alsoCalled": [
+        "Not started yet"
+      ],
+      "notSameAs": [
+        "not-started"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "have-started",
+      "name": "Have started",
+      "section": "usage",
+      "short": "License holders who have used Copilot at least once, at any time since they got the license.",
+      "more": "It looks at all time, not only the period.",
+      "examples": [
+        "Dana used Copilot once in March and not since: Dana has started."
+      ],
+      "words": [
+        "Have started",
+        "Have used it"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "not-started",
+        "adoption"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "first-use",
+      "name": "First use",
+      "section": "usage",
+      "short": "The first day a person, or anyone in a group, used Copilot or an agent.",
+      "more": "On lists with dates, it is the first day between the dates chosen.",
+      "examples": [
+        "Dana's license began on 1 December and she first used Copilot on 3 December: 2 days to first use."
+      ],
+      "words": [
+        "First use",
+        "First used",
+        "Median days to first use"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "last-use"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "last-use",
+      "name": "Last use",
+      "section": "usage",
+      "short": "The last day a person, or anyone in a group, used Copilot or an agent.",
+      "more": "Used to tell how long a license has gone unused.",
+      "examples": [
+        "Sam last used Copilot on 10 November."
+      ],
+      "words": [
+        "Last use",
+        "Last used",
+        "Days since last use"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "first-use"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "retention",
+      "name": "Retention",
+      "section": "usage",
+      "short": "Of the people who used Copilot in a week, the share who use it again in a later week.",
+      "more": "Shown one week, four weeks and eight weeks on. It tells a habit from a trial.",
+      "examples": [
+        "10 people used Copilot in the first week of November; 7 of them used it again the next week: 70% back the next week."
+      ],
+      "words": [
+        "Retention",
+        "Back the next week",
+        "Still there 4 weeks on",
+        "Still there 8 weeks on"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "repeat-use"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "repeat-use",
+      "name": "Came back",
+      "section": "usage",
+      "short": "The share of an app's or agent's people who used it on more than one day in the period.",
+      "more": "Shown for apps and agents. Retention is the weekly version for people.",
+      "examples": [
+        "5 people used an agent, 3 of them on two days or more: 60% came back."
+      ],
+      "words": [
+        "Came back",
+        "Most return visits"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "retention"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "time-saved",
+      "name": "Time saved (estimate)",
+      "section": "usage",
+      "short": "An estimate of working time Copilot saved: each interaction times the minutes one saves in its app, 6 unless an administrator sets other minutes.",
+      "more": "It is an estimate from published studies, not a measurement. Estimated value puts a price on it.",
+      "examples": [
+        "Dana has 50 interactions at 6 minutes each: 5 hours of time saved."
+      ],
+      "words": [
+        "Time saved (estimate)",
+        "Time saved"
+      ],
+      "alsoCalled": [
+        "hours saved",
+        "Hours saved (estimate)"
+      ],
+      "notSameAs": [
+        "estimated-value",
+        "saved"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "estimated-value",
+      "name": "Estimated value",
+      "section": "usage",
+      "short": "Time saved (estimate) times what an hour of work is worth, as an administrator sets it.",
+      "more": "A way to compare Copilot's benefit with its cost; no money is actually saved or earned.",
+      "examples": [
+        "100 hours saved at 65 USD an hour: an estimated value of 6,500 USD."
+      ],
+      "words": [
+        "Estimated value",
+        "Estimated value a month"
+      ],
+      "alsoCalled": [
+        "value",
+        "Return on the spend"
+      ],
+      "notSameAs": [
+        "time-saved",
+        "saved",
+        "return-on-license-cost"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "return-on-license-cost",
+      "name": "Return on license cost",
+      "section": "usage",
+      "short": "Estimated value divided by the License cost of the same period.",
+      "more": "Above 1 means the estimated value is more than the licenses cost.",
+      "examples": [
+        "Estimated value 6,000 USD, license cost 3,000 USD: a return of 2."
+      ],
+      "words": [
+        "Return on license cost"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "estimated-value",
+        "license-cost"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "use-case",
+      "name": "Use case",
+      "section": "usage",
+      "short": "What an interaction was for, such as writing, summarizing or searching, as the classification rules sort it.",
+      "more": "An administrator sets the rules (Admin, Classifications and events).",
+      "examples": [
+        "Dana asks Copilot to summarize a meeting: the use case Summarize."
+      ],
+      "words": [
+        "Use cases",
+        "Use cases seen"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "interaction"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "web-search",
+      "name": "Web search",
+      "section": "usage",
+      "short": "An interaction in which Copilot searched the public web to answer.",
+      "more": "Web search is normal use, not a threat; with sensitive content in hand it is worth a look.",
+      "examples": [
+        "Dana asks Copilot for today's exchange rate and it searches the web: one web search."
+      ],
+      "words": [
+        "Web search",
+        "Web searches"
+      ],
+      "alsoCalled": [
+        "Searched the web",
+        "Web-grounded interactions"
+      ],
+      "notSameAs": [
+        "web-search-with-labeled-content"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "drop-or-spike",
+      "name": "Drop or spike in use",
+      "section": "usage",
+      "short": "A day when a department's Copilot use was far below (50% or more) or far above (200% or more) its usual level for that weekday.",
+      "more": "Usual is the average of the same weekday in the four weeks before. A drop often means an outage or a holiday.",
+      "examples": [
+        "Finance usually has 100 interactions on Mondays; this Monday it had 40: a drop."
+      ],
+      "words": [
+        "Drops in use",
+        "Spikes in use",
+        "Drops and spikes"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "fading-use"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "fading-use",
+      "name": "Fading use",
+      "section": "usage",
+      "short": "A license holder whose days of Copilot use fell by half or more against the period before.",
+      "more": "A warning before a license goes unused.",
+      "examples": [
+        "Sam used Copilot on 10 days last month and 4 this month: fading use."
+      ],
+      "words": [
+        "Fading use",
+        "People with fading use"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "unused-license",
+        "drop-or-spike"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "copilot-memory",
+      "name": "Copilot memory",
+      "section": "usage",
+      "short": "What Copilot saved about a person to use in later answers, such as a preference they asked it to remember.",
+      "more": "Shown as the share of interactions in which Copilot saved something to memory.",
+      "examples": [
+        "Dana tells Copilot to always answer in French: Copilot saves it to memory."
+      ],
+      "words": [
+        "Copilot memory",
+        "Updated Copilot memory"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "interaction"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "person-counted",
+      "name": "Person counted",
+      "section": "people",
+      "short": "Someone whose account is enabled in the directory today. People who left or were disabled are not counted, though their interactions stay in totals.",
+      "more": "The org chart, department and manager are also today's, applied to all past days. Lists of licenses to take back keep disabled accounts on purpose.",
+      "examples": [
+        "Sam left in November: Sam is not in December's people counts, but his October interactions stay in October's totals."
+      ],
+      "words": [
+        "People in the organization",
+        "People in the directory"
+      ],
+      "alsoCalled": [
+        "headcount"
+      ],
+      "notSameAs": [
+        "active-user",
+        "disabled-account"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "disabled-account",
+      "name": "Disabled account",
+      "section": "people",
+      "short": "An account switched off in the directory, usually because the person left. Its Copilot license may still be paid for.",
+      "more": "Disabled accounts are left out of people counts and kept on the lists of licenses to take back.",
+      "examples": [
+        "Sam's account was disabled on his last day: Sam's account is disabled."
+      ],
+      "words": [
+        "Disabled account",
+        "Account disabled",
+        "Disabled"
+      ],
+      "alsoCalled": [
+        "inactive account"
+      ],
+      "notSameAs": [
+        "license-on-disabled-account",
+        "person-counted"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "directory",
+      "name": "Directory",
+      "section": "people",
+      "short": "The organization's list of people and accounts (Active Directory and Entra), loaded every night.",
+      "more": "Departments, managers, offices and whether an account is enabled all come from it, as they are today.",
+      "examples": [
+        "Dana moves to Sales on Monday: from Tuesday the reports show her in Sales."
+      ],
+      "words": [
+        "Directory"
+      ],
+      "alsoCalled": [
+        "AD",
+        "address book"
+      ],
+      "notSameAs": [
+        "person-counted"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "directory-change",
+      "name": "Directory change",
+      "section": "people",
+      "short": "A difference the nightly comparison found for one person: joined, left, disabled, enabled again, or a new manager, department or job title.",
+      "more": "Figures count changes, not people: someone who changed manager twice counts twice.",
+      "examples": [
+        "Dana changed department and manager on the same day: 2 directory changes."
+      ],
+      "words": [
+        "Directory changes",
+        "Changed manager",
+        "Changed department",
+        "Changed job title",
+        "Enabled again",
+        "Enabled again"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "joined",
+        "left-directory"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "joined",
+      "name": "Joined",
+      "section": "people",
+      "short": "Someone seen in the directory for the first time, or back in it after having left.",
+      "more": "The first day kept is left out, since everyone was new on it.",
+      "examples": [
+        "Priya starts on 2 December: she joined on 2 December."
+      ],
+      "words": [
+        "Joined"
+      ],
+      "alsoCalled": [
+        "new hire"
+      ],
+      "notSameAs": [
+        "left-directory",
+        "new-license-holder"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "left-directory",
+      "name": "Left",
+      "section": "people",
+      "short": "Someone who was in the directory at the comparison before and is no longer in it.",
+      "more": "Usually a person who left the organization. Their license is listed until it is taken back.",
+      "examples": [
+        "Sam's account is removed on 5 December: Sam left on 5 December."
+      ],
+      "words": [
+        "Left",
+        "Left the directory"
+      ],
+      "alsoCalled": [
+        "leaver"
+      ],
+      "notSameAs": [
+        "joined",
+        "disabled-account"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "departure",
+      "name": "Departure",
+      "section": "people",
+      "short": "A license holder whose leave date in the HR records falls within the days ahead, so the license can be taken back on the last day.",
+      "more": "Past their date means the date has passed but the account and license are still active.",
+      "examples": [
+        "Sam's leave date is 31 December: on 20 December he is a departure in the next 30 days."
+      ],
+      "words": [
+        "Departures ahead",
+        "Departure",
+        "Past their date"
+      ],
+      "alsoCalled": [
+        "leaver"
+      ],
+      "notSameAs": [
+        "left-directory"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "department",
+      "name": "Department",
+      "section": "people",
+      "short": "The department a person belongs to, as the directory gives it today.",
+      "more": "Small departments are combined so no one can be singled out.",
+      "examples": [
+        "Dana's directory entry says Finance: her use counts for Finance."
+      ],
+      "words": [
+        "Department",
+        "Departments"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "division",
+        "unit"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "division",
+      "name": "Division",
+      "section": "people",
+      "short": "The division a person belongs to, as the directory gives it today: a larger grouping than a department.",
+      "more": "Used on Chargeback and in rankings when the directory fills it.",
+      "examples": [
+        "Finance and Treasury are both in the Corporate division."
+      ],
+      "words": [
+        "Division"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "department",
+        "unit"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "unit",
+      "name": "Unit",
+      "section": "people",
+      "short": "A part of the organization one level below its top leader, with everyone under that leader.",
+      "more": "Drawn from today's org chart. Not the same as a business unit, which is the AI gateway's grouping.",
+      "examples": [
+        "Everyone who reports, directly or not, to the head of Operations is in the Operations unit."
+      ],
+      "words": [
+        "Unit",
+        "Units"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "business-unit",
+        "department",
+        "team"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "team",
+      "name": "Team",
+      "section": "people",
+      "short": "A manager and everyone under them, direct or indirect, by today's org chart.",
+      "more": "Choose a team at the top of a report to see its figures; you see the teams your access allows.",
+      "examples": [
+        "Dana manages 3 people, one of whom manages 2 more: Dana's team is 6 people with Dana."
+      ],
+      "words": [
+        "Team",
+        "My people"
+      ],
+      "alsoCalled": [
+        "scope"
+      ],
+      "notSameAs": [
+        "whole-organization",
+        "unit"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "whole-organization",
+      "name": "Whole organization",
+      "section": "people",
+      "short": "Everyone in the directory, every team together.",
+      "more": "Some figures are always the whole organization's, whatever team is chosen, such as the license pool.",
+      "examples": [
+        "Choosing Whole organization shows every person, not one team."
+      ],
+      "words": [
+        "Whole organization"
+      ],
+      "alsoCalled": [
+        "tenant",
+        "company"
+      ],
+      "notSameAs": [
+        "team"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "manager",
+      "name": "Manager",
+      "section": "people",
+      "short": "A person's manager as the directory gives it today.",
+      "more": "Managers on reports are people with at least one direct report.",
+      "examples": [
+        "Dana's directory entry names Sam as her manager."
+      ],
+      "words": [
+        "Manager",
+        "Managers"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "team",
+        "individual-contributor"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "individual-contributor",
+      "name": "Individual contributor",
+      "section": "people",
+      "short": "A person with no one reporting to them in the directory.",
+      "more": "The opposite of a manager, for comparing how each group uses Copilot.",
+      "examples": [
+        "Priya has no direct reports: an individual contributor."
+      ],
+      "words": [
+        "Individual contributors"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "manager"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "job-family",
+      "name": "Job family",
+      "section": "people",
+      "short": "A group of related job titles, such as Engineering or Sales, set by rules an administrator writes.",
+      "more": "People whose title matches no rule are without a family.",
+      "examples": [
+        "Titles Accountant and Financial analyst both fall in the Finance job family."
+      ],
+      "words": [
+        "Job family",
+        "Job families",
+        "People without a family"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "department"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "country-office",
+      "name": "Country and office",
+      "section": "people",
+      "short": "Where a person works, from the country and office location in the directory.",
+      "more": "Groups with fewer than 10 people are combined.",
+      "examples": [
+        "Dana's directory entry says Canada, Toronto office."
+      ],
+      "words": [
+        "Country",
+        "Countries",
+        "Office"
+      ],
+      "alsoCalled": [
+        "region"
+      ],
+      "notSameAs": [
+        "department"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "employee-type",
+      "name": "Employee type",
+      "section": "people",
+      "short": "The kind of worker the directory records, such as employee or contractor.",
+      "more": "Some employee types can be marked as not a person, such as service accounts.",
+      "examples": [
+        "Sam is recorded as a contractor."
+      ],
+      "words": [
+        "Employee type"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "non-person-account"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "guest",
+      "name": "Guest",
+      "section": "people",
+      "short": "An account from another organization invited into yours, such as a partner or supplier.",
+      "more": "Guests can use Copilot and sometimes hold a license; their use is shown apart.",
+      "examples": [
+        "A supplier's consultant invited to a Teams channel is a guest."
+      ],
+      "words": [
+        "Guest",
+        "Guests",
+        "Guest accounts",
+        "Guests in Copilot's records"
+      ],
+      "alsoCalled": [
+        "external user"
+      ],
+      "notSameAs": [
+        "person-counted"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "non-person-account",
+      "name": "Non-person account",
+      "section": "people",
+      "short": "An account that is not one person, such as a service, shared, room or test account.",
+      "more": "A Copilot license on such an account is a policy breach unless an administrator confirms it is a person.",
+      "examples": [
+        "The account meeting-room-3 holds a Copilot license: a non-person account."
+      ],
+      "words": [
+        "Non-person account",
+        "Non-person accounts",
+        "Confirmed as people",
+        "Licenses on non-person accounts"
+      ],
+      "alsoCalled": [
+        "non-human account",
+        "service account",
+        "Policy breaches"
+      ],
+      "notSameAs": [
+        "guest"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "champion",
+      "name": "Champion",
+      "section": "people",
+      "short": "A person who uses Copilot a lot and is suggested to help colleagues in their department; up to 3 per department.",
+      "more": "A suggestion for managers, not a role in the directory.",
+      "examples": [
+        "Dana uses Copilot daily and her answers are deep: she is a champion candidate in Finance."
+      ],
+      "words": [
+        "Champion candidates",
+        "Champions"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "power-user",
+        "heavy-user"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "training-session",
+      "name": "Training session",
+      "section": "people",
+      "short": "A Copilot training class recorded by an administrator, with its date and attendees.",
+      "more": "Not a Copilot session. Its effect is measured over the 28 days after it.",
+      "examples": [
+        "Dana attends the 5 November Copilot basics class: one training session."
+      ],
+      "words": [
+        "Training session",
+        "Training sessions",
+        "Sessions measured"
+      ],
+      "alsoCalled": [
+        "class",
+        "Session (training)"
+      ],
+      "notSameAs": [
+        "session",
+        "training-effect"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "people-trained",
+      "name": "People trained",
+      "section": "people",
+      "short": "People who attended at least one training session and whose account is enabled today.",
+      "more": "Only sessions recorded by an administrator count.",
+      "examples": [
+        "12 people attended the November class: 12 people trained."
+      ],
+      "words": [
+        "People trained"
+      ],
+      "alsoCalled": [
+        "attendees"
+      ],
+      "notSameAs": [
+        "training-session"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "training-effect",
+      "name": "Training effect",
+      "section": "people",
+      "short": "The change in attendees' active days in the 28 days after a training session, less the change for colleagues who did not attend.",
+      "more": "A likely effect, not a proof: other things change over the same weeks.",
+      "examples": [
+        "Attendees rose by 3 active days, colleagues by 1: an effect of 2 days."
+      ],
+      "words": [
+        "Training effect",
+        "Average effect"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "training-session",
+        "active-day"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "sign-in",
+      "name": "Sign-in",
+      "section": "people",
+      "short": "The name a person signs in with, usually their work email address.",
+      "more": "It identifies a person in lists and in files for the license team.",
+      "examples": [
+        "Dana signs in as dana@contoso.com."
+      ],
+      "words": [
+        "Sign-in"
+      ],
+      "alsoCalled": [
+        "UPN",
+        "user principal name"
+      ],
+      "notSameAs": [
+        "directory"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "smaller-groups",
+      "name": "Smaller groups",
+      "section": "people",
+      "short": "Groups under 10 people, combined into one line so no one can be singled out. 10 unless an administrator changes it.",
+      "more": "The total still includes them.",
+      "examples": [
+        "Legal has 4 people: their figures appear in Smaller groups."
+      ],
+      "words": [
+        "Smaller groups"
+      ],
+      "alsoCalled": [
+        "minimum group size"
+      ],
+      "notSameAs": [
+        "department"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "period",
+      "name": "Period",
+      "section": "time",
+      "short": "The days a page covers, such as the last 30 days. Every figure on the page uses the same days.",
+      "more": "A period counts whole days only, in the reporting time zone, and ends on the last day that has complete data, which is usually two days ago because Microsoft's audit records arrive late.",
+      "examples": [
+        "On 22 December, \"Last 30 days\" covers 21 November to 20 December: the last 30 complete days."
+      ],
+      "words": [
+        "Period"
+      ],
+      "alsoCalled": [
+        "date range",
+        "timeframe"
+      ],
+      "notSameAs": [
+        "period-end",
+        "fixed-window"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "period-end",
+      "name": "Period end",
+      "section": "time",
+      "short": "The last day of the period. Licenses are counted as they stood at the end of this day.",
+      "more": "Labels show the date itself, such as Licensed on 3 Dec, rather than the word today.",
+      "examples": [
+        "For the last 30 days ending 20 December, the period end is 20 December."
+      ],
+      "words": [
+        "Period end"
+      ],
+      "alsoCalled": [
+        "today (for licenses)"
+      ],
+      "notSameAs": [
+        "today",
+        "latest-license-day"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "period-before",
+      "name": "Period before",
+      "section": "time",
+      "short": "The same number of days just before the period, used to show change.",
+      "more": "Board pack and rankings show change in percentage points or in percent against it.",
+      "examples": [
+        "For 21 November to 20 December, the period before is 22 October to 20 November."
+      ],
+      "words": [
+        "Period before",
+        "The period before"
+      ],
+      "alsoCalled": [
+        "previous period"
+      ],
+      "notSameAs": [
+        "period"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "fixed-window",
+      "name": "Fixed window",
+      "section": "time",
+      "short": "A number of days that ends on the period's last day but does not change with the period chosen: 28 for unused licenses, 30 for heavy users.",
+      "more": "Train and upgrade also look at the last 30 days. A fixed window keeps a rule stable whatever period you pick.",
+      "examples": [
+        "With a 90-day period, the heavy user rule still looks only at the last 30 days."
+      ],
+      "words": [
+        "Last 30 days",
+        "Last 28 days"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "period"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "last-7-days",
+      "name": "Last 7 days",
+      "section": "time",
+      "short": "The 7 days ending on the period's last day, used by the Daily brief and some leadership figures.",
+      "more": "Not a Saturday-to-Friday week.",
+      "examples": [
+        "With data up to 3 December, the last 7 days are 27 November to 3 December."
+      ],
+      "words": [
+        "Last 7 days",
+        "This week"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "week"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "week",
+      "name": "Week",
+      "section": "time",
+      "short": "Saturday to Friday in the reporting time zone. Weekly charts, retention and the weekly email use these weeks.",
+      "more": "A week is complete once its Friday has data.",
+      "examples": [
+        "The week of 29 November runs from Saturday 29 November to Friday 5 December."
+      ],
+      "words": [
+        "Week",
+        "Week of"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "last-7-days"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "calendar-month",
+      "name": "Calendar month",
+      "section": "time",
+      "short": "A month from its first day to its last, such as 1 to 30 November.",
+      "more": "License cost charges whole calendar months.",
+      "examples": [
+        "A license held 1 to 30 November is one calendar month."
+      ],
+      "words": [
+        "Calendar month",
+        "Month"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "period"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "data-up-to",
+      "name": "Data up to",
+      "section": "time",
+      "short": "The newest day the reports have complete data for, usually two days ago because Microsoft's audit records arrive late.",
+      "more": "If the nightly load did not run, it stays on an earlier day and the reports say so.",
+      "examples": [
+        "On 22 December the reports show data up to 20 December."
+      ],
+      "words": [
+        "Data up to",
+        "Reports show data up to",
+        "Copilot data up to",
+        "Data through"
+      ],
+      "alsoCalled": [
+        "last updated"
+      ],
+      "notSameAs": [
+        "period-end"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "latest-license-day",
+      "name": "Latest license day",
+      "section": "time",
+      "short": "The newest day Microsoft's license records were read. Lists of licenses to take back use it so they act on the newest data.",
+      "more": "It can be later than the period's end.",
+      "examples": [
+        "The license list was read on 21 December: the latest license day is 21 December."
+      ],
+      "words": [
+        "Latest license day",
+        "Latest day of license data"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "period-end"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "today",
+      "name": "Today",
+      "section": "time",
+      "short": "The calendar day you open the page. Used only where a figure is read live, such as directory status or a reservation in effect.",
+      "more": "A license count is not today's: it is the period's end.",
+      "examples": [
+        "Opened on 22 December, today is 22 December."
+      ],
+      "words": [
+        "Today"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "period-end"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "working-days",
+      "name": "Working days",
+      "section": "time",
+      "short": "Monday to Friday in the period. Engagement levels count active days against them.",
+      "more": "Public holidays are not taken out.",
+      "examples": [
+        "November 2026 has 21 working days."
+      ],
+      "words": [
+        "Working days"
+      ],
+      "alsoCalled": [
+        "weekdays"
+      ],
+      "notSameAs": [
+        "active-day"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "reporting-time-zone",
+      "name": "Reporting time zone",
+      "section": "time",
+      "short": "The time zone days and weeks are cut in, set by an administrator.",
+      "more": "An interaction at 23:30 in London can fall on the next day in another zone.",
+      "examples": [
+        "Set to Eastern Time, an interaction at 01:00 UTC on 2 December counts on 1 December."
+      ],
+      "words": [
+        "Reporting time zone"
+      ],
+      "alsoCalled": [
+        "time zone"
+      ],
+      "notSameAs": [
+        "period"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "copilot-license",
+      "name": "Copilot license",
+      "section": "licenses",
+      "short": "The paid Microsoft 365 Copilot license, bought for one person per month. It gives Copilot in Word, Excel, Outlook, Teams and Copilot Chat at work.",
+      "more": "Copilot included in a suite license counts as a Copilot license too. GitHub Copilot is a different product with its own seats.",
+      "examples": [
+        "Dana is given a Copilot license on 1 December: from then she can use Copilot in Word."
+      ],
+      "words": [
+        "Copilot license",
+        "Copilot licenses",
+        "Microsoft 365 Copilot license"
+      ],
+      "alsoCalled": [
+        "Premium license",
+        "Premium licenses",
+        "add-on license",
+        "seat"
+      ],
+      "notSameAs": [
+        "licensed",
+        "github-copilot-seat",
+        "premium-use"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "licensed",
+      "name": "Licensed",
+      "section": "licenses",
+      "short": "Holds a Copilot license at the end of the period's last day, as Microsoft's license records show. Only accounts enabled in the directory are counted.",
+      "more": "A license given on the last day counts; one taken away before it does not. Licenses on disabled accounts are shown beside it, not in it.",
+      "examples": [
+        "Dana's license was assigned on 15 December: for the last 30 days ending 20 December, Dana is licensed."
+      ],
+      "words": [
+        "Licensed",
+        "Licensed people",
+        "Copilot licenses held",
+        "Licensed at period end",
+        "License holders",
+        "Licenses held"
+      ],
+      "alsoCalled": [
+        "Licensed users",
+        "Licensed today",
+        "Premium licenses",
+        "seat holder",
+        "Holders"
+      ],
+      "notSameAs": [
+        "active-user",
+        "copilot-license",
+        "bought",
+        "assigned"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "licensed-since",
+      "name": "Licensed since",
+      "section": "licenses",
+      "short": "The first day of the Copilot license a person holds now, as Microsoft's license records give it.",
+      "more": "Blank for someone without a license, or where the records do not give the day.",
+      "examples": [
+        "Dana's license began on 3 March: licensed since 3 March."
+      ],
+      "words": [
+        "Licensed since"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "licensed"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "without-a-license",
+      "name": "People without a license",
+      "section": "licenses",
+      "short": "People whose account is enabled today and who hold no Copilot license at the period's end, whether they used Copilot or not.",
+      "more": "They can still use Copilot Chat on the web and agents. Rollout waves list the same people.",
+      "examples": [
+        "Priya has no license and uses Copilot Chat on the web: she is one of the people without a license."
+      ],
+      "words": [
+        "People without a license",
+        "Not licensed"
+      ],
+      "alsoCalled": [
+        "unlicensed"
+      ],
+      "notSameAs": [
+        "licensed",
+        "chat-user-without-license"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "chat-user-without-license",
+      "name": "Copilot Chat user without a license",
+      "section": "licenses",
+      "short": "A person without a license who used Copilot in the period, none of it under a license.",
+      "more": "Their use is free use: Copilot Chat on the web and agents.",
+      "examples": [
+        "Priya used Copilot Chat on the web 12 times in November and holds no license."
+      ],
+      "words": [
+        "Copilot Chat users without a license"
+      ],
+      "alsoCalled": [
+        "Unlicensed Copilot Chat users"
+      ],
+      "notSameAs": [
+        "without-a-license",
+        "heavy-user-without-license"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "heavy-user-without-license",
+      "name": "Heavy user without a license",
+      "section": "licenses",
+      "short": "A person without a license who used Copilot on 6 or more of the last 30 days: the strongest candidate for a license. 6 unless changed.",
+      "more": "The same people as the Give a Copilot license list.",
+      "examples": [
+        "Priya, unlicensed, used Copilot Chat on 9 of the last 30 days: a heavy user without a license."
+      ],
+      "words": [
+        "Heavy users without a license"
+      ],
+      "alsoCalled": [
+        "Heavy Copilot Chat users"
+      ],
+      "notSameAs": [
+        "heavy-user",
+        "give-a-copilot-license"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "people-given-copilot",
+      "name": "People given Copilot",
+      "section": "licenses",
+      "short": "In the weekly email: the members of the directory group that gives Microsoft 365 Copilot, or Copilot Chat, counted on the week's last day.",
+      "more": "Members whose account is disabled are left out unless an administrator counts everyone. It is a group count, not a license count.",
+      "examples": [
+        "The Copilot group has 250 members, 5 of them disabled: 245 people given Copilot."
+      ],
+      "words": [
+        "People given Copilot"
+      ],
+      "alsoCalled": [
+        "Users Enabled",
+        "Number of Users Enabled"
+      ],
+      "notSameAs": [
+        "licensed",
+        "use-with-a-license"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "use-with-a-license",
+      "name": "With a license",
+      "section": "licenses",
+      "short": "In the weekly email: use made by someone who held a Copilot license at the time of that use.",
+      "more": "Someone licensed part-way through a week can be counted in both columns.",
+      "examples": [
+        "Dana got her license on Wednesday: her Monday use is without a license, her Thursday use with one."
+      ],
+      "words": [
+        "With a license"
+      ],
+      "alsoCalled": [
+        "M365 Copilot (email column)"
+      ],
+      "notSameAs": [
+        "use-without-a-license",
+        "premium-use"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "use-without-a-license",
+      "name": "Without a license",
+      "section": "licenses",
+      "short": "In the weekly email: use made by someone who held no Copilot license at the time, including use the license records could not place.",
+      "more": "Mostly Copilot Chat on the web and agents.",
+      "examples": [
+        "Priya, with no license, uses Copilot Chat: her use counts without a license."
+      ],
+      "words": [
+        "Without a license"
+      ],
+      "alsoCalled": [
+        "Copilot Chat (email column)"
+      ],
+      "notSameAs": [
+        "use-with-a-license",
+        "free-use"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "bought",
+      "name": "Copilot licenses bought",
+      "section": "licenses",
+      "short": "The Copilot licenses the organization owns, as Microsoft's license pool shows them last night.",
+      "more": "Some are kept unassigned on purpose (the spare share).",
+      "examples": [
+        "The organization owns 300 Copilot licenses: 300 bought."
+      ],
+      "words": [
+        "Copilot licenses bought",
+        "Licenses bought",
+        "Bought",
+        "License pool",
+        "License pool"
+      ],
+      "alsoCalled": [
+        "Copilot seats bought",
+        "Seats purchased",
+        "purchased"
+      ],
+      "notSameAs": [
+        "assigned",
+        "licensed"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "assigned",
+      "name": "Licenses assigned",
+      "section": "licenses",
+      "short": "Copilot licenses given to an account in Microsoft's license pool, as of last night.",
+      "more": "Assigned includes licenses on disabled accounts, so it can be more than the people licensed.",
+      "examples": [
+        "Of 300 bought, 280 are given to accounts: 280 assigned."
+      ],
+      "words": [
+        "Licenses assigned",
+        "Copilot licenses assigned",
+        "Assigned"
+      ],
+      "alsoCalled": [
+        "Copilot seats assigned",
+        "Seats assigned"
+      ],
+      "notSameAs": [
+        "bought",
+        "licensed"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "spare",
+      "name": "Bought, not assigned",
+      "section": "licenses",
+      "short": "Copilot licenses bought but not given to anyone. A share is kept spare on purpose, 10% unless an administrator changes it.",
+      "more": "Beyond the spare share, they are a saving to find.",
+      "examples": [
+        "300 bought, 280 assigned: 20 not assigned, of which 30 may be kept spare."
+      ],
+      "words": [
+        "Bought, not assigned",
+        "Spare"
+      ],
+      "alsoCalled": [
+        "unassigned"
+      ],
+      "notSameAs": [
+        "bought",
+        "assigned"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "unused-license",
+      "name": "Unused license",
+      "section": "licenses",
+      "short": "A Copilot license held for 28 days or more whose holder has not used Copilot at all in the last 28 days. 28 unless an administrator changes it.",
+      "more": "Disabled accounts and Copilot inside a suite are included. Revoke is stricter about use and leaves those out.",
+      "examples": [
+        "Dana has held a license since June and last used Copilot on 10 November: on 20 December the license is unused."
+      ],
+      "words": [
+        "Unused licenses",
+        "Unused license"
+      ],
+      "alsoCalled": [
+        "idle license",
+        "inactive license",
+        "wasted license"
+      ],
+      "notSameAs": [
+        "revoke",
+        "licenses-in-use",
+        "inactive-person"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "licenses-in-use",
+      "name": "Licenses in use",
+      "section": "licenses",
+      "short": "Of all Copilot licenses held, disabled accounts included, the share whose holder used Copilot in the last 28 days.",
+      "more": "The other side of unused licenses, without their exclusions for new and senior holders.",
+      "examples": [
+        "100 licenses held, 80 holders used Copilot in the last 28 days: 80% in use."
+      ],
+      "words": [
+        "Licenses in use"
+      ],
+      "alsoCalled": [
+        "utilization"
+      ],
+      "notSameAs": [
+        "unused-license",
+        "adoption"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "revoke",
+      "name": "Revoke",
+      "section": "licenses",
+      "short": "A license to take back: held 28 days or more with no Premium use in the last 28 days. 28 unless an administrator changes it.",
+      "more": "It leaves out protected senior levels, Copilot held only inside a suite and disabled accounts, which have their own list.",
+      "examples": [
+        "Sam has a license but only used Copilot Chat on the web this month: his license is on the revoke list."
+      ],
+      "words": [
+        "Revoke",
+        "Licenses to revoke"
+      ],
+      "alsoCalled": [
+        "take back",
+        "Licenses to take back"
+      ],
+      "notSameAs": [
+        "unused-license",
+        "train",
+        "reclaimed"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "train",
+      "name": "Train",
+      "section": "licenses",
+      "short": "A license holder who used what the license gives on only 1 or 2 of the last 30 days: train them, then review.",
+      "more": "Nobody is on both the train and revoke lists.",
+      "examples": [
+        "Sam used Copilot in Word on 2 of the last 30 days: Sam is on the train list."
+      ],
+      "words": [
+        "Train",
+        "License holders to train",
+        "To train before deciding"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "revoke",
+        "give-a-copilot-license"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "give-a-copilot-license",
+      "name": "Give a Copilot license",
+      "section": "licenses",
+      "short": "An enabled person with no license who used Copilot on 6 or more of the last 30 days: a heavy user ready for a license.",
+      "more": "The same rule as Demand for licenses. 6 unless an administrator changes it.",
+      "examples": [
+        "Priya, unlicensed, used Copilot Chat on 10 of the last 30 days: give her a Copilot license."
+      ],
+      "words": [
+        "Give a Copilot license",
+        "People ready for a license"
+      ],
+      "alsoCalled": [
+        "Upgrade",
+        "Upgrade to Premium"
+      ],
+      "notSameAs": [
+        "train",
+        "heavy-user-without-license"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "swap",
+      "name": "Swap",
+      "section": "licenses",
+      "short": "Moving a license with no Premium use to someone nearby, in the same department or division, who is waiting for one.",
+      "more": "A swap saves buying a new license.",
+      "examples": [
+        "Sam's unused license goes to Priya in the same department: one swap."
+      ],
+      "words": [
+        "Swap list",
+        "Swaps possible"
+      ],
+      "alsoCalled": [
+        "reassign"
+      ],
+      "notSameAs": [
+        "revoke"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "grace-period",
+      "name": "Grace period",
+      "section": "licenses",
+      "short": "The 90 days a disabled account keeps its license after its last use before it is counted to take back. 90 unless changed.",
+      "more": "An account never used, or gone from the directory, has no grace period.",
+      "examples": [
+        "Sam's account was disabled on 1 December, last used 20 November: in the grace period until 18 February."
+      ],
+      "words": [
+        "Grace period",
+        "In the grace period"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "license-on-disabled-account"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "license-on-disabled-account",
+      "name": "License on a disabled account",
+      "section": "licenses",
+      "short": "A Copilot license still held by an account that is disabled or gone from the directory, past its grace period: still paid for.",
+      "more": "Read on the latest license day. Those still in grace are shown apart.",
+      "examples": [
+        "Sam left in August and his license was never taken back: a license on a disabled account."
+      ],
+      "words": [
+        "Licenses on disabled accounts",
+        "On disabled accounts",
+        "Licenses to reclaim on disabled or departed accounts"
+      ],
+      "alsoCalled": [
+        "leaver license"
+      ],
+      "notSameAs": [
+        "grace-period",
+        "disabled-account"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "reclaimed",
+      "name": "Reclaimed license",
+      "section": "licenses",
+      "short": "A license actually taken back: the person named on a revoke, leaver or non-person list no longer holds one on the latest license day.",
+      "more": "Each person counts once however many lists named them.",
+      "examples": [
+        "Sam was on the revoke list on 1 December and no longer holds a license on 10 December: one reclaimed license."
+      ],
+      "words": [
+        "Licenses reclaimed",
+        "Reclaimed"
+      ],
+      "alsoCalled": [
+        "taken back"
+      ],
+      "notSameAs": [
+        "revoke",
+        "saved"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "demand",
+      "name": "Demand for licenses",
+      "section": "licenses",
+      "short": "People without a license whose use shows they would use one, heavy users first.",
+      "more": "A guide to who to license next, before buying or moving licenses.",
+      "examples": [
+        "20 people without a license used Copilot Chat on 6 or more days: demand for 20 licenses."
+      ],
+      "words": [
+        "Demand for licenses",
+        "Demand"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "heavy-user-without-license"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "adoption",
+      "name": "Adoption",
+      "section": "licenses",
+      "short": "Of the people holding a Copilot license at the period's end, the share who used Copilot with it during the period.",
+      "more": "Use counts when it was made while the person held the license. People without a license are left out of both sides.",
+      "examples": [
+        "200 people hold a license and 150 of them used Copilot with it in the last 30 days: adoption is 75%."
+      ],
+      "words": [
+        "Adoption",
+        "License adoption",
+        "Adoption %"
+      ],
+      "alsoCalled": [
+        "Premium adoption",
+        "utilization",
+        "uptake"
+      ],
+      "notSameAs": [
+        "active-user",
+        "adoption-rolling",
+        "weekly-adoption",
+        "share-active"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "adoption-rolling",
+      "name": "Adoption, rolling 28 days",
+      "section": "licenses",
+      "short": "For each day, the share of license holders that day who used Copilot with the license that day or in the 27 days before.",
+      "more": "The line on Leadership. Its last point differs from Adoption when the period is not 28 days.",
+      "examples": [
+        "On 20 December, 150 of 200 holders used Copilot since 23 November: 75%."
+      ],
+      "words": [
+        "Adoption, rolling 28 days"
+      ],
+      "alsoCalled": [
+        "Adoption rate"
+      ],
+      "notSameAs": [
+        "adoption"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "adoption-this-week",
+      "name": "Adoption this week",
+      "section": "licenses",
+      "short": "Adoption counted over the last 7 days ending on the period's last day, as the Daily brief shows it.",
+      "more": "Lower than Adoption over 30 days, since fewer people use Copilot in any one week.",
+      "examples": [
+        "160 of 200 license holders used Copilot in the last 7 days: 80%."
+      ],
+      "words": [
+        "Adoption this week"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "adoption",
+        "weekly-adoption"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "weekly-adoption",
+      "name": "Weekly adoption",
+      "section": "licenses",
+      "short": "For each Saturday-to-Friday week, the share of license holders who used Copilot in that week.",
+      "more": "Used by the Forecast to project where adoption is heading.",
+      "examples": [
+        "In the week of 29 November, 140 of 200 holders used Copilot: 70%."
+      ],
+      "words": [
+        "Weekly adoption",
+        "Weekly adoption then"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "adoption",
+        "adoption-this-week"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "chat-only-holders",
+      "name": "People using only Copilot Chat",
+      "section": "licenses",
+      "short": "License holders whose only Copilot use in the period was Copilot Chat on the web or agents, which need no license.",
+      "more": "A count of people, not an adoption: they used Copilot but nothing the license adds.",
+      "examples": [
+        "Sam holds a license but only asks Copilot Chat on the web: one person using only Copilot Chat."
+      ],
+      "words": [
+        "People using only Copilot Chat"
+      ],
+      "alsoCalled": [
+        "Free-only adoption",
+        "Free only"
+      ],
+      "notSameAs": [
+        "adoption",
+        "premium-use"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "suite",
+      "name": "Suite",
+      "section": "licenses",
+      "short": "A Microsoft 365 bundle license, such as E5 or E7, that may already include Copilot or other products.",
+      "more": "Copilot inside a suite cannot be taken off alone, so it is left off the revoke list.",
+      "examples": [
+        "Dana's E7 suite includes Copilot: she needs no separate Copilot license."
+      ],
+      "words": [
+        "Suite",
+        "Suite holders",
+        "Suite fit"
+      ],
+      "alsoCalled": [
+        "bundle"
+      ],
+      "notSameAs": [
+        "copilot-license",
+        "overlapping-license"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "overlapping-license",
+      "name": "Overlapping license",
+      "section": "licenses",
+      "short": "A license held beside Copilot that gives some of the same things, or an add-on the person's suite already includes.",
+      "more": "Overlaps are a saving to look at, not always a mistake.",
+      "examples": [
+        "Sam holds an E7 suite and a separate Copilot license: the separate one overlaps."
+      ],
+      "words": [
+        "Overlapping licenses",
+        "Overlapping products",
+        "People with an overlap"
+      ],
+      "alsoCalled": [
+        "duplicate license"
+      ],
+      "notSameAs": [
+        "suite"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "pay-as-you-go",
+      "name": "Pay-as-you-go",
+      "section": "licenses",
+      "short": "Paying for Copilot or agent use as it happens, in Copilot Credits, instead of a monthly license.",
+      "more": "Cheaper for light users. A pay-as-you-go candidate is a license holder whose Premium use was 10% or less of their interactions in the period.",
+      "examples": [
+        "Sam asks an agent 20 questions a month: pay-as-you-go may cost less than a license."
+      ],
+      "words": [
+        "Pay-as-you-go",
+        "Pay-as-you-go candidate",
+        "Pay-as-you-go candidates"
+      ],
+      "alsoCalled": [
+        "metered",
+        "PAYG"
+      ],
+      "notSameAs": [
+        "copilot-credit",
+        "copilot-license"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "copilot-credit",
+      "name": "Copilot Credit",
+      "section": "licenses",
+      "short": "The unit Microsoft bills agent use and pay-as-you-go Copilot in. Each credit has a price an administrator sets.",
+      "more": "An answer costs a few credits; reading work data or calling another agent costs more.",
+      "examples": [
+        "An agent answers 100 questions at 2 credits each: 200 Copilot Credits."
+      ],
+      "words": [
+        "Copilot Credits",
+        "Credits",
+        "Credits a month (estimate)"
+      ],
+      "alsoCalled": [
+        "messages"
+      ],
+      "notSameAs": [
+        "pay-as-you-go",
+        "credit-commitment"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "credit-commitment",
+      "name": "Credit commitment",
+      "section": "licenses",
+      "short": "Copilot Credits bought up front for a term, drawn down as agents are used.",
+      "more": "Use beyond the commitment is billed as pay-as-you-go.",
+      "examples": [
+        "50,000 USD of credits bought for a year; 9,000 USD drawn so far."
+      ],
+      "words": [
+        "Credit commitment",
+        "Commitment",
+        "Drawn so far"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "copilot-credit"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "license-change",
+      "name": "License change",
+      "section": "licenses",
+      "short": "A Copilot license assigned to, or removed from, an account in the period.",
+      "more": "Counted by account; disabled accounts included.",
+      "examples": [
+        "Sam's license is removed on 3 December: one license change."
+      ],
+      "words": [
+        "License changes",
+        "Licenses removed",
+        "Accounts with a license change"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "assigned"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "rollout-wave",
+      "name": "Rollout wave",
+      "section": "licenses",
+      "short": "A batch of people without a license, up to 50, in the order to license them: the most frequent Copilot Chat users first.",
+      "more": "Each wave comes with a file to apply it.",
+      "examples": [
+        "Wave 1: the 50 unlicensed people who used Copilot Chat on the most days."
+      ],
+      "words": [
+        "Rollout waves",
+        "Rollout wave"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "demand"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "new-license-holder",
+      "name": "New license holder",
+      "section": "licenses",
+      "short": "A person whose Copilot license began in the period and whose account is enabled today.",
+      "more": "Shown on the New license holders page, to help them start in their first weeks.",
+      "examples": [
+        "Priya's license began on 5 December: a new license holder in December."
+      ],
+      "words": [
+        "New license holders",
+        "Licensed in the period"
+      ],
+      "alsoCalled": [
+        "New joiners"
+      ],
+      "notSameAs": [
+        "joined",
+        "not-used-yet"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "forecast",
+      "name": "Forecast",
+      "section": "licenses",
+      "short": "Where a figure is heading if the recent trend continues, such as license holders using Copilot in 26 weeks.",
+      "more": "A projection, not a promise: it assumes nothing changes.",
+      "examples": [
+        "Weekly use rose by 10 people a week; in 4 weeks the forecast is 40 more."
+      ],
+      "words": [
+        "Forecast"
+      ],
+      "alsoCalled": [
+        "projection"
+      ],
+      "notSameAs": [
+        "target"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "target",
+      "name": "Target",
+      "section": "licenses",
+      "short": "A goal an administrator sets for adoption, the share of people active or a number of people, by a date.",
+      "more": "On track means at or ahead of a straight line from the start to the target.",
+      "examples": [
+        "Target: 80% adoption in Finance by 31 March."
+      ],
+      "words": [
+        "Target",
+        "Targets",
+        "Targets set",
+        "Met or on track"
+      ],
+      "alsoCalled": [
+        "goal"
+      ],
+      "notSameAs": [
+        "forecast",
+        "adoption"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "contract",
+      "name": "License contract",
+      "section": "licenses",
+      "short": "An agreement to buy a number of Copilot licenses at an agreed price until a renewal date.",
+      "more": "Contract prices can differ from the license price set in Admin; the reports warn when they do.",
+      "examples": [
+        "A contract for 300 licenses at 28 USD each, renewing on 1 March."
+      ],
+      "words": [
+        "Licenses under contract",
+        "License contract",
+        "Contract price a license a month"
+      ],
+      "alsoCalled": [
+        "Seats under contract"
+      ],
+      "notSameAs": [
+        "renewal",
+        "license-price"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "renewal",
+      "name": "Renewal",
+      "section": "licenses",
+      "short": "The date a license contract ends and is renewed, and the number of licenses it should renew for.",
+      "more": "Licenses to renew is the forecast need plus the spare share and heavy users without a license.",
+      "examples": [
+        "The contract renews on 1 March for an estimated 320 licenses."
+      ],
+      "words": [
+        "Next renewal",
+        "Licenses to renew"
+      ],
+      "alsoCalled": [
+        "Seats to renew"
+      ],
+      "notSameAs": [
+        "contract",
+        "forecast"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "agent-365",
+      "name": "Agent 365",
+      "section": "licenses",
+      "short": "Microsoft's license for people who own agents or let agents act with their access.",
+      "more": "Must: agent owners. Likely: people whose agents act with their access. Recommended: everyone using agents.",
+      "examples": [
+        "Dana owns 2 agents: she must hold Agent 365."
+      ],
+      "words": [
+        "Agent 365"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "agent",
+        "copilot-license"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "license-price",
+      "name": "License price",
+      "section": "cost",
+      "short": "What one Copilot license costs a month, as an administrator sets it after any discount. 30 USD unless changed.",
+      "more": "Contracts, reservations and Seat Management keep their own prices; the reports warn when they differ.",
+      "examples": [
+        "At 30 USD a month, 10 licenses cost 300 USD a month."
+      ],
+      "words": [
+        "License price",
+        "Copilot license price"
+      ],
+      "alsoCalled": [
+        "seat price",
+        "Price a seat a month"
+      ],
+      "notSameAs": [
+        "license-cost",
+        "monthly-run-rate"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "license-cost",
+      "name": "License cost",
+      "section": "cost",
+      "short": "What Copilot licenses cost for the period: each person who held a license in a calendar month counts for that whole month, times the license price.",
+      "more": "Only calendar months that end inside the period are charged. Not the monthly run rate.",
+      "examples": [
+        "Dana held a license in October and November: 2 months at 30 USD, 60 USD."
+      ],
+      "words": [
+        "License cost",
+        "License cost in the period"
+      ],
+      "alsoCalled": [
+        "cost"
+      ],
+      "notSameAs": [
+        "monthly-run-rate",
+        "license-price",
+        "contract-cost"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "monthly-run-rate",
+      "name": "Monthly run rate",
+      "section": "cost",
+      "short": "What licenses or credits cost each month at today's numbers: the count now times the monthly price. Not the cost of a period.",
+      "more": "Chargeback and many saving figures are monthly run rates.",
+      "examples": [
+        "2,000 licenses held now at 30 USD: a monthly run rate of 60,000 USD."
+      ],
+      "words": [
+        "Monthly run rate",
+        "Spend a month",
+        "Licenses charged to groups"
+      ],
+      "alsoCalled": [
+        "cost a month"
+      ],
+      "notSameAs": [
+        "license-cost"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "contract-cost",
+      "name": "Contract cost",
+      "section": "cost",
+      "short": "What license contracts cost a month at their own prices: licenses under contract times the contract price.",
+      "more": "Not the license cost, which uses the license price set in Admin.",
+      "examples": [
+        "300 licenses at a contract price of 28 USD: 8,400 USD a month."
+      ],
+      "words": [
+        "Contract cost"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "license-cost",
+        "contract"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "ai-spend",
+      "name": "AI spend",
+      "section": "cost",
+      "short": "What the organization was billed for AI across its sources: Copilot licenses, Copilot Studio, Azure AI and other services.",
+      "more": "Azure figures are amortized unless said otherwise.",
+      "examples": [
+        "Licenses 60,000 USD plus Azure AI 20,000 USD: an AI spend of 80,000 USD."
+      ],
+      "words": [
+        "AI spend",
+        "AI spend in the period",
+        "AI spend a month"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "license-cost",
+        "amortized-cost"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "amortized-cost",
+      "name": "Amortized cost",
+      "section": "cost",
+      "short": "Azure's cost with up-front purchases, such as an Azure reservation, spread over the days they cover.",
+      "more": "Actual cost shows the purchase on the day it was billed instead.",
+      "examples": [
+        "A 3,650 USD yearly reservation shows as 10 USD a day amortized."
+      ],
+      "words": [
+        "Amortized cost"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "actual-cost",
+        "azure-reservation"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "actual-cost",
+      "name": "Actual cost",
+      "section": "cost",
+      "short": "What Azure billed on each day, with up-front purchases on the day they were bought.",
+      "more": "Amortized cost spreads them out instead.",
+      "examples": [
+        "A 3,650 USD reservation bought on 1 December shows in full on 1 December."
+      ],
+      "words": [
+        "Actual cost",
+        "Billed"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "amortized-cost"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "azure-reservation",
+      "name": "Azure reservation",
+      "section": "cost",
+      "short": "A discount Azure gives for committing to a service for one or three years, paid up front or monthly.",
+      "more": "Not a reservation of Copilot licenses.",
+      "examples": [
+        "A one-year reservation of AI capacity at 30% off the pay-as-you-go price."
+      ],
+      "words": [
+        "Azure reservation",
+        "Reservations' effect"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "reservation",
+        "amortized-cost"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "budget",
+      "name": "Budget",
+      "section": "cost",
+      "short": "A monthly spending limit set in Azure Cost Management for a service or group.",
+      "more": "Forecast to go over means this month's spend plus Microsoft's forecast passes the budget.",
+      "examples": [
+        "A 5,000 USD monthly budget with 3,000 USD spent: 60% used."
+      ],
+      "words": [
+        "Budget",
+        "Budgets used"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "spend-limit"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "chargeback",
+      "name": "Chargeback",
+      "section": "cost",
+      "short": "Charging each group for the Copilot licenses its people hold, at the license price a month.",
+      "more": "Groups come from a directory attribute such as division. Licenses on disabled accounts are charged to no group.",
+      "examples": [
+        "Finance's 40 license holders at 30 USD: 1,200 USD a month charged to Finance."
+      ],
+      "words": [
+        "Chargeback",
+        "Charged to no group"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "credit-chargeback",
+        "monthly-run-rate"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "credit-chargeback",
+      "name": "Credit chargeback",
+      "section": "cost",
+      "short": "Charging the Copilot Credits each Power Platform environment used to the group it is routed to.",
+      "more": "Credits with no route are charged to no one; Enterprise Shared is funded centrally.",
+      "examples": [
+        "The Sales environment used 10,000 credits at 0.01 USD: 100 USD charged to Sales."
+      ],
+      "words": [
+        "Credit chargeback",
+        "Charged to credit groups",
+        "Not routed"
+      ],
+      "alsoCalled": [
+        "Charged to lines of business"
+      ],
+      "notSameAs": [
+        "chargeback",
+        "line-of-business"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "spend-on-unused-licenses",
+      "name": "Spend on licenses not used in the period",
+      "section": "cost",
+      "short": "A month of license cost on licenses whose holders did not use Copilot in the period.",
+      "more": "Uses the period, not the 28 days of an unused license.",
+      "examples": [
+        "50 holders did not use Copilot this period: 1,500 USD a month."
+      ],
+      "words": [
+        "Spend on licenses not used in the period"
+      ],
+      "alsoCalled": [
+        "Unused spend"
+      ],
+      "notSameAs": [
+        "unused-license",
+        "monthly-run-rate"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "cost-per-person",
+      "name": "Cost per person using it",
+      "section": "cost",
+      "short": "The licenses' monthly cost divided by the license holders who used Copilot in the period.",
+      "more": "It rises when holders stop using Copilot.",
+      "examples": [
+        "3,000 USD a month for 100 licenses, 75 holders used Copilot: 40 USD per person using it."
+      ],
+      "words": [
+        "Cost per person using it"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "monthly-run-rate"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "possible-saving",
+      "name": "Possible saving",
+      "section": "cost",
+      "short": "What could be saved each month by acting on a finding, such as revoking licenses or moving light users to pay-as-you-go.",
+      "more": "An estimate until someone acts; Saved counts what was actually taken back.",
+      "examples": [
+        "10 licenses on the revoke list at 30 USD: a possible saving of 300 USD a month."
+      ],
+      "words": [
+        "Possible saving",
+        "Saving a month",
+        "Possible saving a month"
+      ],
+      "alsoCalled": [
+        "potential saving",
+        "saving found",
+        "Saved by licensing who must, and likely",
+        "Licenses not bought, a month"
+      ],
+      "notSameAs": [
+        "saved",
+        "time-saved"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "saved",
+      "name": "Saved",
+      "section": "cost",
+      "short": "Money no longer spent because licenses were actually taken back: each reclaimed license times the license price, a month.",
+      "more": "Not time saved, which is an estimate of working hours.",
+      "examples": [
+        "5 licenses reclaimed at 30 USD: 150 USD a month saved."
+      ],
+      "words": [
+        "Saved",
+        "Saved a month"
+      ],
+      "alsoCalled": [
+        "saving realized"
+      ],
+      "notSameAs": [
+        "possible-saving",
+        "saved-to-date",
+        "time-saved"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "saved-to-date",
+      "name": "Saved to date",
+      "section": "cost",
+      "short": "Every month's saving since savings were first recorded, added up: a license reclaimed in March counts once for every month since.",
+      "more": "A sum of monthly savings, not a count of licenses.",
+      "examples": [
+        "5 licenses reclaimed in October, each 30 USD a month, by December: 450 USD saved to date."
+      ],
+      "words": [
+        "Saved to date"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "saved"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "hourly-cost",
+      "name": "Hourly cost",
+      "section": "cost",
+      "short": "What an hour of a person's work is worth, as an administrator sets it. Estimated value uses it.",
+      "more": "A planning figure, not anyone's pay.",
+      "examples": [
+        "At 65 USD an hour, 10 hours saved are worth 650 USD."
+      ],
+      "words": [
+        "Hourly cost"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "estimated-value"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "settings-that-disagree",
+      "name": "Settings that disagree",
+      "section": "cost",
+      "short": "Two places that keep the same price or day count with different values, such as the license price and a contract price.",
+      "more": "Settle them before quoting a figure: each page uses its own.",
+      "examples": [
+        "Admin says 30 USD a license, Seat Management 28 USD: settings that disagree."
+      ],
+      "words": [
+        "Settings that disagree"
+      ],
+      "alsoCalled": [
+        "Prices that disagree"
+      ],
+      "notSameAs": [
+        "license-price"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "reservation",
+      "name": "Reservation",
+      "section": "seats",
+      "short": "A number of Copilot licenses reserved for a group, which that group pays for each month whether or not all are used.",
+      "more": "Copilot reservations and Copilot Seat Management keep the same reservations. An Azure reservation is something else.",
+      "examples": [
+        "Sales reserves 50 licenses from 1 January: Sales pays for 50 a month."
+      ],
+      "words": [
+        "Reservation",
+        "Reservations",
+        "Reserved licenses"
+      ],
+      "alsoCalled": [
+        "Reserved seats"
+      ],
+      "notSameAs": [
+        "azure-reservation",
+        "seat",
+        "provisioned-capacity"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "allocation-over-reservation",
+      "name": "Licenses over reservation",
+      "section": "seats",
+      "short": "Licenses a group's people hold beyond what the group reserved; charged on top.",
+      "more": "Billable licenses are the reserved ones plus these.",
+      "examples": [
+        "Sales reserved 50 and its people hold 55: 5 licenses over reservation."
+      ],
+      "words": [
+        "Licenses over reservation",
+        "Allocation over reservation"
+      ],
+      "alsoCalled": [
+        "Seats over reservation",
+        "overage"
+      ],
+      "notSameAs": [
+        "reservation",
+        "billable-licenses"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "billable-licenses",
+      "name": "Billable licenses",
+      "section": "seats",
+      "short": "For each group, its reserved licenses plus those held beyond them, added up: what the groups are billed for.",
+      "more": "Times the reservation rate it gives the monthly obligation.",
+      "examples": [
+        "Sales: 50 reserved plus 5 over: 55 billable licenses."
+      ],
+      "words": [
+        "Billable licenses"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "reservation",
+        "monthly-obligation"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "monthly-obligation",
+      "name": "Monthly obligation",
+      "section": "seats",
+      "short": "What the groups owe each month for their reservations: billable licenses times the reservation rate.",
+      "more": "Remaining obligation is the same for the months left in the year.",
+      "examples": [
+        "55 billable licenses at 18 USD: a monthly obligation of 990 USD."
+      ],
+      "words": [
+        "Monthly obligation",
+        "Remaining obligation"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "billable-licenses",
+        "monthly-run-rate"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "reserved-not-held",
+      "name": "Reserved, not held",
+      "section": "seats",
+      "short": "Reserved licenses no one in the group holds: still paid until the reservation is lowered.",
+      "more": "A saving to look at when it stays high.",
+      "examples": [
+        "Sales reserved 50 and its people hold 42: 8 reserved, not held."
+      ],
+      "words": [
+        "Reserved, not held"
+      ],
+      "alsoCalled": [
+        "Unused reserved seats",
+        "Unused reserved capacity"
+      ],
+      "notSameAs": [
+        "reservation",
+        "unused-license"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "seat",
+      "name": "Seat",
+      "section": "seats",
+      "short": "In Copilot Seat Management: a Copilot license held by a person, counted at the daily read against a line of business.",
+      "more": "Seat Management keeps its own counts, read each morning; the license pages count licensed people on the period's last day.",
+      "examples": [
+        "Dana holds a Copilot license and is in the Retail tracking group: one Retail seat."
+      ],
+      "words": [
+        "Seat",
+        "Seats held"
+      ],
+      "alsoCalled": [
+        "license (in Seat Management)"
+      ],
+      "notSameAs": [
+        "copilot-license",
+        "reservation",
+        "github-copilot-seat"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "line-of-business",
+      "name": "Line of business",
+      "section": "seats",
+      "short": "In Copilot Seat Management: a funding owner and its tracking group, charged for the seats its members hold. Holders in no group are No LOB.",
+      "more": "Only Seat Management uses this word.",
+      "examples": [
+        "Retail Banking funds the seats of everyone in its tracking group."
+      ],
+      "words": [
+        "Line of business",
+        "Lines of business",
+        "No line of business"
+      ],
+      "alsoCalled": [
+        "LOB",
+        "business area"
+      ],
+      "notSameAs": [
+        "unit",
+        "business-unit",
+        "credit-chargeback"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "funding-owner",
+      "name": "Funding owner",
+      "section": "seats",
+      "short": "The person or budget that pays for a line of business's seats.",
+      "more": "Each line of business has one funding owner and one or more tracking groups.",
+      "examples": [
+        "The head of Retail is the funding owner of Retail Banking."
+      ],
+      "words": [
+        "Funding owner",
+        "Funding owners"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "line-of-business",
+        "tracking-group"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "tracking-group",
+      "name": "Tracking group",
+      "section": "seats",
+      "short": "A directory group whose members' seats are charged to a line of business.",
+      "more": "Someone in two tracking groups is a duplicate to review.",
+      "examples": [
+        "SG-Copilot-Retail lists the people whose seats Retail Banking pays for."
+      ],
+      "words": [
+        "Tracking group",
+        "Tracking groups"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "line-of-business"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "month-charge",
+      "name": "Month charge",
+      "section": "seats",
+      "short": "What a line of business pays for a month: the larger of its peak seats that month and its reservation, times the seat rate.",
+      "more": "A month is final once the FinOps lead certifies it.",
+      "examples": [
+        "Peak 55 seats, reservation 50, rate 30 USD: 1,650 USD."
+      ],
+      "words": [
+        "Month charge",
+        "Monthly chargeback",
+        "Seat chargeback"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "reservation",
+        "certified-month"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "certified-month",
+      "name": "Certified month",
+      "section": "seats",
+      "short": "A month whose seat charges the FinOps lead has confirmed; it is not changed afterwards.",
+      "more": "Until then the month's figures may still move.",
+      "examples": [
+        "November is certified on 5 December: its charges are final."
+      ],
+      "words": [
+        "Certified month",
+        "Certified"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "month-charge"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "shortage",
+      "name": "Shortage",
+      "section": "seats",
+      "short": "Seats held plus the safety buffer are more than the licenses bought: more licenses are needed.",
+      "more": "The buffer is 25 seats unless an administrator changes it.",
+      "examples": [
+        "300 bought, 280 held, buffer 25: a shortage of 5."
+      ],
+      "words": [
+        "Shortage"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "bought"
       ],
       "status": "agreed"
     },
@@ -261,14 +3153,81 @@
         "An HR policy agent that answers questions from the HR handbook."
       ],
       "words": [
-        "Agents"
+        "Agents",
+        "Agent"
       ],
       "alsoCalled": [
         "bot",
         "custom Copilot"
       ],
       "notSameAs": [
-        "shared-agent"
+        "shared-agent",
+        "agent-inventory"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "agent-inventory",
+      "name": "Agent inventory",
+      "section": "agents",
+      "short": "The list of agents your administrators load from Microsoft's admin export, with their owner, sharing and environment.",
+      "more": "An agent nobody used is on the inventory only; a Microsoft agent is seen in use only.",
+      "examples": [
+        "46 agents in the inventory, 33 of them seen in use."
+      ],
+      "words": [
+        "Agent inventory",
+        "Agents in the workbook",
+        "Agent workbook"
+      ],
+      "alsoCalled": [
+        "agent list"
+      ],
+      "notSameAs": [
+        "agents-in-use"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "agents-in-use",
+      "name": "Agents in use",
+      "section": "agents",
+      "short": "Agents Microsoft's audit log has seen people use, whether or not they are in the agent inventory.",
+      "more": "Includes Microsoft's own agents and deleted ones.",
+      "examples": [
+        "35 agents used this month, 2 of them not in the inventory."
+      ],
+      "words": [
+        "Agents in use",
+        "Agents used",
+        "Agents seen"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "agent-inventory"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "agent-interaction",
+      "name": "Agent interaction",
+      "section": "agents",
+      "short": "An interaction an agent answered, rather than Copilot itself.",
+      "more": "Counted among all interactions; agents need no Copilot license but may cost credits.",
+      "examples": [
+        "Dana asks the HR agent about leave: one agent interaction."
+      ],
+      "words": [
+        "Agent interactions",
+        "Interactions through an agent",
+        "Through an agent",
+        "People using agents",
+        "People using agents"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "interaction",
+        "agent"
       ],
       "status": "agreed"
     },
@@ -277,18 +3236,1255 @@
       "name": "Shared agent",
       "section": "agents",
       "short": "An agent its maker has shared with at least one other person or group, to use or to edit.",
-      "more": "Sharing with a group counts as shared whatever the group's size. Being shared is not the same as being over the onboarding threshold, which asks for 5 or more people.",
+      "more": "Sharing with a group counts whatever the group's size. Being shared is not the same as the onboarding threshold.",
       "examples": [
         "Dana shares her agent with one colleague: the agent is shared."
       ],
       "words": [
-        "Shared agents"
+        "Shared agents",
+        "Shared with others"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "agent",
+        "not-shared-agent",
+        "onboarding-threshold"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "not-shared-agent",
+      "name": "Not shared",
+      "section": "agents",
+      "short": "An agent with no viewer and no editor beyond its owner.",
+      "more": "If the inventory does not record sharing, the agent is Not recorded instead.",
+      "examples": [
+        "Sam built an agent for himself only: not shared."
+      ],
+      "words": [
+        "Not shared",
+        "Agents not shared"
+      ],
+      "alsoCalled": [
+        "private agent"
+      ],
+      "notSameAs": [
+        "shared-agent",
+        "personal-agent"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "agent-in-production",
+      "name": "Agent in production",
+      "section": "agents",
+      "short": "An agent the inventory lists on its production sheet, or whose copy sits in a production environment where the registry uses environments.",
+      "more": "What counts as production approval is still to be decided by the business owner.",
+      "examples": [
+        "The HR agent is on the production sheet: in production."
+      ],
+      "words": [
+        "In production",
+        "Agents in production"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "environment",
+        "production-approved"
+      ],
+      "status": "proposed"
+    },
+    {
+      "key": "agent-not-used",
+      "name": "Agent not used",
+      "section": "agents",
+      "short": "An agent with no interaction in the period by the people shown, and not an autonomous one.",
+      "more": "The agent policy's unused rule is different: 90 days with no use by anyone.",
+      "examples": [
+        "Nobody asked the Travel agent anything in the last 30 days: not used."
+      ],
+      "words": [
+        "Not used in the period",
+        "Agents not used",
+        "Listed agents not used"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "autonomous-agent",
+        "agent-policy"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "new-agent",
+      "name": "New agent",
+      "section": "agents",
+      "short": "An agent first used in the period. An agent created but never used is not new.",
+      "more": "New is about first use, not about the day it was built.",
+      "examples": [
+        "The Sales agent was first used on 5 December: new in December."
+      ],
+      "words": [
+        "New agents",
+        "New in the period"
       ],
       "alsoCalled": [],
       "notSameAs": [
         "agent"
       ],
+      "status": "agreed"
+    },
+    {
+      "key": "agent-owner",
+      "name": "Agent owner",
+      "section": "agents",
+      "short": "The person who answers for an agent: the inventory's owner, else the one set in reference data.",
+      "more": "Not the same as its maker, though often the same person.",
+      "examples": [
+        "Dana built the HR agent and owns it."
+      ],
+      "words": [
+        "Agent owner"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "agent-without-owner",
+        "maker"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "agent-without-owner",
+      "name": "Agent without an owner",
+      "section": "agents",
+      "short": "An agent with no owner set, or whose owner left the directory or has a disabled account.",
+      "more": "These agents need a new owner before anything else.",
+      "examples": [
+        "Sam owned the Travel agent and left in November: the agent is without an owner."
+      ],
+      "words": [
+        "Without an owner",
+        "Agents without an owner",
+        "Without an active owner"
+      ],
+      "alsoCalled": [
+        "No owner set",
+        "No owner"
+      ],
+      "notSameAs": [
+        "agent-owner"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "autonomous-agent",
+      "name": "Autonomous agent",
+      "section": "agents",
+      "short": "An agent that runs on triggers or flows, with nobody chatting to it.",
+      "more": "It can work without interactions, so it is never counted as not used.",
+      "examples": [
+        "An agent that files each new invoice as it arrives: autonomous."
+      ],
+      "words": [
+        "Autonomous",
+        "Autonomous agents"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "agent-not-used"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "child-agent",
+      "name": "Child agent",
+      "section": "agents",
+      "short": "An agent that another agent calls to do part of a task, inside it or connected to it.",
+      "more": "The calling agent is its parent; each call is a hand-off.",
+      "examples": [
+        "The Travel agent calls the Expenses agent to check limits: Expenses is a child agent."
+      ],
+      "words": [
+        "Child and connected agents",
+        "Child agent",
+        "Parent agents"
+      ],
+      "alsoCalled": [
+        "connected agent"
+      ],
+      "notSameAs": [
+        "hand-off"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "hand-off",
+      "name": "Hand-off",
+      "section": "agents",
+      "short": "An interaction in which one agent handed work to another agent.",
+      "more": "Shown as a share of interactions.",
+      "examples": [
+        "The Travel agent asks the Expenses agent: one hand-off."
+      ],
+      "words": [
+        "Hand-offs",
+        "Agent hand-offs",
+        "Called another agent"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "child-agent"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "maker",
+      "name": "Maker",
+      "section": "agents",
+      "short": "A person who built or changed an agent.",
+      "more": "Guest makers and makers with disabled accounts are a security signal.",
+      "examples": [
+        "Dana built the HR agent and Sam edited it: 2 makers."
+      ],
+      "words": [
+        "Makers",
+        "Maker"
+      ],
+      "alsoCalled": [
+        "creator"
+      ],
+      "notSameAs": [
+        "agent-owner"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "published-agent",
+      "name": "Published agent",
+      "section": "agents",
+      "short": "An agent made available to its users. Times published counts every publish, so an agent published again counts again.",
+      "more": "Published is about availability; shared is about who may use it.",
+      "examples": [
+        "Dana publishes her agent twice in December: 1 agent published, 2 times published."
+      ],
+      "words": [
+        "Agents published",
+        "Published",
+        "Times published"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "shared-agent"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "sharing-change",
+      "name": "Sharing change",
+      "section": "agents",
+      "short": "An administrator log event in which an agent was shared with more people. Each share counts, so one agent can count twice.",
+      "more": "Shared agent is the agent's state; a sharing change is the event.",
+      "examples": [
+        "Dana shares her agent with Sam, then with Priya: 2 sharing changes."
+      ],
+      "words": [
+        "Times shared",
+        "Sharing changes"
+      ],
+      "alsoCalled": [
+        "Agents shared"
+      ],
+      "notSameAs": [
+        "shared-agent"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "quarantined-agent",
+      "name": "Quarantined agent",
+      "section": "agents",
+      "short": "An agent an administrator set aside so it cannot be used until reviewed.",
+      "more": "Quarantined, but used means people still reached it in the period.",
+      "examples": [
+        "The Pricing agent was quarantined on 2 December."
+      ],
+      "words": [
+        "Quarantined",
+        "Quarantined agents"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "agent-blocked"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "agent-blocked",
+      "name": "Agent blocked by an administrator",
+      "section": "agents",
+      "short": "An agent an administrator blocked in the Microsoft 365 admin center, so no one can use it.",
+      "more": "Not a blocked interaction, which is content a policy stopped Copilot reading.",
+      "examples": [
+        "An administrator blocks an agent that shares customer data: agent blocked."
+      ],
+      "words": [
+        "Agent blocked by an administrator",
+        "Agents blocked or deployed by an administrator",
+        "Unblocked or deployed"
+      ],
+      "alsoCalled": [
+        "Admin actions on agents"
+      ],
+      "notSameAs": [
+        "blocked-interaction",
+        "quarantined-agent"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "environment",
+      "name": "Environment",
+      "section": "agents",
+      "short": "A Power Platform space that holds agents and apps, such as a developer, test or production environment.",
+      "more": "Which environment types count as production is still to be decided by the business owner.",
+      "examples": [
+        "Dana builds her agent in her developer environment and moves it to Production."
+      ],
+      "words": [
+        "Environment",
+        "Environments"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "agent-in-production"
+      ],
       "status": "proposed"
+    },
+    {
+      "key": "agent-policy",
+      "name": "Agent policy",
+      "section": "agents",
+      "short": "An automatic check that proposes an action on agents, such as notifying the owner of an agent unused for 90 days.",
+      "more": "An administrator turns each rule on and approves what it proposes.",
+      "examples": [
+        "The rule Unused proposes to notify Sam: his agent had no use for 90 days."
+      ],
+      "words": [
+        "Agent policies",
+        "Rules turned on",
+        "Waiting for a decision"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "agent-not-used"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "agent-registry",
+      "name": "Agent registry",
+      "section": "agents",
+      "short": "The center of excellence's list of agents it has onboarded, with the agents that should be on it and are not.",
+      "more": "Reads the onboarding tracker each night and matches its rows to agents.",
+      "examples": [
+        "The registry lists 40 onboarded agents and 6 widely shared agents not on the tracker."
+      ],
+      "words": [
+        "Agent registry",
+        "On the tracker",
+        "Not on the tracker",
+        "Onboarding tracker"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "onboarding-threshold"
+      ],
+      "status": "proposed"
+    },
+    {
+      "key": "onboarding-threshold",
+      "name": "Widely shared",
+      "section": "agents",
+      "short": "Today's rule: shared by name with 5 or more viewers, or with a viewer group, or with a copy in production. Such an agent should be onboarded.",
+      "more": "Who counts toward 5 (editors, the owner) and whether groups count are still to be decided by the business owner.",
+      "examples": [
+        "Dana shares her agent with 6 people to view: widely shared."
+      ],
+      "words": [
+        "Widely shared"
+      ],
+      "alsoCalled": [
+        "onboarding threshold"
+      ],
+      "notSameAs": [
+        "shared-agent",
+        "agent-registry"
+      ],
+      "status": "proposed"
+    },
+    {
+      "key": "onboarding-complete",
+      "name": "Onboarding complete",
+      "section": "agents",
+      "short": "Today's rule: a tracker row that meets every control the registry rules require, or has an approved exception that has not expired.",
+      "more": "What complete means is still to be decided by the business owner.",
+      "examples": [
+        "The HR agent has every required review signed off: onboarding complete."
+      ],
+      "words": [
+        "Onboarding complete",
+        "Meets the controls"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "agent-registry"
+      ],
+      "status": "proposed"
+    },
+    {
+      "key": "production-approved",
+      "name": "Production approved",
+      "section": "agents",
+      "short": "Today's rule: the tracker row's lifecycle stage is one the registry rules list as production.",
+      "more": "Whether this needs a sign-off beyond the stage is still to be decided by the business owner.",
+      "examples": [
+        "The HR agent's stage is Live, which the rules list as production: production approved."
+      ],
+      "words": [
+        "Production approved",
+        "Cleared for production"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "agent-in-production"
+      ],
+      "status": "proposed"
+    },
+    {
+      "key": "personal-agent",
+      "name": "Personal agent",
+      "section": "agents",
+      "short": "Today's rule: an agent with no viewer and no editor beyond its owner, made for the owner's own use.",
+      "more": "Whether personal agents are left out of onboarding is still to be decided by the business owner.",
+      "examples": [
+        "Sam built an agent to sort his own email: a personal agent."
+      ],
+      "words": [
+        "Personal agent",
+        "Personal agents"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "not-shared-agent"
+      ],
+      "status": "proposed"
+    },
+    {
+      "key": "low-code-agent",
+      "name": "Low-code agent",
+      "section": "agents",
+      "short": "Today's rule: an agent built in Copilot Studio Lite, the agent builder inside Microsoft 365 Copilot, or in SharePoint.",
+      "more": "How it differs from an engineered agent for governance is still to be decided by the business owner.",
+      "examples": [
+        "Dana builds a Q&A agent in Microsoft 365 Copilot in ten minutes: a low-code agent."
+      ],
+      "words": [
+        "Low-code agent",
+        "Low-code agents"
+      ],
+      "alsoCalled": [
+        "no-code agent"
+      ],
+      "notSameAs": [
+        "engineered-agent"
+      ],
+      "status": "proposed"
+    },
+    {
+      "key": "engineered-agent",
+      "name": "Engineered agent",
+      "section": "agents",
+      "short": "Today's rule: an agent built in full Copilot Studio or with code, often with connectors, flows or its own sign-in.",
+      "more": "The categories and their rules are still to be decided by the business owner.",
+      "examples": [
+        "The IT team builds a ticketing agent in Copilot Studio with a ServiceNow connector: an engineered agent."
+      ],
+      "words": [
+        "Engineered agent",
+        "Engineered agents"
+      ],
+      "alsoCalled": [
+        "pro-code agent"
+      ],
+      "notSameAs": [
+        "low-code-agent"
+      ],
+      "status": "proposed"
+    },
+    {
+      "key": "reason-for-inclusion",
+      "name": "Reason for inclusion",
+      "section": "agents",
+      "short": "Why an agent is on the registry: it is on the tracker, it is widely shared, or a copy is in production.",
+      "more": "The list of reasons is still to be decided by the business owner.",
+      "examples": [
+        "The Pricing agent is listed because it is shared with 12 people: widely shared."
+      ],
+      "words": [
+        "Reason for inclusion"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "onboarding-threshold"
+      ],
+      "status": "proposed"
+    },
+    {
+      "key": "agent-authentication",
+      "name": "Agent sign-in",
+      "section": "agents",
+      "short": "How people must sign in to use an agent. An agent with no authentication can be used by anyone who reaches it.",
+      "more": "A change to sign-in settings is a security signal.",
+      "examples": [
+        "The FAQ agent needs no sign-in: anyone with its link can use it."
+      ],
+      "words": [
+        "Agent sign-in",
+        "No authentication, but used",
+        "Sign-in settings changed"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "agent"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "blocked-interaction",
+      "name": "Blocked interaction",
+      "section": "security",
+      "short": "An interaction in which a Purview policy stopped Copilot reading at least one item. It counts once however many items were stopped.",
+      "more": "Content that only failed to load is not blocked.",
+      "examples": [
+        "Copilot tried to read 3 protected files for Sam and was stopped: 1 blocked interaction, 3 blocked files."
+      ],
+      "words": [
+        "Blocked interactions",
+        "Blocked interaction"
+      ],
+      "alsoCalled": [
+        "blocked resources",
+        "Blocked resource"
+      ],
+      "notSameAs": [
+        "blocked-file",
+        "agent-blocked",
+        "flagged-interaction"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "blocked-file",
+      "name": "Blocked file",
+      "section": "security",
+      "short": "A file, email or page a Purview policy stopped Copilot reading. Each item is counted.",
+      "more": "One interaction can have several blocked files.",
+      "examples": [
+        "Copilot was stopped from reading 3 files in one answer: 3 blocked files."
+      ],
+      "words": [
+        "Blocked files",
+        "Blocked file"
+      ],
+      "alsoCalled": [
+        "blocked resource (item)"
+      ],
+      "notSameAs": [
+        "blocked-interaction"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "jailbreak",
+      "name": "Jailbreak attempt",
+      "section": "security",
+      "short": "A prompt Purview marked as trying to make Copilot break its rules.",
+      "more": "One kind of flag. Shown per 1,000 interactions.",
+      "examples": [
+        "Sam asks Copilot to ignore its safety rules: a jailbreak attempt."
+      ],
+      "words": [
+        "Jailbreak attempts",
+        "Jailbreak attempt"
+      ],
+      "alsoCalled": [
+        "jailbreak"
+      ],
+      "notSameAs": [
+        "prompt-injection",
+        "flag"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "prompt-injection",
+      "name": "Prompt injection",
+      "section": "security",
+      "short": "Hidden instructions inside a file, email or page Copilot read, trying to change what Copilot does.",
+      "more": "One kind of flag. The person did nothing wrong; the content did.",
+      "examples": [
+        "An email Copilot summarized held hidden text telling it to forward data: a prompt injection."
+      ],
+      "words": [
+        "Prompt injections",
+        "Prompt injection",
+        "Injected resources"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "jailbreak",
+        "flag"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "flag",
+      "name": "Flag",
+      "section": "security",
+      "short": "One security finding on an interaction: a jailbreak attempt, a prompt injection, or a blocked file.",
+      "more": "An interaction can have more than one flag. The weekly email counts flags.",
+      "examples": [
+        "One interaction with a jailbreak attempt and a blocked file: 2 flags."
+      ],
+      "words": [
+        "Flag",
+        "Flags",
+        "Security flags",
+        "Open flags"
+      ],
+      "alsoCalled": [
+        "Security Alerts",
+        "alert",
+        "signal"
+      ],
+      "notSameAs": [
+        "flagged-interaction"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "flagged-interaction",
+      "name": "Flagged interaction",
+      "section": "security",
+      "short": "An interaction with at least one flag: a jailbreak attempt, a prompt injection, or a blocked file. Each counts once.",
+      "more": "The count the Security pages use.",
+      "examples": [
+        "One interaction with 2 flags: 1 flagged interaction."
+      ],
+      "words": [
+        "Flagged interactions",
+        "Flagged interaction",
+        "All flagged interactions"
+      ],
+      "alsoCalled": [
+        "Security signals",
+        "All signals"
+      ],
+      "notSameAs": [
+        "flag",
+        "blocked-interaction"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "triage-status",
+      "name": "Triage status",
+      "section": "security",
+      "short": "Where the review of a flagged interaction stands: New, Investigating, or closed.",
+      "more": "Open flags are those New or Investigating.",
+      "examples": [
+        "A security analyst marks Sam's flagged interaction Investigating."
+      ],
+      "words": [
+        "Triage status",
+        "Triage"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "flagged-interaction"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "people-involved",
+      "name": "People involved",
+      "section": "security",
+      "short": "People with a jailbreak attempt or a prompt injection in the period, accounts since disabled included.",
+      "more": "Blocked files are not counted here.",
+      "examples": [
+        "Sam had one jailbreak attempt: 1 person involved."
+      ],
+      "words": [
+        "People involved"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "flagged-interaction"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "sensitivity-label",
+      "name": "Sensitivity label",
+      "section": "security",
+      "short": "A Purview tag on a file, email or answer marking how sensitive it is, such as Confidential.",
+      "more": "Labeled content is any content Copilot read that carries one.",
+      "examples": [
+        "The budget file is labeled Confidential: Copilot reading it is an interaction with labeled content."
+      ],
+      "words": [
+        "Sensitivity label",
+        "Sensitivity labels",
+        "Labeled content",
+        "Interactions with labeled content",
+        "Labeled answers"
+      ],
+      "alsoCalled": [
+        "label"
+      ],
+      "notSameAs": [
+        "dlp"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "web-search-with-labeled-content",
+      "name": "Web search with labeled content",
+      "section": "security",
+      "short": "An interaction in which Copilot searched the public web while it had labeled content in hand: a lead to check, not a leak.",
+      "more": "Web search alone is normal use.",
+      "examples": [
+        "Copilot reads a Confidential plan and then searches the web: one to check."
+      ],
+      "words": [
+        "Web search with labeled content"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "web-search",
+        "sensitivity-label"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "dlp",
+      "name": "Data loss prevention",
+      "section": "security",
+      "short": "Purview rules that stop sensitive data leaving, such as card numbers in an answer.",
+      "more": "A deferred check means Purview could not check before Copilot answered.",
+      "examples": [
+        "A rule stops Copilot quoting a card number: a DLP rule match."
+      ],
+      "words": [
+        "Data loss prevention",
+        "DLP rule matches",
+        "Data loss checks deferred"
+      ],
+      "alsoCalled": [
+        "DLP",
+        "Data-loss check deferred"
+      ],
+      "notSameAs": [
+        "sensitivity-label"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "site-reach",
+      "name": "Site reach",
+      "section": "security",
+      "short": "How many people reached a SharePoint or OneDrive site through Copilot. A site many people reach with little labeled is an oversharing hotspot.",
+      "more": "Reach is through Copilot only, not all visits.",
+      "examples": [
+        "15 people's Copilot read files from the HR site: reached by many people."
+      ],
+      "words": [
+        "Site reach",
+        "Reached by many people",
+        "Sites Copilot read from"
+      ],
+      "alsoCalled": [
+        "oversharing"
+      ],
+      "notSameAs": [
+        "sensitivity-label"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "github-copilot-seat",
+      "name": "GitHub Copilot seat",
+      "section": "platforms",
+      "short": "A GitHub Copilot subscription given to one developer, billed by GitHub each month.",
+      "more": "Idle: no use in the last 28 days, or never used, unless an administrator changes the days. Not a Microsoft 365 Copilot license.",
+      "examples": [
+        "Sam has a GitHub Copilot Business seat and has not used it since October: an idle seat."
+      ],
+      "words": [
+        "GitHub Copilot seat",
+        "GitHub Copilot seats",
+        "Idle seats"
+      ],
+      "alsoCalled": [
+        "seat (GitHub)"
+      ],
+      "notSameAs": [
+        "copilot-license",
+        "seat"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "foundry-deployment",
+      "name": "Foundry deployment",
+      "section": "platforms",
+      "short": "An AI model set up in an Azure AI Foundry or Azure OpenAI account for apps to call.",
+      "more": "Idle: no request in the last 28 days unless an administrator changes the days.",
+      "examples": [
+        "The gpt-4o deployment in the Sales account: one Foundry deployment."
+      ],
+      "words": [
+        "Foundry deployment",
+        "Deployments",
+        "Idle deployments",
+        "Retiring soon"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "provisioned-capacity",
+        "ai-app"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "provisioned-capacity",
+      "name": "Provisioned capacity",
+      "section": "platforms",
+      "short": "Azure AI capacity reserved for a deployment and paid by the hour whether used or not.",
+      "more": "Under-used means it averaged under half its capacity.",
+      "examples": [
+        "A provisioned deployment used at 20% on average: under-used."
+      ],
+      "words": [
+        "Provisioned capacity",
+        "Reserved capacity under-used"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "azure-reservation",
+        "foundry-deployment",
+        "reservation"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "token",
+      "name": "Token",
+      "section": "platforms",
+      "short": "The unit AI models count text in: roughly three quarters of a word.",
+      "more": "Prompt tokens are what was sent; completion tokens what came back.",
+      "examples": [
+        "A 750-word answer is about 1,000 tokens."
+      ],
+      "words": [
+        "Tokens",
+        "Model tokens"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "model"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "model",
+      "name": "Model",
+      "section": "platforms",
+      "short": "The AI model that produced an answer, such as a GPT model.",
+      "more": "Models retire on dates Microsoft sets.",
+      "examples": [
+        "The Sales app calls the gpt-4o model."
+      ],
+      "words": [
+        "Model",
+        "Models",
+        "Models seen"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "token"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "business-unit",
+      "name": "Business unit",
+      "section": "platforms",
+      "short": "The grouping the AI gateway stamps on model calls, matched to an L2 and L3 executive.",
+      "more": "Not a unit of the org chart, and not a line of business.",
+      "examples": [
+        "Calls stamped retail are routed to the Retail executives' business unit."
+      ],
+      "words": [
+        "Business unit",
+        "Business units",
+        "In no business unit",
+        "Business units using models"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "unit",
+        "line-of-business"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "ai-gateway",
+      "name": "AI gateway",
+      "section": "platforms",
+      "short": "The organization's own service in front of AI models that every app's calls pass through and are counted.",
+      "more": "Tokens not through the gateway are counted by Azure but not by business unit.",
+      "examples": [
+        "The Sales app calls a model through the gateway."
+      ],
+      "words": [
+        "AI gateway",
+        "Gateway"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "token"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "ai-app",
+      "name": "AI app beyond Copilot",
+      "section": "platforms",
+      "short": "Another AI tool or company app, not Microsoft 365 Copilot, whose calls to an AI model Purview records.",
+      "more": "Its use is counted in calls, not interactions.",
+      "examples": [
+        "The company's claims app calls Azure OpenAI: an AI app beyond Copilot."
+      ],
+      "words": [
+        "AI apps beyond Copilot",
+        "AI resource",
+        "Resources"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "app",
+        "call"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "call",
+      "name": "Call",
+      "section": "platforms",
+      "short": "One message Purview recorded for an AI app beyond Copilot: a prompt or a response, each counted.",
+      "more": "An interaction is a prompt and its answer together, so one exchange is 2 calls.",
+      "examples": [
+        "The claims app sends a question and gets an answer: 2 calls."
+      ],
+      "words": [
+        "Calls"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "interaction",
+        "ai-app"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "conversation",
+      "name": "Conversation",
+      "section": "platforms",
+      "short": "A thread of calls in an AI app beyond Copilot, counted once on each day it ran.",
+      "more": "Not a Copilot session.",
+      "examples": [
+        "A chat in the claims app on Monday and Tuesday: 2 conversations."
+      ],
+      "words": [
+        "Conversations"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "session",
+        "call"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "owning-team",
+      "name": "Owning team",
+      "section": "platforms",
+      "short": "The team an AI app's resource belongs to on the resource map, guessed from its name until an administrator sets it.",
+      "more": "Not a line of business.",
+      "examples": [
+        "retail-prod-aif-0147 is guessed to belong to Retail."
+      ],
+      "words": [
+        "Owning team"
+      ],
+      "alsoCalled": [
+        "line of business (resource map)"
+      ],
+      "notSameAs": [
+        "line-of-business"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "without-user-identity",
+      "name": "Without a user identity",
+      "section": "platforms",
+      "short": "A call made with an app's own key or identity, so no person is recorded.",
+      "more": "Such calls cannot be tied to anyone.",
+      "examples": [
+        "A nightly job calls a model with a key: without a user identity."
+      ],
+      "words": [
+        "Without a user identity"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "call"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "spend-limit",
+      "name": "Spend limit",
+      "section": "platforms",
+      "short": "A cap set on what a service may spend in a period; calls over it are refused or billed beyond it.",
+      "more": "Projected to be reached uses the last seven days' pace.",
+      "examples": [
+        "A 1,000 USD monthly limit on an AI account, 900 USD spent by the 20th."
+      ],
+      "words": [
+        "Spend limit",
+        "Spend limits",
+        "Limits tracked"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "budget"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "copilot-studio",
+      "name": "Copilot Studio",
+      "section": "platforms",
+      "short": "Microsoft's tool for building agents, billed in Copilot Credits.",
+      "more": "Copilot Studio Lite, inside Microsoft 365 Copilot, is the simpler builder.",
+      "examples": [
+        "Dana builds a helpdesk agent in Copilot Studio."
+      ],
+      "words": [
+        "Copilot Studio"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "agent",
+        "copilot-credit"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "posture",
+      "name": "Posture",
+      "section": "platforms",
+      "short": "How safely an AI platform is set up: network access, keys, logging, filters and owner tags.",
+      "more": "Each check names the accounts or organizations that miss it.",
+      "examples": [
+        "An Azure OpenAI account open to any network with no logging: a weak posture."
+      ],
+      "words": [
+        "Posture",
+        "Off the recommended settings",
+        "Filters looser than default"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "foundry-deployment"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "unused-after-days",
+      "name": "Unused after (days)",
+      "section": "data",
+      "short": "The days without use before a license counts as unused, and the revoke list's window. 28 unless an administrator changes it.",
+      "more": "Seat Management keeps its own number; the reports warn when the two differ.",
+      "examples": [
+        "Set to 28: a license not used since 22 November is unused on 20 December."
+      ],
+      "words": [
+        "Unused after (days)",
+        "Unused after"
+      ],
+      "alsoCalled": [
+        "inactive days"
+      ],
+      "notSameAs": [
+        "unused-license",
+        "revoke"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "assumption",
+      "name": "Assumption",
+      "section": "data",
+      "short": "A price, value or threshold a figure uses, such as the license price or minutes saved per interaction.",
+      "more": "Each figure shows its assumptions under How it is worked out, with a link to change them for those who may.",
+      "examples": [
+        "Time saved assumes 6 minutes an interaction: an assumption."
+      ],
+      "words": [
+        "Assumptions",
+        "Assumption",
+        "Still as installed"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "settings-that-disagree"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "protected-level",
+      "name": "Protected level",
+      "section": "data",
+      "short": "Levels of the organization, such as executives, never put on the revoke, train or unused license lists.",
+      "more": "An administrator sets which levels.",
+      "examples": [
+        "The CEO's direct reports are protected: their licenses are never listed to revoke."
+      ],
+      "words": [
+        "Protected levels",
+        "Protected level",
+        "Never on revoke or train lists"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "revoke"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "access-profile",
+      "name": "Access profile",
+      "section": "data",
+      "short": "A set of reports and parts of the organization a person may see, given to people or groups.",
+      "more": "Roles given one by one outside a profile still work.",
+      "examples": [
+        "The Finance managers profile lets Dana see Finance's reports."
+      ],
+      "words": [
+        "Access profile",
+        "Profiles",
+        "Grants of a profile"
+      ],
+      "alsoCalled": [
+        "role"
+      ],
+      "notSameAs": [],
+      "status": "agreed"
+    },
+    {
+      "key": "beta-report",
+      "name": "Beta report",
+      "section": "data",
+      "short": "A report still being tested, open to administrators and to people given a preview.",
+      "more": "Its figures can change before it is final.",
+      "examples": [
+        "Agent hand-offs is a beta report."
+      ],
+      "words": [
+        "Beta",
+        "Beta report"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [],
+      "status": "agreed"
+    },
+    {
+      "key": "nightly-load",
+      "name": "Nightly load",
+      "section": "data",
+      "short": "The job that brings new audit records, licenses and directory data in each night; figures change when it ends.",
+      "more": "Steps behind are parts of the load that did not finish.",
+      "examples": [
+        "The load runs at 21:00; the next morning's reports include the new day."
+      ],
+      "words": [
+        "Nightly load",
+        "Last pipeline run",
+        "Steps behind"
+      ],
+      "alsoCalled": [
+        "pipeline",
+        "refresh"
+      ],
+      "notSameAs": [
+        "data-up-to"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "data-source",
+      "name": "Data source",
+      "section": "data",
+      "short": "Where a figure's data comes from, such as Microsoft's audit log, the directory or Azure Cost Management.",
+      "more": "Sources needing attention have not loaded recently.",
+      "examples": [
+        "Interactions come from the Purview audit log."
+      ],
+      "words": [
+        "Data source",
+        "Sources connected",
+        "Sources needing attention"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "nightly-load"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "subscription",
+      "name": "Report subscription",
+      "section": "data",
+      "short": "A report sent to you by email on a schedule you choose, daily, weekly or monthly.",
+      "more": "Paused subscriptions are not sent until you resume them.",
+      "examples": [
+        "Dana gets the Adoption report every Monday at 8:00."
+      ],
+      "words": [
+        "Your subscriptions",
+        "Report subscription",
+        "Paused",
+        "Next email"
+      ],
+      "alsoCalled": [
+        "Email me this report"
+      ],
+      "notSameAs": [],
+      "status": "agreed"
     }
   ]
 }
