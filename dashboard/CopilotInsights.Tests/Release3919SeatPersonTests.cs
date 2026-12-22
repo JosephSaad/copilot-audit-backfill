@@ -205,8 +205,92 @@ public class Release3919SeatPersonTests
         Assert.Contains("all = central,\n            ids = System.Text.Json.JsonSerializer.Serialize(lines.Order().ToArray()),", src);
         /* The lines come from the signed-in person's own Workbench roles, never from the address. */
         Assert.DoesNotContain("Request.Query", src);
-        Assert.Contains("_may = HttpContext.RequestServices.GetService<Governance.Application.Data.Db>() is { } workbench\n                   && await SeatPersonLinks.MayOpenAsync(workbench, Me, upn, from, to);",
-            Source("Pages", "Workbench", "Registry", "SeatPerson.cshtml.cs"));
+        var page = Source("Pages", "Workbench", "Registry", "SeatPerson.cshtml.cs");
+        Assert.Contains("else if (SeatPersonLinks.Central(me)) _may = await SeatPersonLinks.MayOpenAsync(workbench, me, upn, from, to);", page);
+        Assert.Contains("_held = SeatPersonLinks.Clip(await SeatPersonLinks.HeldAsync(workbench, me, upn, DateTime.UtcNow), from, to < last ? to : last);\n                _may = _held.Count > 0;", page);
+        Assert.Contains("if (lines.Count == 0) return [];", src);
+    }
+
+    /* ---- Which days a line's own roles see ---- */
+
+    static readonly DateTime D2000 = new(2000, 1, 1);
+    static (DateTime, DateTime) R(int m0, int d0, int m1, int d1) => (new DateTime(2026, m0, d0), new DateTime(2026, m1, d1));
+
+    [Fact]
+    public void All_the_data_is_kept_to_the_days_the_person_held_a_seat_in_the_viewers_lines()
+    {
+        /* One day in March, as the seat reads kept it: dates=all (2000-01-01 to the data's last day) shows that day only. */
+        var held = SeatPersonLinks.Merge([R(3, 10, 3, 10)]);
+        Assert.Equal([R(3, 10, 3, 10)], SeatPersonLinks.Clip(held, D2000, new DateTime(2026, 12, 4)));
+        Assert.Equal("10 Mar 2026", SeatPersonModel.HeldDays(SeatPersonLinks.Clip(held, D2000, new DateTime(2026, 12, 4))));
+        /* A period that misses it: nothing, so the page refuses with the one refusal. */
+        Assert.Empty(SeatPersonLinks.Clip(held, new DateTime(2026, 4, 1), new DateTime(2026, 12, 4)));
+        /* The queries read the person's rows by key and the days' outer range, then only the days held. */
+        Assert.Equal("[{\"k0\":20260310,\"k1\":20260310}]", SeatPersonModel.HeldKeys(held));
+    }
+
+    [Fact]
+    public void A_new_holder_shows_no_day_before_joining()
+    {
+        /* Joined on 25 Nov and still holds it (the current span runs on to today, 21 Dec): the 90 days chosen show from 25 Nov only. */
+        var held = SeatPersonLinks.Merge([R(11, 25, 12, 20), R(11, 25, 12, 21)]);
+        Assert.Equal([R(11, 25, 12, 4)], SeatPersonLinks.Clip(held, new DateTime(2026, 9, 6), new DateTime(2026, 12, 4)));
+        /* Joined after the data's last day: no day to show, refused. */
+        Assert.Empty(SeatPersonLinks.Clip(SeatPersonLinks.Merge([R(12, 21, 12, 21)]), new DateTime(2026, 9, 6), new DateTime(2026, 12, 4)));
+    }
+
+    [Fact]
+    public void A_gap_between_two_spans_is_not_shown()
+    {
+        var held = SeatPersonLinks.Merge([R(11, 15, 11, 20), R(10, 1, 10, 10), R(10, 5, 10, 8)]);
+        Assert.Equal([R(10, 1, 10, 10), R(11, 15, 11, 20)], held);
+        Assert.Equal([R(10, 3, 10, 10), R(11, 15, 11, 18)], SeatPersonLinks.Clip(held, new DateTime(2026, 10, 3), new DateTime(2026, 11, 18)));
+        Assert.Equal("3 Oct 2026 to 10 Oct 2026, 15 Nov 2026 to 18 Nov 2026", SeatPersonModel.HeldDays(SeatPersonLinks.Clip(held, new DateTime(2026, 10, 3), new DateTime(2026, 11, 18))));
+        Assert.Equal("[{\"k0\":20261001,\"k1\":20261010},{\"k0\":20261115,\"k1\":20261120}]", SeatPersonModel.HeldKeys(held));
+        /* Days that touch are one stretch; a day apart is two. */
+        Assert.Equal([R(10, 1, 10, 20)], SeatPersonLinks.Merge([R(10, 1, 10, 10), R(10, 11, 10, 20)]));
+        Assert.Equal(2, SeatPersonLinks.Merge([R(10, 1, 10, 10), R(10, 12, 10, 20)]).Count);
+
+        /* Every figure, the chart, the list and the download are read through the days held, and say so. */
+        var page = Source("Pages", "Workbench", "Registry", "SeatPerson.cshtml.cs");
+        var build = page[page.IndexOf("async Task BuildHeldAsync", StringComparison.Ordinal)..];
+        Assert.Equal(2, build.Split("{HeldTable}").Length - 1);
+        Assert.Contains("JOIN @held AS h ON ud.DateKey BETWEEN h.k0 AND h.k1\nWHERE ud.UserKey = @key AND ud.DateKey BETWEEN @k0 AND @k1", build);
+        Assert.Contains("JOIN @held AS h ON f.DateKey BETWEEN h.k0 AND h.k1", build);
+        Assert.Contains("WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1", build);
+        Assert.Contains("CsvTable = t;", build);
+        Assert.DoesNotContain("DirectoryHistory", build);
+        Assert.DoesNotContain("base.BuildAsync", build);
+        Assert.Contains("Shows only the days they held a Copilot seat in your line of business: {E(HeldDays(held))}", page);
+        Assert.Contains("INSERT INTO @held (k0, k1) SELECT j.k0, j.k1 FROM OPENJSON(@ranges) WITH (k0 int '$.k0', k1 int '$.k1') AS j;", page);
+    }
+
+    [Fact]
+    public void Today_counts_for_a_holder_today_and_the_query_stays_keyed()
+    {
+        var sql = SeatPersonLinks.HeldSql.Replace("\r\n", "\n");
+        Assert.Contains("WHERE sp.UserPrincipalName = @upn AND sp.FundingOwnerId IN (SELECT l.FundingOwnerId FROM @lines AS l);", sql);
+        /* A holder today: from the first day of the span the latest read carried on, else today only. */
+        Assert.Contains("WHERE sp.FundingOwnerId = n.FundingOwnerId AND sp.MemberObjectId = n.MemberObjectId AND sp.LastDay >= @read\n                 ORDER BY sp.FirstDay DESC) AS cur;", sql);
+        Assert.Contains("INSERT INTO @held (FirstDay, LastDay) SELECT NULL, NULL FROM @now;", sql);
+        Assert.Contains("return Merge(rows.Select(r => ((r.First ?? today).Date, (r.Last ?? today).Date)));", Source("Workbench", "SeatPersonLinks.cs"));
+        foreach (var scan in new[] { "fn_SeatHolders", "SELECT *", "LIKE", "UPPER(", "LOWER(" })
+            Assert.DoesNotContain(scan, sql);
+    }
+
+    [Fact]
+    public void A_central_seat_role_keeps_the_period_chosen()
+    {
+        /* No days held are worked out for them: the period, Person details' panels, nothing beside the period. */
+        var central = Page(CentralRole());
+        Assert.Null(central.BesidePeriod);
+        var page = Source("Pages", "Workbench", "Registry", "SeatPerson.cshtml.cs");
+        Assert.Contains("if (_held is { } held) await BuildHeldAsync(upn, held);\n        else await base.BuildAsync();", page);
+        Assert.True(page.IndexOf("else if (SeatPersonLinks.Central(me))", StringComparison.Ordinal) < page.IndexOf("_held = SeatPersonLinks.Clip(", StringComparison.Ordinal));
+        /* A line's own role: the days, beside the period. */
+        var line = Page(SeatAdmin(7));
+        typeof(SeatPersonModel).GetField("_held", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(line, (IReadOnlyList<(DateTime, DateTime)>)[R(11, 15, 11, 20)]);
+        Assert.Contains("Shows only the days they held a Copilot seat in your line of business: 15 Nov 2026 to 20 Nov 2026", line.BesidePeriod!.Value);
     }
 
     [Fact]
@@ -319,6 +403,7 @@ public class Release3919SeatPersonTests
         var dashboard = Repo("docs", "DASHBOARD.md");
         Assert.Contains("Seat holder details", dashboard);
         Assert.Contains("/workbench/Registry/Seats/Person", dashboard);
+        Assert.Contains("A line's own roles see only the days the person held a seat in their line of business", dashboard);
         var ops = Repo("docs", "OPERATIONS.md");
         Assert.Contains("intg.SeatHolderSpan", ops);
     }

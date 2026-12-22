@@ -1,3 +1,4 @@
+using CopilotInsights.Charts;
 using CopilotInsights.Infrastructure;
 using CopilotInsights.Pages;
 using Governance.Application;
@@ -16,8 +17,10 @@ namespace Governance.Web.Pages.Registry;
 /// Who may open it: a line of business's business owner or seat admin (or a shared service's owner), for the people of
 /// that line; a central seat role (the Platform Owner, FinOps, auditors) for any seat holder. The seat role is read from
 /// the Workbench's own records for the signed-in person, never from the address; anyone without one is refused, and
-/// privacy mode closes the page. Whom: decided by one keyed query against the Workbench's seat rows for the person and
-/// the viewer's lines (<see cref="SeatPersonLinks.MaySql"/>); everyone else gets one refusal that says nothing of
+/// privacy mode closes the page. Whom, and which days: for a line's own roles, the days the person held a seat in the
+/// viewer's lines inside the period (<see cref="SeatPersonLinks.HeldSql"/>), and every figure, the chart, the list and the
+/// download are kept to those days; for a central seat role, any seat holder over the period chosen
+/// (<see cref="SeatPersonLinks.MaySql"/>). Both are keyed queries. Everyone else gets one refusal that says nothing of
 /// whether the sign-in exists. Every look and download is in the audit log, with the sign-in in the address it keeps.
 /// Not in the menu and not sent by email.
 /// </para>
@@ -28,7 +31,7 @@ public sealed class SeatPersonModel(PageServices s) : CopilotInsights.Pages.Comp
 
     public override string Title => "Seat holder details";
     public override string Persona => "Copilot Seat Management";
-    public override string Intro => "One person who holds a Copilot seat in a line of business you manage, or held one there in the period: their directory and license record, the days they used Copilot, their use over time, and each interaction in the period with its app, its agent and whether it searched the web. Open it by choosing a name on your line of business's seats. Each look and download is in the audit log, with whose details they were.";
+    public override string Intro => "One person who holds a Copilot seat in a line of business you manage, or held one there in the period: their directory and license record, the days they used Copilot, their use over time, and each interaction with its app, its agent and whether it searched the web, on the days they held the seat there (the Platform Owner, FinOps and auditors see the whole period). Open it by choosing a name on your line of business's seats. Each look and download is in the audit log, with whose details they were.";
     public override string? RequiredRole => null;
     /* It names one person, but the gate is a seat role rather than a section of the dashboard: RefusalAsync applies it,
        and privacy mode with it. */
@@ -67,7 +70,7 @@ public sealed class SeatPersonModel(PageServices s) : CopilotInsights.Pages.Comp
 
     /// <summary>What anyone but a holder of the viewer's lines is told: not whether the sign-in exists, nor where they hold a seat.</summary>
     public static string Refusal(string upn) =>
-        $"{upn} holds no Copilot seat in a line of business you manage, and held none there in the period shown, so their details are not shown. Seat holder details is only for the people who hold a seat in your line of business, or held one there in the period: open it from a name on its seats.";
+        $"{upn} held no Copilot seat in a line of business you manage on any day of the period shown, so their details are not shown. Seat holder details is only for the people who hold or held a seat in your line of business, and only for those days: open it from a name on its seats.";
 
     /// <summary>
     /// The days a past seat counts on: the dates the link carries (the seat list's weeks), read as Person record reads
@@ -84,6 +87,33 @@ public sealed class SeatPersonModel(PageServices s) : CopilotInsights.Pages.Comp
         return (Ctx.Start, Ctx.LastRecord ?? Ctx.End);
     }
 
+    /// <summary>
+    /// For a line's own roles, the days shown: those on which the person held a seat in the viewer's lines of business,
+    /// within the period (<see cref="SeatPersonLinks.HeldAsync"/>). Null for a central seat role, which sees the period.
+    /// </summary>
+    IReadOnlyList<(DateTime From, DateTime To)>? _held;
+
+    /// <summary>Beside the period, for a line's own roles: that only the days the person held a seat there are shown, and which.</summary>
+    public override HtmlString? BesidePeriod => _held is { Count: > 0 } held
+        ? new($"<span class=\"period own\">Shows only the days they held a Copilot seat in your line of business: {E(HeldDays(held))} " +
+              "<help>A line of business's business owner and seat admins see a person's use only for the days the person held a Copilot seat in their line of business, inside the period chosen, as the seat reads recorded them; days before they joined, after they left and in between are left out of every figure, the chart, the list and the download. The Platform Owner, FinOps and auditors see the whole period.</help></span>")
+        : null;
+
+    /// <summary>The days in words: "2 Nov 2026 to 20 Nov 2026, 1 Dec 2026". Pure.</summary>
+    public static string HeldDays(IReadOnlyList<(DateTime From, DateTime To)> held) =>
+        string.Join(", ", held.Select(r => r.From == r.To ? r.From.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture)
+            : $"{r.From.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture)} to {r.To.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture)}"));
+
+    /// <summary>The days as bi.DimDate keys, for the queries: [{"k0":20261102,"k1":20261120}, ...]. Pure.</summary>
+    public static string HeldKeys(IReadOnlyList<(DateTime From, DateTime To)> held) =>
+        System.Text.Json.JsonSerializer.Serialize(held.Select(r => new { k0 = ReportContext.Key(r.From), k1 = ReportContext.Key(r.To) }));
+
+    /// <summary>The days held, as a table the queries join on: each a range of date keys, none overlapping.</summary>
+    const string HeldTable = """
+        DECLARE @held TABLE (k0 int NOT NULL PRIMARY KEY, k1 int NOT NULL);
+        INSERT INTO @held (k0, k1) SELECT j.k0, j.k1 FROM OPENJSON(@ranges) WITH (k0 int '$.k0', k1 int '$.k1') AS j;
+        """;
+
     protected override async Task BuildAsync()
     {
         var upn = Request.Query["upn"].FirstOrDefault()?.Trim();
@@ -95,23 +125,154 @@ public sealed class SeatPersonModel(PageServices s) : CopilotInsights.Pages.Comp
             return;
         }
         var (from, to) = SeatDays();
+        var me = Me;
         try
         {
-            _may = HttpContext.RequestServices.GetService<Governance.Application.Data.Db>() is { } workbench
-                   && await SeatPersonLinks.MayOpenAsync(workbench, Me, upn, from, to);
+            if (HttpContext.RequestServices.GetService<Governance.Application.Data.Db>() is not { } workbench) _may = false;
+            /* A central seat role: any seat holder, over the period chosen. */
+            else if (SeatPersonLinks.Central(me)) _may = await SeatPersonLinks.MayOpenAsync(workbench, me, upn, from, to);
+            else
+            {
+                /* A line's own roles: only the days the person held a seat in their lines, inside the period and the data. */
+                var last = (Ctx.LastRecord ?? Ctx.End).Date;
+                _held = SeatPersonLinks.Clip(await SeatPersonLinks.HeldAsync(workbench, me, upn, DateTime.UtcNow), from, to < last ? to : last);
+                _may = _held.Count > 0;
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            _held = null;
             Notice = "Whose seat this is could not be checked, so their details are not shown. " + Failure(ex, "Checking the seats of your lines of business failed");
             return;
         }
         if (!_may)
         {
+            _held = null;
             Notice = Refusal(upn);
             /* Refused looks are kept as refusals, the download's too (it is answered 404, with no View or Export row). */
             if (!Warming) await S.Audit.WriteAsync(Viewer, "Denied", Request.Path, Ctx.ScopeLabel, $"not a seat holder of the viewer's lines{Request.QueryString}");
             return;
         }
-        await base.BuildAsync();
+        if (_held is { } held) await BuildHeldAsync(upn, held);
+        else await base.BuildAsync();
+    }
+
+    sealed class Who
+    {
+        public int UserKey { get; set; }
+        public string UserPrincipalName { get; set; } = "";
+        public string? DisplayName { get; set; }
+        public string? Department { get; set; }
+        public string? JobTitle { get; set; }
+        public string? ManagerName { get; set; }
+        public string? ManagerUpn { get; set; }
+        public string? CompanyName { get; set; }
+        public string? Country { get; set; }
+        public string? DirectoryStatus { get; set; }
+        public bool? AccountEnabled { get; set; }
+        public DateTime? LicensedSinceUtc { get; set; }
+        public DateTime FirstSeenUtc { get; set; }
+    }
+
+    sealed class Rec
+    {
+        public DateTime CreatedUtc { get; set; }
+        public string App { get; set; } = "";
+        public string? Agent { get; set; }
+        public int? AppKey { get; set; }
+        public int? AgentKey { get; set; }
+        public bool UsedWebSearch { get; set; }
+        public int TotalRows { get; set; }
+    }
+
+    /// <summary>
+    /// The page for a line's own roles: Person details' panels, each read only on the days held (<paramref name="held"/>,
+    /// merged, in order). The person's rows are read by their key and the days' range (dash.UserDay, bi.FactInteraction),
+    /// then kept to the days held by a join on a handful of key ranges. No directory history: it would tell of the
+    /// person's other lines of business.
+    /// </summary>
+    async Task BuildHeldAsync(string upn, IReadOnlyList<(DateTime From, DateTime To)> held)
+    {
+        var who = (await Db.QueryAsync<Who>(@"
+SELECT du.UserKey, du.UserPrincipalName, du.DisplayName, du.Department, du.JobTitle, du.ManagerName, du.ManagerUpn, du.CompanyName, du.Country, du.DirectoryStatus,
+       du.AccountEnabled, du.LicensedSinceUtc, du.FirstSeenUtc
+FROM bi.DimUser AS du WHERE du.UserPrincipalName = @upn;", new { upn })).FirstOrDefault();
+        if (who is null) { Notice = await NotFoundAsync(upn); return; }
+
+        var d = new Table { Headers = ["Field", "Value"], Sortable = false };
+        d.Rows.Add(["Name", who.DisplayName]); d.Rows.Add(["Sign-in", who.UserPrincipalName]); d.Rows.Add(["Department", who.Department]);
+        d.Rows.Add(["Job title", who.JobTitle]); d.Rows.Add(["Manager", who.ManagerName is null ? null : PersonCell(who.ManagerName, who.ManagerUpn)]); d.Rows.Add(["Company", who.CompanyName]); d.Rows.Add(["Country", who.Country]);
+        d.Rows.Add(["In the directory", who.DirectoryStatus]); d.Rows.Add(["Account enabled", who.AccountEnabled is null ? null : who.AccountEnabled.Value ? "Yes" : "No"]);
+        d.Rows.Add(["Licensed since", who.LicensedSinceUtc]); d.Rows.Add(["First seen in Copilot's records", who.FirstSeenUtc]);
+        var lic = (await Db.QueryAsync<(string? Sku, string? Status, DateTime? Updated)>(
+            "SELECT SkuPartNumber, CapabilityStatus, UpdatedUtc FROM audit.CopilotLicense WHERE UserPrincipalName = @upn;", new { upn })).FirstOrDefault();
+        if (lic.Updated is not null) { d.Rows.Add(["License (license tool)", $"{lic.Sku} {lic.Status}".Trim()]); d.Rows.Add(["License read", lic.Updated]); }
+        Panels.Add(new("Directory and license", d.Render(), "As the directory holds the person today.", "half"));
+
+        var start = held[0].From;
+        var end = held[^1].To;
+        var span = (end - start).Days + 1;
+        var heldDays = held.Sum(r => (r.To - r.From).Days + 1);
+        var words = HeldDays(held);
+        var daily = span <= 30;
+        var bucketSql = daily ? "dd.[Date]" : "dd.WeekEnding";
+        object Args() => new { key = who.UserKey, k0 = ReportContext.Key(start), k1 = ReportContext.Key(end), ranges = HeldKeys(held) };
+
+        var trend = await Db.QueryAsync<(DateTime Bucket, long Interactions, long Sessions, int Days)>($@"{HeldTable}
+SELECT {bucketSql}, SUM(CAST(ud.Interactions AS BIGINT)), SUM(CAST(ud.Sessions AS BIGINT)), COUNT(CASE WHEN ud.Interactions > 0 THEN 1 END)
+FROM dash.UserDay AS ud
+JOIN bi.DimDate AS dd ON dd.DateKey = ud.DateKey
+JOIN @held AS h ON ud.DateKey BETWEEN h.k0 AND h.k1
+WHERE ud.UserKey = @key AND ud.DateKey BETWEEN @k0 AND @k1
+GROUP BY {bucketSql};", Args());
+        var buckets = ReportContext.Buckets(start, end, span, Ctx.DrawnTo);
+        var axis = new Axis(buckets.Select(b => b.Label));
+        for (var at = 0; at < buckets.Count; at++)
+            if (buckets[at].Partial) axis.Partial.Add(at);
+        long At(DateTime b, Func<(DateTime Bucket, long Interactions, long Sessions, int Days), long> f) => trend.Where(x => x.Bucket == b).Sum(f);
+        var windows = string.Join(" · ", ReportContext.DayChoices.Select(n =>
+            $"<a href=\"{E(Ctx.Url(Request.Path, days: n, extra: "upn=" + Uri.EscapeDataString(who.UserPrincipalName)))}\">{E(ReportContext.ChoiceLabel(n))}</a>"));
+        var note = $"<p class=\"sub\">Only the days they held a Copilot seat in your line of business, inside the period: {E(words)}.</p>";
+        var activeDays = trend.Sum(x => x.Days);
+        Kpis.Add(new("Days active", Num(activeDays), $"of the {heldDays:#,0} days they held a seat in your line of business, in the period"));
+        Kpis.Add(new("Interactions per active day", activeDays > 0 ? $"{trend.Sum(x => x.Interactions) / (double)activeDays:#,0.0}" : "\u2014", "on the days they used Copilot"));
+        Panels.Add(new("Use over time",
+            new HtmlString(note + $"<p class=\"sub\">Show: {windows}</p>" + Sized(Chart.Columns(axis, [
+                new Series("Interactions", buckets.Select(b => (double?)At(b.Key, x => x.Interactions)).ToList(), 1),
+                new Series("Sessions", buckets.Select(b => (double?)At(b.Key, x => x.Sessions)).ToList(), 3),
+            ], Fmt.Count, $"{who.DisplayName ?? who.UserPrincipalName}: interactions and sessions", stacked: false))),
+            "Interactions (a prompt and its answer) and sessions (a conversation) for this person, in every app and agent, on the days they held a seat in your line of business; other days count nothing. " +
+            (daily ? "Each point is a day; the two newest days of records are not drawn."
+                   : "Each point is a whole Saturday-to-Friday week, labeled by its Friday; a week the days cover only in part is not drawn."), "full"));
+
+        var sorts = new Dictionary<string, string>
+        {
+            ["new"] = "f.CreatedUtc DESC, f.RecordId", ["old"] = "f.CreatedUtc, f.RecordId", ["app"] = "a.App, f.CreatedUtc DESC, f.RecordId",
+            ["agent"] = "CASE WHEN ag.AgentSource = N'(no agent)' THEN NULL ELSE ag.AgentName END, f.CreatedUtc DESC, f.RecordId",
+            ["web"] = "f.UsedWebSearch DESC, f.CreatedUtc DESC, f.RecordId",
+        };
+        var pg = new Paging(Request, sorts, "new");
+        var recs = await Db.QueryAsync<Rec>($@"{HeldTable}
+SELECT f.CreatedUtc, COALESCE(vn.Name, a.App) AS App, CASE WHEN ag.AgentSource = N'(no agent)' THEN NULL ELSE ag.AgentName END AS Agent,
+       f.AppKey, CASE WHEN ag.AgentSource = N'(no agent)' THEN NULL ELSE f.AgentKey END AS AgentKey, f.UsedWebSearch, COUNT(*) OVER () AS TotalRows
+FROM bi.FactInteraction AS f
+JOIN @held AS h ON f.DateKey BETWEEN h.k0 AND h.k1
+JOIN bi.DimApp AS a ON a.AppKey = f.AppKey
+LEFT JOIN dash.ValueName AS vn ON vn.ColumnId = 2 AND vn.Value = a.App
+JOIN dash.Agent AS ag ON ag.AgentKey = f.AgentKey
+WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1
+{pg.OrderAndPage()};", Args(), timeout: 300);
+        pg.Total = recs.FirstOrDefault()?.TotalRows ?? 0;
+        Kpis.Add(new("Interactions on the days held", Num(pg.Total), "each one a prompt from this person and Copilot's answer, on the days they held a seat in your line of business"));
+        var t = new Table
+        {
+            Zone = Zone, Headers = ["When (UTC)", "App", "Agent", "Searched the web"], EmptyText = "No interactions on the days they held a seat in your line of business.",
+            Server = new(pg, Request, ["new", "app", "agent", "web"], new HashSet<int> { 0, 3 }),
+        };
+        foreach (var r in recs)
+            t.Rows.Add([r.CreatedUtc, AppCell(r.App, r.AppKey), AgentCell(r.Agent, r.AgentKey), r.UsedWebSearch ? "Yes" : ""]);
+        CsvTable = t;
+        Panels.Add(new("Interactions", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["new"] = "Newest", ["old"] = "Oldest" }).Value + t.Render().Value),
+            $"The download holds every interaction on the days they held a seat in your line of business ({words}), not only this page.", "full", CsvUrl()));
     }
 }

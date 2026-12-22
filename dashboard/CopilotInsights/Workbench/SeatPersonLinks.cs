@@ -113,6 +113,92 @@ public static class SeatPersonLinks
         SELECT @may;
         """;
 
+    /// <summary>
+    /// The days the person behind this sign-in held a Copilot seat in the lines given (@ids), for a line's own roles: the
+    /// kept spans by sign-in (IX_SeatHolderSpan_Upn), and, for someone who holds one there today, a row with no last day
+    /// (to today) from the first day of their current span, the one the latest seat read carried on, or with no first day
+    /// (today only) where no span records them yet. Then the Workbench's time zone, for today. Keyed seeks only, as
+    /// <see cref="MaySql"/>; the spans are left out where the Workbench database has not been upgraded yet.
+    /// </summary>
+    public const string HeldSql = """
+        SET NOCOUNT ON;
+        DECLARE @lines TABLE (FundingOwnerId int NOT NULL PRIMARY KEY);
+        INSERT INTO @lines (FundingOwnerId)
+        SELECT DISTINCT TRY_CAST(j.value AS int) FROM OPENJSON(@ids) AS j WHERE TRY_CAST(j.value AS int) IS NOT NULL;
+        DECLARE @who TABLE (MemberObjectId uniqueidentifier NOT NULL PRIMARY KEY);
+        INSERT INTO @who (MemberObjectId)
+        SELECT s.MemberObjectId FROM intg.SeatHolder AS s
+        JOIN core.SeatSku AS k ON k.SkuId = s.SkuId AND k.Kind = 'COPILOT_ADDON' AND k.IsActive = 1
+        WHERE s.UserPrincipalName = @upn AND s.State IN ('Active','ActiveWithError')
+        UNION
+        SELECT s.MemberObjectId FROM sec.Person AS p
+        JOIN intg.SeatHolder AS s ON s.MemberObjectId = p.EntraObjectId
+        JOIN core.SeatSku AS k ON k.SkuId = s.SkuId AND k.Kind = 'COPILOT_ADDON' AND k.IsActive = 1
+        WHERE p.UserPrincipalName = @upn AND s.State IN ('Active','ActiveWithError');
+        DECLARE @now TABLE (FundingOwnerId int NOT NULL, MemberObjectId uniqueidentifier NOT NULL, PRIMARY KEY (FundingOwnerId, MemberObjectId));
+        INSERT INTO @now (FundingOwnerId, MemberObjectId)
+        SELECT DISTINCT g.FundingOwnerId, w.MemberObjectId
+        FROM @who AS w
+        CROSS JOIN core.SeatGroup AS g
+        CROSS APPLY (VALUES (g.EntraGroupId), (g.AdObjectGuid)) AS gk (GroupKey)
+        JOIN intg.GroupMember AS gm ON gm.GroupId = gk.GroupKey AND gm.MemberObjectId = w.MemberObjectId
+        WHERE g.Purpose = 'LOB_TRACKING' AND g.EffectiveTo IS NULL AND gk.GroupKey IS NOT NULL
+          AND g.FundingOwnerId IN (SELECT l.FundingOwnerId FROM @lines AS l);
+        DECLARE @held TABLE (FirstDay date NULL, LastDay date NULL);
+        IF OBJECT_ID(N'intg.SeatHolderSpan', N'U') IS NOT NULL AND OBJECT_ID(N'intg.SeatHolderSpanDay', N'U') IS NOT NULL
+        BEGIN
+            DECLARE @read date = (SELECT MAX(d.Day) FROM intg.SeatHolderSpanDay AS d);
+            INSERT INTO @held (FirstDay, LastDay)
+            SELECT sp.FirstDay, sp.LastDay FROM intg.SeatHolderSpan AS sp
+            WHERE sp.UserPrincipalName = @upn AND sp.FundingOwnerId IN (SELECT l.FundingOwnerId FROM @lines AS l);
+            INSERT INTO @held (FirstDay, LastDay)
+            SELECT cur.FirstDay, NULL
+            FROM @now AS n
+            OUTER APPLY (SELECT TOP (1) sp.FirstDay FROM intg.SeatHolderSpan AS sp
+                         WHERE sp.FundingOwnerId = n.FundingOwnerId AND sp.MemberObjectId = n.MemberObjectId AND sp.LastDay >= @read
+                         ORDER BY sp.FirstDay DESC) AS cur;
+        END
+        ELSE
+            INSERT INTO @held (FirstDay, LastDay) SELECT NULL, NULL FROM @now;
+        SELECT h.FirstDay, h.LastDay FROM @held AS h;
+        SELECT s.SettingValue FROM ref.Setting AS s WHERE s.SettingKey = 'Calendar.TimeZone';
+        """;
+
+    /// <summary>
+    /// The days, merged and in order, this person held a Copilot seat in the lines of business this viewer manages (see
+    /// <see cref="HeldSql"/>), today counted for a holder today. Empty for a viewer who manages no line.
+    /// </summary>
+    public static async Task<IReadOnlyList<(DateTime From, DateTime To)>> HeldAsync(Governance.Application.Data.Db workbench, WebPrincipal p, string upn, DateTime utcNow)
+    {
+        var lines = Lines(p);
+        if (lines.Count == 0) return [];
+        await using var c = await workbench.OpenUserAsync();
+        await using var read = await c.QueryMultipleAsync(HeldSql, new { upn, ids = System.Text.Json.JsonSerializer.Serialize(lines.Order().ToArray()) });
+        var rows = (await read.ReadAsync<(DateTime? First, DateTime? Last)>()).ToList();
+        var zone = (await read.ReadAsync<string?>()).FirstOrDefault();
+        var today = Governance.Application.Seats.SeatMonths.ToLocal(utcNow, zone).Date;
+        return Merge(rows.Select(r => ((r.First ?? today).Date, (r.Last ?? today).Date)));
+    }
+
+    /// <summary>Days ranges, both ends included, as one ordered list with no overlap: ranges that meet or touch join. Pure.</summary>
+    public static IReadOnlyList<(DateTime From, DateTime To)> Merge(IEnumerable<(DateTime From, DateTime To)> ranges)
+    {
+        var merged = new List<(DateTime From, DateTime To)>();
+        foreach (var (from, to) in ranges.Where(r => r.To >= r.From).OrderBy(r => r.From))
+        {
+            if (merged.Count > 0 && from <= merged[^1].To.AddDays(1))
+            {
+                if (to > merged[^1].To) merged[^1] = (merged[^1].From, to);
+            }
+            else merged.Add((from, to));
+        }
+        return merged;
+    }
+
+    /// <summary>The part of each range from <paramref name="from"/> to <paramref name="to"/>, both included; ranges outside are dropped. Pure.</summary>
+    public static IReadOnlyList<(DateTime From, DateTime To)> Clip(IReadOnlyList<(DateTime From, DateTime To)> ranges, DateTime from, DateTime to) =>
+        ranges.Select(r => (From: r.From < from ? from.Date : r.From, To: r.To > to ? to.Date : r.To)).Where(r => r.To >= r.From).ToList();
+
     /// <summary>Whether this viewer may open this person's details over these days (see <see cref="MaySql"/>).</summary>
     public static async Task<bool> MayOpenAsync(Governance.Application.Data.Db workbench, WebPrincipal p, string upn, DateTime from, DateTime to)
     {
