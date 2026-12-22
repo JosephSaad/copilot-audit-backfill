@@ -550,7 +550,7 @@ Leadership › How figures are calculated lists each assumption with its value n
 
 ## Definitions: one meaning for each word
 
-Every word the reports use has one meaning, kept in the **Glossary** (the *Glossary* link in the top bar, `/glossary`, and `docs/glossary.json`, which the dashboard, the weekly email, the Power BI model and the printed glossary all read). Each report's information icons show the meaning of its own words, and *Terms on this page* lists them. No one changes a definition from the dashboard: readers and the CoE propose changes, and an approved change is made in a release (see the everyday guide, [HOW-TO.md](HOW-TO.md)).
+Every word the reports use has one meaning, kept in the **Glossary** (the *Glossary* link in the top bar, `/glossary`, and `docs/glossary.json`, which the dashboard, the weekly email, the Power BI model and the Word Reporting Directory (REPORTING-DIRECTORY.docx, attached to each release) all read). Each report's information icons show the meaning of its own words, and *Terms on this page* lists them. No one changes a definition from the dashboard: readers and the CoE propose changes, and an approved change is made in a release (see the everyday guide, [HOW-TO.md](HOW-TO.md)).
 
 The table below repeats, word for word, the glossary's meaning of the words whose rule an administrator can move, and adds what the glossary leaves to this guide:
 

@@ -541,6 +541,12 @@ button.kcalc { font: inherit; font-size: 12.5px; color: var(--accent); backgroun
 .gterms .gshort { font-size: 15px; }
 .gterms .gex { margin: 6px 0 0; padding-left: 18px; }
 .gterms .gnot, .gterms .galso { color: var(--muted); font-size: 13.5px; }
+/* An entry's permanent number (T-012, M-210, D-03), and what releases changed in it: small and quiet. */
+.gref { font-size: 12px; font-weight: 600; color: var(--faint); font-variant-numeric: tabular-nums; margin-right: 2px; white-space: nowrap; }
+.ghist p, .terms-list .thist p { color: var(--faint); font-size: 12.5px; margin: 6px 0 0; }
+.ghist summary, .terms-list .thist summary { cursor: pointer; color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+.gprocess ol, .gprocess ul { padding-left: 22px; }
+.gprocess li { margin: 4px 0; line-height: 1.55; }
 .gsections { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
 .gsections a { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 8px; text-decoration: none; color: var(--ink); }
 .gsections a:hover { border-color: var(--accent); }

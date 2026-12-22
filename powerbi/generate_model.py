@@ -5,8 +5,8 @@ bi views, and a report to build on) into powerbi/CopilotInsights.
     python powerbi/generate_model.py [--out <folder>] [--force]
 
 Re-run after changing a bi view, or a term in docs/glossary.json: a measure that
-is a glossary term is described by the term's meaning, so Power BI and the
-reports say the same. Lineage tags are derived from names, so they do not change
+is a glossary term is described by the term's number and meaning ("T-012: ..."),
+so Power BI, the Reporting Directory and the reports say the same. Lineage tags are derived from names, so they do not change
 between runs and Power BI keeps its bindings; a renamed measure keeps its old
 name's tag (RENAMED).
 
@@ -40,7 +40,7 @@ def lt(*parts):  # stable lineage tags
 def desc(text, indent):
     return "".join(f"{indent}/// {line}\n" for line in text.split("\n"))
 
-# The glossary the dashboard, the weekly email and the printed glossary read: a measure that is a glossary term is
+# The glossary the dashboard, the weekly email and the Word Reporting Directory read: a measure that is a glossary term is
 # described by the term's two-line meaning, so Power BI and the reports say the same. A measure's own text in TABLES
 # is then only what it adds for this model, on a line of its own.
 GLOSSARY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "glossary.json")
@@ -109,13 +109,15 @@ def load_glossary(path=GLOSSARY):
 
 
 def measure_desc(name, own):
-    """A measure's description: its term's meaning, then what this measure adds; a measure with no term, its own text."""
+    """A measure's description: its term's number and meaning, then what this measure adds; a measure with no term, its own text."""
     if name not in MEASURE_TERMS:
         raise SystemExit(f"Measure '{name}' has no entry in MEASURE_TERMS: name its glossary term, or None.")
     key = MEASURE_TERMS[name]
     if key is None:
         return own
     short = TERMS[key]["short"].strip()
+    if TERMS[key].get("ref"):
+        short = f'{TERMS[key]["ref"]}: {short}'
     return short + ("\n" + own.strip() if own and own.strip() else "")
 
 # (name, tmdl dataType, options)  options: hidden, desc, fmt, sort, key

@@ -226,13 +226,13 @@ public class GlossaryFeedbackTests
         GlossaryFeedback.Change[] changes =
         [
             new(3, "Term", "licensed", "Examples", GlossaryFeedback.Now(G, "Term", "licensed", "Examples"), GlossaryFeedback.Approved("Examples", "Ana is licensed.\nBen is too."),
-                "One more.", [12, 15], new(4, 1, 2), GlossaryFeedback.Who("lee@contoso.com", false), GlossaryFeedback.Who("kim@contoso.com", false), at.AddDays(-1)),
+                "One more.", [12, 15], new(4, 1, 2), GlossaryFeedback.Who("lee@contoso.com", false), GlossaryFeedback.Who("kim@contoso.com", false), at.AddDays(-1)) { Ref = "T-031" },
             new(7, "Metric", "active-users", "Status", "proposed", GlossaryFeedback.Approved("Status", "Agreed"), "The business \"agreed\" it ```.", [], new(0, 0, 0),
                 GlossaryFeedback.Who("lee@contoso.com", true), GlossaryFeedback.Who(null, true), null),
         ];
         var md = GlossaryFeedback.ChangesMarkdown(at, "4.0.0", changes);
         Assert.Equal("glossary-changes-2026-12-22.md", GlossaryFeedback.ChangesFile(at));
-        Assert.Contains("python tools/dev/glossary/apply_changes.py <this file>", md);
+        Assert.Contains("python tools/dev/glossary/apply_changes.py <this file> --release <the release>", md);
         Assert.Contains("powerbi/generate_model.py", md);
         Assert.Contains("dotnet test dashboard/CopilotInsights.Tests --filter GlossaryTests", md);
         Assert.Contains("done or refused", md);
@@ -241,11 +241,12 @@ public class GlossaryFeedbackTests
         Assert.Equal("4.0.0", root.GetProperty("dashboardVersion").GetString());
         var list = root.GetProperty("changes").EnumerateArray().ToList();
         Assert.Equal(2, list.Count);
-        string[] fields = ["id", "subject", "key", "field", "now", "approved", "why", "feedbackIds", "ratings", "proposedBy", "approvedBy", "approvedUtc"];
+        string[] fields = ["id", "subject", "key", "ref", "field", "now", "approved", "why", "feedbackIds", "ratings", "proposedBy", "approvedBy", "approvedUtc"];
         foreach (var c in list) Assert.Equal(fields, c.EnumerateObject().Select(p => p.Name));
         var first = list[0];
         Assert.Equal(3, first.GetProperty("id").GetInt32());
         Assert.Equal("Term", first.GetProperty("subject").GetString());
+        Assert.Equal("T-031", first.GetProperty("ref").GetString());
         Assert.Equal(JsonValueKind.Array, first.GetProperty("now").ValueKind);
         Assert.Equal(["Ana is licensed.", "Ben is too."], first.GetProperty("approved").EnumerateArray().Select(x => x.GetString()));
         Assert.Equal([12, 15], first.GetProperty("feedbackIds").EnumerateArray().Select(x => x.GetInt32()));

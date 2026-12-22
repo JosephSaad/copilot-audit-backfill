@@ -25,9 +25,12 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
     public override bool UsesFilters => false;
     public override bool OpenToAdmins => true;
     protected override bool AdmitsOwnWay => true;
-    public override string Intro => "What each word on the reports means, how each figure is calculated, and where the data comes from, in a line or two with an example. A report's information icons show its own; this page finds any, and prints or downloads a section.";
+    public override string Intro => "What each word on the reports means, how each figure is calculated, and where the data comes from, in a line or two with an example. Every entry has a number that never changes (T-012, M-210, D-03). A report's information icons show its own; this page finds any, prints or downloads a section, and says how definitions are kept and what changed.";
 
-    public override IReadOnlyList<PageTab> Tabs => [new("terms", "Terms"), new("metrics", "Metrics"), new("sources", "Data sources")];
+    public override IReadOnlyList<PageTab> Tabs => [new("terms", "Terms"), new("metrics", "Metrics"), new("sources", "Data sources"), new("processes", "Processes"), new("changes", "What changed")];
+
+    /// <summary>The guide the Processes tab shows: docs/REPORTING-DIRECTORY-PROCESS.md, also section 4 of the Word Reporting Directory.</summary>
+    public const string ProcessFile = "REPORTING-DIRECTORY-PROCESS.md";
 
     protected override async Task BuildAsync()
     {
@@ -43,14 +46,31 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
             Panels.Add(new("No glossary", new HtmlString("<p>This dashboard was built without its glossary (docs\\glossary.json). The information icons show each page's own text.</p>")));
             return;
         }
+        if (tab == "processes")
+        {
+            Processes();
+            return;
+        }
+        if (tab == "changes")
+        {
+            WhatChanged(g);
+            return;
+        }
         await ReadFeedbackAsync();
+        var metricsTab = tab == "metrics";
+        if (metricsTab) await ReadTargetsAsync(g);
+        /* A number (T-012, M-210, "metric 210") finds its entry from any tab. */
+        var numbered = q.Length > 0 && Glossary.RefAsked(q) is not null;
+        if (numbered) ByNumber(g, q, tab);
         if (tab == "sources")
         {
-            Panels.Add(new("Data sources", new HtmlString(Sources(g, g.Sources, k => Under("Source", k)) + Tools("part=sources")),
+            Panels.Add(new("Find a data source", new HtmlString(Find(q, tab)),
+                "Type the name of a data source, or an entry's number such as D-03 or M-210."));
+            var shown = q.Length == 0 || numbered ? g.Sources : g.Sources.Where(d => d.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || d.Short.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+            Panels.Add(new("Data sources", new HtmlString(shown.Count == 0 ? "<p>No data source has that word.</p>" : Sources(g, shown, k => Under("Source", k)) + Tools("part=sources")),
                 "Where the figures come from: how each source is captured, from which system, how fresh it is and how far back it goes."));
             return;
         }
-        var metricsTab = tab == "metrics";
         if (!string.IsNullOrEmpty(section))
         {
             if (g.Sections.FirstOrDefault(x => string.Equals(x.Key, section, StringComparison.OrdinalIgnoreCase)) is not { } sec)
@@ -61,22 +81,22 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
             }
             _title = "Glossary: " + sec.Name;
             var body = metricsTab
-                ? Metrics(g, g.MetricsIn(sec.Key).ToList(), k => Under("Metric", k)) + Tools("part=metrics&amp;section=" + Uri.EscapeDataString(sec.Key))
+                ? Metrics(g, g.MetricsIn(sec.Key).ToList(), k => Under("Metric", k), TargetOf) + Tools("part=metrics&amp;section=" + Uri.EscapeDataString(sec.Key))
                 : Terms(g, g.In(sec.Key).ToList(), Under) + Tools("section=" + Uri.EscapeDataString(sec.Key));
             Panels.Add(new(sec.Name, new HtmlString(Crumb(sec.Name, tab) + body), sec.What));
             YourFeedback(g, sec.Key);
             return;
         }
         Panels.Add(new(metricsTab ? "Find a metric" : "Find a term", new HtmlString(Find(q, tab)), metricsTab
-            ? "Type the name of a figure you saw on a report. The metric directory says how it is calculated, who is counted, over which days and from which data."
-            : "Type a word you saw on a report. The glossary finds the term, and the word it replaced if a report used to say it differently."));
-        if (q.Length > 0)
+            ? "Type the name of a figure you saw on a report, or its number such as M-210. The metric directory says how it is calculated, who is counted, over which days and from which data."
+            : "Type a word you saw on a report, or a term's number such as T-012. The glossary finds the term, and the word it replaced if a report used to say it differently."));
+        if (q.Length > 0 && !numbered)
         {
             if (metricsTab)
             {
                 var found = g.Metrics.Where(m => m.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || m.Short.Contains(q, StringComparison.OrdinalIgnoreCase)
                     || m.Words.Any(w => w.Contains(q, StringComparison.OrdinalIgnoreCase))).Take(12).ToList();
-                Panels.Add(new("Metrics found", new HtmlString(found.Count == 0 ? "<p>No metric has that word. Try a shorter one, or open a section below.</p>" : Metrics(g, found, k => Under("Metric", k)))));
+                Panels.Add(new("Metrics found", new HtmlString(found.Count == 0 ? "<p>No metric has that word. Try a shorter one, or open a section below.</p>" : Metrics(g, found, k => Under("Metric", k), TargetOf))));
             }
             else
             {
@@ -86,6 +106,7 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
         }
         YourFeedback(g, null);
         ReviewPanel();
+        if (metricsTab) TargetsPanel(g);
         var noun = metricsTab ? "metrics" : "terms";
         Panels.Add(new("Sections", new HtmlString("<ul class=\"gsections\">" + string.Concat(g.Sections
             .Select(x => (x, n: metricsTab ? g.MetricsIn(x.Key).Count() : g.In(x.Key).Count())).Where(x => x.n > 0).Select(x =>
@@ -209,6 +230,186 @@ SELECT (SELECT COUNT(*) FROM dash.GlossaryFeedback WHERE Status = 'New'), (SELEC
             { Id = "your-feedback" });
     }
 
+    /* ---- The CoE Reporting Directory: numbers, history, targets, processes ---------------------------------------- */
+
+    /// <summary>An entry's permanent number, small, before its name.</summary>
+    internal static string RefTag(string reference) => reference.Length == 0 ? "" : $"<span class=\"gref\">{E(reference)}</span> ";
+
+    /// <summary>
+    /// What changed in an entry: the release that first published it, then each change a release made, with what it
+    /// said before, why and who approved it. More than one change folds into a list to open.
+    /// </summary>
+    internal static string History(string since, IReadOnlyList<EntryChange> changes, bool privacy = false)
+    {
+        var sb = new StringBuilder("<div class=\"ghist\">");
+        sb.Append($"<p>First published in {E(since)}.</p>");
+        if (changes.Count == 1) sb.Append(ChangeLine(changes[0], privacy));
+        else if (changes.Count > 1)
+            sb.Append($"<details><summary>{changes.Count:#,0} changes since</summary>" + string.Concat(changes.OrderByDescending(c => Glossary.ReleaseOrder(c.Release)).Select(c => ChangeLine(c, privacy))) + "</details>");
+        return sb.Append("</div>").ToString();
+    }
+
+    static string ChangeLine(EntryChange c, bool privacy)
+    {
+        var by = privacy ? "" : c.ApprovedBy;
+        return $"<p>Changed in {E(c.Release)}: {E(Glossary.FieldMeaning(c.Field))} was {E(Quoted(c.Was.Replace("\n", " / ")))}" +
+               (c.Why.Length > 0 ? $" Why: {E(c.Why.TrimEnd('.'))}." : "") +
+               (by.Length > 0 ? $" Approved by {E(by)}{(Day(c.ApprovedUtc) is { } d ? " on " + E(d) : "")}." : "") + "</p>";
+    }
+
+    /// <summary>What a field said, in quotes, ending in a stop inside them.</summary>
+    internal static string Quoted(string text)
+    {
+        text = text.Trim();
+        return text.EndsWith('.') || text.EndsWith('?') || text.EndsWith('!') ? $"\"{text}\"" : $"\"{text}.\"";
+    }
+
+    static string? Day(string? utc) => DateTime.TryParse(utc, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var d)
+        ? d.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture) : null;
+
+    Dictionary<string, string> _targets = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A metric's target line as this page read it, the value included.</summary>
+    string? TargetOf(Metric m) => _targets.GetValueOrDefault(m.Key);
+
+    /// <summary>
+    /// A target in words: its value where it was read (null: not read, then the setting's default, or none for a
+    /// goal), then where administrators set it and what it means.
+    /// </summary>
+    internal static string TargetText(MetricTarget t, string? value)
+    {
+        value ??= t.Setting is not null && t.Default is { } d ? d.ToString("#,0.##", System.Globalization.CultureInfo.InvariantCulture) + t.Unit : null;
+        return (value ?? "none set yet") + $" ({t.Where}). {t.Text}";
+    }
+
+    /// <summary>
+    /// The targets' values now: a setting's (dash.Setting, its default where none is saved), and a goal's for the whole
+    /// organization (dash.Target, the next due, else the last). Read here, never changed here. Not read: the text alone.
+    /// </summary>
+    async Task ReadTargetsAsync(Glossary.Catalog g)
+    {
+        var with = g.Metrics.Where(m => m.Target is not null).ToList();
+        if (with.Count == 0 || Warming || ForEmail) return;
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        try
+        {
+            var goals = with.Any(m => m.Target!.Goal is not null) && await Db.ScalarAsync<int?>("SELECT OBJECT_ID(N'dash.Target', N'U');") is not null
+                ? (await Db.QueryAsync<(string Metric, decimal TargetValue, DateTime DueDate)>("SELECT Metric, TargetValue, DueDate FROM dash.Target WHERE RootUpn IS NULL;")).ToList()
+                : [];
+            var today = DateTime.UtcNow.Date;
+            foreach (var m in with)
+            {
+                var t = m.Target!;
+                string? value = null;
+                if (t.Setting is not null)
+                {
+                    var saved = await S.Settings.StringAsync(t.Setting);
+                    var v = decimal.TryParse(saved, System.Globalization.NumberStyles.Number, inv, out var x) && x > 0 ? x : t.Default;
+                    if (v is { } y) value = y.ToString("#,0.##", inv) + t.Unit;
+                }
+                else if (goals.Where(x => string.Equals(x.Metric, t.Goal, StringComparison.OrdinalIgnoreCase)).OrderBy(x => x.DueDate < today ? 1 : 0).ThenBy(x => x.DueDate < today ? -x.DueDate.Ticks : x.DueDate.Ticks).FirstOrDefault() is { Metric: not null } goal)
+                    value = goal.TargetValue.ToString("#,0.##", inv) + t.Unit + " by " + goal.DueDate.ToString("d MMMM yyyy", inv);
+                _targets[m.Key] = TargetText(t, value);
+            }
+        }
+        catch (Microsoft.Data.SqlClient.SqlException ex)
+        {
+            /* The targets could not be read: each says where it is set, without its value. */
+            HttpContext.RequestServices.GetRequiredService<ILogger<GlossaryModel>>().LogWarning(ex, "The metrics' targets could not be read.");
+        }
+    }
+
+    /// <summary>"Metrics with a target": the figures the dashboard already holds to a target, and where it is set. No target is set here.</summary>
+    void TargetsPanel(Glossary.Catalog g)
+    {
+        var with = g.Metrics.Where(m => m.Target is not null).ToList();
+        if (with.Count == 0) return;
+        Panels.Add(new("Metrics with a target", new HtmlString("<ul class=\"gsections\">" + string.Concat(with.Select(m =>
+            $"<li><a href=\"{E(GlossaryFeedback.MetricHref(m))}\"><b>{RefTag(m.Ref)}{E(m.Name)}</b><span class=\"what\">Target: {E(TargetOf(m) ?? TargetText(m.Target!, null))}</span></a></li>")) + "</ul>"),
+            "The figures the dashboard already holds to a target: an adoption goal administrators set by a date, or a level a figure is judged against. Administrators change them on the Admin page named; this page only shows them.")
+            { Id = "targets" });
+    }
+
+    /// <summary>The entries a number names, from any tab (T-012, M-210, "metric 210", D-03), and any retired one with it.</summary>
+    void ByNumber(Glossary.Catalog g, string q, string tab)
+    {
+        var hits = g.ByRef(q);
+        var sb = new StringBuilder();
+        var terms = hits.Where(h => h.Kind == "term").Select(h => g.Get(h.Key)!).ToList();
+        var metrics = hits.Where(h => h.Kind == "metric").Select(h => g.Metric(h.Key)!).ToList();
+        var sources = hits.Where(h => h.Kind == "source").Select(h => g.Source(h.Key)!).ToList();
+        if (terms.Count > 0) sb.Append(Terms(g, terms, Under));
+        if (metrics.Count > 0) sb.Append(Metrics(g, metrics, k => Under("Metric", k), TargetOf));
+        if (sources.Count > 0) sb.Append(Sources(g, sources, k => Under("Source", k)));
+        foreach (var r in g.RetiredByRef(q))
+            sb.Append($"<p><b>{E(r.Ref)} {E(r.Name)}</b> was retired in {E(r.Release)}: {E(r.Why.TrimEnd('.'))}. Its number is never given to another entry.</p>");
+        if (sb.Length == 0) sb.Append($"<p>No entry has the number {E(q)}. Terms are numbered T-001 to {E(g.Terms.Select(t => t.Ref).Max() ?? "T-001")}, metrics M-001 to {E(g.Metrics.Select(m => m.Ref).Max() ?? "M-001")}, data sources D-01 to {E(g.Sources.Select(d => d.Ref).Max() ?? "D-01")}.</p>");
+        Panels.Add(new("Found by its number", new HtmlString(sb.ToString()),
+            "Every term, metric and data source keeps its number for good: T for terms, M for metrics, D for data sources. A number is never given to another entry, even after its entry is retired.")
+            { Id = "by-number" });
+    }
+
+    /// <summary>
+    /// Processes: how a definition is asked about, reviewed, approved, changed in a release and shown as changed, in
+    /// the words of docs/REPORTING-DIRECTORY-PROCESS.md, which is also section 4 of the Word Reporting Directory.
+    /// </summary>
+    void Processes()
+    {
+        var text = Glossary.Embedded("Help." + ProcessFile);
+        if (text is null)
+        {
+            Panels.Add(new("Processes", new HtmlString("<p>This dashboard was built without its process guide (docs\\REPORTING-DIRECTORY-PROCESS.md).</p>")));
+            return;
+        }
+        /* Without the guide's own title: the panel has it. */
+        var lines = text.Replace("\r\n", "\n").Split('\n').SkipWhile(l => !l.StartsWith("# ", StringComparison.Ordinal)).Skip(1);
+        Panels.Add(new("How definitions, metrics and data sources are kept", new HtmlString("<div class=\"article gprocess\">" + Markdown.Html(lines, shift: 1) + "</div>"),
+            "Who does what, step by step: asking, reviewing, approving, changing a definition in a release, and showing that it changed. For the data and analytics team, and for whoever picks this up later.")
+            { Id = "processes" });
+    }
+
+    /// <summary>What changed: every change a release made to an entry, newest release first, with entries added and retired.</summary>
+    void WhatChanged(Glossary.Catalog g)
+    {
+        var rows = new List<(string Release, string Ref, string Name, string Href, string What, string Was, string Why, string By)>();
+        var privacy = PrivacyMode;
+        void Add(string reference, string name, string href, string since, IReadOnlyList<EntryChange> changes)
+        {
+            if (!string.Equals(since, Glossary.FirstRelease, StringComparison.Ordinal)) rows.Add((since, reference, name, href, "Added", "", "", ""));
+            foreach (var c in changes)
+                rows.Add((c.Release, reference, name, href, Glossary.FieldMeaning(c.Field), c.Was, c.Why, privacy ? "" : c.ApprovedBy + (Day(c.ApprovedUtc) is { } d ? ", " + d : "")));
+        }
+        foreach (var t in g.Terms) Add(t.Ref, t.Name, GlossaryFeedback.TermHref(t), t.Since, t.Changes);
+        foreach (var m in g.Metrics) Add(m.Ref, m.Name, GlossaryFeedback.MetricHref(m), m.Since, m.Changes);
+        foreach (var d in g.Sources) Add(d.Ref, d.Name, GlossaryFeedback.SourceHref(d), d.Since, d.Changes);
+        foreach (var r in g.Retired) rows.Add((r.Release, r.Ref, r.Name, "", "Retired", "", r.Why, ""));
+        if (rows.Count == 0)
+        {
+            Panels.Add(new("What changed", new HtmlString($"<p>Nothing has changed yet: {E(Glossary.FirstRelease)} is the first published version of the glossary. Every term, metric and data source is as it was first published, and each says so under it.</p>" +
+                "<p>When a release changes a definition, the change is listed here under the release, newest first, with what it said before, why it changed and who approved it. The entry shows the same under it.</p>"),
+                "Every change a release made to a term, a metric or a data source, by release.") { Id = "what-changed" });
+            return;
+        }
+        string[] headers = ["Number", "Entry", "What changed", "Before", "Why", "Approved by"];
+        var tips = new Dictionary<string, string>
+        {
+            ["Number"] = "The entry's permanent number: T for a term, M for a metric, D for a data source.",
+            ["Entry"] = "The term, metric or data source. Opens it, with what it says now.",
+            ["What changed"] = "The part of the entry the release changed; Added for a new entry, Retired for one taken out.",
+            ["Before"] = "What it said before the release.",
+            ["Why"] = "Why it changed, as the Glossary manager who proposed it wrote.",
+            ["Approved by"] = "Who approved the change on the Glossary review, and when. Hidden while privacy mode is on.",
+        };
+        foreach (var release in rows.GroupBy(r => r.Release).OrderByDescending(x => Glossary.ReleaseOrder(x.Key)))
+        {
+            var t = new Table { Headers = headers, Tips = tips, Terms = headers.ToDictionary(h => h, _ => Glossary.None), Sortable = false };
+            foreach (var r in release.OrderBy(r => r.Ref, StringComparer.Ordinal))
+                t.Rows.Add([r.Ref, r.Href.Length == 0 ? r.Name : new Link(r.Name, r.Href), r.What, r.Was, r.Why, r.By]);
+            Panels.Add(new($"Release {release.Key}", t.Render(), $"{release.Count():#,0} change{(release.Count() == 1 ? "" : "s")} in release {release.Key}.") { Id = "release-" + release.Key });
+        }
+        Panels.Add(new($"Release {Glossary.FirstRelease}", new HtmlString($"<p>The first published version: every entry not changed since is as it was then.</p>"), null) { Id = "release-first" });
+    }
+
     static string Crumb(string under, string tab) =>
         $"<p class=\"hcrumb\"><a href=\"{Address}{(tab == "terms" ? "" : "?tab=" + tab)}\">Glossary</a> › {E(under)}</p>";
 
@@ -219,27 +420,29 @@ SELECT (SELECT COUNT(*) FROM dash.GlossaryFeedback WHERE Status = 'New'), (SELEC
     static string Find(string q, string tab) =>
         $"<form method=\"get\" action=\"{Address}\" class=\"helpfind\" role=\"search\">" +
         (tab == "terms" ? "" : $"<input type=\"hidden\" name=\"tab\" value=\"{E(tab)}\" />") +
-        $"<label for=\"gl-q\">{(tab == "metrics" ? "Figure" : "Word")}</label>" +
-        $"<input type=\"search\" id=\"gl-q\" name=\"q\" value=\"{E(q)}\" maxlength=\"{MaxQuestion}\" placeholder=\"For example: session\" autocomplete=\"off\" />" +
+        $"<label for=\"gl-q\">{(tab == "metrics" ? "Figure" : tab == "sources" ? "Source" : "Word")}</label>" +
+        $"<input type=\"search\" id=\"gl-q\" name=\"q\" value=\"{E(q)}\" maxlength=\"{MaxQuestion}\" placeholder=\"{(tab == "metrics" ? "For example: adoption or M-210" : tab == "sources" ? "For example: licenses or D-03" : "For example: session or T-012")}\" autocomplete=\"off\" />" +
         "<button type=\"submit\" class=\"btn\">Find</button></form>";
 
     /// <summary>Metrics as the directory shows them: what each shows, how it is calculated, who, which days, which data.</summary>
-    internal static string Metrics(Glossary.Catalog g, IReadOnlyList<Metric> metrics, Func<string, string>? under = null)
+    internal static string Metrics(Glossary.Catalog g, IReadOnlyList<Metric> metrics, Func<string, string>? under = null, Func<Metric, string?>? target = null)
     {
         var sb = new StringBuilder("<dl class=\"gterms\">");
         foreach (var m in metrics)
         {
-            sb.Append($"<dt id=\"metric-{E(m.Key)}\">{E(m.Name)}{(m.Proposed ? " <span class=\"proposed\" title=\"Rests on a term waiting for the business owner's decision: this is today's rule\">Proposed</span>" : "")}</dt>");
+            sb.Append($"<dt id=\"metric-{E(m.Key)}\">{RefTag(m.Ref)}{E(m.Name)}{(m.Proposed ? " <span class=\"proposed\" title=\"Rests on a term waiting for the business owner's decision: this is today's rule\">Proposed</span>" : "")}</dt>");
             sb.Append($"<dd><p class=\"gshort\">{E(m.Short)}</p>");
             Line(sb, "How it's calculated:", m.Calculation);
             Line(sb, "Who is counted:", m.Counted);
             Line(sb, "Days:", m.Days);
             Line(sb, "Changed by:", m.Setting);
+            if (m.Target is not null) Line(sb, "Target:", target?.Invoke(m) ?? TargetText(m.Target, null));
             foreach (var x in m.Examples) Line(sb, "Example:", x);
             var src = m.Sources.Select(k => g.Source(k)).Where(x => x is not null).ToList();
             if (src.Count > 0) sb.Append("<p class=\"gnot\">Data from " + string.Join(", ", src.Select(x => $"<a href=\"{Address}?tab=sources#source-{E(x!.Key)}\">{E(x.Name)}</a>")) + ".</p>");
             var terms = m.Terms.Select(k => g.Get(k)).Where(x => x is not null).ToList();
             if (terms.Count > 0) sb.Append("<p class=\"gnot\">Terms: " + string.Join(", ", terms.Select(x => $"<a href=\"{Address}/{E(x!.Section)}#term-{E(x.Key)}\">{E(x.Name)}</a>")) + ".</p>");
+            sb.Append(History(m.Since, m.Changes));
             if (under is not null) sb.Append(under(m.Key));
             sb.Append("</dd>");
         }
@@ -252,7 +455,7 @@ SELECT (SELECT COUNT(*) FROM dash.GlossaryFeedback WHERE Status = 'New'), (SELEC
         var sb = new StringBuilder("<dl class=\"gterms\">");
         foreach (var d in sources)
         {
-            sb.Append($"<dt id=\"source-{E(d.Key)}\">{E(d.Name)}</dt><dd><p class=\"gshort\">{E(d.Short)}</p>");
+            sb.Append($"<dt id=\"source-{E(d.Key)}\">{RefTag(d.Ref)}{E(d.Name)}</dt><dd><p class=\"gshort\">{E(d.Short)}</p>");
             Line(sb, "How it is captured:", d.Captured);
             Line(sb, "Comes from:", d.From);
             Line(sb, "How fresh:", d.Refresh);
@@ -264,6 +467,7 @@ SELECT (SELECT COUNT(*) FROM dash.GlossaryFeedback WHERE Status = 'New'), (SELEC
             if (used.Count > 0)
                 sb.Append($"<details class=\"gused\"><summary>{used.Count:#,0} metrics use it</summary><p>" + string.Join(", ", used.Select(m =>
                     $"<a href=\"{Address}/{E(m.Section)}?tab=metrics#metric-{E(m.Key)}\">{E(m.Name)}</a>")) + "</p></details>");
+            sb.Append(History(d.Since, d.Changes));
             if (under is not null) sb.Append(under(d.Key));
             sb.Append("</dd>");
         }
@@ -281,7 +485,7 @@ SELECT (SELECT COUNT(*) FROM dash.GlossaryFeedback WHERE Status = 'New'), (SELEC
         var sb = new StringBuilder("<dl class=\"gterms\">");
         foreach (var t in terms)
         {
-            sb.Append($"<dt id=\"term-{E(t.Key)}\">{E(t.Name)}{(t.Proposed ? " <span class=\"proposed\" title=\"Waiting for the business owner's decision: this is today's rule\">Proposed</span>" : "")}</dt>");
+            sb.Append($"<dt id=\"term-{E(t.Key)}\">{RefTag(t.Ref)}{E(t.Name)}{(t.Proposed ? " <span class=\"proposed\" title=\"Waiting for the business owner's decision: this is today's rule\">Proposed</span>" : "")}</dt>");
             sb.Append($"<dd><p class=\"gshort\">{E(t.Short)}</p>");
             if (t.More.Length > 0) sb.Append($"<p>{E(t.More)}</p>");
             if (t.Examples.Count > 0) sb.Append("<ul class=\"gex\">" + string.Concat(t.Examples.Select(x => $"<li><span class=\"gexl\">Example:</span> {E(x)}</li>")) + "</ul>");
@@ -289,6 +493,7 @@ SELECT (SELECT COUNT(*) FROM dash.GlossaryFeedback WHERE Status = 'New'), (SELEC
             if (not.Count > 0)
                 sb.Append("<p class=\"gnot\">Not the same as " + string.Join(", ", not.Select(n => $"<a href=\"{Address}/{E(n!.Section)}#term-{E(n.Key)}\">{E(n.Name)}</a>")) + ".</p>");
             if (t.AlsoCalled.Count > 0) sb.Append($"<p class=\"galso\">Reports do not call it {E(string.Join(" or ", t.AlsoCalled.Select(a => "\"" + a + "\"")))}.</p>");
+            sb.Append(History(t.Since, t.Changes));
             if (under is not null) sb.Append(under(t));
             sb.Append("</dd>");
         }

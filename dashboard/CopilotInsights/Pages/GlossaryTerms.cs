@@ -45,6 +45,9 @@ public sealed class GlossaryTermsModel(Db db, ViewerService viewers, AuditLog au
             terms = g.Terms.Select(t => new
             {
                 key = t.Key,
+                @ref = t.Ref,
+                since = t.Since,
+                changes = Changes(t.Changes),
                 name = t.Name,
                 section = t.Section,
                 @short = t.Short,
@@ -57,6 +60,10 @@ public sealed class GlossaryTermsModel(Db db, ViewerService viewers, AuditLog au
             metrics = g.Metrics.Select(m => new
             {
                 key = m.Key,
+                @ref = m.Ref,
+                since = m.Since,
+                changes = Changes(m.Changes),
+                target = m.Target is { } x ? x.Text + " " + char.ToUpperInvariant(x.Where[0]) + x.Where[1..] + "; the Glossary page shows its value." : null,
                 name = m.Name,
                 section = m.Section,
                 @short = m.Short,
@@ -72,6 +79,9 @@ public sealed class GlossaryTermsModel(Db db, ViewerService viewers, AuditLog au
             sources = g.Sources.Select(d => new
             {
                 key = d.Key,
+                @ref = d.Ref,
+                since = d.Since,
+                changes = Changes(d.Changes),
                 name = d.Name,
                 @short = d.Short,
                 captured = d.Captured,
@@ -87,6 +97,13 @@ public sealed class GlossaryTermsModel(Db db, ViewerService viewers, AuditLog au
         _body = (g, json, tag);
         return (json, tag);
     }
+
+    /// <summary>
+    /// An entry's changes as the panel shows them: the release, what changed, what it said before and why, newest
+    /// first. Who approved each is left to the Glossary page, which hides it in privacy mode: this answer is the same for everyone.
+    /// </summary>
+    static IEnumerable<object> Changes(IReadOnlyList<EntryChange> changes) => changes.OrderByDescending(c => Glossary.ReleaseOrder(c.Release))
+        .Select(c => new { release = c.Release, what = Glossary.FieldMeaning(c.Field), was = c.Was, why = c.Why });
 
     public async Task<IActionResult> OnGetAsync(string? format, string? keys, string? section, string? metrics, string? part, string? mine)
     {
@@ -233,9 +250,9 @@ public sealed class GlossaryTermsModel(Db db, ViewerService viewers, AuditLog au
     {
         var g = Glossary.Current;
         var wanted = Keys(keys);
-        var sb = new StringBuilder("Metric,What it shows,How it's calculated,Who is counted,Days,Data from,Terms,Status\r\n");
+        var sb = new StringBuilder("Ref,Metric,What it shows,How it's calculated,Who is counted,Days,Data from,Terms,Status\r\n");
         foreach (var m in g.Metrics.Where(m => wanted.Contains(m.Key) || (section is not null && string.Equals(m.Section, section, StringComparison.OrdinalIgnoreCase))))
-            sb.Append(string.Join(",", new[] { m.Name, m.Short, m.Calculation, m.Counted, m.Days,
+            sb.Append(string.Join(",", new[] { m.Ref, m.Name, m.Short, m.Calculation, m.Counted, m.Days,
                 string.Join("; ", m.Sources.Select(k => g.Source(k)?.Name ?? k)), string.Join("; ", m.Terms.Select(k => g.Get(k)?.Name ?? k)), m.Proposed ? "Proposed" : "Agreed" }.Select(Cell))).Append("\r\n");
         return File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray(), "text/csv", "Glossary - metrics.csv");
     }
@@ -243,9 +260,9 @@ public sealed class GlossaryTermsModel(Db db, ViewerService viewers, AuditLog au
     /// <summary>Every data source: how it is captured, where from, how fresh, how far back.</summary>
     IActionResult SourcesCsv()
     {
-        var sb = new StringBuilder("Data source,What it holds,How it is captured,Comes from,How fresh,Goes back,One record is,Kept,What it cannot tell\r\n");
+        var sb = new StringBuilder("Ref,Data source,What it holds,How it is captured,Comes from,How fresh,Goes back,One record is,Kept,What it cannot tell\r\n");
         foreach (var d in Glossary.Current.Sources)
-            sb.Append(string.Join(",", new[] { d.Name, d.Short, d.Captured, d.From, d.Refresh, d.History, d.Detail, d.Kept, d.Limits }.Select(Cell))).Append("\r\n");
+            sb.Append(string.Join(",", new[] { d.Ref, d.Name, d.Short, d.Captured, d.From, d.Refresh, d.History, d.Detail, d.Kept, d.Limits }.Select(Cell))).Append("\r\n");
         return File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray(), "text/csv", "Glossary - data sources.csv");
     }
 
@@ -257,14 +274,14 @@ public sealed class GlossaryTermsModel(Db db, ViewerService viewers, AuditLog au
         var wantedMetrics = Keys(metrics);
         var terms = g.Terms.Where(t => wanted.Contains(t.Key) || (section is not null && string.Equals(t.Section, section, StringComparison.OrdinalIgnoreCase))).ToList();
         var sb = new StringBuilder();
-        sb.Append("Term,Meaning,More,Example,Section,Status\r\n");
+        sb.Append("Ref,Term,Meaning,More,Example,Section,Status\r\n");
         foreach (var t in terms)
-            sb.Append(string.Join(",", new[] { t.Name, t.Short, t.More, t.Examples.FirstOrDefault() ?? "", g.Sections.FirstOrDefault(s => s.Key == t.Section)?.Name ?? t.Section, t.Proposed ? "Proposed" : "Agreed" }.Select(Cell))).Append("\r\n");
+            sb.Append(string.Join(",", new[] { t.Ref, t.Name, t.Short, t.More, t.Examples.FirstOrDefault() ?? "", g.Sections.FirstOrDefault(s => s.Key == t.Section)?.Name ?? t.Section, t.Proposed ? "Proposed" : "Agreed" }.Select(Cell))).Append("\r\n");
         if (wantedMetrics.Count > 0)
         {
-            sb.Append("\r\nMetric,What it shows,How it's calculated,Who is counted,Days,Data from\r\n");
+            sb.Append("\r\nRef,Metric,What it shows,How it's calculated,Who is counted,Days,Data from\r\n");
             foreach (var m in g.Metrics.Where(m => wantedMetrics.Contains(m.Key)))
-                sb.Append(string.Join(",", new[] { m.Name, m.Short, m.Calculation, m.Counted, m.Days, string.Join("; ", m.Sources.Select(k => g.Source(k)?.Name ?? k)) }.Select(Cell))).Append("\r\n");
+                sb.Append(string.Join(",", new[] { m.Ref, m.Name, m.Short, m.Calculation, m.Counted, m.Days, string.Join("; ", m.Sources.Select(k => g.Source(k)?.Name ?? k)) }.Select(Cell))).Append("\r\n");
         }
         var name = section is not null && g.Sections.FirstOrDefault(s => string.Equals(s.Key, section, StringComparison.OrdinalIgnoreCase)) is { } sec
             ? "Glossary - " + sec.Name : "Glossary - terms";

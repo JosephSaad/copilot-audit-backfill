@@ -2,13 +2,13 @@
 table LicenseChanges
 	lineageTag: 0e69e79b-4a65-567c-afd1-5afb80933a35
 
-	/// A Copilot license assigned to, or removed from, an account in the period.
+	/// T-108: A Copilot license assigned to, or removed from, an account in the period.
 	/// Here: the licenses assigned only.
 	measure 'Licenses assigned in the period' = CALCULATE ( COUNTROWS ( LicenseChanges ), LicenseChanges[Change] = 1 )
 		formatString: #,0
 		lineageTag: a61bc91d-f57b-5667-9f51-308aacbbf64e
 
-	/// A Copilot license assigned to, or removed from, an account in the period.
+	/// T-108: A Copilot license assigned to, or removed from, an account in the period.
 	/// Here: the licenses removed only.
 	measure 'Licenses removed' = CALCULATE ( COUNTROWS ( LicenseChanges ), LicenseChanges[Change] = -1 )
 		formatString: #,0

@@ -54,6 +54,7 @@
   "terms": [
     {
       "key": "interaction",
+      "ref": "T-001",
       "name": "Interaction",
       "section": "usage",
       "short": "One question or request to Copilot and its answer. It is the basic unit every usage figure counts.",
@@ -82,6 +83,7 @@
     },
     {
       "key": "prompt",
+      "ref": "T-002",
       "name": "Prompt",
       "section": "usage",
       "short": "What a person types or says to Copilot in one turn. Each interaction holds one prompt and Copilot's answer.",
@@ -102,6 +104,7 @@
     },
     {
       "key": "session",
+      "ref": "T-003",
       "name": "Session",
       "section": "usage",
       "short": "One sitting with Copilot: a person's interactions with less than an hour between them, on the same day, in any app.",
@@ -127,6 +130,7 @@
     },
     {
       "key": "multi-turn-session",
+      "ref": "T-004",
       "name": "Multi-turn session",
       "section": "usage",
       "short": "A session with more than one prompt: the person asked a follow-up instead of stopping at one answer.",
@@ -151,6 +155,7 @@
     },
     {
       "key": "one-prompt-session",
+      "ref": "T-005",
       "name": "One-prompt session",
       "section": "usage",
       "short": "A session with a single prompt: the person asked once and left.",
@@ -169,6 +174,7 @@
     },
     {
       "key": "prompts-per-session",
+      "ref": "T-006",
       "name": "Prompts per session",
       "section": "usage",
       "short": "The average number of prompts in a session.",
@@ -187,6 +193,7 @@
     },
     {
       "key": "followed-up",
+      "ref": "T-007",
       "name": "People who followed up",
       "section": "usage",
       "short": "People who had at least one multi-turn session in the period: they asked Copilot a follow-up at least once.",
@@ -205,6 +212,7 @@
     },
     {
       "key": "active-user",
+      "ref": "T-008",
       "name": "Active user",
       "section": "usage",
       "short": "A person with at least one Copilot interaction in the period, whether or not they hold a license.",
@@ -235,6 +243,7 @@
     },
     {
       "key": "share-active",
+      "ref": "T-009",
       "name": "Share active",
       "section": "usage",
       "short": "Of the people in a group, the share who used Copilot at least once in the period.",
@@ -255,6 +264,7 @@
     },
     {
       "key": "inactive-person",
+      "ref": "T-010",
       "name": "Inactive person",
       "section": "usage",
       "short": "A person counted in a group who had no Copilot interaction at all in the period.",
@@ -277,6 +287,7 @@
     },
     {
       "key": "active-day",
+      "ref": "T-011",
       "name": "Active day",
       "section": "usage",
       "short": "A day on which a person had at least one Copilot interaction.",
@@ -299,6 +310,7 @@
     },
     {
       "key": "weeks-active",
+      "ref": "T-012",
       "name": "Weeks active",
       "section": "usage",
       "short": "Whole Saturday-to-Friday weeks in which a person had at least one active day.",
@@ -317,6 +329,7 @@
     },
     {
       "key": "premium-use",
+      "ref": "T-013",
       "name": "Premium use",
       "section": "usage",
       "short": "Copilot use that needs a Copilot license: Copilot in Word, Excel, PowerPoint, Outlook or Teams, Copilot Chat at work, or work files read.",
@@ -341,6 +354,7 @@
     },
     {
       "key": "premium-user",
+      "ref": "T-014",
       "name": "Premium user",
       "section": "usage",
       "short": "A person who used at least one feature that needs a Copilot license in the period.",
@@ -360,6 +374,7 @@
     },
     {
       "key": "free-use",
+      "ref": "T-015",
       "name": "Free use",
       "section": "usage",
       "short": "Copilot use that needs no Copilot license: Copilot Chat on the web, agents, and any use by someone without a license.",
@@ -382,6 +397,7 @@
     },
     {
       "key": "copilot-chat",
+      "ref": "T-016",
       "name": "Copilot Chat",
       "section": "usage",
       "short": "Microsoft's Copilot chat app, in Microsoft 365 and on the web. On the web it needs no license; at work, with files, it does.",
@@ -405,6 +421,7 @@
     },
     {
       "key": "microsoft-365-copilot",
+      "ref": "T-017",
       "name": "Microsoft 365 Copilot",
       "section": "usage",
       "short": "Copilot inside Microsoft 365 apps such as Word, Excel, Outlook and Teams, which comes with a Copilot license.",
@@ -426,6 +443,7 @@
     },
     {
       "key": "app",
+      "ref": "T-018",
       "name": "App",
       "section": "usage",
       "short": "The Microsoft 365 app a person used Copilot in, such as Teams, Outlook, Word or Copilot Chat.",
@@ -447,6 +465,7 @@
     },
     {
       "key": "engagement-level",
+      "ref": "T-019",
       "name": "Engagement level",
       "section": "usage",
       "short": "People grouped by how many working days of the period they used Copilot: Power, Regular, Occasional, One-off, or No use in the period.",
@@ -476,6 +495,7 @@
     },
     {
       "key": "power-user",
+      "ref": "T-020",
       "name": "Power user",
       "section": "usage",
       "short": "Used Copilot on at least half of the period's working days, and on 3 days or more.",
@@ -495,6 +515,7 @@
     },
     {
       "key": "no-use-in-period",
+      "ref": "T-021",
       "name": "No use in the period",
       "section": "usage",
       "short": "A license holder who did not use Copilot at all in the period.",
@@ -518,6 +539,7 @@
     },
     {
       "key": "need-a-nudge",
+      "ref": "T-022",
       "name": "Need a nudge",
       "section": "usage",
       "short": "People who hold a license or used Copilot in the period but used it on one day or none: the One-off users and those with no use.",
@@ -537,6 +559,7 @@
     },
     {
       "key": "heavy-user",
+      "ref": "T-023",
       "name": "Heavy user",
       "section": "usage",
       "short": "A person who used Copilot on 6 or more of the last 30 days, whatever period the page shows. 6 unless an administrator changes it.",
@@ -558,6 +581,7 @@
     },
     {
       "key": "not-started",
+      "ref": "T-024",
       "name": "Not started",
       "section": "usage",
       "short": "A person who has held a Copilot license for 14 days or more and has never used Copilot.",
@@ -580,6 +604,7 @@
     },
     {
       "key": "not-used-yet",
+      "ref": "T-025",
       "name": "Not used yet",
       "section": "usage",
       "short": "A person whose Copilot license began in the period and who has not used Copilot since.",
@@ -600,10 +625,11 @@
     },
     {
       "key": "have-started",
+      "ref": "T-026",
       "name": "Have started",
       "section": "usage",
-      "short": "License holders who have used Copilot at least once, at any time since they got the license.",
-      "more": "It looks at all time, not only the period.",
+      "short": "License holders who have used Copilot at least once, at any time.",
+      "more": "It looks at every day loaded, not only the period, and counts use from before the license too.",
       "examples": [
         "Dana used Copilot once in March and not since: Dana has started."
       ],
@@ -620,6 +646,7 @@
     },
     {
       "key": "first-use",
+      "ref": "T-027",
       "name": "First use",
       "section": "usage",
       "short": "The first day a person, or anyone in a group, used Copilot or an agent.",
@@ -640,6 +667,7 @@
     },
     {
       "key": "last-use",
+      "ref": "T-028",
       "name": "Last use",
       "section": "usage",
       "short": "The last day a person, or anyone in a group, used Copilot or an agent.",
@@ -660,6 +688,7 @@
     },
     {
       "key": "retention",
+      "ref": "T-029",
       "name": "Retention",
       "section": "usage",
       "short": "Of the people who used Copilot in a week, the share who use it again in a later week.",
@@ -681,6 +710,7 @@
     },
     {
       "key": "repeat-use",
+      "ref": "T-030",
       "name": "Came back",
       "section": "usage",
       "short": "The share of an app's or agent's people who used it on more than one day in the period.",
@@ -700,6 +730,7 @@
     },
     {
       "key": "time-saved",
+      "ref": "T-031",
       "name": "Time saved (estimate)",
       "section": "usage",
       "short": "An estimate of working time Copilot saved: each interaction times the minutes one saves in its app, 6 unless an administrator sets other minutes.",
@@ -723,6 +754,7 @@
     },
     {
       "key": "estimated-value",
+      "ref": "T-032",
       "name": "Estimated value",
       "section": "usage",
       "short": "Time saved (estimate) times what an hour of work is worth, as an administrator sets it.",
@@ -747,6 +779,7 @@
     },
     {
       "key": "return-on-license-cost",
+      "ref": "T-033",
       "name": "Return on license cost",
       "section": "usage",
       "short": "Estimated value divided by the License cost of the same period.",
@@ -766,6 +799,7 @@
     },
     {
       "key": "use-case",
+      "ref": "T-034",
       "name": "Use case",
       "section": "usage",
       "short": "What an interaction was for, such as writing, summarizing or searching, as the classification rules sort it.",
@@ -785,6 +819,7 @@
     },
     {
       "key": "web-search",
+      "ref": "T-035",
       "name": "Web search",
       "section": "usage",
       "short": "An interaction in which Copilot searched the public web to answer.",
@@ -807,6 +842,7 @@
     },
     {
       "key": "drop-or-spike",
+      "ref": "T-036",
       "name": "Drop or spike in use",
       "section": "usage",
       "short": "A day when a department's Copilot use was far below (50% or more) or far above (200% or more) its usual level for that weekday.",
@@ -827,6 +863,7 @@
     },
     {
       "key": "fading-use",
+      "ref": "T-037",
       "name": "Fading use",
       "section": "usage",
       "short": "A license holder whose days of Copilot use fell by half or more against the period before.",
@@ -847,6 +884,7 @@
     },
     {
       "key": "copilot-memory",
+      "ref": "T-038",
       "name": "Copilot memory",
       "section": "usage",
       "short": "What Copilot saved about a person to use in later answers, such as a preference they asked it to remember.",
@@ -866,6 +904,7 @@
     },
     {
       "key": "person-counted",
+      "ref": "T-039",
       "name": "Person counted",
       "section": "people",
       "short": "Someone whose account is enabled in the directory today. People who left or were disabled are not counted, though their interactions stay in totals.",
@@ -888,6 +927,7 @@
     },
     {
       "key": "disabled-account",
+      "ref": "T-040",
       "name": "Disabled account",
       "section": "people",
       "short": "An account switched off in the directory, usually because the person left. Its Copilot license may still be paid for.",
@@ -911,6 +951,7 @@
     },
     {
       "key": "directory",
+      "ref": "T-041",
       "name": "Directory",
       "section": "people",
       "short": "The organization's list of people and accounts (Active Directory and Entra), loaded every night.",
@@ -932,6 +973,7 @@
     },
     {
       "key": "directory-change",
+      "ref": "T-042",
       "name": "Directory change",
       "section": "people",
       "short": "A difference the nightly comparison found for one person: joined, left, disabled, enabled again, or a new manager, department or job title.",
@@ -956,6 +998,7 @@
     },
     {
       "key": "joined",
+      "ref": "T-043",
       "name": "Joined",
       "section": "people",
       "short": "Someone seen in the directory for the first time, or back in it after having left.",
@@ -977,6 +1020,7 @@
     },
     {
       "key": "left-directory",
+      "ref": "T-044",
       "name": "Left",
       "section": "people",
       "short": "Someone who was in the directory at the comparison before and is no longer in it.",
@@ -999,6 +1043,7 @@
     },
     {
       "key": "departure",
+      "ref": "T-045",
       "name": "Departure",
       "section": "people",
       "short": "A license holder whose leave date in the HR records falls within the days ahead, so the license can be taken back on the last day.",
@@ -1021,6 +1066,7 @@
     },
     {
       "key": "department",
+      "ref": "T-046",
       "name": "Department",
       "section": "people",
       "short": "The department a person belongs to, as the directory gives it today.",
@@ -1041,6 +1087,7 @@
     },
     {
       "key": "division",
+      "ref": "T-047",
       "name": "Division",
       "section": "people",
       "short": "The division a person belongs to, as the directory gives it today: a larger grouping than a department.",
@@ -1060,6 +1107,7 @@
     },
     {
       "key": "unit",
+      "ref": "T-048",
       "name": "Unit",
       "section": "people",
       "short": "A part of the organization one level below its top leader, with everyone under that leader.",
@@ -1081,6 +1129,7 @@
     },
     {
       "key": "team",
+      "ref": "T-049",
       "name": "Team",
       "section": "people",
       "short": "A manager and everyone under them, direct or indirect, by today's org chart.",
@@ -1103,6 +1152,7 @@
     },
     {
       "key": "whole-organization",
+      "ref": "T-050",
       "name": "Whole organization",
       "section": "people",
       "short": "Everyone in the directory, every team together.",
@@ -1124,6 +1174,7 @@
     },
     {
       "key": "manager",
+      "ref": "T-051",
       "name": "Manager",
       "section": "people",
       "short": "A person's manager as the directory gives it today.",
@@ -1144,6 +1195,7 @@
     },
     {
       "key": "individual-contributor",
+      "ref": "T-052",
       "name": "Individual contributor",
       "section": "people",
       "short": "A person with no one reporting to them in the directory.",
@@ -1162,6 +1214,7 @@
     },
     {
       "key": "job-family",
+      "ref": "T-053",
       "name": "Job family",
       "section": "people",
       "short": "A group of related job titles, such as Engineering or Sales, set by rules an administrator writes.",
@@ -1182,6 +1235,7 @@
     },
     {
       "key": "country-office",
+      "ref": "T-054",
       "name": "Country and office",
       "section": "people",
       "short": "Where a person works, from the country and office location in the directory.",
@@ -1204,6 +1258,7 @@
     },
     {
       "key": "employee-type",
+      "ref": "T-055",
       "name": "Employee type",
       "section": "people",
       "short": "The kind of worker the directory records, such as employee or contractor.",
@@ -1222,6 +1277,7 @@
     },
     {
       "key": "guest",
+      "ref": "T-056",
       "name": "Guest",
       "section": "people",
       "short": "An account from another organization invited into yours, such as a partner or supplier.",
@@ -1245,6 +1301,7 @@
     },
     {
       "key": "non-person-account",
+      "ref": "T-057",
       "name": "Non-person account",
       "section": "people",
       "short": "An account that is not one person, such as a service, shared, room or test account.",
@@ -1270,6 +1327,7 @@
     },
     {
       "key": "champion",
+      "ref": "T-058",
       "name": "Champion",
       "section": "people",
       "short": "A person who uses Copilot a lot and is suggested to help colleagues in their department; up to 3 per department.",
@@ -1290,6 +1348,7 @@
     },
     {
       "key": "training-session",
+      "ref": "T-059",
       "name": "Training session",
       "section": "people",
       "short": "A Copilot training class recorded by an administrator, with its date and attendees.",
@@ -1314,6 +1373,7 @@
     },
     {
       "key": "people-trained",
+      "ref": "T-060",
       "name": "People trained",
       "section": "people",
       "short": "People who attended at least one training session and whose account is enabled today.",
@@ -1334,6 +1394,7 @@
     },
     {
       "key": "training-effect",
+      "ref": "T-061",
       "name": "Training effect",
       "section": "people",
       "short": "The change in attendees' active days in the 28 days after a training session, less the change for colleagues who did not attend.",
@@ -1354,6 +1415,7 @@
     },
     {
       "key": "sign-in",
+      "ref": "T-062",
       "name": "Sign-in",
       "section": "people",
       "short": "The name a person signs in with, usually their work email address.",
@@ -1375,6 +1437,7 @@
     },
     {
       "key": "smaller-groups",
+      "ref": "T-063",
       "name": "Smaller groups",
       "section": "people",
       "short": "Groups under 10 people, combined into one line so no one can be singled out. 10 unless an administrator changes it.",
@@ -1395,6 +1458,7 @@
     },
     {
       "key": "period",
+      "ref": "T-064",
       "name": "Period",
       "section": "time",
       "short": "The days a page covers, such as the last 30 days. Every figure on the page uses the same days.",
@@ -1417,6 +1481,7 @@
     },
     {
       "key": "period-end",
+      "ref": "T-065",
       "name": "Period end",
       "section": "time",
       "short": "The last day of the period. Licenses are counted as they stood at the end of this day.",
@@ -1438,6 +1503,7 @@
     },
     {
       "key": "period-before",
+      "ref": "T-066",
       "name": "Period before",
       "section": "time",
       "short": "The same number of days just before the period, used to show change.",
@@ -1459,6 +1525,7 @@
     },
     {
       "key": "fixed-window",
+      "ref": "T-067",
       "name": "Fixed window",
       "section": "time",
       "short": "A number of days that ends on the period's last day but does not change with the period chosen: 28 for unused licenses, 30 for heavy users.",
@@ -1478,6 +1545,7 @@
     },
     {
       "key": "last-7-days",
+      "ref": "T-068",
       "name": "Last 7 days",
       "section": "time",
       "short": "The 7 days ending on the period's last day, used by the Daily brief and some leadership figures.",
@@ -1497,6 +1565,7 @@
     },
     {
       "key": "week",
+      "ref": "T-069",
       "name": "Week",
       "section": "time",
       "short": "Saturday to Friday in the reporting time zone. Weekly charts, retention and the weekly email use these weeks.",
@@ -1516,6 +1585,7 @@
     },
     {
       "key": "calendar-month",
+      "ref": "T-070",
       "name": "Calendar month",
       "section": "time",
       "short": "A month from its first day to its last, such as 1 to 30 November.",
@@ -1535,6 +1605,7 @@
     },
     {
       "key": "data-up-to",
+      "ref": "T-071",
       "name": "Data up to",
       "section": "time",
       "short": "The newest day the reports have complete data for, usually two days ago because Microsoft's audit records arrive late.",
@@ -1558,6 +1629,7 @@
     },
     {
       "key": "latest-license-day",
+      "ref": "T-072",
       "name": "Latest license day",
       "section": "time",
       "short": "The newest day Microsoft's license records were read. Lists of licenses to take back use it so they act on the newest data.",
@@ -1577,6 +1649,7 @@
     },
     {
       "key": "today",
+      "ref": "T-073",
       "name": "Today",
       "section": "time",
       "short": "The calendar day you open the page. Used only where a figure is read live, such as directory status or a reservation in effect.",
@@ -1595,6 +1668,7 @@
     },
     {
       "key": "working-days",
+      "ref": "T-074",
       "name": "Working days",
       "section": "time",
       "short": "Monday to Friday in the period. Engagement levels count active days against them.",
@@ -1615,6 +1689,7 @@
     },
     {
       "key": "reporting-time-zone",
+      "ref": "T-075",
       "name": "Reporting time zone",
       "section": "time",
       "short": "The time zone days and weeks are cut in, set by an administrator.",
@@ -1635,6 +1710,7 @@
     },
     {
       "key": "copilot-license",
+      "ref": "T-076",
       "name": "Copilot license",
       "section": "licenses",
       "short": "The paid Microsoft 365 Copilot license, bought for one person per month. It gives Copilot in Word, Excel, Outlook, Teams and Copilot Chat at work.",
@@ -1662,6 +1738,7 @@
     },
     {
       "key": "licensed",
+      "ref": "T-077",
       "name": "Licensed",
       "section": "licenses",
       "short": "Holds a Copilot license at the end of the period's last day, as Microsoft's license records show. Only accounts enabled in the directory are counted.",
@@ -1694,6 +1771,7 @@
     },
     {
       "key": "licensed-since",
+      "ref": "T-078",
       "name": "Licensed since",
       "section": "licenses",
       "short": "The first day of the Copilot license a person holds now, as Microsoft's license records give it.",
@@ -1712,6 +1790,7 @@
     },
     {
       "key": "without-a-license",
+      "ref": "T-079",
       "name": "People without a license",
       "section": "licenses",
       "short": "People whose account is enabled today and who hold no Copilot license at the period's end, whether they used Copilot or not.",
@@ -1734,6 +1813,7 @@
     },
     {
       "key": "chat-user-without-license",
+      "ref": "T-080",
       "name": "Copilot Chat user without a license",
       "section": "licenses",
       "short": "A person without a license who used Copilot in the period, none of it under a license.",
@@ -1755,6 +1835,7 @@
     },
     {
       "key": "heavy-user-without-license",
+      "ref": "T-081",
       "name": "Heavy user without a license",
       "section": "licenses",
       "short": "A person without a license who used Copilot on 6 or more of the last 30 days: the strongest candidate for a license. 6 unless changed.",
@@ -1776,6 +1857,7 @@
     },
     {
       "key": "people-given-copilot",
+      "ref": "T-082",
       "name": "People given Copilot",
       "section": "licenses",
       "short": "In the weekly email: the members of the directory group that gives Microsoft 365 Copilot, or Copilot Chat, counted on the week's last day.",
@@ -1798,6 +1880,7 @@
     },
     {
       "key": "use-with-a-license",
+      "ref": "T-083",
       "name": "With a license",
       "section": "licenses",
       "short": "In the weekly email: use made by someone who held a Copilot license at the time of that use.",
@@ -1819,6 +1902,7 @@
     },
     {
       "key": "use-without-a-license",
+      "ref": "T-084",
       "name": "Without a license",
       "section": "licenses",
       "short": "In the weekly email: use made by someone who held no Copilot license at the time, including use the license records could not place.",
@@ -1840,6 +1924,7 @@
     },
     {
       "key": "bought",
+      "ref": "T-085",
       "name": "Copilot licenses bought",
       "section": "licenses",
       "short": "The Copilot licenses the organization owns, as Microsoft's license pool shows them last night.",
@@ -1867,6 +1952,7 @@
     },
     {
       "key": "assigned",
+      "ref": "T-086",
       "name": "Licenses assigned",
       "section": "licenses",
       "short": "Copilot licenses given to an account in Microsoft's license pool, as of last night.",
@@ -1891,6 +1977,7 @@
     },
     {
       "key": "spare",
+      "ref": "T-087",
       "name": "Bought, not assigned",
       "section": "licenses",
       "short": "Copilot licenses bought but not given to anyone. A share is kept spare on purpose, 10% unless an administrator changes it.",
@@ -1913,6 +2000,7 @@
     },
     {
       "key": "unused-license",
+      "ref": "T-088",
       "name": "Unused license",
       "section": "licenses",
       "short": "A Copilot license held for 28 days or more whose holder has not used Copilot at all in the last 28 days. 28 unless an administrator changes it.",
@@ -1938,6 +2026,7 @@
     },
     {
       "key": "licenses-in-use",
+      "ref": "T-089",
       "name": "Licenses in use",
       "section": "licenses",
       "short": "Of all Copilot licenses held, disabled accounts included, the share whose holder used Copilot in the last 28 days.",
@@ -1959,6 +2048,7 @@
     },
     {
       "key": "revoke",
+      "ref": "T-090",
       "name": "Revoke",
       "section": "licenses",
       "short": "A license to take back: held 28 days or more with no Premium use in the last 28 days. 28 unless an administrator changes it.",
@@ -1983,9 +2073,10 @@
     },
     {
       "key": "train",
+      "ref": "T-091",
       "name": "Train",
       "section": "licenses",
-      "short": "A license holder who used what the license gives on only 1 or 2 of the last 30 days: train them, then review.",
+      "short": "A license holder who used what the license gives on only 1 or 2 of the last 30 days: book them into training before deciding.",
       "more": "Nobody is on both the train and revoke lists.",
       "examples": [
         "Sam used Copilot in Word on 2 of the last 30 days: Sam is on the train list."
@@ -1993,7 +2084,9 @@
       "words": [
         "Train",
         "License holders to train",
-        "To train before deciding"
+        "To train before deciding",
+        "Licenses to train",
+        "Light users to train"
       ],
       "alsoCalled": [],
       "notSameAs": [
@@ -2004,6 +2097,7 @@
     },
     {
       "key": "give-a-copilot-license",
+      "ref": "T-092",
       "name": "Give a Copilot license",
       "section": "licenses",
       "short": "An enabled person with no license who used Copilot on 6 or more of the last 30 days: a heavy user ready for a license.",
@@ -2027,6 +2121,7 @@
     },
     {
       "key": "swap",
+      "ref": "T-093",
       "name": "Swap",
       "section": "licenses",
       "short": "Moving a license with no Premium use to someone nearby, in the same department or division, who is waiting for one.",
@@ -2048,6 +2143,7 @@
     },
     {
       "key": "grace-period",
+      "ref": "T-094",
       "name": "Grace period",
       "section": "licenses",
       "short": "The 90 days a disabled account keeps its license after its last use before it is counted to take back. 90 unless changed.",
@@ -2067,6 +2163,7 @@
     },
     {
       "key": "license-on-disabled-account",
+      "ref": "T-095",
       "name": "License on a disabled account",
       "section": "licenses",
       "short": "A Copilot license still held by an account that is disabled or gone from the directory, past its grace period: still paid for.",
@@ -2090,6 +2187,7 @@
     },
     {
       "key": "reclaimed",
+      "ref": "T-096",
       "name": "Reclaimed license",
       "section": "licenses",
       "short": "A license actually taken back: the person named on a revoke, leaver or non-person list no longer holds one on the latest license day.",
@@ -2112,6 +2210,7 @@
     },
     {
       "key": "demand",
+      "ref": "T-097",
       "name": "Demand for licenses",
       "section": "licenses",
       "short": "People without a license whose use shows they would use one, heavy users first.",
@@ -2131,6 +2230,7 @@
     },
     {
       "key": "adoption",
+      "ref": "T-098",
       "name": "Adoption",
       "section": "licenses",
       "short": "Of the people holding a Copilot license at the period's end, the share who used Copilot with it during the period.",
@@ -2158,6 +2258,7 @@
     },
     {
       "key": "adoption-rolling",
+      "ref": "T-099",
       "name": "Adoption, rolling 28 days",
       "section": "licenses",
       "short": "For each day, the share of license holders that day who used Copilot with the license that day or in the 27 days before.",
@@ -2178,6 +2279,7 @@
     },
     {
       "key": "adoption-this-week",
+      "ref": "T-100",
       "name": "Adoption this week",
       "section": "licenses",
       "short": "Adoption counted over the last 7 days ending on the period's last day, as the Daily brief shows it.",
@@ -2197,6 +2299,7 @@
     },
     {
       "key": "weekly-adoption",
+      "ref": "T-101",
       "name": "Weekly adoption",
       "section": "licenses",
       "short": "For each Saturday-to-Friday week, the share of license holders who used Copilot in that week.",
@@ -2217,6 +2320,7 @@
     },
     {
       "key": "chat-only-holders",
+      "ref": "T-102",
       "name": "People using only Copilot Chat",
       "section": "licenses",
       "short": "License holders whose only Copilot use in the period was Copilot Chat on the web or agents, which need no license.",
@@ -2239,6 +2343,7 @@
     },
     {
       "key": "suite",
+      "ref": "T-103",
       "name": "Suite",
       "section": "licenses",
       "short": "A Microsoft 365 bundle license, such as E5 or E7, that may already include Copilot or other products.",
@@ -2262,6 +2367,7 @@
     },
     {
       "key": "overlapping-license",
+      "ref": "T-104",
       "name": "Overlapping license",
       "section": "licenses",
       "short": "A license held beside Copilot that gives some of the same things, or an add-on the person's suite already includes.",
@@ -2284,6 +2390,7 @@
     },
     {
       "key": "pay-as-you-go",
+      "ref": "T-105",
       "name": "Pay-as-you-go",
       "section": "licenses",
       "short": "Paying for Copilot or agent use as it happens, in Copilot Credits, instead of a monthly license.",
@@ -2308,6 +2415,7 @@
     },
     {
       "key": "copilot-credit",
+      "ref": "T-106",
       "name": "Copilot Credit",
       "section": "licenses",
       "short": "The unit Microsoft bills agent use and pay-as-you-go Copilot in. Each credit has a price an administrator sets.",
@@ -2331,6 +2439,7 @@
     },
     {
       "key": "credit-commitment",
+      "ref": "T-107",
       "name": "Credit commitment",
       "section": "licenses",
       "short": "Copilot Credits bought up front for a term, drawn down as agents are used.",
@@ -2351,6 +2460,7 @@
     },
     {
       "key": "license-change",
+      "ref": "T-108",
       "name": "License change",
       "section": "licenses",
       "short": "A Copilot license assigned to, or removed from, an account in the period.",
@@ -2371,6 +2481,7 @@
     },
     {
       "key": "rollout-wave",
+      "ref": "T-109",
       "name": "Rollout wave",
       "section": "licenses",
       "short": "A batch of people without a license, up to 50, in the order to license them: the most frequent Copilot Chat users first.",
@@ -2390,6 +2501,7 @@
     },
     {
       "key": "new-license-holder",
+      "ref": "T-110",
       "name": "New license holder",
       "section": "licenses",
       "short": "A person whose Copilot license began in the period and whose account is enabled today.",
@@ -2412,6 +2524,7 @@
     },
     {
       "key": "forecast",
+      "ref": "T-111",
       "name": "Forecast",
       "section": "licenses",
       "short": "Where a figure is heading if the recent trend continues, such as license holders using Copilot in 26 weeks.",
@@ -2432,6 +2545,7 @@
     },
     {
       "key": "target",
+      "ref": "T-112",
       "name": "Target",
       "section": "licenses",
       "short": "A goal an administrator sets for adoption, the share of people active or a number of people, by a date.",
@@ -2456,6 +2570,7 @@
     },
     {
       "key": "contract",
+      "ref": "T-113",
       "name": "License contract",
       "section": "licenses",
       "short": "An agreement to buy a number of Copilot licenses at an agreed price until a renewal date.",
@@ -2479,6 +2594,7 @@
     },
     {
       "key": "renewal",
+      "ref": "T-114",
       "name": "Renewal",
       "section": "licenses",
       "short": "The date a license contract ends and is renewed, and the number of licenses it should renew for.",
@@ -2501,6 +2617,7 @@
     },
     {
       "key": "agent-365",
+      "ref": "T-115",
       "name": "Agent 365",
       "section": "licenses",
       "short": "Microsoft's license for people who own agents or let agents act with their access.",
@@ -2519,7 +2636,28 @@
       "status": "agreed"
     },
     {
+      "key": "light-user",
+      "ref": "T-116",
+      "name": "Light user",
+      "section": "licenses",
+      "short": "A license holder who used Premium for a small share of their Copilot use (10% or less unless changed): cheaper on pay-as-you-go.",
+      "more": "Licensing › Better on pay-as-you-go lets you pick the share: 0, 5, 10 or 25%. Not a holder to train, who barely used Copilot at all.",
+      "examples": [
+        "Sam sent 200 prompts last month, 12 of them Premium use (6%): a light user."
+      ],
+      "words": [
+        "Light users"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "train",
+        "premium-use"
+      ],
+      "status": "agreed"
+    },
+    {
       "key": "license-price",
+      "ref": "T-117",
       "name": "License price",
       "section": "cost",
       "short": "What one Copilot license costs a month, as an administrator sets it after any discount. 30 USD unless changed.",
@@ -2543,6 +2681,7 @@
     },
     {
       "key": "license-cost",
+      "ref": "T-118",
       "name": "License cost",
       "section": "cost",
       "short": "What Copilot licenses cost for the period: each person who held a license in a calendar month counts for that whole month, times the license price.",
@@ -2566,6 +2705,7 @@
     },
     {
       "key": "monthly-run-rate",
+      "ref": "T-119",
       "name": "Monthly run rate",
       "section": "cost",
       "short": "What licenses or credits cost each month at today's numbers: the count now times the monthly price. Not the cost of a period.",
@@ -2588,6 +2728,7 @@
     },
     {
       "key": "contract-cost",
+      "ref": "T-120",
       "name": "Contract cost",
       "section": "cost",
       "short": "What license contracts cost a month at their own prices: licenses under contract times the contract price.",
@@ -2607,6 +2748,7 @@
     },
     {
       "key": "ai-spend",
+      "ref": "T-121",
       "name": "AI spend",
       "section": "cost",
       "short": "What the organization was billed for AI across its sources: Copilot licenses, Copilot Studio, Azure AI and other services.",
@@ -2628,6 +2770,7 @@
     },
     {
       "key": "amortized-cost",
+      "ref": "T-122",
       "name": "Amortized cost",
       "section": "cost",
       "short": "Azure's cost with up-front purchases, such as an Azure reservation, spread over the days they cover.",
@@ -2647,6 +2790,7 @@
     },
     {
       "key": "actual-cost",
+      "ref": "T-123",
       "name": "Actual cost",
       "section": "cost",
       "short": "What Azure billed on each day, with up-front purchases on the day they were bought.",
@@ -2656,7 +2800,7 @@
       ],
       "words": [
         "Actual cost",
-        "Billed"
+        "Billed (Azure)"
       ],
       "alsoCalled": [],
       "notSameAs": [
@@ -2666,6 +2810,7 @@
     },
     {
       "key": "azure-reservation",
+      "ref": "T-124",
       "name": "Azure reservation",
       "section": "cost",
       "short": "A discount Azure gives for committing to a service for one or three years, paid up front or monthly.",
@@ -2686,6 +2831,7 @@
     },
     {
       "key": "budget",
+      "ref": "T-125",
       "name": "Budget",
       "section": "cost",
       "short": "A monthly spending limit set in Azure Cost Management for a service or group.",
@@ -2705,6 +2851,7 @@
     },
     {
       "key": "chargeback",
+      "ref": "T-126",
       "name": "Chargeback",
       "section": "cost",
       "short": "Charging each group for the Copilot licenses its people hold, at the license price a month.",
@@ -2725,6 +2872,7 @@
     },
     {
       "key": "credit-chargeback",
+      "ref": "T-127",
       "name": "Credit chargeback",
       "section": "cost",
       "short": "Charging the Copilot Credits each Power Platform environment used to the group it is routed to.",
@@ -2748,6 +2896,7 @@
     },
     {
       "key": "spend-on-unused-licenses",
+      "ref": "T-128",
       "name": "Spend on licenses not used in the period",
       "section": "cost",
       "short": "A month of license cost on licenses whose holders did not use Copilot in the period.",
@@ -2769,6 +2918,7 @@
     },
     {
       "key": "cost-per-person",
+      "ref": "T-129",
       "name": "Cost per person using it",
       "section": "cost",
       "short": "The licenses' monthly cost divided by the license holders who used Copilot in the period.",
@@ -2787,6 +2937,7 @@
     },
     {
       "key": "possible-saving",
+      "ref": "T-130",
       "name": "Possible saving",
       "section": "cost",
       "short": "What could be saved each month by acting on a finding, such as revoking licenses or moving light users to pay-as-you-go.",
@@ -2813,6 +2964,7 @@
     },
     {
       "key": "saved",
+      "ref": "T-131",
       "name": "Saved",
       "section": "cost",
       "short": "Money no longer spent because licenses were actually taken back: each reclaimed license times the license price, a month.",
@@ -2836,6 +2988,7 @@
     },
     {
       "key": "saved-to-date",
+      "ref": "T-132",
       "name": "Saved to date",
       "section": "cost",
       "short": "Every month's saving since savings were first recorded, added up: a license reclaimed in March counts once for every month since.",
@@ -2854,6 +3007,7 @@
     },
     {
       "key": "hourly-cost",
+      "ref": "T-133",
       "name": "Hourly cost",
       "section": "cost",
       "short": "What an hour of a person's work is worth, as an administrator sets it. Estimated value uses it.",
@@ -2872,6 +3026,7 @@
     },
     {
       "key": "settings-that-disagree",
+      "ref": "T-134",
       "name": "Settings that disagree",
       "section": "cost",
       "short": "Two places that keep the same price or day count with different values, such as the license price and a contract price.",
@@ -2892,6 +3047,7 @@
     },
     {
       "key": "reservation",
+      "ref": "T-166",
       "name": "Reservation",
       "section": "seats",
       "short": "A number of Copilot licenses reserved for a group, which that group pays for each month whether or not all are used.",
@@ -2916,6 +3072,7 @@
     },
     {
       "key": "allocation-over-reservation",
+      "ref": "T-167",
       "name": "Licenses over reservation",
       "section": "seats",
       "short": "Licenses a group's people hold beyond what the group reserved; charged on top.",
@@ -2939,6 +3096,7 @@
     },
     {
       "key": "billable-licenses",
+      "ref": "T-168",
       "name": "Billable licenses",
       "section": "seats",
       "short": "For each group, its reserved licenses plus those held beyond them, added up: what the groups are billed for.",
@@ -2958,6 +3116,7 @@
     },
     {
       "key": "monthly-obligation",
+      "ref": "T-169",
       "name": "Monthly obligation",
       "section": "seats",
       "short": "What the groups owe each month for their reservations: billable licenses times the reservation rate.",
@@ -2978,6 +3137,7 @@
     },
     {
       "key": "reserved-not-held",
+      "ref": "T-170",
       "name": "Reserved, not held",
       "section": "seats",
       "short": "Reserved licenses no one in the group holds: still paid until the reservation is lowered.",
@@ -3000,6 +3160,7 @@
     },
     {
       "key": "seat",
+      "ref": "T-171",
       "name": "Seat",
       "section": "seats",
       "short": "In Copilot Seat Management: a Copilot license held by a person, counted at the daily read against a line of business.",
@@ -3023,9 +3184,10 @@
     },
     {
       "key": "line-of-business",
+      "ref": "T-172",
       "name": "Line of business",
       "section": "seats",
-      "short": "In Copilot Seat Management: a funding owner and its tracking group, charged for the seats its members hold. Holders in no group are No LOB.",
+      "short": "In Copilot Seat Management: a funding owner and its tracking group, charged for the seats its members hold. People in no tracking group are No line of business.",
       "more": "Only Seat Management uses this word.",
       "examples": [
         "Marketing funds the seats of everyone in its tracking group."
@@ -3048,6 +3210,7 @@
     },
     {
       "key": "funding-owner",
+      "ref": "T-173",
       "name": "Funding owner",
       "section": "seats",
       "short": "The person or budget that pays for a line of business's seats.",
@@ -3068,6 +3231,7 @@
     },
     {
       "key": "tracking-group",
+      "ref": "T-174",
       "name": "Tracking group",
       "section": "seats",
       "short": "A directory group whose members' seats are charged to a line of business.",
@@ -3087,27 +3251,29 @@
     },
     {
       "key": "month-charge",
+      "ref": "T-175",
       "name": "Month charge",
       "section": "seats",
-      "short": "What a line of business pays for a month: the larger of its peak seats that month and its reservation, times the seat rate.",
+      "short": "What a line of business pays for a month on Reservation summary: the larger of its peak seats that month and its reservation, times the seat rate.",
       "more": "A month is final once the FinOps lead certifies it.",
       "examples": [
         "Peak 55 seats, reservation 50, rate 30 USD: 1,650 USD."
       ],
       "words": [
         "Month charge",
-        "Monthly chargeback",
-        "Seat chargeback"
+        "Monthly chargeback"
       ],
       "alsoCalled": [],
       "notSameAs": [
         "reservation",
-        "certified-month"
+        "certified-month",
+        "seat-chargeback"
       ],
       "status": "agreed"
     },
     {
       "key": "certified-month",
+      "ref": "T-176",
       "name": "Certified month",
       "section": "seats",
       "short": "A month whose seat charges the FinOps lead has confirmed; it is not changed afterwards.",
@@ -3121,12 +3287,14 @@
       ],
       "alsoCalled": [],
       "notSameAs": [
-        "month-charge"
+        "month-charge",
+        "certified-week"
       ],
       "status": "agreed"
     },
     {
       "key": "shortage",
+      "ref": "T-177",
       "name": "Shortage",
       "section": "seats",
       "short": "Seats held plus the safety buffer are more than the licenses bought: more licenses are needed.",
@@ -3144,7 +3312,47 @@
       "status": "agreed"
     },
     {
+      "key": "seat-chargeback",
+      "ref": "T-178",
+      "name": "Seat chargeback",
+      "section": "seats",
+      "short": "What Seat chargeback charges a line of business for a month: its reservation plus the seats assigned above it at month end, times the seat rate.",
+      "more": "Taken from the seats on the month's last day, in the 7 days after the month ends. Reservation summary's Month charge uses the month's peak instead.",
+      "examples": [
+        "Reservation 50, 55 seats assigned on 31 March, rate 30 USD: 50 + 5 = 55 seats, 1,650 USD."
+      ],
+      "words": [
+        "Seat chargeback"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "month-charge",
+        "reservation"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "certified-week",
+      "ref": "T-179",
+      "name": "Certified week",
+      "section": "seats",
+      "short": "A Saturday-to-Friday week of seats a line of business has confirmed, from the Monday after it.",
+      "more": "Until then the week's figures may still move. A month is certified on its own.",
+      "examples": [
+        "The week of Saturday 6 to Friday 12 December can be certified from Monday 15 December."
+      ],
+      "words": [
+        "Certified week"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "certified-month"
+      ],
+      "status": "agreed"
+    },
+    {
       "key": "agent",
+      "ref": "T-135",
       "name": "Agent",
       "section": "agents",
       "short": "A Copilot assistant made for a task, with its own instructions and knowledge, that people use inside Copilot.",
@@ -3168,6 +3376,7 @@
     },
     {
       "key": "agent-inventory",
+      "ref": "T-136",
       "name": "Agent inventory",
       "section": "agents",
       "short": "The list of agents your administrators load from Microsoft's admin export, with their owner, sharing and environment.",
@@ -3190,6 +3399,7 @@
     },
     {
       "key": "agents-in-use",
+      "ref": "T-137",
       "name": "Agents in use",
       "section": "agents",
       "short": "Agents Microsoft's audit log has seen people use, whether or not they are in the agent inventory.",
@@ -3210,6 +3420,7 @@
     },
     {
       "key": "agent-interaction",
+      "ref": "T-138",
       "name": "Agent interaction",
       "section": "agents",
       "short": "An interaction an agent answered, rather than Copilot itself.",
@@ -3233,6 +3444,7 @@
     },
     {
       "key": "shared-agent",
+      "ref": "T-139",
       "name": "Shared agent",
       "section": "agents",
       "short": "An agent its maker has shared with at least one other person or group, to use or to edit.",
@@ -3254,6 +3466,7 @@
     },
     {
       "key": "not-shared-agent",
+      "ref": "T-140",
       "name": "Not shared",
       "section": "agents",
       "short": "An agent with no viewer and no editor beyond its owner.",
@@ -3276,6 +3489,7 @@
     },
     {
       "key": "agent-in-production",
+      "ref": "T-141",
       "name": "Agent in production",
       "section": "agents",
       "short": "An agent the inventory lists on its production sheet, or whose copy sits in a production environment where the registry uses environments.",
@@ -3296,6 +3510,7 @@
     },
     {
       "key": "agent-not-used",
+      "ref": "T-142",
       "name": "Agent not used",
       "section": "agents",
       "short": "An agent with no interaction in the period by the people shown, and not an autonomous one.",
@@ -3317,6 +3532,7 @@
     },
     {
       "key": "new-agent",
+      "ref": "T-143",
       "name": "New agent",
       "section": "agents",
       "short": "An agent first used in the period. An agent created but never used is not new.",
@@ -3336,6 +3552,7 @@
     },
     {
       "key": "agent-owner",
+      "ref": "T-144",
       "name": "Agent owner",
       "section": "agents",
       "short": "The person who answers for an agent: the inventory's owner, else the one set in reference data.",
@@ -3355,6 +3572,7 @@
     },
     {
       "key": "agent-without-owner",
+      "ref": "T-145",
       "name": "Agent without an owner",
       "section": "agents",
       "short": "An agent with no owner set, or whose owner left the directory or has a disabled account.",
@@ -3378,6 +3596,7 @@
     },
     {
       "key": "autonomous-agent",
+      "ref": "T-146",
       "name": "Autonomous agent",
       "section": "agents",
       "short": "An agent that runs on triggers or flows, with nobody chatting to it.",
@@ -3397,6 +3616,7 @@
     },
     {
       "key": "child-agent",
+      "ref": "T-147",
       "name": "Child agent",
       "section": "agents",
       "short": "An agent that another agent calls to do part of a task, inside it or connected to it.",
@@ -3419,6 +3639,7 @@
     },
     {
       "key": "hand-off",
+      "ref": "T-148",
       "name": "Hand-off",
       "section": "agents",
       "short": "An interaction in which one agent handed work to another agent.",
@@ -3439,6 +3660,7 @@
     },
     {
       "key": "maker",
+      "ref": "T-149",
       "name": "Maker",
       "section": "agents",
       "short": "A person who built or changed an agent.",
@@ -3460,6 +3682,7 @@
     },
     {
       "key": "published-agent",
+      "ref": "T-150",
       "name": "Published agent",
       "section": "agents",
       "short": "An agent made available to its users. Times published counts every publish, so an agent published again counts again.",
@@ -3480,9 +3703,10 @@
     },
     {
       "key": "sharing-change",
+      "ref": "T-151",
       "name": "Sharing change",
       "section": "agents",
-      "short": "An administrator log event in which an agent was shared with more people. Each share counts, so one agent can count twice.",
+      "short": "A time a maker shared an agent or changed who it is shared with, from Copilot Studio's audit records.",
       "more": "Shared agent is the agent's state; a sharing change is the event.",
       "examples": [
         "Dana shares her agent with Sam, then with Priya: 2 sharing changes."
@@ -3501,6 +3725,7 @@
     },
     {
       "key": "quarantined-agent",
+      "ref": "T-152",
       "name": "Quarantined agent",
       "section": "agents",
       "short": "An agent an administrator set aside so it cannot be used until reviewed.",
@@ -3520,6 +3745,7 @@
     },
     {
       "key": "agent-blocked",
+      "ref": "T-153",
       "name": "Agent blocked by an administrator",
       "section": "agents",
       "short": "An agent an administrator blocked in the Microsoft 365 admin center, so no one can use it.",
@@ -3543,6 +3769,7 @@
     },
     {
       "key": "environment",
+      "ref": "T-154",
       "name": "Environment",
       "section": "agents",
       "short": "A Power Platform space that holds agents and apps, such as a developer, test or production environment.",
@@ -3562,6 +3789,7 @@
     },
     {
       "key": "agent-policy",
+      "ref": "T-155",
       "name": "Agent policy",
       "section": "agents",
       "short": "An automatic check that proposes an action on agents, such as notifying the owner of an agent unused for 90 days.",
@@ -3582,6 +3810,7 @@
     },
     {
       "key": "agent-registry",
+      "ref": "T-156",
       "name": "Agent registry",
       "section": "agents",
       "short": "The center of excellence's list of agents it has onboarded, with the agents that should be on it and are not.",
@@ -3603,6 +3832,7 @@
     },
     {
       "key": "onboarding-threshold",
+      "ref": "T-157",
       "name": "Widely shared",
       "section": "agents",
       "short": "Today's rule: shared by name with 5 or more viewers, or with a viewer group, or with a copy in production. Such an agent should be onboarded.",
@@ -3624,6 +3854,7 @@
     },
     {
       "key": "onboarding-complete",
+      "ref": "T-158",
       "name": "Onboarding complete",
       "section": "agents",
       "short": "Today's rule: a tracker row that meets every control the registry rules require, or has an approved exception that has not expired.",
@@ -3643,6 +3874,7 @@
     },
     {
       "key": "production-approved",
+      "ref": "T-159",
       "name": "Production approved",
       "section": "agents",
       "short": "Today's rule: the tracker row's lifecycle stage is one the registry rules list as production.",
@@ -3662,6 +3894,7 @@
     },
     {
       "key": "personal-agent",
+      "ref": "T-160",
       "name": "Personal agent",
       "section": "agents",
       "short": "Today's rule: an agent with no viewer and no editor beyond its owner, made for the owner's own use.",
@@ -3681,6 +3914,7 @@
     },
     {
       "key": "low-code-agent",
+      "ref": "T-161",
       "name": "Low-code agent",
       "section": "agents",
       "short": "Today's rule: an agent built in Copilot Studio Lite, the agent builder inside Microsoft 365 Copilot, or in SharePoint.",
@@ -3702,6 +3936,7 @@
     },
     {
       "key": "engineered-agent",
+      "ref": "T-162",
       "name": "Engineered agent",
       "section": "agents",
       "short": "Today's rule: an agent built in full Copilot Studio or with code, often with connectors, flows or its own sign-in.",
@@ -3723,6 +3958,7 @@
     },
     {
       "key": "reason-for-inclusion",
+      "ref": "T-163",
       "name": "Reason for inclusion",
       "section": "agents",
       "short": "Why an agent is on the registry: it is on the tracker, it is widely shared, or a copy is in production.",
@@ -3741,6 +3977,7 @@
     },
     {
       "key": "agent-authentication",
+      "ref": "T-164",
       "name": "Agent sign-in",
       "section": "agents",
       "short": "How people must sign in to use an agent. An agent with no authentication can be used by anyone who reaches it.",
@@ -3760,7 +3997,27 @@
       "status": "agreed"
     },
     {
+      "key": "tenant-agent-setting",
+      "ref": "T-165",
+      "name": "Tenant agent settings changed",
+      "section": "agents",
+      "short": "Changes administrators made to the tenant-wide agent settings.",
+      "more": "Read from the admin center's audit records; each change of a setting counts once.",
+      "examples": [
+        "An administrator stops makers sharing agents with everyone: 1 change."
+      ],
+      "words": [
+        "Tenant agent settings changed"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "sharing-change"
+      ],
+      "status": "agreed"
+    },
+    {
       "key": "blocked-interaction",
+      "ref": "T-180",
       "name": "Blocked interaction",
       "section": "security",
       "short": "An interaction in which a Purview policy stopped Copilot reading at least one item. It counts once however many items were stopped.",
@@ -3785,6 +4042,7 @@
     },
     {
       "key": "blocked-file",
+      "ref": "T-181",
       "name": "Blocked file",
       "section": "security",
       "short": "A file, email or page a Purview policy stopped Copilot reading. Each item is counted.",
@@ -3806,6 +4064,7 @@
     },
     {
       "key": "jailbreak",
+      "ref": "T-182",
       "name": "Jailbreak attempt",
       "section": "security",
       "short": "A prompt Purview marked as trying to make Copilot break its rules.",
@@ -3828,6 +4087,7 @@
     },
     {
       "key": "prompt-injection",
+      "ref": "T-183",
       "name": "Prompt injection",
       "section": "security",
       "short": "Hidden instructions inside a file, email or page Copilot read, trying to change what Copilot does.",
@@ -3849,6 +4109,7 @@
     },
     {
       "key": "flag",
+      "ref": "T-184",
       "name": "Flag",
       "section": "security",
       "short": "One security finding on an interaction: a jailbreak attempt, a prompt injection, or a blocked file.",
@@ -3874,6 +4135,7 @@
     },
     {
       "key": "flagged-interaction",
+      "ref": "T-185",
       "name": "Flagged interaction",
       "section": "security",
       "short": "An interaction with at least one flag: a jailbreak attempt, a prompt injection, or a blocked file. Each counts once.",
@@ -3898,6 +4160,7 @@
     },
     {
       "key": "triage-status",
+      "ref": "T-186",
       "name": "Triage status",
       "section": "security",
       "short": "Where the review of a flagged interaction stands: New, Investigating, or closed.",
@@ -3917,6 +4180,7 @@
     },
     {
       "key": "people-involved",
+      "ref": "T-187",
       "name": "People involved",
       "section": "security",
       "short": "People with a jailbreak attempt or a prompt injection in the period, accounts since disabled included.",
@@ -3935,6 +4199,7 @@
     },
     {
       "key": "sensitivity-label",
+      "ref": "T-188",
       "name": "Sensitivity label",
       "section": "security",
       "short": "A Purview tag on a file, email or answer marking how sensitive it is, such as Confidential.",
@@ -3959,6 +4224,7 @@
     },
     {
       "key": "web-search-with-labeled-content",
+      "ref": "T-189",
       "name": "Web search with labeled content",
       "section": "security",
       "short": "An interaction in which Copilot searched the public web while it had labeled content in hand: a lead to check, not a leak.",
@@ -3978,6 +4244,7 @@
     },
     {
       "key": "dlp",
+      "ref": "T-190",
       "name": "Data loss prevention",
       "section": "security",
       "short": "Purview rules that stop sensitive data leaving, such as card numbers in an answer.",
@@ -4001,6 +4268,7 @@
     },
     {
       "key": "site-reach",
+      "ref": "T-191",
       "name": "Site reach",
       "section": "security",
       "short": "How many people reached a SharePoint or OneDrive site through Copilot. A site many people reach with little labeled is an oversharing hotspot.",
@@ -4023,6 +4291,7 @@
     },
     {
       "key": "github-copilot-seat",
+      "ref": "T-192",
       "name": "GitHub Copilot seat",
       "section": "platforms",
       "short": "A GitHub Copilot subscription given to one developer, billed by GitHub each month.",
@@ -4046,6 +4315,7 @@
     },
     {
       "key": "foundry-deployment",
+      "ref": "T-193",
       "name": "Foundry deployment",
       "section": "platforms",
       "short": "An AI model set up in an Azure AI Foundry or Azure OpenAI account for apps to call.",
@@ -4068,6 +4338,7 @@
     },
     {
       "key": "provisioned-capacity",
+      "ref": "T-194",
       "name": "Provisioned capacity",
       "section": "platforms",
       "short": "Azure AI capacity reserved for a deployment and paid by the hour whether used or not.",
@@ -4077,7 +4348,7 @@
       ],
       "words": [
         "Provisioned capacity",
-        "Reserved capacity under-used"
+        "Provisioned capacity under-used"
       ],
       "alsoCalled": [],
       "notSameAs": [
@@ -4089,6 +4360,7 @@
     },
     {
       "key": "token",
+      "ref": "T-195",
       "name": "Token",
       "section": "platforms",
       "short": "The unit AI models count text in: roughly three quarters of a word.",
@@ -4108,6 +4380,7 @@
     },
     {
       "key": "model",
+      "ref": "T-196",
       "name": "Model",
       "section": "platforms",
       "short": "The AI model that produced an answer, such as a GPT model.",
@@ -4128,6 +4401,7 @@
     },
     {
       "key": "business-unit",
+      "ref": "T-197",
       "name": "Business unit",
       "section": "platforms",
       "short": "The grouping the AI gateway stamps on model calls, matched to an L2 and L3 executive.",
@@ -4150,6 +4424,7 @@
     },
     {
       "key": "ai-gateway",
+      "ref": "T-198",
       "name": "AI gateway",
       "section": "platforms",
       "short": "The organization's own service in front of AI models that every app's calls pass through and are counted.",
@@ -4169,6 +4444,7 @@
     },
     {
       "key": "ai-app",
+      "ref": "T-199",
       "name": "AI app beyond Copilot",
       "section": "platforms",
       "short": "Another AI tool or company app, not Microsoft 365 Copilot, whose calls to an AI model Purview records.",
@@ -4190,6 +4466,7 @@
     },
     {
       "key": "call",
+      "ref": "T-200",
       "name": "Call",
       "section": "platforms",
       "short": "One message Purview recorded for an AI app beyond Copilot: a prompt or a response, each counted.",
@@ -4209,6 +4486,7 @@
     },
     {
       "key": "conversation",
+      "ref": "T-201",
       "name": "Conversation",
       "section": "platforms",
       "short": "A thread of calls in an AI app beyond Copilot, counted once on each day it ran.",
@@ -4228,6 +4506,7 @@
     },
     {
       "key": "owning-team",
+      "ref": "T-202",
       "name": "Owning team",
       "section": "platforms",
       "short": "The team an AI app's resource belongs to on the resource map, guessed from its name until an administrator sets it.",
@@ -4248,6 +4527,7 @@
     },
     {
       "key": "without-user-identity",
+      "ref": "T-203",
       "name": "Without a user identity",
       "section": "platforms",
       "short": "A call made with an app's own key or identity, so no person is recorded.",
@@ -4266,6 +4546,7 @@
     },
     {
       "key": "spend-limit",
+      "ref": "T-204",
       "name": "Spend limit",
       "section": "platforms",
       "short": "A cap set on what a service may spend in a period; calls over it are refused or billed beyond it.",
@@ -4286,6 +4567,7 @@
     },
     {
       "key": "copilot-studio",
+      "ref": "T-205",
       "name": "Copilot Studio",
       "section": "platforms",
       "short": "Microsoft's tool for building agents, billed in Copilot Credits.",
@@ -4305,6 +4587,7 @@
     },
     {
       "key": "posture",
+      "ref": "T-206",
       "name": "Posture",
       "section": "platforms",
       "short": "How safely an AI platform is set up: network access, keys, logging, filters and owner tags.",
@@ -4324,7 +4607,27 @@
       "status": "agreed"
     },
     {
+      "key": "github-daily-active-users",
+      "ref": "T-207",
+      "name": "Daily active users",
+      "section": "platforms",
+      "short": "Developers who used GitHub Copilot on a day, from GitHub's usage report.",
+      "more": "A chart of weeks or months shows the average a day.",
+      "examples": [
+        "On Tuesday 40 developers used GitHub Copilot: 40 daily active users."
+      ],
+      "words": [
+        "Daily active users"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "active-user"
+      ],
+      "status": "agreed"
+    },
+    {
       "key": "unused-after-days",
+      "ref": "T-208",
       "name": "Unused after (days)",
       "section": "data",
       "short": "The days without use before a license counts as unused, and the revoke list's window. 28 unless an administrator changes it.",
@@ -4347,6 +4650,7 @@
     },
     {
       "key": "assumption",
+      "ref": "T-209",
       "name": "Assumption",
       "section": "data",
       "short": "A price, value or threshold a figure uses, such as the license price or minutes saved per interaction.",
@@ -4367,6 +4671,7 @@
     },
     {
       "key": "protected-level",
+      "ref": "T-210",
       "name": "Protected level",
       "section": "data",
       "short": "Levels of the organization, such as executives, never put on the revoke, train or unused license lists.",
@@ -4387,6 +4692,7 @@
     },
     {
       "key": "access-profile",
+      "ref": "T-211",
       "name": "Access profile",
       "section": "data",
       "short": "A set of reports and parts of the organization a person may see, given to people or groups.",
@@ -4407,6 +4713,7 @@
     },
     {
       "key": "beta-report",
+      "ref": "T-212",
       "name": "Beta report",
       "section": "data",
       "short": "A report still being tested, open to administrators and to people given a preview.",
@@ -4424,6 +4731,7 @@
     },
     {
       "key": "nightly-load",
+      "ref": "T-213",
       "name": "Nightly load",
       "section": "data",
       "short": "The job that brings new audit records, licenses and directory data in each night; figures change when it ends.",
@@ -4447,6 +4755,7 @@
     },
     {
       "key": "data-source",
+      "ref": "T-214",
       "name": "Data source",
       "section": "data",
       "short": "Where a figure's data comes from, such as Microsoft's audit log, the directory or Azure Cost Management.",
@@ -4467,6 +4776,7 @@
     },
     {
       "key": "subscription",
+      "ref": "T-215",
       "name": "Report subscription",
       "section": "data",
       "short": "A report sent to you by email on a schedule you choose, daily, weekly or monthly.",
@@ -4486,5 +4796,6 @@
       "notSameAs": [],
       "status": "agreed"
     }
-  ]
+  ],
+  "retired": []
 }

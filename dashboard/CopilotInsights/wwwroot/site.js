@@ -635,7 +635,10 @@
     if (csv) csv.href = csv.getAttribute('href').split('&')[0] + '&keys=' + encodeURIComponent(termKeys.join(',')) +
       '&metrics=' + encodeURIComponent(metricKeys.join(','));
     var head = document.querySelector('.page-head .ph-title') || document.querySelector('.page-head') || document.querySelector('main h1');
-    if ((termKeys.length || metricKeys.length) && head) {
+    // Not on the Glossary page itself: it shows every entry already, and its own icons are no report's terms.
+    var glossary = panel.getAttribute('data-glossary') || '';
+    var onGlossary = glossary.length > 0 && (location.pathname === glossary || location.pathname.indexOf(glossary + '/') === 0);
+    if ((termKeys.length || metricKeys.length) && head && !onGlossary) {
       var open = document.createElement('button');
       open.type = 'button';
       open.className = 'terms-open';
@@ -810,12 +813,50 @@
       n.appendChild(document.createTextNode('.'));
       d.appendChild(n);
     }
+    // An entry's history: the release that first published it, then each change a release made (newest first),
+    // folded when there is more than one. Who approved a change is on the Glossary page.
+    function history(d, t) {
+      var h = el('div', 'thist');
+      h.appendChild(el('p', null, 'First published in ' + (t.since || '4.0.0') + '.'));
+      var changes = t.changes || [];
+      var host = h;
+      if (changes.length > 1) {
+        host = el('details');
+        host.appendChild(el('summary', null, changes.length + ' changes since'));
+        h.appendChild(host);
+      }
+      changes.forEach(function (c) {
+        var was = String(c.was || '').replace(/\n/g, ' / ').trim();
+        host.appendChild(el('p', null, 'Changed in ' + c.release + ': ' + c.what + ' was "' + was + (/[.!?]$/.test(was) ? '"' : '."') +
+          (c.why ? ' Why: ' + c.why.replace(/\.\s*$/, '') + '.' : '')));
+      });
+      d.appendChild(h);
+    }
+    // A number typed in the search: T-012, M210, "m 210", "metric 210", D-03; a bare number names every kind.
+    var REF = /^\s*(t|terms?|m|metrics?|d|data\s*sources?|sources?)?\s*[-#:.]?\s*(\d{1,4})\s*$/i;
+    function refNumber(r) { return r ? parseInt(r.slice(r.indexOf('-') + 1), 10) : 0; }
+    function byRef(q) {
+      var m = REF.exec(q);
+      if (!m) return null;
+      var n = parseInt(m[2], 10), k = (m[1] || '').toLowerCase();
+      if (!n) return null;
+      var want = !k ? null : k.charAt(0) === 't' ? 'term' : k.charAt(0) === 'm' ? 'metric' : 'source';
+      var out = [];
+      [['term', terms], ['metric', metrics], ['source', sources]].forEach(function (p) {
+        if (want && want !== p[0]) return;
+        Object.keys(p[1]).forEach(function (key) { if (refNumber(p[1][key].ref) === n) out.push({ kind: p[0], entry: p[1][key] }); });
+      });
+      return out;
+    }
     function item(kind, t, openIt) {
       var d = el('details', 'term ' + kind);
       d.id = 'g' + kind[0] + '-' + t.key;
       if (openIt) d.open = true;
       var s = el('summary');
-      s.appendChild(el('b', null, t.name));
+      var name = el('b');
+      if (t.ref) { name.appendChild(el('span', 'gref', t.ref)); name.appendChild(document.createTextNode(' ')); }
+      name.appendChild(document.createTextNode(t.name));
+      s.appendChild(name);
       if (t.proposed) s.appendChild(el('span', 'proposed', 'Proposed'));
       s.appendChild(el('span', 'tshort', t.short));
       d.appendChild(s);
@@ -826,6 +867,7 @@
         line(d, 'Who is counted:', t.counted);
         line(d, 'Days:', t.days);
         line(d, 'Changed by:', t.setting);
+        line(d, 'Target:', t.target);
       } else {
         line(d, 'How it is captured:', t.captured);
         line(d, 'Comes from:', t.from);
@@ -842,11 +884,12 @@
         links(d, 'Data from:', t.sources, 'source');
       }
       if (t.proposed) d.appendChild(el('p', 'tnote', 'Proposed: this is today\'s rule, waiting for the business owner\'s decision.'));
+      history(d, t);
       d.appendChild(feedback(t, kind === 'term' ? 'Term' : kind === 'metric' ? 'Metric' : 'Source'));
       return d;
     }
     function has(q, t) {
-      return t.name.toLowerCase().indexOf(q) >= 0 || (t.short || '').toLowerCase().indexOf(q) >= 0 ||
+      return t.name.toLowerCase().indexOf(q) >= 0 || (t.short || '').toLowerCase().indexOf(q) >= 0 || (t.ref || '').toLowerCase() === q ||
         (t.alsoCalled || []).some(function (a) { return a.toLowerCase().indexOf(q) >= 0; });
     }
     function group(title, kind, entries, focus) {
@@ -854,17 +897,44 @@
       list.appendChild(el('h3', 'tother', title));
       entries.forEach(function (t) { list.appendChild(item(kind, t, focus && focus.kind === kind && focus.key === t.key)); });
     }
+    // A term only a figure's card carries, beside that figure's metric of the same name or one that names the term,
+    // is the metric's: it is listed once, as the metric, whose entry links the term. A term the page uses anywhere
+    // else stays in the list.
+    function folded(key) {
+      var nodes = document.querySelectorAll('main [data-term]');
+      var seen = false;
+      for (var i = 0; i < nodes.length; i++) {
+        if (nodes[i].getAttribute('data-term') !== key) continue;
+        seen = true;
+        var card = nodes[i].closest('.kpi');
+        var calc = card && card.querySelector('[data-metric]');
+        var m = calc && metrics[calc.getAttribute('data-metric')];
+        if (!m) return false;
+        var same = m.name.toLowerCase() === (terms[key] ? terms[key].name.toLowerCase() : '');
+        var names = (m.terms || []).some(function (x) { return x.key === key; });
+        if (!same && !names) return false;
+      }
+      return seen;
+    }
     function render(focus) {
       list.textContent = '';
       var q = (box.value || '').trim().toLowerCase();
+      var hits = q.length ? byRef(q) : null;
+      if (hits) {
+        list.appendChild(el('h3', 'tother', 'Found by its number'));
+        hits.forEach(function (h) { list.appendChild(item(h.kind, h.entry, true)); });
+        if (!hits.length) list.appendChild(el('p', 'tnone', 'No term, metric or data source has that number.'));
+        return;
+      }
       var pm = metricKeys.filter(function (k) { return metrics[k]; }).map(function (k) { return metrics[k]; });
-      var pt = termKeys.filter(function (k) { return terms[k]; }).map(function (k) { return terms[k]; });
+      var pt = termKeys.filter(function (k) { return terms[k] && !folded(k); }).map(function (k) { return terms[k]; });
       var shown = {};
-      pm.concat(pt).forEach(function (t) { shown[t.key] = 1; });
+      pm.forEach(function (t) { shown['metric:' + t.key] = 1; });
+      pt.forEach(function (t) { shown['term:' + t.key] = 1; });
       var extra = [];
       if (focus) {
         var f = focus.kind === 'term' ? terms[focus.key] : focus.kind === 'metric' ? metrics[focus.key] : sources[focus.key];
-        if (f && !(focus.kind !== 'source' && shown[f.key])) extra.push(f);
+        if (f && !(focus.kind !== 'source' && shown[focus.kind + ':' + f.key])) extra.push(f);
       }
       if (q.length) { pm = pm.filter(function (t) { return has(q, t); }); pt = pt.filter(function (t) { return has(q, t); }); }
       if (extra.length) group(focus.kind === 'source' ? 'Data source' : focus.kind === 'metric' ? 'Metric' : 'Term', focus.kind, extra, focus);
@@ -873,7 +943,7 @@
       if (q.length >= 2) {
         var other = function (all, kind) {
           return Object.keys(all).map(function (k) { return all[k]; })
-            .filter(function (t) { return !shown[t.key] && has(q, t); }).slice(0, 6);
+            .filter(function (t) { return !shown[kind + ':' + t.key] && has(q, t); }).slice(0, 6);
         };
         group('Other terms', 'term', other(terms, 'term'), null);
         group('Other metrics', 'metric', other(metrics, 'metric'), null);
