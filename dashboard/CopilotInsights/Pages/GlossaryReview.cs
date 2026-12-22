@@ -452,7 +452,8 @@ GROUP BY r.Subject, r.EntryKey;")).ToDictionary(x => GlossaryFeedback.VoteKey(x.
 
     /// <summary>One approved change as the file for Claude carries it.</summary>
     GlossaryFeedback.Change ToChange(ApprovedChange a) => new(a.P.ProposalId, a.P.Subject, a.P.EntryKey, a.P.Field, a.Now, GlossaryFeedback.Approved(a.P.Field, a.P.Proposed),
-        a.P.Why, a.Answers, a.Votes, GlossaryFeedback.Who(a.P.ProposedBy, PrivacyMode), GlossaryFeedback.Who(a.P.DecidedBy, PrivacyMode), a.P.DecidedUtc);
+        a.P.Why, a.Answers, a.Votes, GlossaryFeedback.Who(a.P.ProposedBy, PrivacyMode), GlossaryFeedback.Who(a.P.DecidedBy, PrivacyMode), a.P.DecidedUtc)
+        { Ref = GlossaryFeedback.RefOf(Glossary.Current, a.P.Subject, a.P.EntryKey) };
 
     async Task ApprovedAsync()
     {

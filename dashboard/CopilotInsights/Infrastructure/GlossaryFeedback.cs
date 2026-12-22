@@ -510,7 +510,20 @@ FROM dash.GlossaryFeedback WHERE Upn = @upn ORDER BY CreatedUtc DESC, FeedbackId
     /// for Status, else text. Sign-ins are "hidden" in privacy mode.
     /// </summary>
     public sealed record Change(int Id, string Subject, string Key, string Field, object? Now, object Approved, string Why,
-        IReadOnlyList<int> FeedbackIds, Votes Ratings, string ProposedBy, string ApprovedBy, DateTime? ApprovedUtc);
+        IReadOnlyList<int> FeedbackIds, Votes Ratings, string ProposedBy, string ApprovedBy, DateTime? ApprovedUtc)
+    {
+        /// <summary>The entry's permanent number (T-012, M-210, D-03), so the change names it as the Reporting Directory does.</summary>
+        public string Ref { get; init; } = "";
+    }
+
+    /// <summary>The permanent number of an entry, or "" where the glossary has none.</summary>
+    public static string RefOf(Glossary.Catalog g, string? subject, string? key) => Subject(subject) switch
+    {
+        "Term" => g.Get(key)?.Ref ?? "",
+        "Metric" => g.Metric(key)?.Ref ?? "",
+        "Source" => g.Source(key)?.Ref ?? "",
+        _ => "",
+    };
 
     /// <summary>What the export calls a sign-in: the sign-in, or "hidden" in privacy mode.</summary>
     public static string Who(string? upn, bool privacy) => privacy ? "hidden" : upn ?? "";
@@ -520,7 +533,7 @@ FROM dash.GlossaryFeedback WHERE Upn = @upn ORDER BY CreatedUtc DESC, FeedbackId
     static string Utc(DateTime t) => DateTime.SpecifyKind(t, DateTimeKind.Utc).ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// The approved changes as JSON: { exported, dashboardVersion, changes: [ { id, subject, key, field, now, approved,
+    /// The approved changes as JSON: { exported, dashboardVersion, changes: [ { id, subject, key, ref, field, now, approved,
     /// why, feedbackIds, ratings: { useful, notUseful, vague }, proposedBy, approvedBy, approvedUtc } ] }. Pure, for the tests.
     /// </summary>
     public static string ChangesJson(DateTime exportedUtc, string version, IEnumerable<Change> changes) =>
@@ -530,7 +543,7 @@ FROM dash.GlossaryFeedback WHERE Upn = @upn ORDER BY CreatedUtc DESC, FeedbackId
             dashboardVersion = version,
             changes = changes.Select(c => new
             {
-                id = c.Id, subject = c.Subject, key = c.Key, field = c.Field, now = c.Now, approved = c.Approved, why = c.Why,
+                id = c.Id, subject = c.Subject, key = c.Key, @ref = c.Ref, field = c.Field, now = c.Now, approved = c.Approved, why = c.Why,
                 feedbackIds = c.FeedbackIds, ratings = new { useful = c.Ratings.Useful, notUseful = c.Ratings.NotUseful, vague = c.Ratings.Vague },
                 proposedBy = c.ProposedBy, approvedBy = c.ApprovedBy, approvedUtc = c.ApprovedUtc is { } at ? Utc(at) : null,
             }),
@@ -549,14 +562,16 @@ FROM dash.GlossaryFeedback WHERE Upn = @upn ORDER BY CreatedUtc DESC, FeedbackId
         "Nobody changes a definition in the dashboard: they are made here, in the product's files, for the next release.\n\n" +
         "## For Claude Code, working in this repository\n\n" +
         "1. Apply these approved glossary changes to docs/glossary.json, docs/metrics.json and docs/sources.json with " +
-        "`python tools/dev/glossary/apply_changes.py <this file>`. A change it reports as a conflict (the text changed since this export) is not applied: report it.\n" +
+        "`python tools/dev/glossary/apply_changes.py <this file> --release <the release>`. Each change applied adds a row to its entry's history " +
+        "(the release, what it said before, why, who approved it), which the Glossary page, What changed and the Word Reporting Directory show. " +
+        "A change it reports as a conflict (the text changed since this export) is not applied: report it.\n" +
         "2. Then, for each change, check that every page, the weekly email, Power BI (powerbi/generate_model.py) and the guides that use the entry still agree " +
         "with the new text: labels, information icon (i) text and calculations.\n" +
         "3. Where a metric's approved calculation differs from what the code computes, change the code, or report the change as not applicable with the reason.\n" +
         "4. Run `dotnet test dashboard/CopilotInsights.Tests --filter GlossaryTests` and the UI audit.\n" +
         "5. List each change id as done or refused (with the reason). The ids done are then marked done, with the release, on the Glossary review page.\n\n" +
         "## The changes\n\n" +
-        "Each change: `id` (the proposal's number), `subject` (Term, Metric or Source), `key`, `field`, `now` (the product's text when exported), " +
+        "Each change: `id` (the proposal's number), `subject` (Term, Metric or Source), `key`, `ref` (the entry's permanent number), `field`, `now` (the product's text when exported), " +
         "`approved` (the approved text; a list of strings for Examples; agreed or proposed for Status), `why`, `feedbackIds` (the readers' questions and suggestions it answers), " +
         "`ratings` (the entry's votes), `proposedBy`, `approvedBy`, `approvedUtc`.\n\n" +
         "```json\n" + ChangesJson(exportedUtc, version, changes).Replace("\r\n", "\n") + "\n```\n";

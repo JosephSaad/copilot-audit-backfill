@@ -155,8 +155,9 @@ Assert-That ($all -match '(?m)^\tcolumn IsLoaded = Calendar\[DateKey\] <= MAX \(
 Write-Host "`n4b. The measures say what the glossary says" -ForegroundColor Cyan
 $glossary = Get-Content -LiteralPath (Join-Path $root 'docs' 'glossary.json') -Raw | ConvertFrom-Json
 $short = @{}
-foreach ($t in $glossary.terms) { $short[$t.key] = $t.short.Trim() }
-# A measure that is a glossary term: its description's first line is the term's two-line meaning, word for word.
+# The term's permanent number first (T-012), as the Reporting Directory names it.
+foreach ($t in $glossary.terms) { $short[$t.key] = $(if ($t.PSObject.Properties['ref'] -and $t.ref) { "$($t.ref): " } else { '' }) + $t.short.Trim() }
+# A measure that is a glossary term: its description's first line is the term's number and two-line meaning, word for word.
 $named = [ordered]@{
     'Interactions' = 'interaction'; 'Active users' = 'active-user'; 'Licensed people' = 'licensed'; 'Adoption %' = 'adoption'
     'Web searches' = 'web-search'; 'Blocked files' = 'blocked-file'; 'Copilot licenses bought' = 'bought'; 'Licenses assigned' = 'assigned'

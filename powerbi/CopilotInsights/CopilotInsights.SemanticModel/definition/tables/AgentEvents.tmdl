@@ -7,13 +7,13 @@ table AgentEvents
 		formatString: #,0
 		lineageTag: 97b07388-e905-511d-ba1e-78f88fdcaa59
 
-	/// An agent made available to its users. Times published counts every publish, so an agent published again counts again.
+	/// T-150: An agent made available to its users. Times published counts every publish, so an agent published again counts again.
 	/// Here: each agent published at least once in the period, counted once.
 	measure 'Agents published' = CALCULATE ( DISTINCTCOUNT ( AgentEvents[BotSchemaName] ), AgentEvents[Action] = "Published" )
 		formatString: #,0
 		lineageTag: 0980a516-60cd-5a6b-b069-7d4c401ba48f
 
-	/// A person who built or changed an agent.
+	/// T-149: A person who built or changed an agent.
 	measure Makers = DISTINCTCOUNT ( AgentEvents[ActorKey] )
 		formatString: #,0
 		lineageTag: 4583556f-d5ea-50a9-abb2-7ea930f5b2a0

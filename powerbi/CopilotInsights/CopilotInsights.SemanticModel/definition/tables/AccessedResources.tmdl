@@ -21,7 +21,7 @@ table AccessedResources
 		formatString: #,0
 		lineageTag: 2c1c786e-5632-5b80-8b52-7ff1dd2ca489
 
-	/// A file, email or page a Purview policy stopped Copilot reading. Each item is counted.
+	/// T-181: A file, email or page a Purview policy stopped Copilot reading. Each item is counted.
 	measure 'Blocked files' = CALCULATE ( [Files read], AccessedResources[IsBlocked] = TRUE () )
 		formatString: #,0
 		lineageTag: 9dfef0bc-e643-5f0c-b9c3-b967794b924b

@@ -2,6 +2,7 @@
   "metrics": [
     {
       "key": "people-using-copilot",
+      "ref": "M-001",
       "name": "People using Copilot",
       "section": "usage",
       "short": "How many people used Copilot at least once in the period, licensed or not.",
@@ -22,10 +23,17 @@
       "examples": [
         "Of 40 people in Finance, 30 used Copilot in the last 30 days: 30."
       ],
-      "status": "agreed"
+      "status": "agreed",
+      "target": {
+        "goal": "ActivePeople",
+        "unit": "",
+        "where": "set by administrators in Admin › Targets and assumptions, Adoption and value tab",
+        "text": "How many people administrators aim to have using Copilot, by a date."
+      }
     },
     {
       "key": "active-users-last-7-days",
+      "ref": "M-002",
       "name": "Active users, last 7 days",
       "section": "usage",
       "short": "How many people used Copilot in the last 7 days, licensed or not.",
@@ -50,6 +58,7 @@
     },
     {
       "key": "share-of-people-using-copilot",
+      "ref": "M-003",
       "name": "Share of people using Copilot",
       "section": "usage",
       "short": "Of everyone in a team, the share who used Copilot at least once in the period.",
@@ -71,10 +80,17 @@
       "examples": [
         "30 of 40 people used Copilot: 75%."
       ],
-      "status": "agreed"
+      "status": "agreed",
+      "target": {
+        "goal": "ActiveShare",
+        "unit": "%",
+        "where": "set by administrators in Admin › Targets and assumptions, Adoption and value tab",
+        "text": "The share of people using Copilot that administrators aim for, by a date."
+      }
     },
     {
       "key": "interactions",
+      "ref": "M-004",
       "name": "Interactions",
       "section": "usage",
       "short": "How many questions people asked Copilot and its agents in the period.",
@@ -97,6 +113,7 @@
     },
     {
       "key": "interactions-last-7-days",
+      "ref": "M-005",
       "name": "Interactions, last 7 days",
       "section": "usage",
       "short": "How many interactions people had with Copilot in the last 7 days, against the 7 days before.",
@@ -120,6 +137,7 @@
     },
     {
       "key": "sessions-with-a-follow-up",
+      "ref": "M-006",
       "name": "Sessions with a follow-up",
       "section": "usage",
       "short": "The share of sessions in which the person asked Copilot more than once.",
@@ -143,6 +161,7 @@
     },
     {
       "key": "people-who-followed-up",
+      "ref": "M-007",
       "name": "People who followed up",
       "section": "usage",
       "short": "Of the people who used Copilot, the share who had at least one session with a follow-up.",
@@ -167,6 +186,7 @@
     },
     {
       "key": "prompts-per-session",
+      "ref": "M-008",
       "name": "Prompts per session",
       "section": "usage",
       "short": "The average number of prompts in a session.",
@@ -190,6 +210,7 @@
     },
     {
       "key": "one-prompt-session-share",
+      "ref": "M-009",
       "name": "One-prompt sessions",
       "section": "usage",
       "short": "The share of sessions with a single prompt: asked once and left.",
@@ -212,6 +233,7 @@
     },
     {
       "key": "long-session-share",
+      "ref": "M-010",
       "name": "Five prompts or more",
       "section": "usage",
       "short": "The share of sessions with five prompts or more: a longer back-and-forth.",
@@ -234,6 +256,7 @@
     },
     {
       "key": "retention-next-week",
+      "ref": "M-011",
       "name": "Back the next week",
       "section": "usage",
       "short": "Of the people who used Copilot in a week, the share who used it again the next week.",
@@ -258,6 +281,7 @@
     },
     {
       "key": "retention-4-weeks",
+      "ref": "M-012",
       "name": "Still there 4 weeks on",
       "section": "usage",
       "short": "Of the people who used Copilot in a week, the share who used it in the fourth week after.",
@@ -282,6 +306,7 @@
     },
     {
       "key": "retention-8-weeks",
+      "ref": "M-013",
       "name": "Still there 8 weeks on",
       "section": "usage",
       "short": "Of the people who used Copilot in a week, the share who used it in the eighth week after.",
@@ -306,6 +331,7 @@
     },
     {
       "key": "power-users",
+      "ref": "M-014",
       "name": "Power users",
       "section": "usage",
       "short": "People who used Copilot on at least half of the period's working days, and on 3 days or more.",
@@ -332,6 +358,7 @@
     },
     {
       "key": "people-in-engagement-level",
+      "ref": "M-015",
       "name": "People in the engagement level",
       "section": "usage",
       "short": "How many people are in the engagement level chosen: Power, Regular, Occasional, One-off or No use in the period.",
@@ -354,6 +381,7 @@
     },
     {
       "key": "need-a-nudge-count",
+      "ref": "M-016",
       "name": "Need a nudge",
       "section": "usage",
       "short": "People who hold a license or used Copilot in the period but used it on one day or none.",
@@ -378,6 +406,7 @@
     },
     {
       "key": "time-saved",
+      "ref": "M-017",
       "name": "Time saved (estimate)",
       "section": "usage",
       "short": "An estimate of the working hours Copilot saved in the period.",
@@ -402,6 +431,7 @@
     },
     {
       "key": "estimated-value",
+      "ref": "M-018",
       "name": "Estimated value",
       "section": "usage",
       "short": "What the time Copilot saved is worth, at the hourly cost an administrator sets.",
@@ -427,6 +457,7 @@
     },
     {
       "key": "time-saved-per-person",
+      "ref": "M-019",
       "name": "Time saved per person using Copilot",
       "section": "usage",
       "short": "The estimated hours saved in the period for each person who used Copilot.",
@@ -453,6 +484,7 @@
     },
     {
       "key": "return-on-license-cost",
+      "ref": "M-020",
       "name": "Return on license cost",
       "section": "usage",
       "short": "Estimated value divided by what the Copilot licenses cost in the period.",
@@ -479,6 +511,7 @@
     },
     {
       "key": "return-on-ai-spend",
+      "ref": "M-021",
       "name": "Return on AI spend",
       "section": "usage",
       "short": "Estimated value a month divided by AI spend a month.",
@@ -506,6 +539,7 @@
     },
     {
       "key": "web-search-share",
+      "ref": "M-022",
       "name": "Web search share",
       "section": "usage",
       "short": "The share of interactions in which Copilot searched the public web.",
@@ -528,6 +562,7 @@
     },
     {
       "key": "copilot-chat-share",
+      "ref": "M-023",
       "name": "In Copilot Chat",
       "section": "usage",
       "short": "The share of interactions that were in the Copilot Chat app, rather than inside Word, Outlook, Teams or another app.",
@@ -551,6 +586,7 @@
     },
     {
       "key": "agent-share",
+      "ref": "M-024",
       "name": "Through an agent",
       "section": "usage",
       "short": "The share of interactions an agent answered, rather than Copilot itself.",
@@ -573,6 +609,7 @@
     },
     {
       "key": "hand-offs",
+      "ref": "M-186",
       "name": "Hand-offs",
       "section": "agents",
       "short": "How many interactions an agent handed work to another agent, with their share of all interactions.",
@@ -596,6 +633,7 @@
     },
     {
       "key": "agents-called",
+      "ref": "M-187",
       "name": "Agents called",
       "section": "agents",
       "short": "How many different agents another agent handed work to.",
@@ -619,6 +657,7 @@
     },
     {
       "key": "copilot-memory-share",
+      "ref": "M-025",
       "name": "Updated Copilot memory",
       "section": "usage",
       "short": "The share of interactions in which Copilot saved something to a person's memory.",
@@ -641,6 +680,7 @@
     },
     {
       "key": "hand-off-share",
+      "ref": "M-026",
       "name": "Called another agent",
       "section": "usage",
       "short": "The share of interactions in which an agent handed work to another agent.",
@@ -663,6 +703,7 @@
     },
     {
       "key": "models-seen",
+      "ref": "M-027",
       "name": "Models seen",
       "section": "usage",
       "short": "How many different AI models answered Copilot interactions in the period.",
@@ -685,6 +726,7 @@
     },
     {
       "key": "apps-in-use",
+      "ref": "M-028",
       "name": "Apps in use",
       "section": "usage",
       "short": "How many Microsoft 365 apps people used Copilot in during the period.",
@@ -707,6 +749,7 @@
     },
     {
       "key": "teams-meeting-ai-notes",
+      "ref": "M-029",
       "name": "Teams meeting AI notes",
       "section": "usage",
       "short": "How many people used Teams' meeting AI notes, and their share of people using Copilot.",
@@ -730,6 +773,7 @@
     },
     {
       "key": "app-people",
+      "ref": "M-030",
       "name": "People who used the app",
       "section": "usage",
       "short": "How many people used Copilot in one app in the period.",
@@ -752,6 +796,7 @@
     },
     {
       "key": "app-interactions",
+      "ref": "M-031",
       "name": "Interactions in the app",
       "section": "usage",
       "short": "How many interactions people had with Copilot in one app.",
@@ -773,6 +818,7 @@
     },
     {
       "key": "app-web-search-share",
+      "ref": "M-032",
       "name": "Web search share in the app",
       "section": "usage",
       "short": "The share of one app's interactions in which Copilot searched the web.",
@@ -794,6 +840,7 @@
     },
     {
       "key": "drops-in-use",
+      "ref": "M-033",
       "name": "Drops in use",
       "section": "usage",
       "short": "Days when a department's Copilot use fell far below its usual level for that weekday.",
@@ -818,6 +865,7 @@
     },
     {
       "key": "spikes-in-use",
+      "ref": "M-034",
       "name": "Spikes in use",
       "section": "usage",
       "short": "Days when a department's Copilot use rose far above its usual level for that weekday.",
@@ -842,6 +890,7 @@
     },
     {
       "key": "departments-watched",
+      "ref": "M-035",
       "name": "Departments watched",
       "section": "usage",
       "short": "How many departments are large enough to look for drops and spikes in.",
@@ -866,6 +915,7 @@
     },
     {
       "key": "use-cases-seen",
+      "ref": "M-036",
       "name": "Use cases seen",
       "section": "usage",
       "short": "How many different use cases the classification rules found in the period's interactions.",
@@ -890,6 +940,7 @@
     },
     {
       "key": "out-of-hours-share",
+      "ref": "M-037",
       "name": "Outside 08:00-18:00 or at weekends",
       "section": "usage",
       "short": "The share of interactions outside 08:00 to 18:00 on weekdays, or at weekends.",
@@ -913,6 +964,7 @@
     },
     {
       "key": "weekend-share",
+      "ref": "M-038",
       "name": "At weekends",
       "section": "usage",
       "short": "The share of interactions on Saturday and Sunday.",
@@ -935,6 +987,7 @@
     },
     {
       "key": "person-days-active",
+      "ref": "M-039",
       "name": "Days active (one person)",
       "section": "usage",
       "short": "On how many days one person used Copilot.",
@@ -955,6 +1008,7 @@
     },
     {
       "key": "person-interactions-per-active-day",
+      "ref": "M-040",
       "name": "Interactions per active day",
       "section": "usage",
       "short": "How many interactions a person had on the days they used Copilot.",
@@ -978,6 +1032,7 @@
     },
     {
       "key": "person-interactions",
+      "ref": "M-041",
       "name": "Interactions (one person)",
       "section": "usage",
       "short": "How many interactions one person had in the period, or in the dates chosen.",
@@ -998,6 +1053,7 @@
     },
     {
       "key": "seat-days-active",
+      "ref": "M-248",
       "name": "Days active while holding a seat",
       "section": "seats",
       "short": "On how many of the days a person held a seat in a line of business they used Copilot.",
@@ -1020,6 +1076,7 @@
     },
     {
       "key": "seat-interactions",
+      "ref": "M-249",
       "name": "Interactions on the days held",
       "section": "seats",
       "short": "How many interactions a seat holder had on the days they held the seat.",
@@ -1044,6 +1101,7 @@
     },
     {
       "key": "adhoc-people",
+      "ref": "M-052",
       "name": "People chosen",
       "section": "people",
       "short": "How many people are in the group chosen for ad hoc reporting.",
@@ -1065,6 +1123,7 @@
     },
     {
       "key": "adhoc-used-copilot",
+      "ref": "M-042",
       "name": "Used Copilot (chosen people)",
       "section": "usage",
       "short": "How many of the people chosen used Copilot between the dates chosen.",
@@ -1087,6 +1146,7 @@
     },
     {
       "key": "adhoc-no-use",
+      "ref": "M-043",
       "name": "No use (chosen people)",
       "section": "usage",
       "short": "How many of the people chosen did not use Copilot between the dates chosen.",
@@ -1109,6 +1169,7 @@
     },
     {
       "key": "adhoc-licensed",
+      "ref": "M-077",
       "name": "Licensed (chosen people)",
       "section": "licenses",
       "short": "How many of the people chosen hold a Copilot license.",
@@ -1131,6 +1192,7 @@
     },
     {
       "key": "adhoc-licensed-no-use",
+      "ref": "M-078",
       "name": "Licensed, no use",
       "section": "licenses",
       "short": "How many of the people chosen hold a license and did not use Copilot between the dates chosen.",
@@ -1156,6 +1218,7 @@
     },
     {
       "key": "adhoc-interactions",
+      "ref": "M-044",
       "name": "Interactions (chosen people)",
       "section": "usage",
       "short": "How many interactions the people chosen had between the dates chosen.",
@@ -1178,6 +1241,7 @@
     },
     {
       "key": "adhoc-sessions",
+      "ref": "M-045",
       "name": "Sessions (chosen people)",
       "section": "usage",
       "short": "How many sessions the people chosen had between the dates chosen.",
@@ -1199,6 +1263,7 @@
     },
     {
       "key": "people-in-the-directory",
+      "ref": "M-053",
       "name": "People in the directory",
       "section": "people",
       "short": "How many enabled accounts the directory holds.",
@@ -1222,6 +1287,7 @@
     },
     {
       "key": "outside-the-org-chart",
+      "ref": "M-054",
       "name": "Outside the org chart",
       "section": "people",
       "short": "Accounts with no manager, a missing or departed manager, or not under the top of the organization.",
@@ -1245,6 +1311,7 @@
     },
     {
       "key": "copilot-users-not-in-directory",
+      "ref": "M-055",
       "name": "Copilot users not in the directory",
       "section": "people",
       "short": "People in Copilot's records whom the directory does not know.",
@@ -1268,6 +1335,7 @@
     },
     {
       "key": "people-holding-license-type",
+      "ref": "M-056",
       "name": "People holding the license chosen",
       "section": "people",
       "short": "How many people hold the license chosen (or everyone, with All licenses).",
@@ -1290,6 +1358,7 @@
     },
     {
       "key": "share-active-by-license",
+      "ref": "M-046",
       "name": "Share active",
       "section": "usage",
       "short": "Of the holders of the license chosen, the share who used Copilot at least once in the period.",
@@ -1314,6 +1383,7 @@
     },
     {
       "key": "share-inactive-by-license",
+      "ref": "M-047",
       "name": "Share inactive",
       "section": "usage",
       "short": "Of the holders of the license chosen, the share who did not use Copilot in the period.",
@@ -1338,6 +1408,7 @@
     },
     {
       "key": "active-people-by-license",
+      "ref": "M-048",
       "name": "Active people",
       "section": "usage",
       "short": "How many holders of the license chosen used Copilot at least once in the period.",
@@ -1362,6 +1433,7 @@
     },
     {
       "key": "inactive-people-by-license",
+      "ref": "M-049",
       "name": "Inactive people",
       "section": "usage",
       "short": "How many holders of the license chosen did not use Copilot in the period.",
@@ -1386,6 +1458,7 @@
     },
     {
       "key": "departments",
+      "ref": "M-057",
       "name": "Departments",
       "section": "people",
       "short": "How many departments the team shown has, from the directory.",
@@ -1408,6 +1481,7 @@
     },
     {
       "key": "units",
+      "ref": "M-058",
       "name": "Units",
       "section": "people",
       "short": "How many units sit one level below the team shown.",
@@ -1431,6 +1505,7 @@
     },
     {
       "key": "countries",
+      "ref": "M-059",
       "name": "Countries",
       "section": "people",
       "short": "How many countries people work in, with the number of offices beside it.",
@@ -1454,6 +1529,7 @@
     },
     {
       "key": "managers-adoption",
+      "ref": "M-060",
       "name": "Managers' adoption",
       "section": "people",
       "short": "Adoption among license holders who manage at least one person.",
@@ -1479,6 +1555,7 @@
     },
     {
       "key": "individual-contributors-adoption",
+      "ref": "M-061",
       "name": "Individual contributors' adoption",
       "section": "people",
       "short": "Adoption among license holders with no one reporting to them.",
@@ -1504,6 +1581,7 @@
     },
     {
       "key": "job-family-adoption",
+      "ref": "M-062",
       "name": "Job family adoption",
       "section": "people",
       "short": "Adoption among the license holders of one job family.",
@@ -1528,6 +1606,7 @@
     },
     {
       "key": "adoption-manager-uses",
+      "ref": "M-063",
       "name": "Adoption where the manager uses Copilot",
       "section": "people",
       "short": "Adoption among licensed direct reports whose manager used Copilot in the period.",
@@ -1553,6 +1632,7 @@
     },
     {
       "key": "adoption-manager-does-not",
+      "ref": "M-064",
       "name": "Adoption where the manager does not",
       "section": "people",
       "short": "Adoption among licensed direct reports whose manager did not use Copilot in the period.",
@@ -1578,6 +1658,7 @@
     },
     {
       "key": "managers-using-copilot",
+      "ref": "M-065",
       "name": "Managers using Copilot",
       "section": "people",
       "short": "The share of managers who used Copilot in the period.",
@@ -1602,6 +1683,7 @@
     },
     {
       "key": "guests-in-records",
+      "ref": "M-066",
       "name": "Guests in Copilot's records",
       "section": "people",
       "short": "How many guest accounts appear in Copilot's records.",
@@ -1625,6 +1707,7 @@
     },
     {
       "key": "guests-used-copilot",
+      "ref": "M-067",
       "name": "Guests who used Copilot",
       "section": "people",
       "short": "How many guests used Copilot in the period.",
@@ -1649,6 +1732,7 @@
     },
     {
       "key": "guests-holding-license",
+      "ref": "M-068",
       "name": "Guests holding a Copilot license",
       "section": "people",
       "short": "How many guest accounts hold a Copilot license in this organization.",
@@ -1673,6 +1757,7 @@
     },
     {
       "key": "guests-flagged",
+      "ref": "M-264",
       "name": "Flagged interactions by guests",
       "section": "security",
       "short": "Jailbreak attempts, prompt injections and blocked interactions by guests in the period.",
@@ -1697,6 +1782,7 @@
     },
     {
       "key": "job-families",
+      "ref": "M-069",
       "name": "Job families",
       "section": "people",
       "short": "How many job families the rules sort people into.",
@@ -1721,6 +1807,7 @@
     },
     {
       "key": "people-without-a-family",
+      "ref": "M-070",
       "name": "People without a family",
       "section": "people",
       "short": "People whose job title matches no job family rule.",
@@ -1745,6 +1832,7 @@
     },
     {
       "key": "champion-candidates",
+      "ref": "M-071",
       "name": "Champion candidates",
       "section": "people",
       "short": "People suggested to help colleagues in their department, up to 3 per department.",
@@ -1769,6 +1857,7 @@
     },
     {
       "key": "departments-with-candidates",
+      "ref": "M-072",
       "name": "Departments with candidates",
       "section": "people",
       "short": "How many departments have at least one champion candidate.",
@@ -1793,6 +1882,7 @@
     },
     {
       "key": "training-sessions-measured",
+      "ref": "M-073",
       "name": "Training sessions measured",
       "section": "people",
       "short": "Training sessions with 28 days after them and enough attendees to show.",
@@ -1816,6 +1906,7 @@
     },
     {
       "key": "people-trained",
+      "ref": "M-074",
       "name": "People trained",
       "section": "people",
       "short": "How many people attended the training sessions measured.",
@@ -1839,6 +1930,7 @@
     },
     {
       "key": "training-effect",
+      "ref": "M-075",
       "name": "Average effect",
       "section": "people",
       "short": "How many more days attendees used Copilot after a training session than colleagues who did not attend.",
@@ -1863,6 +1955,7 @@
     },
     {
       "key": "directory-changes-of-a-kind",
+      "ref": "M-076",
       "name": "Directory changes of a kind",
       "section": "people",
       "short": "How many directory changes of one kind the nightly comparison found: joined, left, disabled, enabled again, or a new manager, department or job title.",
@@ -1891,6 +1984,7 @@
     },
     {
       "key": "left-holding-license",
+      "ref": "M-079",
       "name": "Left or disabled, and hold a Copilot license",
       "section": "licenses",
       "short": "People who left or were disabled and still hold a Copilot license.",
@@ -1916,6 +2010,7 @@
     },
     {
       "key": "past-their-date",
+      "ref": "M-080",
       "name": "Past their date",
       "section": "licenses",
       "short": "License holders whose leave date has passed but whose account and license are still active.",
@@ -1939,6 +2034,7 @@
     },
     {
       "key": "departures-ahead",
+      "ref": "M-081",
       "name": "Departures ahead",
       "section": "licenses",
       "short": "License holders whose leave date falls within the days ahead.",
@@ -1962,6 +2058,7 @@
     },
     {
       "key": "copilot-licenses-held",
+      "ref": "M-082",
       "name": "Copilot licenses held",
       "section": "licenses",
       "short": "How many people hold a Copilot license at the end of the period's last day.",
@@ -1987,6 +2084,7 @@
     },
     {
       "key": "adoption",
+      "ref": "M-083",
       "name": "Adoption",
       "section": "licenses",
       "short": "Of the people holding a Copilot license at the period's end, the share who used Copilot with it during the period.",
@@ -2008,10 +2106,17 @@
       "examples": [
         "200 hold a license, 150 used Copilot with it: 75%."
       ],
-      "status": "agreed"
+      "status": "agreed",
+      "target": {
+        "goal": "Adoption",
+        "unit": "%",
+        "where": "set by administrators in Admin › Targets and assumptions, Adoption and value tab",
+        "text": "The share of license holders using Copilot that administrators aim for, by a date."
+      }
     },
     {
       "key": "adoption-this-week",
+      "ref": "M-084",
       "name": "Adoption this week",
       "section": "licenses",
       "short": "Adoption counted over the last 7 days ending on the period's last day.",
@@ -2036,6 +2141,7 @@
     },
     {
       "key": "people-using-only-copilot-chat",
+      "ref": "M-085",
       "name": "People using only Copilot Chat",
       "section": "licenses",
       "short": "License holders whose only Copilot use in the period was Copilot Chat on the web or agents.",
@@ -2061,9 +2167,10 @@
     },
     {
       "key": "have-started",
+      "ref": "M-086",
       "name": "Have started",
       "section": "licenses",
-      "short": "Of today's license holders, the share who have used Copilot at least once, at any time.",
+      "short": "Of the license holders on the period's last day, the share who have used Copilot at least once, at any time.",
       "calculation": "License holders with any interaction ever divided by Copilot licenses held.",
       "counted": "enabled accounts in the team shown holding a Copilot license on the period's last day",
       "days": "all loaded days",
@@ -2085,6 +2192,7 @@
     },
     {
       "key": "licensed-not-started",
+      "ref": "M-087",
       "name": "Licensed, not started",
       "section": "licenses",
       "short": "People licensed for 14 days or more who have never used Copilot.",
@@ -2110,6 +2218,7 @@
     },
     {
       "key": "new-license-holders",
+      "ref": "M-088",
       "name": "New license holders",
       "section": "licenses",
       "short": "People whose Copilot license began in the period.",
@@ -2134,6 +2243,7 @@
     },
     {
       "key": "new-holders-have-used-it",
+      "ref": "M-089",
       "name": "Have used it",
       "section": "licenses",
       "short": "Of the new license holders, how many have used Copilot since.",
@@ -2159,6 +2269,7 @@
     },
     {
       "key": "median-days-to-first-use",
+      "ref": "M-090",
       "name": "Median days to first use",
       "section": "licenses",
       "short": "The middle number of days from a new license to its first use.",
@@ -2183,6 +2294,7 @@
     },
     {
       "key": "not-used-yet",
+      "ref": "M-091",
       "name": "Not used yet",
       "section": "licenses",
       "short": "New license holders who have not used Copilot since their license began.",
@@ -2207,6 +2319,7 @@
     },
     {
       "key": "licenses-held-today",
+      "ref": "M-092",
       "name": "Licenses held",
       "section": "licenses",
       "short": "How many Copilot licenses enabled accounts hold now, with the share used in the last 30 days.",
@@ -2231,6 +2344,7 @@
     },
     {
       "key": "unused-licenses",
+      "ref": "M-093",
       "name": "Unused licenses",
       "section": "licenses",
       "short": "Copilot licenses held 28 days or more whose holder has not used Copilot at all in the last 28 days.",
@@ -2257,6 +2371,7 @@
     },
     {
       "key": "licenses-in-use",
+      "ref": "M-094",
       "name": "Licenses in use",
       "section": "licenses",
       "short": "Of all Copilot licenses held, the share whose holder used Copilot in the last 28 days.",
@@ -2282,6 +2397,7 @@
     },
     {
       "key": "assigned-in-period",
+      "ref": "M-095",
       "name": "Assigned in the period",
       "section": "licenses",
       "short": "Copilot licenses assigned to an account in the period.",
@@ -2304,6 +2420,7 @@
     },
     {
       "key": "removed-in-period",
+      "ref": "M-096",
       "name": "Removed in the period",
       "section": "licenses",
       "short": "Copilot licenses taken away from an account in the period.",
@@ -2327,6 +2444,7 @@
     },
     {
       "key": "removed-while-in-use",
+      "ref": "M-097",
       "name": "Removed while in use",
       "section": "licenses",
       "short": "Licenses removed in the period from someone who used Copilot in the 30 days before.",
@@ -2350,6 +2468,7 @@
     },
     {
       "key": "given-back-later",
+      "ref": "M-098",
       "name": "Given back later",
       "section": "licenses",
       "short": "Licenses removed in the period and assigned again later.",
@@ -2372,6 +2491,7 @@
     },
     {
       "key": "median-time-held",
+      "ref": "M-099",
       "name": "Median time held",
       "section": "licenses",
       "short": "The middle number of days a license was held, from assignment to removal.",
@@ -2394,6 +2514,7 @@
     },
     {
       "key": "licenses-on-disabled-accounts",
+      "ref": "M-100",
       "name": "Licenses on disabled accounts",
       "section": "licenses",
       "short": "Copilot licenses still held by accounts disabled or gone from the directory, past the grace period: still paid for.",
@@ -2422,6 +2543,7 @@
     },
     {
       "key": "in-grace-period",
+      "ref": "M-101",
       "name": "In the grace period",
       "section": "licenses",
       "short": "Disabled accounts whose license is kept for now because their last Copilot use was recent.",
@@ -2447,6 +2569,7 @@
     },
     {
       "key": "copilot-chat-users-without-license",
+      "ref": "M-102",
       "name": "Copilot Chat users without a license",
       "section": "licenses",
       "short": "People without a license who used Copilot in the period, none of it under a license.",
@@ -2471,6 +2594,7 @@
     },
     {
       "key": "heavy-users-without-license",
+      "ref": "M-103",
       "name": "Heavy users without a license",
       "section": "licenses",
       "short": "People without a license who used Copilot on 6 or more of the last 30 days: the strongest candidates for a license.",
@@ -2496,6 +2620,7 @@
     },
     {
       "key": "people-without-a-license",
+      "ref": "M-104",
       "name": "People without a license",
       "section": "licenses",
       "short": "People with no Copilot license at the period's end, whether they used Copilot or not.",
@@ -2519,6 +2644,7 @@
     },
     {
       "key": "licenses-to-revoke",
+      "ref": "M-105",
       "name": "Licenses to revoke",
       "section": "licenses",
       "short": "License holders with no Premium use in the last 28 days, held 28 days or more: licenses to take back.",
@@ -2546,6 +2672,7 @@
     },
     {
       "key": "license-holders-to-train",
+      "ref": "M-106",
       "name": "License holders to train",
       "section": "licenses",
       "short": "License holders who used what the license gives on only 1 or 2 of the last 30 days.",
@@ -2572,6 +2699,7 @@
     },
     {
       "key": "people-ready-for-a-license",
+      "ref": "M-107",
       "name": "People ready for a license",
       "section": "licenses",
       "short": "People without a license who used Copilot on 6 or more of the last 30 days.",
@@ -2598,6 +2726,7 @@
     },
     {
       "key": "copilot-licenses-bought",
+      "ref": "M-108",
       "name": "Copilot licenses bought",
       "section": "licenses",
       "short": "How many Copilot licenses the organization owns.",
@@ -2621,6 +2750,7 @@
     },
     {
       "key": "licenses-assigned",
+      "ref": "M-109",
       "name": "Licenses assigned",
       "section": "licenses",
       "short": "How many of the Copilot licenses bought are given to an account.",
@@ -2640,10 +2770,18 @@
       "examples": [
         "300 bought, 280 given out: 280."
       ],
-      "status": "agreed"
+      "status": "agreed",
+      "target": {
+        "setting": "PoolWarnPercent",
+        "default": 95,
+        "unit": "%",
+        "where": "set by administrators in Admin › Alerts and digests, Alerts tab",
+        "text": "Keep assigned licenses under this share of those bought: at it the figure turns amber, time to buy more or take some back."
+      }
     },
     {
       "key": "bought-not-assigned",
+      "ref": "M-110",
       "name": "Bought, not assigned",
       "section": "licenses",
       "short": "Copilot licenses bought but not given to anyone, against the share kept spare on purpose.",
@@ -2663,10 +2801,18 @@
       "examples": [
         "300 bought, 280 assigned: 20, within the 30 kept spare."
       ],
-      "status": "agreed"
+      "status": "agreed",
+      "target": {
+        "setting": "SpareSeatPercent",
+        "default": 10,
+        "unit": "%",
+        "where": "set by administrators in Admin › Targets and assumptions, Costs and credits tab",
+        "text": "The share of licenses bought kept spare on purpose, for new starters; spare beyond it is money to save."
+      }
     },
     {
       "key": "holders-used-last-30-days",
+      "ref": "M-111",
       "name": "License holders who used it, last 30 days",
       "section": "licenses",
       "short": "License holders who used Copilot with the license in the last 30 days, against licenses assigned.",
@@ -2692,6 +2838,7 @@
     },
     {
       "key": "licenses-charged-to-groups",
+      "ref": "M-153",
       "name": "Licenses charged to groups",
       "section": "cost",
       "short": "Copilot licenses held by enabled accounts, charged to their groups at the license price a month.",
@@ -2717,6 +2864,7 @@
     },
     {
       "key": "licenses-used-in-period",
+      "ref": "M-154",
       "name": "Licenses used in the period",
       "section": "cost",
       "short": "Of the licenses charged to groups, how many holders used Copilot in the period.",
@@ -2741,6 +2889,7 @@
     },
     {
       "key": "spend-on-unused-licenses",
+      "ref": "M-155",
       "name": "Spend on licenses not used in the period",
       "section": "cost",
       "short": "A month of license cost on licenses whose holders did not use Copilot in the period.",
@@ -2767,6 +2916,7 @@
     },
     {
       "key": "cost-per-person-using-it",
+      "ref": "M-156",
       "name": "Cost per person using it",
       "section": "cost",
       "short": "The licenses' monthly cost divided by the license holders who used Copilot in the period.",
@@ -2793,6 +2943,7 @@
     },
     {
       "key": "charged-to-no-group",
+      "ref": "M-157",
       "name": "Charged to no group",
       "section": "cost",
       "short": "Copilot licenses on disabled or missing accounts, which no group is charged for.",
@@ -2818,6 +2969,7 @@
     },
     {
       "key": "licenses-on-non-person-accounts",
+      "ref": "M-112",
       "name": "Licenses on non-person accounts",
       "section": "licenses",
       "short": "Copilot licenses on accounts that are not a person: a policy breach unless confirmed.",
@@ -2843,6 +2995,7 @@
     },
     {
       "key": "guest-accounts-holding-license",
+      "ref": "M-113",
       "name": "Guest accounts holding a Copilot license",
       "section": "licenses",
       "short": "Guest accounts that hold a Copilot license.",
@@ -2867,6 +3020,7 @@
     },
     {
       "key": "name-reads-like-an-account",
+      "ref": "M-114",
       "name": "Name reads like an account",
       "section": "licenses",
       "short": "License holders whose name reads like a service, shared, test or room account.",
@@ -2890,6 +3044,7 @@
     },
     {
       "key": "non-person-by-type-or-group",
+      "ref": "M-115",
       "name": "By employee type or group",
       "section": "licenses",
       "short": "License holders whose employee type or directory group is marked as not a person.",
@@ -2916,6 +3071,7 @@
     },
     {
       "key": "confirmed-as-people",
+      "ref": "M-116",
       "name": "Confirmed as people",
       "section": "licenses",
       "short": "Accounts an administrator confirmed are a person, with a reason.",
@@ -2938,6 +3094,7 @@
     },
     {
       "key": "people-with-an-overlap",
+      "ref": "M-117",
       "name": "People with an overlap",
       "section": "licenses",
       "short": "People who hold a Copilot license and another license that may give the same things.",
@@ -2960,6 +3117,7 @@
     },
     {
       "key": "overlapping-products",
+      "ref": "M-118",
       "name": "Overlapping products",
       "section": "licenses",
       "short": "How many kinds of license are held beside Copilot that may repeat what it gives.",
@@ -2982,6 +3140,7 @@
     },
     {
       "key": "payg-candidates",
+      "ref": "M-119",
       "name": "Pay-as-you-go candidates",
       "section": "licenses",
       "short": "License holders whose Premium use was 10% or less of their interactions, who may cost less on pay-as-you-go.",
@@ -3007,6 +3166,7 @@
     },
     {
       "key": "payg-saving",
+      "ref": "M-158",
       "name": "Possible saving from pay-as-you-go",
       "section": "cost",
       "short": "What moving the pay-as-you-go candidates off a license would save a month.",
@@ -3034,6 +3194,7 @@
     },
     {
       "key": "payg-cost-assumed",
+      "ref": "M-159",
       "name": "Pay-as-you-go cost assumed",
       "section": "cost",
       "short": "The cost assumed for each Premium or agent interaction on pay-as-you-go.",
@@ -3058,6 +3219,7 @@
     },
     {
       "key": "premium-use-share",
+      "ref": "M-050",
       "name": "Premium use",
       "section": "usage",
       "short": "The share of interactions that needed a Copilot license.",
@@ -3080,6 +3242,7 @@
     },
     {
       "key": "free-use-share",
+      "ref": "M-051",
       "name": "Free use",
       "section": "usage",
       "short": "The share of interactions that needed no license: Copilot Chat on the web, agents, and all use without a license.",
@@ -3102,6 +3265,7 @@
     },
     {
       "key": "suite-holders",
+      "ref": "M-120",
       "name": "Suite holders",
       "section": "licenses",
       "short": "People who hold a Microsoft 365 suite license, with how many suites.",
@@ -3124,6 +3288,7 @@
     },
     {
       "key": "suite-moves-saving",
+      "ref": "M-160",
       "name": "Suite moves: possible saving a month",
       "section": "cost",
       "short": "What moving holders to a lower suite that still serves them would save a month.",
@@ -3151,6 +3316,7 @@
     },
     {
       "key": "licenses-held-twice",
+      "ref": "M-161",
       "name": "Licenses held twice, a month",
       "section": "cost",
       "short": "What add-on licenses cost a month where the person's suite already includes them.",
@@ -3176,6 +3342,7 @@
     },
     {
       "key": "suite-to-train",
+      "ref": "M-121",
       "name": "To train before deciding",
       "section": "licenses",
       "short": "E7 holders who barely use Copilot: train them before choosing their suite.",
@@ -3201,6 +3368,7 @@
     },
     {
       "key": "swaps-possible",
+      "ref": "M-122",
       "name": "Swaps possible",
       "section": "licenses",
       "short": "Licenses with no Premium use that could go to someone nearby who is waiting for one.",
@@ -3226,6 +3394,7 @@
     },
     {
       "key": "swap-saving",
+      "ref": "M-162",
       "name": "Possible saving from swaps",
       "section": "cost",
       "short": "What the swaps save a month in licenses that need not be bought.",
@@ -3253,6 +3422,7 @@
     },
     {
       "key": "licenses-with-no-taker",
+      "ref": "M-123",
       "name": "Licenses left with no taker",
       "section": "licenses",
       "short": "Licenses with no Premium use that nobody nearby wants: revoke them.",
@@ -3279,6 +3449,7 @@
     },
     {
       "key": "still-wanting-a-license",
+      "ref": "M-124",
       "name": "Still wanting a license",
       "section": "licenses",
       "short": "People who want a license with none nearby to take back.",
@@ -3304,6 +3475,7 @@
     },
     {
       "key": "people-with-fading-use",
+      "ref": "M-125",
       "name": "People with fading use",
       "section": "licenses",
       "short": "License holders whose days of Copilot use fell by half or more against the period before.",
@@ -3329,6 +3501,7 @@
     },
     {
       "key": "fading-licenses-cost",
+      "ref": "M-163",
       "name": "Their licenses a month",
       "section": "cost",
       "short": "What the licenses of people with fading use cost a month.",
@@ -3356,6 +3529,7 @@
     },
     {
       "key": "agent-365-must",
+      "ref": "M-126",
       "name": "Must: owners of agents",
       "section": "licenses",
       "short": "People who must hold Agent 365: owners of agents, with the yearly cost.",
@@ -3382,6 +3556,7 @@
     },
     {
       "key": "agent-365-likely",
+      "ref": "M-127",
       "name": "Likely: with delegating users",
       "section": "licenses",
       "short": "Owners plus people whose agents act with their access, with the yearly cost.",
@@ -3408,6 +3583,7 @@
     },
     {
       "key": "agent-365-recommended",
+      "ref": "M-128",
       "name": "Recommended: everyone using agents",
       "section": "licenses",
       "short": "Everyone who used an agent: Microsoft's broadest recommendation, with the yearly cost.",
@@ -3433,6 +3609,7 @@
     },
     {
       "key": "agent-365-saving",
+      "ref": "M-164",
       "name": "Possible saving: who must, and likely",
       "section": "cost",
       "short": "What licensing only those who must and likely saves a year, against everyone using agents.",
@@ -3460,6 +3637,7 @@
     },
     {
       "key": "agent-365-in-suite",
+      "ref": "M-129",
       "name": "Already licensed in a suite",
       "section": "licenses",
       "short": "People whose E7 suite already includes Agent 365.",
@@ -3483,6 +3661,7 @@
     },
     {
       "key": "cheaper-with-a-license",
+      "ref": "M-130",
       "name": "Cheaper with a license",
       "section": "licenses",
       "short": "People without a license whose agent credits cost a license's price a month or more.",
@@ -3511,6 +3690,7 @@
     },
     {
       "key": "their-credits-cost",
+      "ref": "M-165",
       "name": "Cost of their credits a month",
       "section": "cost",
       "short": "What those people's agent credits cost a month.",
@@ -3535,6 +3715,7 @@
     },
     {
       "key": "license-for-credits-saving",
+      "ref": "M-166",
       "name": "Possible saving from licensing them",
       "section": "cost",
       "short": "What licensing those people instead of paying credits would save a month.",
@@ -3559,6 +3740,7 @@
     },
     {
       "key": "credits-a-month",
+      "ref": "M-131",
       "name": "Credits a month (estimate)",
       "section": "licenses",
       "short": "An estimate of the Copilot Credits billed use costs a month, and its price.",
@@ -3583,6 +3765,7 @@
     },
     {
       "key": "agent-credits-a-month",
+      "ref": "M-188",
       "name": "Copilot Credits a month (estimate) for the agents",
       "section": "agents",
       "short": "The estimated credits a month of one agent, or one owner's agents, from their billed use.",
@@ -3607,6 +3790,7 @@
     },
     {
       "key": "people-billed-credits",
+      "ref": "M-132",
       "name": "People using credits",
       "section": "licenses",
       "short": "People whose use billed Copilot Credits in the period.",
@@ -3632,6 +3816,7 @@
     },
     {
       "key": "credits-a-person",
+      "ref": "M-133",
       "name": "Credits a person a month",
       "section": "licenses",
       "short": "The middle person's estimated credits a month, among the people billed.",
@@ -3656,6 +3841,7 @@
     },
     {
       "key": "tokens-a-month",
+      "ref": "M-134",
       "name": "Tokens a month (rough)",
       "section": "licenses",
       "short": "A rough count of model tokens every interaction uses a month, at the token sizes set in Admin.",
@@ -3680,6 +3866,7 @@
     },
     {
       "key": "top-tenth-credit-share",
+      "ref": "M-135",
       "name": "Top tenth's share",
       "section": "licenses",
       "short": "The share of credits used by the tenth of billed people who use most.",
@@ -3703,6 +3890,7 @@
     },
     {
       "key": "agents-charging-credits",
+      "ref": "M-189",
       "name": "Agents charging credits",
       "section": "agents",
       "short": "Agents whose use billed credits: used by people without a license, or in a Copilot Studio channel.",
@@ -3726,6 +3914,7 @@
     },
     {
       "key": "licenses-under-contract",
+      "ref": "M-136",
       "name": "Licenses under contract",
       "section": "licenses",
       "short": "How many Copilot licenses the contracts entered cover.",
@@ -3749,6 +3938,7 @@
     },
     {
       "key": "contract-cost",
+      "ref": "M-167",
       "name": "Contract cost",
       "section": "cost",
       "short": "What the license contracts cost a month at their own prices.",
@@ -3771,6 +3961,7 @@
     },
     {
       "key": "licenses-to-renew",
+      "ref": "M-137",
       "name": "Licenses to renew",
       "section": "licenses",
       "short": "How many licenses the next renewal should be for.",
@@ -3797,6 +3988,7 @@
     },
     {
       "key": "rollout-waves",
+      "ref": "M-138",
       "name": "Rollout waves",
       "section": "licenses",
       "short": "How many waves the people without a license make, at the wave size set.",
@@ -3822,6 +4014,7 @@
     },
     {
       "key": "wave-cost",
+      "ref": "M-168",
       "name": "A wave costs",
       "section": "cost",
       "short": "What licensing one rollout wave adds a month.",
@@ -3846,6 +4039,7 @@
     },
     {
       "key": "everyone-licensed-cost",
+      "ref": "M-169",
       "name": "Everyone licensed",
       "section": "cost",
       "short": "What licensing everyone without a license would add a month.",
@@ -3872,6 +4066,7 @@
     },
     {
       "key": "people-exported",
+      "ref": "M-139",
       "name": "People exported",
       "section": "licenses",
       "short": "People named in the license files exported to apply changes.",
@@ -3894,6 +4089,7 @@
     },
     {
       "key": "changes-applied",
+      "ref": "M-140",
       "name": "Changes applied",
       "section": "licenses",
       "short": "The share of exported people whose license is now where the export said it should be.",
@@ -3917,6 +4113,7 @@
     },
     {
       "key": "licenses-reclaimed",
+      "ref": "M-141",
       "name": "Licenses reclaimed",
       "section": "licenses",
       "short": "Licenses actually taken back after a revoke, leaver or non-person export.",
@@ -3942,6 +4139,7 @@
     },
     {
       "key": "new-licenses-in-use",
+      "ref": "M-142",
       "name": "New licenses in use",
       "section": "licenses",
       "short": "Of the people licensed through an upgrade or wave export, the share who used Copilot since.",
@@ -3966,6 +4164,7 @@
     },
     {
       "key": "credit-commitment",
+      "ref": "M-143",
       "name": "Commitment",
       "section": "licenses",
       "short": "The Copilot Credits bought up front, as money, and the term it covers.",
@@ -3988,6 +4187,7 @@
     },
     {
       "key": "credit-commitment-drawn",
+      "ref": "M-144",
       "name": "Drawn so far",
       "section": "licenses",
       "short": "How much of the credit commitment is used, against the plan to date.",
@@ -4011,6 +4211,7 @@
     },
     {
       "key": "credit-commitment-remaining",
+      "ref": "M-145",
       "name": "Remaining",
       "section": "licenses",
       "short": "What is left of the credit commitment.",
@@ -4034,6 +4235,7 @@
     },
     {
       "key": "credit-commitment-runs-out",
+      "ref": "M-146",
       "name": "Runs out",
       "section": "licenses",
       "short": "The day the credit commitment runs out at the current rate, or ran out.",
@@ -4058,6 +4260,7 @@
     },
     {
       "key": "payg-beyond-commitment",
+      "ref": "M-170",
       "name": "Pay-as-you-go beyond it",
       "section": "cost",
       "short": "What was drawn after the commitment was used up, billed as pay-as-you-go.",
@@ -4082,6 +4285,7 @@
     },
     {
       "key": "forecast-licenses-held",
+      "ref": "M-147",
       "name": "Copilot licenses held in weeks ahead",
       "section": "licenses",
       "short": "Where the number of Copilot licenses held is heading on the current trend.",
@@ -4103,6 +4307,7 @@
     },
     {
       "key": "forecast-holders-using",
+      "ref": "M-148",
       "name": "License holders using Copilot in weeks ahead",
       "section": "licenses",
       "short": "Where the number of license holders using Copilot in a week is heading on the current trend.",
@@ -4126,6 +4331,7 @@
     },
     {
       "key": "weekly-adoption-then",
+      "ref": "M-149",
       "name": "Weekly adoption then",
       "section": "licenses",
       "short": "The weekly adoption the two forecasts above add up to.",
@@ -4151,6 +4357,7 @@
     },
     {
       "key": "forecast-chat-without-license",
+      "ref": "M-150",
       "name": "People on Copilot Chat without a license in weeks ahead",
       "section": "licenses",
       "short": "Where the number of people without a license using Copilot Chat in a week is heading.",
@@ -4174,6 +4381,7 @@
     },
     {
       "key": "right-size",
+      "ref": "M-151",
       "name": "Right size in 13 weeks",
       "section": "licenses",
       "short": "How many licenses would cover forecast use in 13 weeks, the spare share and heavy users without a license.",
@@ -4200,7 +4408,31 @@
       "status": "agreed"
     },
     {
+      "key": "credits-billed-admin-center",
+      "ref": "M-152",
+      "name": "Billed by the admin center",
+      "section": "licenses",
+      "short": "Copilot Studio's Copilot Credits a month as the Power Platform admin center's consumption report bills them.",
+      "calculation": "Copilot Studio's credits in the admin center's consumption report over the last 30 days loaded, scaled to 30 days.",
+      "counted": "the whole organization",
+      "days": "the last 30 days loaded",
+      "sources": [
+        "credits"
+      ],
+      "terms": [
+        "copilot-credit"
+      ],
+      "words": [
+        "Billed by the admin center"
+      ],
+      "examples": [
+        "4,200 credits over the last 28 days loaded: 4,500 a month."
+      ],
+      "status": "agreed"
+    },
+    {
       "key": "reservation-holders",
+      "ref": "M-250",
       "name": "Holders in the reservation",
       "section": "seats",
       "short": "How many people hold a Copilot license in one reservation's group.",
@@ -4224,6 +4456,7 @@
     },
     {
       "key": "ai-spend-in-period",
+      "ref": "M-171",
       "name": "AI spend in the period",
       "section": "cost",
       "short": "What Azure billed for AI services in the period, amortized.",
@@ -4247,6 +4480,7 @@
     },
     {
       "key": "ai-bill-this-month",
+      "ref": "M-172",
       "name": "AI bill this month",
       "section": "cost",
       "short": "What AI will cost this calendar month: billed so far plus Cost Management's forecast of the days left.",
@@ -4271,6 +4505,7 @@
     },
     {
       "key": "ai-bill-so-far",
+      "ref": "M-173",
       "name": "This month so far",
       "section": "cost",
       "short": "What Azure billed for AI since the 1st of this month, when no forecast is loaded.",
@@ -4293,6 +4528,7 @@
     },
     {
       "key": "budgets-used",
+      "ref": "M-174",
       "name": "Budgets used",
       "section": "cost",
       "short": "How much of the monthly Azure budgets is spent, and how many are forecast to go over.",
@@ -4315,6 +4551,7 @@
     },
     {
       "key": "copilot-studio-spend",
+      "ref": "M-175",
       "name": "Copilot Studio spend",
       "section": "cost",
       "short": "What Azure billed in the period for Copilot Studio messages and Copilot Credits.",
@@ -4338,6 +4575,7 @@
     },
     {
       "key": "m365-payg-spend",
+      "ref": "M-176",
       "name": "Microsoft 365 Copilot pay-as-you-go spend",
       "section": "cost",
       "short": "What Azure billed in the period for agents and Copilot Chat paid by use.",
@@ -4360,6 +4598,7 @@
     },
     {
       "key": "reservations-effect",
+      "ref": "M-177",
       "name": "Reservations' effect",
       "section": "cost",
       "short": "The gap between actual and amortized AI cost: up-front purchases billed in the period, or spread over it.",
@@ -4384,6 +4623,7 @@
     },
     {
       "key": "ai-spend-a-month",
+      "ref": "M-178",
       "name": "AI spend a month",
       "section": "cost",
       "short": "What AI costs a month: licenses held at their price, plus the other sources' last 30 days.",
@@ -4412,6 +4652,7 @@
     },
     {
       "key": "saved-to-date",
+      "ref": "M-179",
       "name": "Saved to date",
       "section": "cost",
       "short": "Every month's saving from licenses actually taken back, added up since savings were first recorded.",
@@ -4437,6 +4678,7 @@
     },
     {
       "key": "assumptions",
+      "ref": "M-325",
       "name": "Assumptions",
       "section": "data",
       "short": "How many prices, values and thresholds the figures use.",
@@ -4459,6 +4701,7 @@
     },
     {
       "key": "still-as-installed",
+      "ref": "M-326",
       "name": "Still as installed",
       "section": "data",
       "short": "Assumptions never set for this organization: list prices and published estimates.",
@@ -4481,6 +4724,7 @@
     },
     {
       "key": "settings-that-disagree",
+      "ref": "M-327",
       "name": "Settings that disagree",
       "section": "data",
       "short": "Places that keep the license price or the unused-after days with different values.",
@@ -4504,6 +4748,7 @@
     },
     {
       "key": "credit-chargeback-credits",
+      "ref": "M-180",
       "name": "Copilot Credits",
       "section": "cost",
       "short": "The Copilot Credits Copilot Studio used in the month, prepaid and pay-as-you-go.",
@@ -4527,6 +4772,7 @@
     },
     {
       "key": "charged-to-credit-groups",
+      "ref": "M-181",
       "name": "Charged to credit groups",
       "section": "cost",
       "short": "What the credits of environments routed to a group are charged, at the charge rate.",
@@ -4551,6 +4797,7 @@
     },
     {
       "key": "enterprise-shared-credits",
+      "ref": "M-182",
       "name": "Enterprise Shared",
       "section": "cost",
       "short": "Credits funded centrally, never charged to a group.",
@@ -4574,6 +4821,7 @@
     },
     {
       "key": "credits-not-routed",
+      "ref": "M-183",
       "name": "Not routed",
       "section": "cost",
       "short": "Credits of environments with no route on the day they were used: nobody is charged for them.",
@@ -4597,6 +4845,7 @@
     },
     {
       "key": "credits-billed-payg",
+      "ref": "M-184",
       "name": "Billed pay-as-you-go",
       "section": "cost",
       "short": "What Microsoft billed for the metered credits in the month, beside what is charged back.",
@@ -4619,7 +4868,35 @@
       "status": "agreed"
     },
     {
+      "key": "license-cost-in-period",
+      "ref": "M-185",
+      "name": "License cost in the period",
+      "section": "cost",
+      "short": "What Copilot licenses cost over the period, in whole calendar months.",
+      "calculation": "Each calendar month whose last day falls in the period, times the people who held a Copilot license on at least one day of that month, times the license price.",
+      "counted": "license holders in the team shown, disabled accounts included",
+      "days": "the calendar months that end inside the period",
+      "sources": [
+        "licenses",
+        "directory",
+        "entered"
+      ],
+      "terms": [
+        "license-cost",
+        "license-price"
+      ],
+      "words": [
+        "License cost in the period"
+      ],
+      "setting": "The Copilot license price in Admin › Targets and assumptions (30 USD unless changed).",
+      "examples": [
+        "The last 90 days to 15 December charge September, October and November; 100 holders each month at 30 USD: 9,000 USD."
+      ],
+      "status": "agreed"
+    },
+    {
       "key": "reserved-licenses",
+      "ref": "M-251",
       "name": "Reserved licenses",
       "section": "seats",
       "short": "Copilot licenses reserved for groups, which each group pays for.",
@@ -4643,6 +4920,7 @@
     },
     {
       "key": "licenses-held-against-reservations",
+      "ref": "M-252",
       "name": "Licenses held against reservations",
       "section": "seats",
       "short": "Copilot licenses held by the people of the groups that reserve them, and outside them.",
@@ -4667,6 +4945,7 @@
     },
     {
       "key": "reserved-not-held",
+      "ref": "M-253",
       "name": "Reserved, not held",
       "section": "seats",
       "short": "Reserved licenses no one in the group holds: still paid until the reservation is lowered.",
@@ -4690,6 +4969,7 @@
     },
     {
       "key": "licenses-over-reservation",
+      "ref": "M-254",
       "name": "Licenses over reservation",
       "section": "seats",
       "short": "Licenses held beyond a group's reservation: charged on top.",
@@ -4713,6 +4993,7 @@
     },
     {
       "key": "billable-licenses",
+      "ref": "M-255",
       "name": "Billable licenses",
       "section": "seats",
       "short": "What the groups are billed for: reserved licenses plus those held beyond them.",
@@ -4736,6 +5017,7 @@
     },
     {
       "key": "monthly-obligation",
+      "ref": "M-256",
       "name": "Monthly obligation",
       "section": "seats",
       "short": "What the groups owe each month for their reservations.",
@@ -4760,6 +5042,7 @@
     },
     {
       "key": "remaining-obligation",
+      "ref": "M-257",
       "name": "Remaining obligation",
       "section": "seats",
       "short": "What the groups will owe for the months left in the year.",
@@ -4784,6 +5067,7 @@
     },
     {
       "key": "under-no-listed-leader",
+      "ref": "M-258",
       "name": "Under no listed leader",
       "section": "seats",
       "short": "Copilot license holders no reservation group covers: to map.",
@@ -4808,6 +5092,7 @@
     },
     {
       "key": "technology-funded",
+      "ref": "M-259",
       "name": "Technology-funded",
       "section": "seats",
       "short": "Approved license allocations charged to the Technology pool.",
@@ -4831,6 +5116,7 @@
     },
     {
       "key": "no-line-of-business",
+      "ref": "M-260",
       "name": "No line of business",
       "section": "seats",
       "short": "Seats no tracking group claims: nobody is charged for them.",
@@ -4854,6 +5140,7 @@
     },
     {
       "key": "free-to-reserve",
+      "ref": "M-261",
       "name": "Free to reserve",
       "section": "seats",
       "short": "Licenses that can still be reserved: bought, less reserved, less the buffer, less increases asked for.",
@@ -4878,17 +5165,18 @@
     },
     {
       "key": "month-charge",
+      "ref": "M-262",
       "name": "Month charge",
       "section": "seats",
-      "short": "What the lines of business were charged for the last certified month.",
-      "calculation": "For each line of business, the larger of its peak seats and its reservation, times the seat rate, added up.",
+      "short": "What the lines of business were charged for the last month Seat chargeback recorded and the FinOps lead certified.",
+      "calculation": "For each line of business, its reservation plus the seats assigned above it at month end, times the seat rate, added up.",
       "counted": "lines of business",
       "days": "the last certified month",
       "sources": [
         "seat-management"
       ],
       "terms": [
-        "month-charge",
+        "seat-chargeback",
         "certified-month"
       ],
       "words": [
@@ -4896,12 +5184,13 @@
       ],
       "setting": "The seat rate in Seat Management.",
       "examples": [
-        "Peak 55, reservation 50, at 30 USD: 1,650 USD."
+        "Reservation 50, 55 seats on the month's last day, at 30 USD: 1,650 USD."
       ],
       "status": "agreed"
     },
     {
       "key": "copilot-seats-charged",
+      "ref": "M-263",
       "name": "Copilot seats charged this month",
       "section": "seats",
       "short": "What the lines of business are charged so far this month, with any over their reservation.",
@@ -4926,6 +5215,7 @@
     },
     {
       "key": "agents-used",
+      "ref": "M-190",
       "name": "Agents used",
       "section": "agents",
       "short": "Agents people used in the period.",
@@ -4950,6 +5240,7 @@
     },
     {
       "key": "new-agents",
+      "ref": "M-191",
       "name": "New agents",
       "section": "agents",
       "short": "Agents first used in the period.",
@@ -4973,6 +5264,7 @@
     },
     {
       "key": "new-agents-last-7-days",
+      "ref": "M-192",
       "name": "New agents, last 7 days",
       "section": "agents",
       "short": "Agents first used in the last 7 days, against the 7 days before.",
@@ -4996,6 +5288,7 @@
     },
     {
       "key": "agents-seen",
+      "ref": "M-193",
       "name": "Agents seen",
       "section": "agents",
       "short": "Every agent the audit log has shown people in the team using.",
@@ -5018,6 +5311,7 @@
     },
     {
       "key": "people-using-agents",
+      "ref": "M-194",
       "name": "People using agents",
       "section": "agents",
       "short": "People who had at least one interaction with an agent in the period.",
@@ -5041,6 +5335,7 @@
     },
     {
       "key": "agent-interactions",
+      "ref": "M-195",
       "name": "Interactions through an agent",
       "section": "agents",
       "short": "How many interactions an agent answered, rather than Copilot itself.",
@@ -5064,6 +5359,7 @@
     },
     {
       "key": "agents-not-used",
+      "ref": "M-196",
       "name": "Agents not used",
       "section": "agents",
       "short": "Agents in the inventory with no interaction in the period, autonomous agents left out.",
@@ -5090,6 +5386,7 @@
     },
     {
       "key": "agents-in-inventory",
+      "ref": "M-197",
       "name": "Agents in the inventory",
       "section": "agents",
       "short": "Agents in the agent inventory, with how many of them have been seen in use.",
@@ -5114,6 +5411,7 @@
     },
     {
       "key": "autonomous-agents",
+      "ref": "M-198",
       "name": "Autonomous agents",
       "section": "agents",
       "short": "Agents with triggers or flows and no interaction: they can work with nobody chatting to them.",
@@ -5138,6 +5436,7 @@
     },
     {
       "key": "shared-agents",
+      "ref": "M-199",
       "name": "Shared agents",
       "section": "agents",
       "short": "Agents shared with at least one person or group who can view or edit.",
@@ -5161,6 +5460,7 @@
     },
     {
       "key": "agents-not-shared",
+      "ref": "M-200",
       "name": "Agents not shared",
       "section": "agents",
       "short": "Agents with no viewer and no editor beyond their owner.",
@@ -5184,6 +5484,7 @@
     },
     {
       "key": "agents-in-production",
+      "ref": "M-201",
       "name": "Agents in production",
       "section": "agents",
       "short": "Agents listed as in production in the agent inventory's production sheet.",
@@ -5207,6 +5508,7 @@
     },
     {
       "key": "agents-without-active-owner",
+      "ref": "M-202",
       "name": "Agents without an owner",
       "section": "agents",
       "short": "Agents with no owner set, or whose owner left the directory or has a disabled account.",
@@ -5231,6 +5533,7 @@
     },
     {
       "key": "ownerless-agents-used",
+      "ref": "M-203",
       "name": "Of them used in the period",
       "section": "agents",
       "short": "Agents without an owner that people still used in the period: these need a new owner first.",
@@ -5255,6 +5558,7 @@
     },
     {
       "key": "owner-left-directory",
+      "ref": "M-204",
       "name": "Owner left the directory",
       "section": "agents",
       "short": "Agents whose owner's account is no longer in the directory.",
@@ -5278,6 +5582,7 @@
     },
     {
       "key": "owner-account-disabled",
+      "ref": "M-205",
       "name": "Owner's account disabled",
       "section": "agents",
       "short": "Agents whose owner's account is disabled.",
@@ -5302,6 +5607,7 @@
     },
     {
       "key": "no-owner-set",
+      "ref": "M-206",
       "name": "No owner set",
       "section": "agents",
       "short": "Agents whose inventory names no owner.",
@@ -5324,6 +5630,7 @@
     },
     {
       "key": "agents-without-reference-owner",
+      "ref": "M-207",
       "name": "Without an owner in reference data",
       "section": "agents",
       "short": "Agents seen in use that have no owner set in Admin › Reference data.",
@@ -5347,6 +5654,7 @@
     },
     {
       "key": "agent-people",
+      "ref": "M-208",
       "name": "People who used the agent",
       "section": "agents",
       "short": "How many people used one agent in the period; hidden under the minimum group size.",
@@ -5369,6 +5677,7 @@
     },
     {
       "key": "agent-new-people",
+      "ref": "M-209",
       "name": "New people",
       "section": "agents",
       "short": "How many people used one agent for the first time in the period.",
@@ -5392,6 +5701,7 @@
     },
     {
       "key": "came-back",
+      "ref": "M-210",
       "name": "Came back",
       "section": "agents",
       "short": "Of the people who used one agent or app, the share who used it on more than one day in the period.",
@@ -5415,6 +5725,7 @@
     },
     {
       "key": "agent-interactions-one",
+      "ref": "M-211",
       "name": "Interactions with the agent",
       "section": "agents",
       "short": "How many interactions one agent answered in the period.",
@@ -5435,6 +5746,7 @@
     },
     {
       "key": "agent-last-7-days",
+      "ref": "M-212",
       "name": "Agent interactions, last 7 days",
       "section": "agents",
       "short": "How many interactions one agent answered in the last 7 days, against the 7 days before.",
@@ -5456,6 +5768,7 @@
     },
     {
       "key": "owner-agents",
+      "ref": "M-213",
       "name": "Your agents",
       "section": "agents",
       "short": "How many agents one owner has, in the agent list or seen in use.",
@@ -5480,6 +5793,7 @@
     },
     {
       "key": "uses-by-people",
+      "ref": "M-214",
       "name": "Uses by people",
       "section": "agents",
       "short": "Each person counted once per agent: one owner's agents' audiences added up.",
@@ -5504,6 +5818,7 @@
     },
     {
       "key": "owner-agent-interactions",
+      "ref": "M-215",
       "name": "Interactions answered by your agents",
       "section": "agents",
       "short": "How many interactions one owner's agents answered in the period.",
@@ -5526,6 +5841,7 @@
     },
     {
       "key": "agents-created",
+      "ref": "M-216",
       "name": "Agents created",
       "section": "agents",
       "short": "Agents created in Copilot Studio in the period, from its own audit records.",
@@ -5548,6 +5864,7 @@
     },
     {
       "key": "times-published",
+      "ref": "M-217",
       "name": "Times published",
       "section": "agents",
       "short": "How many times agents were published; an agent published again counts again.",
@@ -5571,6 +5888,7 @@
     },
     {
       "key": "sharing-changes",
+      "ref": "M-218",
       "name": "Sharing changes",
       "section": "agents",
       "short": "How many times agents were shared with more people; each share counts.",
@@ -5594,6 +5912,7 @@
     },
     {
       "key": "makers",
+      "ref": "M-219",
       "name": "Makers",
       "section": "agents",
       "short": "People who built or changed an agent in the period.",
@@ -5616,6 +5935,7 @@
     },
     {
       "key": "agents-deleted",
+      "ref": "M-220",
       "name": "Agents deleted",
       "section": "agents",
       "short": "Agents deleted in Copilot Studio in the period.",
@@ -5638,6 +5958,7 @@
     },
     {
       "key": "agents-blocked-or-deployed",
+      "ref": "M-221",
       "name": "Agents blocked or deployed by an administrator",
       "section": "agents",
       "short": "Administrator actions on agents in the Microsoft 365 admin center: blocked or deployed.",
@@ -5660,6 +5981,7 @@
     },
     {
       "key": "agents-shared-in-month",
+      "ref": "M-222",
       "name": "Agents shared in the month",
       "section": "agents",
       "short": "Agents shared with at least one person or group in the inventory of the month chosen.",
@@ -5680,6 +6002,7 @@
     },
     {
       "key": "agents-not-shared-in-month",
+      "ref": "M-223",
       "name": "Agents not shared in the month",
       "section": "agents",
       "short": "Agents not shared in the inventory of the month chosen.",
@@ -5700,6 +6023,7 @@
     },
     {
       "key": "now-shared",
+      "ref": "M-224",
       "name": "Now shared",
       "section": "agents",
       "short": "Agents not shared in the earlier month and shared in the later one.",
@@ -5722,6 +6046,7 @@
     },
     {
       "key": "no-longer-shared",
+      "ref": "M-225",
       "name": "No longer shared",
       "section": "agents",
       "short": "Agents shared in the earlier month and not in the later one.",
@@ -5744,6 +6069,7 @@
     },
     {
       "key": "interactions-a-day-now-shared",
+      "ref": "M-226",
       "name": "Interactions a day, agents now shared",
       "section": "agents",
       "short": "How often the agents now shared are used a day, against before they were shared.",
@@ -5768,6 +6094,7 @@
     },
     {
       "key": "child-agents",
+      "ref": "M-227",
       "name": "Child and connected agents",
       "section": "agents",
       "short": "Agents another agent calls, inside it or connected to it.",
@@ -5790,6 +6117,7 @@
     },
     {
       "key": "parent-agents",
+      "ref": "M-228",
       "name": "Parent agents",
       "section": "agents",
       "short": "Agents that call a child or connected agent.",
@@ -5812,6 +6140,7 @@
     },
     {
       "key": "parents-used",
+      "ref": "M-229",
       "name": "Parents used in the period",
       "section": "agents",
       "short": "Parent agents with at least one interaction in the period.",
@@ -5835,6 +6164,7 @@
     },
     {
       "key": "interactions-through-parents",
+      "ref": "M-230",
       "name": "Interactions through parents",
       "section": "agents",
       "short": "Interactions with parent agents, each parent counted once for each child it calls.",
@@ -5858,6 +6188,7 @@
     },
     {
       "key": "agent-check-findings",
+      "ref": "M-231",
       "name": "Agents failing a check",
       "section": "agents",
       "short": "Agents that fail one agent check: quarantined but used, web search off but used, no sign-in but used, no active owner, developer environment, or in production unused.",
@@ -5887,6 +6218,7 @@
     },
     {
       "key": "registry-agents",
+      "ref": "M-232",
       "name": "Agents in the registry",
       "section": "agents",
       "short": "Agents on the onboarding tracker, or widely shared or in production and so expected on it.",
@@ -5913,6 +6245,7 @@
     },
     {
       "key": "on-the-tracker",
+      "ref": "M-233",
       "name": "On the tracker",
       "section": "agents",
       "short": "Agents that a row of the onboarding tracker links to.",
@@ -5936,6 +6269,7 @@
     },
     {
       "key": "not-on-the-tracker",
+      "ref": "M-234",
       "name": "Not on the tracker",
       "section": "agents",
       "short": "Agents that should be onboarded (widely shared or in production) that no tracker row links to.",
@@ -5961,6 +6295,7 @@
     },
     {
       "key": "registry-status",
+      "ref": "M-235",
       "name": "Agents by registry status",
       "section": "agents",
       "short": "Registry agents by status: in production, in build, or tracker rows with no agent found.",
@@ -5986,6 +6321,7 @@
     },
     {
       "key": "tracker-check-findings",
+      "ref": "M-236",
       "name": "Tracker rows failing a check",
       "section": "agents",
       "short": "Tracker rows or agents that fail one tracker check, such as no agent found or production stage with no production copy.",
@@ -6017,6 +6353,7 @@
     },
     {
       "key": "tracker-measure",
+      "ref": "M-237",
       "name": "Registry measures",
       "section": "agents",
       "short": "The center of excellence's measures of onboarding: qualified demand, production solutions, time to production, value, reuse, compliance and ownership.",
@@ -6056,6 +6393,7 @@
     },
     {
       "key": "agent-rules-on",
+      "ref": "M-238",
       "name": "Rules turned on",
       "section": "agents",
       "short": "Agent policy rules turned on, of all rules.",
@@ -6078,6 +6416,7 @@
     },
     {
       "key": "agent-actions-waiting",
+      "ref": "M-239",
       "name": "Waiting for a decision",
       "section": "agents",
       "short": "Agent policy proposals an administrator has not yet approved or rejected.",
@@ -6102,6 +6441,7 @@
     },
     {
       "key": "agent-actions-approved",
+      "ref": "M-240",
       "name": "Approved, waiting to run",
       "section": "agents",
       "short": "Approved agent policy actions the nightly run has not yet carried out.",
@@ -6124,6 +6464,7 @@
     },
     {
       "key": "agent-actions-done",
+      "ref": "M-241",
       "name": "Done in the last 30 days",
       "section": "agents",
       "short": "Agent policy actions carried out in the last 30 days, with those that failed.",
@@ -6147,6 +6488,7 @@
     },
     {
       "key": "adhoc-agents",
+      "ref": "M-242",
       "name": "Agents (chosen people)",
       "section": "agents",
       "short": "Agents the people chosen created, own or used.",
@@ -6169,6 +6511,7 @@
     },
     {
       "key": "adhoc-agent-interactions",
+      "ref": "M-243",
       "name": "Agent interactions (chosen people)",
       "section": "agents",
       "short": "How many interactions the people chosen had with these agents between the dates.",
@@ -6190,6 +6533,7 @@
     },
     {
       "key": "adhoc-agents-owned",
+      "ref": "M-244",
       "name": "Created or owned",
       "section": "agents",
       "short": "Agents the people chosen created or own, as the inventory names them.",
@@ -6213,6 +6557,7 @@
     },
     {
       "key": "adhoc-agents-used",
+      "ref": "M-245",
       "name": "Used (chosen people)",
       "section": "agents",
       "short": "Agents the people chosen used between the dates.",
@@ -6234,6 +6579,7 @@
     },
     {
       "key": "adhoc-agents-owned-used",
+      "ref": "M-246",
       "name": "Created or owned, and used",
       "section": "agents",
       "short": "The chosen people's own agents that they used between the dates.",
@@ -6258,6 +6604,7 @@
     },
     {
       "key": "adhoc-agents-owned-unused",
+      "ref": "M-247",
       "name": "Created or owned, not used",
       "section": "agents",
       "short": "The chosen people's own agents that nobody among them used between the dates.",
@@ -6282,6 +6629,7 @@
     },
     {
       "key": "jailbreak-attempts",
+      "ref": "M-265",
       "name": "Jailbreak attempts",
       "section": "security",
       "short": "Prompts Purview marked as trying to make Copilot break its rules, with the rate per 1,000 interactions.",
@@ -6304,6 +6652,7 @@
     },
     {
       "key": "prompt-injections",
+      "ref": "M-266",
       "name": "Prompt injections",
       "section": "security",
       "short": "Interactions in which content Copilot read held hidden instructions, with the rate per 1,000 interactions.",
@@ -6326,6 +6675,7 @@
     },
     {
       "key": "blocked-interactions",
+      "ref": "M-267",
       "name": "Blocked interactions",
       "section": "security",
       "short": "Interactions in which a Purview policy stopped Copilot reading at least one item.",
@@ -6348,6 +6698,7 @@
     },
     {
       "key": "people-involved",
+      "ref": "M-268",
       "name": "People involved",
       "section": "security",
       "short": "People with a jailbreak attempt or a prompt injection in the period.",
@@ -6371,6 +6722,7 @@
     },
     {
       "key": "data-loss-checks-deferred",
+      "ref": "M-269",
       "name": "Data loss checks deferred",
       "section": "security",
       "short": "Interactions whose data loss prevention check Purview could not run before Copilot answered.",
@@ -6393,6 +6745,7 @@
     },
     {
       "key": "web-searches",
+      "ref": "M-270",
       "name": "Web searches",
       "section": "security",
       "short": "Interactions whose answer was grounded in a public web search: use, not a threat.",
@@ -6415,6 +6768,7 @@
     },
     {
       "key": "flagged-interactions",
+      "ref": "M-271",
       "name": "Flagged interactions",
       "section": "security",
       "short": "Interactions with at least one flag: a jailbreak attempt, a prompt injection or a blocked file.",
@@ -6438,6 +6792,7 @@
     },
     {
       "key": "person-flagged-interactions",
+      "ref": "M-272",
       "name": "Flagged interactions (one person)",
       "section": "security",
       "short": "One person's interactions with at least one flag.",
@@ -6458,6 +6813,7 @@
     },
     {
       "key": "open-flags",
+      "ref": "M-273",
       "name": "Open flags",
       "section": "security",
       "short": "Flagged interactions whose triage is New or Investigating.",
@@ -6482,6 +6838,7 @@
     },
     {
       "key": "labeled-answers",
+      "ref": "M-274",
       "name": "Labeled answers",
       "section": "security",
       "short": "Interactions whose prompt or answer carries a sensitivity label of its own.",
@@ -6504,6 +6861,7 @@
     },
     {
       "key": "web-search-with-labeled-content",
+      "ref": "M-275",
       "name": "Web search with labeled content",
       "section": "security",
       "short": "Interactions that searched the web while Copilot had labeled content in hand: a lead to check, not a leak.",
@@ -6526,6 +6884,7 @@
     },
     {
       "key": "injected-resources",
+      "ref": "M-276",
       "name": "Injected resources",
       "section": "security",
       "short": "Files, emails and pages that held a prompt injection, with the sites they are in.",
@@ -6548,6 +6907,7 @@
     },
     {
       "key": "blocked-files",
+      "ref": "M-277",
       "name": "Blocked files",
       "section": "security",
       "short": "Files and other items a Purview policy stopped Copilot reading, each item counted.",
@@ -6570,6 +6930,7 @@
     },
     {
       "key": "sign-in-settings-changed",
+      "ref": "M-278",
       "name": "Sign-in settings changed",
       "section": "security",
       "short": "Changes to how people sign in to an agent, possibly to no sign-in.",
@@ -6592,6 +6953,7 @@
     },
     {
       "key": "unblocked-or-deployed",
+      "ref": "M-279",
       "name": "Unblocked or deployed",
       "section": "security",
       "short": "Agents an administrator unblocked or deployed in the Microsoft 365 admin center.",
@@ -6614,6 +6976,7 @@
     },
     {
       "key": "tenant-agent-settings-changed",
+      "ref": "M-280",
       "name": "Tenant agent settings changed",
       "section": "security",
       "short": "Changes to the tenant-wide agent settings in the admin center.",
@@ -6636,6 +6999,7 @@
     },
     {
       "key": "guest-or-disabled-makers",
+      "ref": "M-281",
       "name": "Guest or disabled makers",
       "section": "security",
       "short": "Changes to agents by guests or by accounts now disabled: agents no one in the organization answers for.",
@@ -6661,6 +7025,7 @@
     },
     {
       "key": "interactions-with-labeled-content",
+      "ref": "M-282",
       "name": "Interactions with labeled content",
       "section": "security",
       "short": "Interactions in which Copilot read content carrying a sensitivity label.",
@@ -6683,6 +7048,7 @@
     },
     {
       "key": "people-with-labeled-content",
+      "ref": "M-283",
       "name": "People who read labeled content",
       "section": "security",
       "short": "People who read labeled content through Copilot, or were blocked from content, in the period.",
@@ -6707,6 +7073,7 @@
     },
     {
       "key": "dlp-rule-matches",
+      "ref": "M-284",
       "name": "DLP rule matches",
       "section": "security",
       "short": "Matches of data loss prevention rules on Copilot, with the share undone.",
@@ -6729,6 +7096,7 @@
     },
     {
       "key": "sites-copilot-read-from",
+      "ref": "M-285",
       "name": "Sites Copilot read from",
       "section": "security",
       "short": "SharePoint and OneDrive sites Copilot read from, the 200 reached by most people.",
@@ -6751,6 +7119,7 @@
     },
     {
       "key": "sites-reached-by-many",
+      "ref": "M-286",
       "name": "Reached by many people",
       "section": "security",
       "short": "Sites 10 or more people reached through Copilot.",
@@ -6774,6 +7143,7 @@
     },
     {
       "key": "sites-mostly-unlabeled",
+      "ref": "M-287",
       "name": "Of those, mostly unlabeled",
       "section": "security",
       "short": "Sites reached by many people where under 10% of what Copilot read carried a label.",
@@ -6797,6 +7167,7 @@
     },
     {
       "key": "sites-with-blocked-content",
+      "ref": "M-288",
       "name": "With blocked content",
       "section": "security",
       "short": "Sites where Copilot was blocked from some of what it tried to read.",
@@ -6820,6 +7191,7 @@
     },
     {
       "key": "github-seats",
+      "ref": "M-289",
       "name": "GitHub Copilot seats",
       "section": "platforms",
       "short": "GitHub Copilot seats in the enterprise, by plan.",
@@ -6843,6 +7215,7 @@
     },
     {
       "key": "github-active",
+      "ref": "M-290",
       "name": "Active GitHub Copilot seats",
       "section": "platforms",
       "short": "GitHub Copilot seats used in the last 28 days.",
@@ -6866,6 +7239,7 @@
     },
     {
       "key": "github-idle-seats",
+      "ref": "M-291",
       "name": "Idle seats",
       "section": "platforms",
       "short": "GitHub Copilot seats with no use in 28 days, or never used, with their monthly cost at list price.",
@@ -6889,6 +7263,7 @@
     },
     {
       "key": "code-accepted",
+      "ref": "M-292",
       "name": "Code accepted",
       "section": "platforms",
       "short": "The share of the code GitHub Copilot suggested that developers accepted.",
@@ -6911,6 +7286,7 @@
     },
     {
       "key": "github-billed",
+      "ref": "M-293",
       "name": "GitHub Copilot billed in the period",
       "section": "platforms",
       "short": "What GitHub billed for Copilot in the period: seats and AI credits.",
@@ -6933,6 +7309,7 @@
     },
     {
       "key": "hold-both-copilots",
+      "ref": "M-294",
       "name": "Hold both Copilots",
       "section": "platforms",
       "short": "People with a GitHub Copilot seat and a Microsoft 365 Copilot license, with how many used both.",
@@ -6958,6 +7335,7 @@
     },
     {
       "key": "github-organizations",
+      "ref": "M-295",
       "name": "GitHub organizations",
       "section": "platforms",
       "short": "GitHub organizations with Copilot settings loaded.",
@@ -6980,6 +7358,7 @@
     },
     {
       "key": "github-settings-differ",
+      "ref": "M-296",
       "name": "GitHub settings that differ",
       "section": "platforms",
       "short": "Copilot settings set one way in one organization and another way in another.",
@@ -7002,6 +7381,7 @@
     },
     {
       "key": "off-recommended-settings",
+      "ref": "M-297",
       "name": "Off the recommended settings",
       "section": "platforms",
       "short": "Organizations with a Copilot setting other than GitHub's recommendation.",
@@ -7024,6 +7404,7 @@
     },
     {
       "key": "foundry-spend",
+      "ref": "M-298",
       "name": "Foundry spend in the period",
       "section": "platforms",
       "short": "What Azure charged the Foundry and Azure OpenAI accounts in the period.",
@@ -7046,6 +7427,7 @@
     },
     {
       "key": "spend-on-silent-accounts",
+      "ref": "M-299",
       "name": "Spend on accounts that answered nothing",
       "section": "platforms",
       "short": "Spend on accounts that answered no request in the period.",
@@ -7068,6 +7450,7 @@
     },
     {
       "key": "idle-deployments",
+      "ref": "M-300",
       "name": "Idle deployments",
       "section": "platforms",
       "short": "Model deployments with no request in the last 28 days.",
@@ -7091,6 +7474,7 @@
     },
     {
       "key": "retiring-soon",
+      "ref": "M-301",
       "name": "Retiring soon",
       "section": "platforms",
       "short": "Deployments whose model retires within the warning days.",
@@ -7114,7 +7498,8 @@
     },
     {
       "key": "capacity-under-used",
-      "name": "Reserved capacity under-used",
+      "ref": "M-302",
+      "name": "Provisioned capacity under-used",
       "section": "platforms",
       "short": "Provisioned deployments using under half their capacity on average.",
       "calculation": "Count of provisioned deployments whose average use is under the low percent.",
@@ -7127,16 +7512,24 @@
         "provisioned-capacity"
       ],
       "words": [
-        "Reserved capacity under-used"
+        "Provisioned capacity under-used"
       ],
       "setting": "Low use percent in Admin (50 unless changed).",
       "examples": [
         "1 of 2 at 20% use: 1."
       ],
-      "status": "agreed"
+      "status": "agreed",
+      "target": {
+        "setting": "PtuLowUtilizationPercent",
+        "default": 50,
+        "unit": "%",
+        "where": "set when the dashboard is installed",
+        "text": "The least each provisioned deployment should use of its capacity on average; under it, it is under-used."
+      }
     },
     {
       "key": "ai-accounts-not-loaded",
+      "ref": "M-303",
       "name": "AI accounts not loaded",
       "section": "platforms",
       "short": "AI accounts in subscriptions the load does not read: their cost is not counted.",
@@ -7160,6 +7553,7 @@
     },
     {
       "key": "deployments",
+      "ref": "M-304",
       "name": "Deployments",
       "section": "platforms",
       "short": "Model deployments loaded, or those of the kind chosen: idle, retiring or under-used.",
@@ -7182,6 +7576,7 @@
     },
     {
       "key": "foundry-accounts",
+      "ref": "M-305",
       "name": "Foundry accounts",
       "section": "platforms",
       "short": "Azure OpenAI and Foundry accounts loaded.",
@@ -7204,6 +7599,7 @@
     },
     {
       "key": "posture-findings",
+      "ref": "M-306",
       "name": "Accounts off a safe setting",
       "section": "platforms",
       "short": "Foundry accounts that miss one safe setting: network, sign-in, logging, content filters or owner tag.",
@@ -7230,6 +7626,7 @@
     },
     {
       "key": "ai-app-calls",
+      "ref": "M-307",
       "name": "Calls",
       "section": "platforms",
       "short": "Messages Purview recorded for AI apps beyond Copilot, each a prompt or a response.",
@@ -7253,6 +7650,7 @@
     },
     {
       "key": "ai-app-conversations",
+      "ref": "M-308",
       "name": "Conversations",
       "section": "platforms",
       "short": "Conversation threads in AI apps beyond Copilot, a thread counted once on each day it ran.",
@@ -7275,6 +7673,7 @@
     },
     {
       "key": "ai-resources",
+      "ref": "M-309",
       "name": "AI resources",
       "section": "platforms",
       "short": "AI resources with calls in the period, with how many are in production.",
@@ -7298,6 +7697,7 @@
     },
     {
       "key": "without-user-identity-share",
+      "ref": "M-310",
       "name": "Without a user identity",
       "section": "platforms",
       "short": "The share of calls made with an app's own key or identity, so no person is recorded.",
@@ -7320,6 +7720,7 @@
     },
     {
       "key": "ai-app-people",
+      "ref": "M-311",
       "name": "People calling AI models",
       "section": "platforms",
       "short": "People whose own identity reached an AI model in the period, disabled accounts included.",
@@ -7343,6 +7744,7 @@
     },
     {
       "key": "ai-app-failed",
+      "ref": "M-312",
       "name": "Failed calls",
       "section": "platforms",
       "short": "The share of calls the resource reported as failed.",
@@ -7366,6 +7768,7 @@
     },
     {
       "key": "billed-no-calls",
+      "ref": "M-313",
       "name": "Billed, no calls recorded",
       "section": "platforms",
       "short": "AI resources Azure charged in the period with no call recorded: idle, or Purview does not collect them.",
@@ -7389,6 +7792,7 @@
     },
     {
       "key": "ai-resource-apps",
+      "ref": "M-314",
       "name": "Apps calling the resource",
       "section": "platforms",
       "short": "Apps named by the calls to one AI resource.",
@@ -7411,6 +7815,7 @@
     },
     {
       "key": "ai-resource-cost",
+      "ref": "M-315",
       "name": "Azure cost of the resource",
       "section": "platforms",
       "short": "What Cost Management charged one AI account in the period.",
@@ -7434,6 +7839,7 @@
     },
     {
       "key": "cost-per-1000-calls",
+      "ref": "M-316",
       "name": "Cost per 1,000 calls",
       "section": "platforms",
       "short": "One AI resource's cost for each 1,000 calls.",
@@ -7457,6 +7863,7 @@
     },
     {
       "key": "model-tokens",
+      "ref": "M-317",
       "name": "Model tokens",
       "section": "platforms",
       "short": "Every token the AI gateway counted in the period, prompt and completion.",
@@ -7480,6 +7887,7 @@
     },
     {
       "key": "business-units-using-models",
+      "ref": "M-318",
       "name": "Business units using models",
       "section": "platforms",
       "short": "Business units with tokens in the period.",
@@ -7505,6 +7913,7 @@
     },
     {
       "key": "tokens-in-no-business-unit",
+      "ref": "M-319",
       "name": "In no business unit",
       "section": "platforms",
       "short": "The share of gateway tokens with no business unit: unmapped or not stamped.",
@@ -7528,6 +7937,7 @@
     },
     {
       "key": "tokens-not-through-gateway",
+      "ref": "M-320",
       "name": "Foundry tokens not through the gateway",
       "section": "platforms",
       "short": "The share of Foundry tokens from calls made straight to the models, which no business unit is counted for.",
@@ -7552,6 +7962,7 @@
     },
     {
       "key": "limits-tracked",
+      "ref": "M-321",
       "name": "Limits tracked",
       "section": "platforms",
       "short": "Spending limits tracked, read at their source or entered.",
@@ -7575,6 +7986,7 @@
     },
     {
       "key": "limits-projected",
+      "ref": "M-322",
       "name": "Projected to be reached",
       "section": "platforms",
       "short": "Limits whose spend at the last seven days' pace reaches them before their period ends.",
@@ -7600,6 +8012,7 @@
     },
     {
       "key": "limits-reached",
+      "ref": "M-323",
       "name": "Reached",
       "section": "platforms",
       "short": "Limits reached this period: calls over them are refused or billed beyond.",
@@ -7622,6 +8035,7 @@
     },
     {
       "key": "limits-no-business-unit",
+      "ref": "M-324",
       "name": "With no business unit",
       "section": "platforms",
       "short": "Limits with no business unit set, so their alert reaches no executive.",
@@ -7646,6 +8060,7 @@
     },
     {
       "key": "data-up-to",
+      "ref": "M-328",
       "name": "Data up to",
       "section": "data",
       "short": "The newest day the reports have complete data for.",
@@ -7670,6 +8085,7 @@
     },
     {
       "key": "sources-connected",
+      "ref": "M-329",
       "name": "Sources connected",
       "section": "data",
       "short": "How many data sources are connected, of all the reports can use.",
@@ -7692,6 +8108,7 @@
     },
     {
       "key": "sources-needing-attention",
+      "ref": "M-330",
       "name": "Sources needing attention",
       "section": "data",
       "short": "Connected sources that failed or have not loaded on time.",
@@ -7716,6 +8133,7 @@
     },
     {
       "key": "last-pipeline-run",
+      "ref": "M-331",
       "name": "Last pipeline run",
       "section": "data",
       "short": "Whether the last nightly run succeeded, when it started, and where it stopped if it failed.",
@@ -7738,6 +8156,7 @@
     },
     {
       "key": "steps-behind",
+      "ref": "M-332",
       "name": "Steps behind",
       "section": "data",
       "short": "Steps of the nightly run that have not finished in the freshness hours.",
@@ -7761,6 +8180,7 @@
     },
     {
       "key": "next-certificate-expiry",
+      "ref": "M-333",
       "name": "Next certificate to expire",
       "section": "data",
       "short": "Days until the next certificate the loads sign in with expires.",
@@ -7784,6 +8204,7 @@
     },
     {
       "key": "reports-shown",
+      "ref": "M-334",
       "name": "Reports shown",
       "section": "data",
       "short": "Reports shown to everyone who may open them, of all reports.",
@@ -7806,6 +8227,7 @@
     },
     {
       "key": "reports-in-beta",
+      "ref": "M-335",
       "name": "Beta",
       "section": "data",
       "short": "Reports in beta: open to administrators and people given a preview.",
@@ -7828,6 +8250,7 @@
     },
     {
       "key": "reports-turned-off",
+      "ref": "M-336",
       "name": "Turned off",
       "section": "data",
       "short": "Reports turned off for everyone.",
@@ -7850,6 +8273,7 @@
     },
     {
       "key": "dashboard-activity",
+      "ref": "M-337",
       "name": "Dashboard activity",
       "section": "data",
       "short": "Page views, exports, data calls, administrator changes or refusals in the period, with how many people.",
@@ -7877,6 +8301,7 @@
     },
     {
       "key": "access-profiles",
+      "ref": "M-338",
       "name": "Profiles",
       "section": "data",
       "short": "Access profiles set up: bundles of roles granted as one.",
@@ -7899,6 +8324,7 @@
     },
     {
       "key": "profile-grants",
+      "ref": "M-339",
       "name": "Grants of a profile",
       "section": "data",
       "short": "People and groups holding an access profile.",
@@ -7921,6 +8347,7 @@
     },
     {
       "key": "granted-role-by-role",
+      "ref": "M-340",
       "name": "Still granted role by role",
       "section": "data",
       "short": "People and groups with a role given outside any profile.",
@@ -7943,6 +8370,7 @@
     },
     {
       "key": "subscriptions",
+      "ref": "M-341",
       "name": "Your subscriptions",
       "section": "data",
       "short": "Report subscriptions you have, of the most one person may have.",
@@ -7966,6 +8394,7 @@
     },
     {
       "key": "subscriptions-paused",
+      "ref": "M-342",
       "name": "Paused",
       "section": "data",
       "short": "Your subscriptions not sent until you resume them.",
@@ -7988,6 +8417,7 @@
     },
     {
       "key": "targets-set",
+      "ref": "M-343",
       "name": "Targets set",
       "section": "data",
       "short": "Targets set for the part of the organization you see.",
@@ -8010,6 +8440,7 @@
     },
     {
       "key": "targets-on-track",
+      "ref": "M-344",
       "name": "Met or on track",
       "section": "data",
       "short": "Targets met, or at or ahead of a straight line from the start to the goal.",
@@ -8035,6 +8466,7 @@
     },
     {
       "key": "targets-behind",
+      "ref": "M-345",
       "name": "Targets behind",
       "section": "data",
       "short": "Targets below where the straight line says they should be by now.",
@@ -8059,6 +8491,7 @@
     },
     {
       "key": "targets-missed",
+      "ref": "M-346",
       "name": "Targets missed",
       "section": "data",
       "short": "Targets whose date passed without reaching the goal.",
@@ -8083,6 +8516,7 @@
     },
     {
       "key": "stories-waiting",
+      "ref": "M-347",
       "name": "Waiting for review",
       "section": "data",
       "short": "Success stories entered and not yet reviewed, with the oldest's age.",
@@ -8105,6 +8539,7 @@
     },
     {
       "key": "stories-ticked",
+      "ref": "M-348",
       "name": "Ticked for the next report",
       "section": "data",
       "short": "Approved stories ticked to be quoted in the next weekly report.",
@@ -8127,6 +8562,7 @@
     },
     {
       "key": "stories-approved",
+      "ref": "M-349",
       "name": "Approved, not sent",
       "section": "data",
       "short": "Approved stories not yet quoted in a report.",
@@ -8149,6 +8585,7 @@
     },
     {
       "key": "stories-sent",
+      "ref": "M-350",
       "name": "Sent",
       "section": "data",
       "short": "Stories quoted in a weekly report.",
@@ -8171,6 +8608,7 @@
     },
     {
       "key": "tracker-rows-read",
+      "ref": "M-351",
       "name": "Rows read",
       "section": "data",
       "short": "Rows the nightly run read from the onboarding tracker, with any skipped.",
@@ -8193,6 +8631,7 @@
     },
     {
       "key": "tracker-matched",
+      "ref": "M-352",
       "name": "Matched to an agent",
       "section": "data",
       "short": "Tracker rows linked to an agent, by agent ID or by name.",
@@ -8216,6 +8655,7 @@
     },
     {
       "key": "tracker-no-agent-found",
+      "ref": "M-353",
       "name": "No agent found",
       "section": "data",
       "short": "Tracker rows matched to no agent, or to a name several agents share.",
@@ -8239,6 +8679,7 @@
     },
     {
       "key": "tracker-columns-not-found",
+      "ref": "M-354",
       "name": "Columns not found",
       "section": "data",
       "short": "Tracker columns mapped in Admin that the list does not have.",
@@ -8260,5 +8701,6 @@
       ],
       "status": "agreed"
     }
-  ]
+  ],
+  "retired": []
 }

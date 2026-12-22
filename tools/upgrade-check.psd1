@@ -38,7 +38,7 @@
     )
 
     # The guides Help is built from: docs\*.md and RUNBOOK.md.
-    Guides = 20
+    Guides = 21
 
     # In the built dashboard (CopilotInsights.dll): a text only this release's pages have.
     DashboardText = 'See how your people use Copilot'

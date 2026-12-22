@@ -16,23 +16,23 @@ table Interactions
 				in
 				    Filtered
 
-	/// One question or request to Copilot and its answer. It is the basic unit every usage figure counts.
+	/// T-001: One question or request to Copilot and its answer. It is the basic unit every usage figure counts.
 	measure Interactions = COUNTROWS ( Interactions )
 		formatString: #,0
 		lineageTag: 33112288-03c4-5529-beef-8ea7b3073f36
 
-	/// What a person types or says to Copilot in one turn. Each interaction holds one prompt and Copilot's answer.
+	/// T-002: What a person types or says to Copilot in one turn. Each interaction holds one prompt and Copilot's answer.
 	/// Here: the sum of the prompt count recorded on each interaction.
 	measure Prompts = SUM ( Interactions[PromptCount] )
 		formatString: #,0
 		lineageTag: 5c1a2571-21fd-537b-a17b-c2e028bfe512
 
-	/// A person with at least one Copilot interaction in the period, whether or not they hold a license.
+	/// T-008: A person with at least one Copilot interaction in the period, whether or not they hold a license.
 	measure 'Active users' = DISTINCTCOUNT ( Interactions[UserKey] )
 		formatString: #,0
 		lineageTag: 37013666-45f2-5390-be40-388d82fea6e8
 
-	/// Of the people holding a Copilot license at the period's end, the share who used Copilot with it during the period.
+	/// T-098: Of the people holding a Copilot license at the period's end, the share who used Copilot with it during the period.
 	/// This measure is the count Adoption % divides: people who used Copilot with a license in the period and still hold one at its end. Always part of Licensed people, so Adoption cannot pass 100% when licenses are removed mid-period (the dashboard's rule).
 	measure 'Active licensed people' =
 			VAR EndDate = [Period end]
@@ -43,25 +43,25 @@ table Interactions
 		formatString: #,0
 		lineageTag: 8796e483-fa2e-55d0-84a7-edd87daf8c31
 
-	/// Copilot use that needs a Copilot license: Copilot in Word, Excel, PowerPoint, Outlook or Teams, Copilot Chat at work, or work files read.
+	/// T-013: Copilot use that needs a Copilot license: Copilot in Word, Excel, PowerPoint, Outlook or Teams, Copilot Chat at work, or work files read.
 	/// Here: the interactions that were Premium use.
 	measure 'Premium interactions' = CALCULATE ( [Interactions], Interactions[PremiumUse] = TRUE () )
 		formatString: #,0
 		lineageTag: 21e2677b-9810-54dc-8f8c-f2d4ddc6730b
 
-	/// Copilot use that needs no Copilot license: Copilot Chat on the web, agents, and any use by someone without a license.
+	/// T-015: Copilot use that needs no Copilot license: Copilot Chat on the web, agents, and any use by someone without a license.
 	/// Here: the interactions that were Free use.
 	measure 'Free interactions' = [Interactions] - [Premium interactions]
 		formatString: #,0
 		lineageTag: 2a30f28d-297e-5b35-a249-f3bde50a0300
 
-	/// Copilot use that needs a Copilot license: Copilot in Word, Excel, PowerPoint, Outlook or Teams, Copilot Chat at work, or work files read.
+	/// T-013: Copilot use that needs a Copilot license: Copilot in Word, Excel, PowerPoint, Outlook or Teams, Copilot Chat at work, or work files read.
 	/// Here: the share of interactions that were Premium use.
 	measure 'Premium use share' = DIVIDE ( [Premium interactions], [Interactions] )
 		formatString: 0.0%
 		lineageTag: 3c8de5fc-a908-5b1b-b0f7-18c85dc568a2
 
-	/// A person who used at least one feature that needs a Copilot license in the period.
+	/// T-014: A person who used at least one feature that needs a Copilot license in the period.
 	measure 'Premium users' = CALCULATE ( [Active users], Interactions[PremiumUse] = TRUE () )
 		formatString: #,0
 		lineageTag: 09814507-7db8-5814-be3b-04e217ff6711
@@ -87,7 +87,7 @@ table Interactions
 		formatString: #,0
 		lineageTag: d778bcbb-33f1-5915-9d90-2ed4c1a6e06e
 
-	/// An interaction in which Copilot searched the public web to answer.
+	/// T-035: An interaction in which Copilot searched the public web to answer.
 	measure 'Web searches' = CALCULATE ( [Interactions], Interactions[UsedWebSearch] = TRUE () )
 		formatString: #,0
 		lineageTag: 75fb0aff-7f20-539e-9b04-b08a6b2ed7db

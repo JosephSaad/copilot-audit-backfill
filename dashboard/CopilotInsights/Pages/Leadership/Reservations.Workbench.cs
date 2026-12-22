@@ -91,7 +91,7 @@ public sealed partial class ReservationsModel
         var last = v.LastCertified;
         Kpis.Add(new("Month charge", last is null ? "Not certified yet" : M(last.Amount),
             last is null ? "no month certified by the FinOps lead yet" : $"{last.Month:MMMM yyyy}, certified: {last.Charged:#,0} seats charged",
-            Href: last is null ? null : links.Month(last.Month), Metric: "month-charge"));
+            Href: last is null ? null : links.Month(last.Month), Term: "seat-chargeback", Metric: "month-charge"));
 
         /* A count opens its people where that list counts the same people: the whole organization's. */
         var holders = Ctx.Root is null ? Open("/licensing/reservation-holders") : null;
