@@ -175,22 +175,138 @@ public class Release3919WeeklyReportTests
     /* ---- The email's words --------------------------------------------------------------------------------- */
 
     [Fact]
-    public void People_outside_their_group_are_held_back_under_the_minimum_group_size()
+    public void The_page_shows_the_emails_numbers_whatever_their_size()
     {
+        /* The email shows every count as it is, so the page does too: one person outside their group is "1 person". */
         var m = Meta(groups: new(2026, 11, 26), m365Outside: 1, chatOutside: 12);
-        var notes = WeeklyEmail.WeekNotes(m, Weeks(), 10);
-        Assert.Equal("Fewer than 10 people in M365 Copilot's Active Users were not found among the members of the Copilot license group, so are not in its Users Enabled.", notes[0]);
+        var notes = WeeklyEmail.WeekNotes(m, Weeks());
+        Assert.Equal("1 person in M365 Copilot's Active Users was not found among the members of the Copilot license group, so is not in its Users Enabled.", notes[0]);
         Assert.Equal("12 people in Copilot Chat's Active Users were not found among the members of the Copilot Chat group, so are not in its Users Enabled.", notes[1]);
-        Assert.DoesNotContain(notes, n => n.StartsWith("1 person", StringComparison.Ordinal));
-        /* At the minimum it is shown; and the Notes sheet, on the page and in the workbook, carries the same notes. */
-        Assert.StartsWith("10 people in Copilot Chat's", WeeklyEmail.WeekNotes(Meta(groups: new(2026, 11, 26), chatOutside: 10), Weeks(), 10).Single());
-        Assert.Contains(("This week", notes[0]), WeeklyEmail.Notes(m, Weeks(), 10));
+        Assert.Contains(("This week", notes[0]), WeeklyEmail.Notes(m, Weeks()));
+        var table = Table();
+        table[1].WeekChat = 4;
+        var html = WeeklyReportModel.EmailTable(new WeeklyFigures(Meta(), table, Weeks(2), 13, null));
+        Assert.Contains("<td class=\"num\">4</td>", html);
+        Assert.DoesNotContain("Fewer than", html);
+        /* Nothing on the page, in its charts or in its files holds a count back. */
         var page = Repo("dashboard", "CopilotInsights", "Pages", "Weekly", "WeeklyReport.cs");
-        Assert.Equal(3, Regex.Matches(page, @"WeeklyEmail\.Notes\([^)]*, min\)").Count);
-        Assert.DoesNotMatch(@"WeeklyEmail\.Notes\([^,)]*,[^,)]*\)", page);
-        /* Actions taken and Security Alerts count interactions and flags, not people: shown whatever their size. */
-        Assert.False(WeeklyEmail.CountsPeople(new WeeklyMetric { SortOrder = 3 }));
-        Assert.False(WeeklyEmail.CountsPeople(new WeeklyMetric { SortOrder = 4 }));
+        foreach (var gone in new[] { "MinGroupSize", "AtMin", "HeldBack", "heldNote" }) Assert.DoesNotContain(gone, page);
+        Assert.DoesNotContain("Fewer than", Repo("dashboard", "CopilotInsights", "Data", "WeeklyEmail.cs"));
+    }
+
+    /* ---- The page and the email, from the same result sets ----------------------------------------------------- */
+
+    /// <summary>
+    /// One emailed week (tests/WeeklyEmail.fixture.json): its three result sets, and what the email showed, read from the
+    /// email. Test-WeeklyReport.ps1 holds the script to the same Expected.
+    /// </summary>
+    static System.Text.Json.JsonElement Fixture() => System.Text.Json.JsonDocument.Parse(Repo("tests", "WeeklyEmail.fixture.json")).RootElement;
+
+    static WeeklyFigures FromFixture(System.Text.Json.JsonElement x, bool withWords)
+    {
+        var e = x.GetProperty("Expected");
+        var words = withWords
+            ? WeeklyEmail.WordsFrom(e.GetProperty("Line").GetString(), e.GetProperty("Notes").GetRawText(), e.GetProperty("Warnings").GetRawText(), "[]", "Sent")
+            : null;
+        return WeeklyEmail.FromSnapshot(x.GetProperty("WeekJson").GetRawText(), x.GetProperty("TableJson").GetRawText(), x.GetProperty("WeeksJson").GetRawText(),
+            x.GetProperty("Weeks").GetInt32(), new DateTime(2026, 12, 7, 13, 0, 0), words);
+    }
+
+    static string Plain(string html) => System.Net.WebUtility.HtmlDecode(Regex.Replace(
+        Regex.Replace(html, "<button[^>]*>.*?</button>|<span class=\"print-only print-note\">.*?</span>", ""), "<[^>]+>", "")).Trim();
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_page_shows_what_the_email_showed_from_the_same_result_sets(bool kept)
+    {
+        /* Worked out (the words written from the figures) or kept (the words as the email said them): the same either way. */
+        var x = Fixture();
+        var e = x.GetProperty("Expected");
+        var f = FromFixture(x, kept);
+        Assert.Equal(WeeklyEmail.Title, e.GetProperty("Title").GetString());
+        Assert.Equal(e.GetProperty("WeekOf").GetString(), "Week of " + f.Meta.WeekLabel);
+        Assert.Equal(e.GetProperty("Warnings").EnumerateArray().Select(w => w.GetString()!), WeeklyEmail.WarningsOf(f));
+        Assert.Equal(e.GetProperty("Line").GetString(), WeeklyEmail.LineOf(f));
+        Assert.Equal(e.GetProperty("Notes").EnumerateArray().Select(n => (n.GetProperty("Label").GetString()!, n.GetProperty("Text").GetString()!)), WeeklyEmail.NotesOf(f));
+        /* The table, cell by cell: an empty corner, the week, the two columns, the four figures as the email writes them. */
+        var html = WeeklyReportModel.EmailTable(f);
+        var rows = Regex.Matches(html, "<tr>(.*?)</tr>").Select(r => Regex.Matches(r.Groups[1].Value, "<t[hd][^>]*>(.*?)</t[hd]>").Select(c => Plain(c.Groups[1].Value)).ToList()).ToList();
+        var want = e.GetProperty("Table").EnumerateArray().Select(r => r.EnumerateArray().Select(c => c.GetString()!).ToList()).ToList();
+        Assert.Equal(want.Count, rows.Count);
+        for (var i = 0; i < want.Count; i++) Assert.Equal(want[i], rows[i]);
+        /* The workbook: the Summary line and the Weekly sheet's rows, value by value. */
+        using var zip = new ZipArchive(new MemoryStream(WeeklyReportModel.Workbook(f, DateTime.UtcNow)), ZipArchiveMode.Read);
+        Assert.Equal(e.GetProperty("SummaryB12").GetString(), Cell(Part(zip, "xl/worksheets/sheet1.xml"), "B12"));
+        var weekly = Part(zip, "xl/worksheets/sheet2.xml");
+        var r0 = 2;
+        foreach (var row in e.GetProperty("Weekly").EnumerateArray())
+        {
+            var c = 1;
+            foreach (var v in row.EnumerateArray())
+            {
+                var got = Cell(weekly, Xlsx.Ref(r0, c));
+                var expected = v.ValueKind switch
+                {
+                    System.Text.Json.JsonValueKind.Null => null,
+                    System.Text.Json.JsonValueKind.Number => v.GetInt64().ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    _ when c is 2 or 3 => DateTime.ParseExact(v.GetString()!, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture).ToOADate().ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+                    _ => v.GetString(),
+                };
+                Assert.True(expected == got, $"Weekly {Xlsx.Ref(r0, c)}: {expected} / {got}");
+                c++;
+            }
+            r0++;
+        }
+        /* The charts: each axis's top and step as the email works them out, every week labeled, the legend in the email's order, the last week's value bold. */
+        foreach (var (key, title, prefix, names) in new[] { ("Chat", WeeklyEmail.ChatChartTitle, "Chat", ("Chat Users Enabled", "Chat Users Active", "Chat Actions Taken")),
+                                                            ("M365", WeeklyEmail.M365ChartTitle, "M365", ("M365 Copilot Users Enabled", "M365 Copilot Users Active", "M365 Copilot Actions Taken")) })
+        {
+            var c = e.GetProperty("Charts").GetProperty(key);
+            double? D(long? v) => v is { } n ? n : null;
+            Func<WeeklyPoint, long?> en = prefix == "Chat" ? w => w.ChatEnabled : w => w.M365Enabled, ac = prefix == "Chat" ? w => w.ChatActive : w => w.M365Active, at = prefix == "Chat" ? w => w.ChatActions : w => w.M365Actions;
+            var svg = Chart.EmailCombo(f.Weeks.Select(w => w.WeekLabel).ToList(), new(names.Item1, f.Weeks.Select(w => D(en(w))).ToList(), 1), new(names.Item2, f.Weeks.Select(w => D(ac(w))).ToList(), 2),
+                new(names.Item3, f.Weeks.Select(w => D(at(w))).ToList(), 3), title, WeeklyEmail.UsersAxis, WeeklyEmail.ActionsAxis, WeeklyEmail.WeekAxis).Value!;
+            Assert.Equal(c.GetProperty("Title").GetString(), title);
+            static List<string> Ticks(string svg, string cls) => Regex.Matches(svg, $"<text class=\"tick {cls}\"[^>]*>([^<]*)</text>").Select(m => System.Net.WebUtility.HtmlDecode(m.Groups[1].Value)).ToList();
+            static string N0(double v) => v.ToString("#,##0", System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Equal(Enumerable.Range(0, 6).Select(k => N0(c.GetProperty("Step").GetDouble() * k)), Ticks(svg, "yl"));
+            Assert.Equal(Enumerable.Range(0, 6).Select(k => N0(c.GetProperty("Step2").GetDouble() * k)), Ticks(svg, "yr"));
+            Assert.Equal(c.GetProperty("X").EnumerateArray().Select(v => v.GetString()!), Ticks(svg, "xl"));
+            var legend = Regex.Matches(svg, "<span><i class=\"sw\"[^>]*></i>([^<]*)</span>").Select(m => m.Groups[1].Value);
+            Assert.Equal(c.GetProperty("Legend").EnumerateArray().Select(v => v.GetString()!), legend);
+            var last = c.GetProperty("Last").EnumerateArray().ToList();
+            for (var s = 0; s < 3; s++)
+            {
+                var label = Regex.Match(svg, $"<text class=\"plabel last\" data-s=\"{s}\"[^>]*?(?: font-weight=\"(\\d+)\")? font-size=\"([\\d.]+)\">([^<]*)</text>");
+                if (last[s].ValueKind == System.Text.Json.JsonValueKind.Null) { Assert.False(label.Success); continue; }
+                Assert.Equal(N0(last[s][0].GetDouble()), label.Groups[3].Value);
+                Assert.Equal(last[s][1].GetBoolean(), label.Groups[1].Value == "700");
+                Assert.Equal(last[s][2].GetDouble(), double.Parse(label.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture));
+            }
+            var (top, step, top2, step2) = WeeklyEmail.Scale(f.Weeks.Select(w => D(en(w))), f.Weeks.Select(w => D(ac(w))), f.Weeks.Select(w => D(at(w))));
+            Assert.Equal((c.GetProperty("Top").GetDouble(), c.GetProperty("Step").GetDouble(), c.GetProperty("Top2").GetDouble(), c.GetProperty("Step2").GetDouble()), (top, step, top2, step2));
+        }
+    }
+
+    [Fact]
+    public void The_axis_tops_are_the_emails()
+    {
+        /* Get-NiceMax: 1, 2, 2.5, 5 or 10 times a power of ten at or above the value; 10 for none. */
+        Assert.Equal(10, WeeklyEmail.NiceMax(0));
+        Assert.Equal(1000, WeeklyEmail.NiceMax(1000));
+        Assert.Equal(2500, WeeklyEmail.NiceMax(2001));
+        Assert.Equal(5000, WeeklyEmail.NiceMax(2501));
+        Assert.Equal(10000, WeeklyEmail.NiceMax(5001));
+        Assert.Equal(0.5, WeeklyEmail.NiceMax(0.42));
+        Assert.Equal((2500, 500, 50000, 10000), WeeklyEmail.Scale([2000, null], [1500], [30000]));
+        var chart = Body(Script(), "New-WeeklyChartPng");
+        Assert.Contains("$yMax = Get-NiceMax ([math]::Max($enabledMax, $activeMax) * 1.12)", chart);
+        Assert.Contains("$y2Max = Get-NiceMax ($actionsMax * 1.55)", chart);
+        Assert.Contains("foreach ($m in 1, 2, 2.5, 5, 10) { if ($m * $p -ge $Value) { return $m * $p } }", Body(Script(), "Get-NiceMax"));
+        /* The email's colors, the same as the page's chart. */
+        foreach (var c in new[] { Chart.EmailNavy, Chart.EmailOrange, Chart.EmailAreaFill, Chart.EmailAreaEdge }) Assert.Contains($"'{c}'", Script());
+        Assert.Contains("$sArea.Color = & $col $script:Palette.AreaFill 190", chart);
     }
 
 
@@ -254,11 +370,11 @@ public class Release3919WeeklyReportTests
     [Fact]
     public void The_notes_are_the_workbooks_notes_word_for_word()
     {
-        var notes = WeeklyEmail.Notes(Meta(groups: new(2026, 11, 26), m365Outside: 1, chatOutside: 12), Weeks(3, estimated: true), 0);
+        var notes = WeeklyEmail.Notes(Meta(groups: new(2026, 11, 26), m365Outside: 1, chatOutside: 12), Weeks(3, estimated: true));
         Assert.Equal(["Week", "M365 Copilot", "Copilot Chat", "Who is counted", "Users Enabled", "Active Users", "Actions taken", "Security Alerts", "Data through", "Source", "This week", "This week", "This week"],
             notes.Select(n => n.Label));
         var script = Script();
-        var book = Body(script, "New-ReportWorkbook");
+        var book = Body(script, "Get-ReportNoteRow") + Body(script, "New-ReportWorkbook");
         /* The fixed sentences, as the script writes them. */
         foreach (var (label, text) in notes.Take(10))
         {
@@ -277,8 +393,8 @@ public class Release3919WeeklyReportTests
         Assert.Contains("'Users Enabled was not counted this week: the nightly AD load counts the two groups named on the dashboard (Admin > Directory quality) or in copilot-audit.settings.psd1, from the night they are set.'", note);
         Assert.Contains("not found among the members of $($o[1]), so", note);
         /* The week's ungrouped note, and none estimated where the week's M365 Copilot figure is the license holders. */
-        Assert.Contains("Users Enabled was not counted this week: the nightly AD load", WeeklyEmail.WeekNotes(Meta(groups: null), Weeks(), 0).Single());
-        Assert.Empty(WeeklyEmail.WeekNotes(Meta(estimated: true, groups: null, m365Outside: 5), Weeks(), 0));
+        Assert.Contains("Users Enabled was not counted this week: the nightly AD load", WeeklyEmail.WeekNotes(Meta(groups: null), Weeks()).Single());
+        Assert.Empty(WeeklyEmail.WeekNotes(Meta(estimated: true, groups: null, m365Outside: 5), Weeks()));
         /* The Weekly sheet's headers and the charts' names, as the workbook and the email have them. */
         foreach (var h in WeeklyEmail.WeeklyHeaders) Assert.Contains($"'{h}'", book);
         foreach (var t in new[] { WeeklyEmail.ChatChartTitle, WeeklyEmail.M365ChartTitle, "Chat Users Enabled", "Chat Users Active", "Chat Actions Taken", "M365 Copilot Users Enabled", "M365 Copilot Users Active", "M365 Copilot Actions Taken" })
@@ -291,17 +407,22 @@ public class Release3919WeeklyReportTests
     }
 
     [Fact]
-    public void The_week_first_shown_is_the_one_the_script_would_send()
+    public void The_week_first_shown_is_the_one_the_last_email_covered()
     {
         /* Yesterday back to a Friday, in the reporting time zone. */
         Assert.Equal(new DateTime(2026, 12, 18), WeeklyEmail.ScriptWeek(new DateTime(2026, 12, 21)));   // a Monday
         Assert.Equal(new DateTime(2026, 12, 11), WeeklyEmail.ScriptWeek(new DateTime(2026, 12, 18)));   // a Friday: the week before
         Assert.Equal(new DateTime(2026, 12, 18), WeeklyEmail.ScriptWeek(new DateTime(2026, 12, 19)));   // a Saturday: the week just ended
         Assert.Contains("$week = $nowLocal.Date.AddDays(-1)\n        while ($week.DayOfWeek -ne [DayOfWeek]::Friday) { $week = $week.AddDays(-1) }", Script());
-        /* Every Friday with data up to it, newest first, and every week sent; none after the week it would send. */
+        /* Every Friday from the first day of data to the week the email would send today, even past the data, newest
+           first, and every week sent; none after the week it would send. */
         var weeks = WeeklyReportModel.Offered(new DateTime(2026, 11, 3), new DateTime(2026, 12, 3), new DateTime(2026, 12, 18), [new DateTime(2026, 10, 23), new DateTime(2026, 12, 25), new DateTime(2026, 11, 26)]);
-        Assert.Equal([new DateTime(2026, 12, 4), new DateTime(2026, 11, 27), new DateTime(2026, 11, 20), new DateTime(2026, 11, 13), new DateTime(2026, 11, 6), new DateTime(2026, 10, 23)], weeks);
+        Assert.Equal([new DateTime(2026, 12, 18), new DateTime(2026, 12, 11), new DateTime(2026, 12, 4), new DateTime(2026, 11, 27), new DateTime(2026, 11, 20), new DateTime(2026, 11, 13), new DateTime(2026, 11, 6), new DateTime(2026, 10, 23)], weeks);
         Assert.Empty(WeeklyReportModel.Offered(null, null, new DateTime(2026, 12, 18), []));
+        /* First shown: the week the last email covered; before any, the week the email would send today. */
+        Assert.Equal(new DateTime(2026, 11, 20), WeeklyReportModel.DefaultWeek(weeks, [(new DateTime(2026, 11, 13), "Sent"), (new DateTime(2026, 11, 20), "Sent"), (new DateTime(2026, 11, 27), "Failed")], new DateTime(2026, 12, 18)));
+        Assert.Equal(new DateTime(2026, 12, 18), WeeklyReportModel.DefaultWeek(weeks, [(new DateTime(2026, 11, 27), "Failed")], new DateTime(2026, 12, 18)));
+        Assert.Equal(new DateTime(2026, 12, 18), WeeklyReportModel.DefaultWeek(weeks, [], new DateTime(2026, 12, 18)));
         Assert.Equal("11/21 \u2013 11/27/2026", WeeklyReportModel.Label(new DateTime(2026, 11, 27)));
     }
 
@@ -310,11 +431,25 @@ public class Release3919WeeklyReportTests
     [Fact]
     public void A_week_kept_when_it_was_emailed_is_shown_from_its_copy_and_any_other_is_worked_out_and_says_so()
     {
-        Assert.Equal("Worked out again from today's data: this week was emailed before the report stored its figures.", WeeklyEmail.WorkedOutSent);
-        Assert.Equal(WeeklyEmail.WorkedOutSent, WeeklyReportModel.SourceNote(false, "Sent", null));
-        Assert.Equal("Worked out again from today's data: this week was not emailed.", WeeklyReportModel.SourceNote(false, null, null));
-        Assert.Equal(WeeklyEmail.WorkedOutNotSent, WeeklyReportModel.SourceNote(false, "Failed", null));
-        Assert.StartsWith("As emailed on 2026-11-24 08:02 Eastern Time:", WeeklyReportModel.SourceNote(true, "Sent", "on 2026-11-24 08:02 Eastern Time"));
+        /* One short line, with its information beside it; a week emailed without a copy says it may differ from that email. */
+        Assert.Equal("Worked out from today's data, so it may differ from the email sent for this week.", WeeklyEmail.WorkedOutSent);
+        Assert.Equal((WeeklyEmail.WorkedOutSent, WeeklyEmail.WorkedOutSentTip), WeeklyReportModel.SourceNote(false, "Sent", null));
+        Assert.Contains("Send-CopilotWeeklyReport.ps1 -ImportKept", WeeklyEmail.WorkedOutSentTip);
+        Assert.Equal("Worked out from today's data: this week was not emailed.", WeeklyReportModel.SourceNote(false, null, null).Text);
+        Assert.Equal(WeeklyEmail.WorkedOutNotSent, WeeklyReportModel.SourceNote(false, "Failed", null).Text);
+        Assert.Equal(("As emailed on 2026-11-24 08:02 Eastern Time.", WeeklyEmail.KeptTip), WeeklyReportModel.SourceNote(true, "Sent", "on 2026-11-24 08:02 Eastern Time"));
+        Assert.Equal(WeeklyEmail.KeptFromWorkbookTip, WeeklyReportModel.SourceNote(true, "Sent", null, "Workbook").Tip);
+        var source = Repo("dashboard", "CopilotInsights", "Pages", "Weekly", "WeeklyReport.cs");
+        Assert.Contains("weekly-source\\\" role=\\\"status\\\">{Beside(l.Source.Text, l.Source.Tip)}</p>", source);
+        /* The words kept with a copy are read back as the script writes them, and none means the copy has none. */
+        var words = WeeklyEmail.WordsFrom("The line.", "[{\"Label\":\"Week\",\"Text\":\"A week.\"}]", "[\"A notice.\"]",
+            "[{\"Quote\":\"It helps.\",\"Who\":\"A colleague\",\"Detail\":\"Word\"}]", "Sent")!;
+        Assert.Equal("The line.", words.Line);
+        Assert.Equal([("Week", "A week.")], words.Notes!);
+        Assert.Equal(["A notice."], words.Warnings!);
+        Assert.Equal(new WeeklyStory("It helps.", "A colleague", "Word"), words.Stories!.Single());
+        Assert.Null(WeeklyEmail.WordsFrom(null, null, null, null, null));
+        Assert.Null(WeeklyEmail.WordsFrom("x", null, null, null, "Workbook")!.Stories);
         /* The copy is read back whole, as the script writes it (ConvertTo-ReportJson): never mixed with today's figures. */
         var f = WeeklyEmail.FromSnapshot(
             "[{\"WeekStart\":\"2026-11-21\",\"WeekEnding\":\"2026-11-27\",\"WeekLabel\":\"11/21 - 11/27/2026\",\"DataThrough\":\"2026-12-03\",\"DataComplete\":true,\"GroupsCounted\":null,\"GroupCount\":\"Enabled\",\"M365Group\":null,\"M365Estimated\":true,\"GroupsFirstCounted\":null,\"ChatGroup\":null,\"ReportingTimeZone\":\"Eastern Standard Time\",\"M365OutsideGroup\":null,\"ChatOutsideGroup\":null}]",
@@ -347,19 +482,6 @@ public class Release3919WeeklyReportTests
         Assert.DoesNotContain("override async Task<IActionResult> OnGetCsvAsync", page);
     }
 
-    [Fact]
-    public void Fewer_people_than_the_minimum_group_size_are_not_shown()
-    {
-        Assert.Null(WeeklyEmail.AtMin(4, 10));
-        Assert.Equal(0, WeeklyEmail.AtMin(0, 10));
-        Assert.Equal(10, WeeklyEmail.AtMin(10, 10));
-        Assert.Null(WeeklyEmail.AtMin(null, 10));
-        Assert.True(WeeklyEmail.HeldBack(9, 10));
-        Assert.False(WeeklyEmail.HeldBack(0, 10));
-        Assert.True(WeeklyEmail.CountsPeople(Table()[0]) && WeeklyEmail.CountsPeople(Table()[1]));
-        Assert.False(WeeklyEmail.CountsPeople(Table()[2]) || WeeklyEmail.CountsPeople(Table()[3]));
-    }
-
     /* ---- The script keeps what it sent ------------------------------------------------------------------- */
 
     [Fact]
@@ -378,7 +500,7 @@ public class Release3919WeeklyReportTests
         /* A copy that cannot be kept is a warning, after the week is already marked sent: it never sends again. */
         Assert.Contains("catch { Write-ReportLog \"The figures sent were not kept for the dashboard, which works the week out again from the data instead: $($_.Exception.Message)\" 'WARN' }", s);
         var store = Body(s, "Save-ReportSnapshot");
-        Assert.Contains("MERGE audit.WeeklyReportSnapshot AS t", store);
+        Assert.Contains("MERGE audit.WeeklyReportSnapshot WITH (HOLDLOCK) AS t", store);
         Assert.Contains("OBJECT_ID(N'audit.WeeklyReportSnapshot', N'U') IS NULL", store);
         /* Windows PowerShell 5.1, plain ASCII. */
         Assert.StartsWith("#Requires -Version 5.1", s);
@@ -416,6 +538,9 @@ public class Release3919WeeklyReportTests
                                   "WeekJson     NVARCHAR(MAX)  NOT NULL", "TableJson    NVARCHAR(MAX)  NOT NULL", "WeeksJson    NVARCHAR(MAX)  NOT NULL", "StoredUtc    DATETIME2(0)   NOT NULL" })
             Assert.Contains(c, sql);
         Assert.DoesNotContain("DROP TABLE", sql);
+        /* The email's words, added to a table from before them, each nullable. */
+        foreach (var c in new[] { "LineText", "NotesJson", "WarningsJson", "StoriesJson", "Source" })
+            Assert.Contains($"IF COL_LENGTH(N'audit.WeeklyReportSnapshot', N'{c}') IS NULL\n    ALTER TABLE audit.WeeklyReportSnapshot ADD {c} ", sql);
         var grants = Repo("sql", "Create-CopilotOperationsSchema.sql");
         Assert.Contains("(N'WeeklyReportSnapshot')", grants);
         Assert.Contains("GRANT EXECUTE ON bi.usp_WeeklyCopilotReport TO CopilotInsightsApp;", grants);
@@ -446,7 +571,7 @@ public class Release3919WeeklyReportTests
     public void The_download_is_a_valid_workbook_with_the_email_workbooks_three_sheets()
     {
         var f = new WeeklyFigures(Meta(m365Outside: 3), Table(), Weeks(13), 13, null);
-        var bytes = WeeklyReportModel.Workbook(f, 10, new DateTime(2026, 12, 21, 9, 0, 0, DateTimeKind.Utc));
+        var bytes = WeeklyReportModel.Workbook(f, new DateTime(2026, 12, 21, 9, 0, 0, DateTimeKind.Utc));
         using var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
         /* Every part is well-formed XML, and every part the package names is there with its content type. */
         foreach (var e in zip.Entries) { using var s = e.Open(); XDocument.Load(s); }
@@ -490,7 +615,7 @@ public class Release3919WeeklyReportTests
         /* Notes: how the figures are counted, then this week's notes. */
         var notes = parts[2];
         Assert.Equal("How the figures are counted", Cell(notes, "A1"));
-        var expected = WeeklyEmail.Notes(f.Meta, f.Weeks, 10);
+        var expected = WeeklyEmail.Notes(f.Meta, f.Weeks);
         for (var i = 0; i < expected.Count; i++)
         {
             Assert.Equal(expected[i].Label, Cell(notes, $"A{i + 3}"));
@@ -515,19 +640,21 @@ public class Release3919WeeklyReportTests
     }
 
     [Fact]
-    public void The_download_holds_back_small_counts_of_people_and_says_so()
+    public void The_download_has_the_email_workbooks_values_and_words()
     {
         var table = Table();
         table[1].WeekChat = 4;
         var f = new WeeklyFigures(Meta(), table, Weeks(2), 13, null);
-        using var zip = new ZipArchive(new MemoryStream(WeeklyReportModel.Workbook(f, 10, DateTime.UtcNow)), ZipArchiveMode.Read);
+        using var zip = new ZipArchive(new MemoryStream(WeeklyReportModel.Workbook(f, DateTime.UtcNow)), ZipArchiveMode.Read);
         var summary = Part(zip, "xl/worksheets/sheet1.xml");
-        Assert.Null(Cell(summary, "D8"));
-        Assert.EndsWith(" A count of fewer than 10 people, the minimum group size, is left empty.", Cell(summary, "B12"));
-        /* Actions taken and alerts are not people: they are shown whatever their size. */
-        table[3].WeekChat = 1;
-        using var zip2 = new ZipArchive(new MemoryStream(WeeklyReportModel.Workbook(f, 10, DateTime.UtcNow)), ZipArchiveMode.Read);
-        Assert.Equal("1", Cell(Part(zip2, "xl/worksheets/sheet1.xml"), "D10"));
+        Assert.Equal("4", Cell(summary, "D8"));
+        Assert.Equal(WeeklyEmail.Line(f.Meta, f.Table) + " The Notes sheet says how each figure is counted.", Cell(summary, "B12"));
+        /* A kept copy's words are the ones written, not written again. */
+        var kept = f with { StoredUtc = DateTime.UtcNow, Words = new("The line as sent.", [("Week", "As sent.")], [], [], "Sent") };
+        using var zip2 = new ZipArchive(new MemoryStream(WeeklyReportModel.Workbook(kept, DateTime.UtcNow)), ZipArchiveMode.Read);
+        Assert.Equal("The line as sent. The Notes sheet says how each figure is counted.", Cell(Part(zip2, "xl/worksheets/sheet1.xml"), "B12"));
+        Assert.Equal(("Week", "As sent."), (Cell(Part(zip2, "xl/worksheets/sheet3.xml"), "A3"), Cell(Part(zip2, "xl/worksheets/sheet3.xml"), "B3")));
+        Assert.Null(Cell(Part(zip2, "xl/worksheets/sheet3.xml"), "A4"));
     }
 
     /* ---- The charts ---------------------------------------------------------------------------------------- */
@@ -535,21 +662,24 @@ public class Release3919WeeklyReportTests
     [Fact]
     public void The_charts_have_users_on_the_left_and_actions_taken_on_the_right()
     {
-        var html = Chart.Combo(["11/7", "11/14", "11/21"],
-            [new("Chat Users Enabled", [null, 820, 830], 1), new("Chat Users Active", [190, null, 199], 2)],
+        var html = Chart.EmailCombo(["11/7", "11/14", "11/21"], new("Chat Users Enabled", [null, 820, 830], 1), new("Chat Users Active", [190, null, 199], 2),
             new("Chat Actions Taken", [1500, 1597, 1623], 3), WeeklyEmail.ChatChartTitle, WeeklyEmail.UsersAxis, WeeklyEmail.ActionsAxis, WeeklyEmail.WeekAxis).Value!;
-        Assert.Contains("<svg class=\"chart\"", html);
+        Assert.Contains("<svg class=\"chart email-chart\"", html);
         Assert.Contains(">Users</text>", html);
         Assert.Contains(">Actions taken</text>", html);
         Assert.Contains(">Week of (Saturday)</text>", html);
         Assert.Contains("aria-label=\"Copilot Chat Enabled vs. Active vs. Actions Taken\"", html);
         foreach (var n in new[] { "Chat Users Enabled", "Chat Users Active", "Chat Actions Taken" }) Assert.Contains(n, html);
         /* A week without a value breaks its line rather than drawing across it. */
-        var active = Regex.Match(html, "<path class=\"line\" d=\"([^\"]+)\" style=\"stroke:var\\(--s2\\)").Groups[1].Value;
+        var active = Regex.Match(html, "<path class=\"line\" data-s=\"2\" d=\"([^\"]+)\" style=\"stroke:#E8743B").Groups[1].Value;
         Assert.Equal(2, Regex.Matches(active, "M").Count);
         Assert.DoesNotContain("L", active);
-        Assert.Contains("data-tip=\"11/14: Chat Users Enabled 820; Chat Users Active \u2014; Chat Actions Taken 1,597\"", html);
-        Assert.Contains("No data for these weeks.", Chart.Combo([], [], new("x", [], 3), "a", "b", "c", "d").Value);
+        Assert.Contains("data-tip=\"11/14: Chat Actions Taken 1,597; Chat Users Enabled 820; Chat Users Active \u2013\"", html);
+        /* No label where there is no value; the last week's labels bold and larger. */
+        Assert.Equal(7, Regex.Matches(html, "class=\"plabel").Count);
+        Assert.Contains("data-s=\"0\" x=", html);
+        Assert.Matches("<text class=\"plabel last\" data-s=\"0\"[^>]* font-weight=\"700\" font-size=\"12\">1,623</text>", html);
+        Assert.Contains("No data for these weeks.", Chart.EmailCombo([], new("a", [], 1), new("b", [], 2), new("x", [], 3), "a", "b", "c", "d").Value);
     }
 
     /* ---- The guides ------------------------------------------------------------------------------------------ */
@@ -560,7 +690,9 @@ public class Release3919WeeklyReportTests
         var dash = Repo("docs", "DASHBOARD.md");
         Assert.Contains("| Weekly report | Weekly report |", dash);
         Assert.Contains("### The Weekly report (3.9.19)", dash);
-        Assert.Contains("*Worked out again from today's data: this week was emailed before the report stored its figures.*", dash);
+        Assert.Contains("*Worked out from today's data, so it may differ from the email sent for this week.*", dash);
+        Assert.Contains("-ImportKept", Repo("docs", "WEEKLY-REPORT.md"));
+        Assert.Contains("-ImportKept", Repo("CHANGELOG.md"));
         Assert.Contains("it has **no charts**", dash);
         Assert.Contains("| Weekly report (3.9.19) | The Weekly report section and nothing else", dash);
         var ops = Repo("docs", "OPERATIONS.md");

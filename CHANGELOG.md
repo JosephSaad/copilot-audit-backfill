@@ -15,7 +15,11 @@ the people who hold its seats; and every list of people says since when each per
 `Install-CopilotAudit.ps1 -Dashboard` (the Copilot database: `dash.OrgDelegation`, `audit.WeeklyReportSnapshot`, the
 *Weekly report* role, the grants). Then run `070-seats.sql` on the Workbench database in SSMS, or
 `Deploy-Database.ps1` again (the seat spans). Copy `tools\Send-CopilotWeeklyReport.ps1` to the job server, so the
-weekly email keeps what it sends. Build and deploy the dashboard to every web server (docs\BUILD-FROM-SOURCE.md), or
+weekly email keeps what it sends, and run it there once with `-ImportKept`
+(`powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Send-CopilotWeeklyReport.ps1 -ImportKept`): it sends
+nothing, and keeps each week already emailed from the workbook its send left in `reports\<week>\`, so the Weekly report
+shows those weeks as they were emailed. It prints one line a week (`2026-12-04: kept as emailed, from ...`) and a
+total (`Kept 3 emailed weeks from their workbooks; 0 not.`); run again, it keeps nothing twice. Build and deploy the dashboard to every web server (docs\BUILD-FROM-SOURCE.md), or
 apply the change bundle with Split-ChangeBundle.ps1 and build; the Governance worker takes the seat spans from its
 next build. Then run `tools\Test-CopilotUpgrade.ps1`, and open Admin > Health > Web servers to see every web server on
 3.9.19. The site's start-up file and its project file are not in this release.
@@ -48,14 +52,17 @@ next build. Then run `tools\Test-CopilotUpgrade.ps1`, and open Admin > Health > 
 - **The pages say whose organization they show.** A shared view reads *Viewing <leader>'s organization*, with the three
   pages and a way back to your own; someone with several views chooses among them on the start page and on the pages.
 - **The weekly report on a page: the Weekly report section, and a role of the same name.** The page shows the weekly
-  email's table, the line under it, its two charts and its notes, in the email's words, for any week you choose (the
-  last complete week first). *Previous weeks* lists each week, whether it was emailed (Sent, Failed or Not sent) and
+  email's table, the line under it, its two charts and its notes, exactly as the email shows them, for any week you
+  choose (the week of the last email first). *Previous weeks* lists each week, whether it was emailed (Sent, Failed or Not sent) and
   when. Downloads: the week as an Excel workbook with the email's Summary, Weekly and Notes sheets (no charts), and
   CSVs. The role opens this section only; full administrators see it too. Grant it in Admin > Access or Access
   profiles, or with `Invoke-CopilotMaintenance.ps1 -Task GrantRole -Role WeeklyReport`.
-- **A past week shows exactly what was emailed.** The weekly email now keeps the figures it sent, in
-  `audit.WeeklyReportSnapshot`, after a real send only (never `-Preview` or `-To`). A week emailed before this release
-  is worked out again from today's data, and says so.
+- **A past week shows exactly what was emailed.** The weekly email now keeps what it sent, in
+  `audit.WeeklyReportSnapshot`, after a real send only (never `-Preview` or `-To`): the figures and its words (the line,
+  the notice, the notes, the stories quoted). `Send-CopilotWeeklyReport.ps1 -ImportKept` keeps the weeks emailed
+  before this release from the workbooks their sends left. A week with no copy is worked out from today's data, and
+  says in one line that it may differ from the email. The page draws the email's charts as the email does (its axes,
+  colors, legend order and a value on every point) and shows every count as the email does.
 - **Seat holder details: a line of business's seat admins open its people.** A new page, from a holder's name on the
   seat pages, shows one holder's directory and license record, days active, use over time and each interaction with
   its app, agent and web search, with a CSV, and none of Person record's compliance details. A line's business owner,

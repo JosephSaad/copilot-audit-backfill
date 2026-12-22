@@ -1,0 +1,613 @@
+{
+  "About": "One weekly email: the three result sets of bi.usp_WeeklyCopilotReport it was made from, and what the email showed, read from the email itself. Test-WeeklyReport.ps1 renders the email from the result sets with the script, and Release3919WeeklyReportTests renders the Weekly report page from them; both must show Expected. WeeklyEmail.fixture.xlsx is the workbook the email carried, saved by Excel.",
+  "Weeks": 13,
+  "GroupCount": "All",
+  "WeekJson": [
+    {
+      "WeekStart": "2026-11-28",
+      "WeekEnding": "2026-12-04",
+      "WeekLabel": "11/28 \u2013 12/4/2026",
+      "DataThrough": "2026-12-03",
+      "DataComplete": false,
+      "GroupsCounted": "2026-12-03",
+      "GroupCount": "All",
+      "M365Group": "Contoso-Copilot-Licensed",
+      "M365Estimated": false,
+      "GroupsFirstCounted": "2026-10-17",
+      "ChatGroup": "Contoso-Copilot-Chat",
+      "ReportingTimeZone": "Eastern Standard Time",
+      "M365OutsideGroup": 1292,
+      "ChatOutsideGroup": 167
+    }
+  ],
+  "TableJson": [
+    {
+      "SortOrder": 1,
+      "Metric": "Number of Users Enabled",
+      "WeekM365": 2747,
+      "WeekChat": 520
+    },
+    {
+      "SortOrder": 2,
+      "Metric": "Active Users",
+      "WeekM365": 1814,
+      "WeekChat": 171
+    },
+    {
+      "SortOrder": 3,
+      "Metric": "Number of actions taken",
+      "WeekM365": 22412,
+      "WeekChat": 1257
+    },
+    {
+      "SortOrder": 4,
+      "Metric": "Security Alerts",
+      "WeekM365": 48,
+      "WeekChat": 0
+    }
+  ],
+  "WeeksJson": [
+    {
+      "WeekStart": "2026-09-05",
+      "WeekEnding": "2026-09-11",
+      "WeekLabel": "9/5",
+      "WeekRange": "9/5\u20139/11",
+      "M365Enabled": 2096,
+      "M365Active": 1340,
+      "M365Actions": 20415,
+      "M365Signals": 39,
+      "ChatEnabled": null,
+      "ChatActive": 186,
+      "ChatActions": 1241,
+      "ChatSignals": 0,
+      "M365Estimated": true
+    },
+    {
+      "WeekStart": "2026-09-12",
+      "WeekEnding": "2026-09-18",
+      "WeekLabel": "9/12",
+      "WeekRange": "9/12\u20139/18",
+      "M365Enabled": 2244,
+      "M365Active": 1453,
+      "M365Actions": 22052,
+      "M365Signals": 48,
+      "ChatEnabled": null,
+      "ChatActive": 202,
+      "ChatActions": 1453,
+      "ChatSignals": 2,
+      "M365Estimated": true
+    },
+    {
+      "WeekStart": "2026-09-19",
+      "WeekEnding": "2026-09-25",
+      "WeekLabel": "9/19",
+      "WeekRange": "9/19\u20139/25",
+      "M365Enabled": 2354,
+      "M365Active": 1574,
+      "M365Actions": 22872,
+      "M365Signals": 43,
+      "ChatEnabled": null,
+      "ChatActive": 212,
+      "ChatActions": 1500,
+      "ChatSignals": 0,
+      "M365Estimated": true
+    },
+    {
+      "WeekStart": "2026-09-26",
+      "WeekEnding": "2026-10-02",
+      "WeekLabel": "9/26",
+      "WeekRange": "9/26\u201310/2",
+      "M365Enabled": 2459,
+      "M365Active": 1654,
+      "M365Actions": 24882,
+      "M365Signals": 36,
+      "ChatEnabled": null,
+      "ChatActive": 183,
+      "ChatActions": 1454,
+      "ChatSignals": 1,
+      "M365Estimated": true
+    },
+    {
+      "WeekStart": "2026-10-03",
+      "WeekEnding": "2026-10-09",
+      "WeekLabel": "10/3",
+      "WeekRange": "10/3\u201310/9",
+      "M365Enabled": 2573,
+      "M365Active": 1726,
+      "M365Actions": 25551,
+      "M365Signals": 54,
+      "ChatEnabled": null,
+      "ChatActive": 173,
+      "ChatActions": 1301,
+      "ChatSignals": 1,
+      "M365Estimated": true
+    },
+    {
+      "WeekStart": "2026-10-10",
+      "WeekEnding": "2026-10-16",
+      "WeekLabel": "10/10",
+      "WeekRange": "10/10\u201310/16",
+      "M365Enabled": 2700,
+      "M365Active": 1786,
+      "M365Actions": 26456,
+      "M365Signals": 48,
+      "ChatEnabled": 520,
+      "ChatActive": 198,
+      "ChatActions": 1415,
+      "ChatSignals": 1,
+      "M365Estimated": false
+    },
+    {
+      "WeekStart": "2026-10-17",
+      "WeekEnding": "2026-10-23",
+      "WeekLabel": "10/17",
+      "WeekRange": "10/17\u201310/23",
+      "M365Enabled": 2707,
+      "M365Active": 1858,
+      "M365Actions": 27165,
+      "M365Signals": 60,
+      "ChatEnabled": 520,
+      "ChatActive": 195,
+      "ChatActions": 1551,
+      "ChatSignals": 2,
+      "M365Estimated": false
+    },
+    {
+      "WeekStart": "2026-10-24",
+      "WeekEnding": "2026-10-30",
+      "WeekLabel": "10/24",
+      "WeekRange": "10/24\u201310/30",
+      "M365Enabled": 2714,
+      "M365Active": 1862,
+      "M365Actions": 27430,
+      "M365Signals": 58,
+      "ChatEnabled": 520,
+      "ChatActive": 191,
+      "ChatActions": 1468,
+      "ChatSignals": 0,
+      "M365Estimated": false
+    },
+    {
+      "WeekStart": "2026-10-31",
+      "WeekEnding": "2026-11-06",
+      "WeekLabel": "10/31",
+      "WeekRange": "10/31\u201311/6",
+      "M365Enabled": 2721,
+      "M365Active": 1921,
+      "M365Actions": 26637,
+      "M365Signals": 64,
+      "ChatEnabled": 520,
+      "ChatActive": 191,
+      "ChatActions": 1449,
+      "ChatSignals": 0,
+      "M365Estimated": false
+    },
+    {
+      "WeekStart": "2026-11-07",
+      "WeekEnding": "2026-11-13",
+      "WeekLabel": "11/7",
+      "WeekRange": "11/7\u201311/13",
+      "M365Enabled": 2728,
+      "M365Active": 1914,
+      "M365Actions": 27437,
+      "M365Signals": 66,
+      "ChatEnabled": 520,
+      "ChatActive": 193,
+      "ChatActions": 1552,
+      "ChatSignals": 1,
+      "M365Estimated": false
+    },
+    {
+      "WeekStart": "2026-11-14",
+      "WeekEnding": "2026-11-20",
+      "WeekLabel": "11/14",
+      "WeekRange": "11/14\u201311/20",
+      "M365Enabled": 2735,
+      "M365Active": 1896,
+      "M365Actions": 27897,
+      "M365Signals": 49,
+      "ChatEnabled": 520,
+      "ChatActive": 221,
+      "ChatActions": 1597,
+      "ChatSignals": 0,
+      "M365Estimated": false
+    },
+    {
+      "WeekStart": "2026-11-21",
+      "WeekEnding": "2026-11-27",
+      "WeekLabel": "11/21",
+      "WeekRange": "11/21\u201311/27",
+      "M365Enabled": 2742,
+      "M365Active": 1935,
+      "M365Actions": 27905,
+      "M365Signals": 50,
+      "ChatEnabled": 520,
+      "ChatActive": 217,
+      "ChatActions": 1623,
+      "ChatSignals": 1,
+      "M365Estimated": false
+    },
+    {
+      "WeekStart": "2026-11-28",
+      "WeekEnding": "2026-12-04",
+      "WeekLabel": "11/28",
+      "WeekRange": "11/28\u201312/4",
+      "M365Enabled": 2747,
+      "M365Active": 1814,
+      "M365Actions": 22412,
+      "M365Signals": 48,
+      "ChatEnabled": 520,
+      "ChatActive": 171,
+      "ChatActions": 1257,
+      "ChatSignals": 0,
+      "M365Estimated": false
+    }
+  ],
+  "Expected": {
+    "Title": "Copilot Chat and M365 Copilot: Adoption and Security",
+    "WeekOf": "Week of 11/28 \u2013 12/4/2026",
+    "Warnings": [
+      "The data reaches 12/3/2026 so far, so the last days of the week may be low."
+    ],
+    "Table": [
+      [
+        "",
+        "Week of 11/28 \u2013 12/4/2026"
+      ],
+      [
+        "M365 Copilot",
+        "Copilot Chat"
+      ],
+      [
+        "Number of Users Enabled",
+        "2,747",
+        "520"
+      ],
+      [
+        "Active Users",
+        "1,814",
+        "171"
+      ],
+      [
+        "Number of actions taken",
+        "22,412",
+        "1,257"
+      ],
+      [
+        "Security Alerts",
+        "48",
+        "0"
+      ]
+    ],
+    "Line": "Users include disabled accounts and people who have left. Actions and alerts count all use in the week.",
+    "Notes": [
+      {
+        "Label": "Week",
+        "Text": "Saturday 00:00 to Friday 23:59:59.9999 in the reporting time zone (Eastern Standard Time): the weeks the dashboard and Power BI model use."
+      },
+      {
+        "Label": "M365 Copilot",
+        "Text": "Use made with a Microsoft 365 Copilot license at the time of use."
+      },
+      {
+        "Label": "Copilot Chat",
+        "Text": "Use made without a Copilot license (including use the license history could not place)."
+      },
+      {
+        "Label": "Who is counted",
+        "Text": "This report counts everyone: Users Enabled every member of the groups, and Active Users everyone who used Copilot, including accounts since disabled and people who have left (the dashboard setting, or -IncludeDisabled). Actions taken and Security Alerts count all use."
+      },
+      {
+        "Label": "Users Enabled",
+        "Text": "Every member, disabled accounts included, of each column's AD group (M365 Copilot: Contoso-Copilot-Licensed; Copilot Chat: Contoso-Copilot-Chat; named on the dashboard, Admin > Directory quality, or in copilot-audit.settings.psd1), nested groups included, as the nightly AD load counted them on the last day it ran in the week (counted on 12/3/2026). Blank for a week before the groups were counted."
+      },
+      {
+        "Label": "Active Users",
+        "Text": "Everyone who used Copilot in the week, with a license (M365 Copilot) or without one (Copilot Chat). Someone licensed part-way through a week can be in both."
+      },
+      {
+        "Label": "Actions taken",
+        "Text": "Interactions: one for each Copilot audit record, a prompt and its answer. Not sessions."
+      },
+      {
+        "Label": "Security Alerts",
+        "Text": "One per flag: jailbreak attempts, plus prompt injections in content Copilot read, plus resources a Purview policy blocked (an outcome other than None). An interaction with two flags counts two; a resource that only failed to load is not counted."
+      },
+      {
+        "Label": "Data through",
+        "Text": "12/3/2026. Data is complete when it reaches the Monday after the week: False."
+      },
+      {
+        "Label": "Source",
+        "Text": "bi.usp_WeeklyCopilotReport in the Copilot database."
+      },
+      {
+        "Label": "This week",
+        "Text": "M365 Copilot Users Enabled is estimated for 5 of the weeks shown (the AD groups were first counted on 10/17/2026), from the people holding a Microsoft 365 Copilot license on each week's last day. Copilot Chat Users Enabled has no such history and is blank for those weeks."
+      },
+      {
+        "Label": "This week",
+        "Text": "1,292 people in M365 Copilot's Active Users were not found among the members of the Copilot license group, so are not in its Users Enabled."
+      },
+      {
+        "Label": "This week",
+        "Text": "167 people in Copilot Chat's Active Users were not found among the members of the Copilot Chat group, so are not in its Users Enabled."
+      }
+    ],
+    "SummaryB12": "Users include disabled accounts and people who have left. Actions and alerts count all use in the week. The Notes sheet says how each figure is counted.",
+    "Weekly": [
+      [
+        "9/5",
+        "2026-09-05",
+        "2026-09-11",
+        2096,
+        1340,
+        20415,
+        39,
+        null,
+        186,
+        1241,
+        0,
+        "Estimated from licenses"
+      ],
+      [
+        "9/12",
+        "2026-09-12",
+        "2026-09-18",
+        2244,
+        1453,
+        22052,
+        48,
+        null,
+        202,
+        1453,
+        2,
+        "Estimated from licenses"
+      ],
+      [
+        "9/19",
+        "2026-09-19",
+        "2026-09-25",
+        2354,
+        1574,
+        22872,
+        43,
+        null,
+        212,
+        1500,
+        0,
+        "Estimated from licenses"
+      ],
+      [
+        "9/26",
+        "2026-09-26",
+        "2026-10-02",
+        2459,
+        1654,
+        24882,
+        36,
+        null,
+        183,
+        1454,
+        1,
+        "Estimated from licenses"
+      ],
+      [
+        "10/3",
+        "2026-10-03",
+        "2026-10-09",
+        2573,
+        1726,
+        25551,
+        54,
+        null,
+        173,
+        1301,
+        1,
+        "Estimated from licenses"
+      ],
+      [
+        "10/10",
+        "2026-10-10",
+        "2026-10-16",
+        2700,
+        1786,
+        26456,
+        48,
+        520,
+        198,
+        1415,
+        1,
+        "AD group"
+      ],
+      [
+        "10/17",
+        "2026-10-17",
+        "2026-10-23",
+        2707,
+        1858,
+        27165,
+        60,
+        520,
+        195,
+        1551,
+        2,
+        "AD group"
+      ],
+      [
+        "10/24",
+        "2026-10-24",
+        "2026-10-30",
+        2714,
+        1862,
+        27430,
+        58,
+        520,
+        191,
+        1468,
+        0,
+        "AD group"
+      ],
+      [
+        "10/31",
+        "2026-10-31",
+        "2026-11-06",
+        2721,
+        1921,
+        26637,
+        64,
+        520,
+        191,
+        1449,
+        0,
+        "AD group"
+      ],
+      [
+        "11/7",
+        "2026-11-07",
+        "2026-11-13",
+        2728,
+        1914,
+        27437,
+        66,
+        520,
+        193,
+        1552,
+        1,
+        "AD group"
+      ],
+      [
+        "11/14",
+        "2026-11-14",
+        "2026-11-20",
+        2735,
+        1896,
+        27897,
+        49,
+        520,
+        221,
+        1597,
+        0,
+        "AD group"
+      ],
+      [
+        "11/21",
+        "2026-11-21",
+        "2026-11-27",
+        2742,
+        1935,
+        27905,
+        50,
+        520,
+        217,
+        1623,
+        1,
+        "AD group"
+      ],
+      [
+        "11/28",
+        "2026-11-28",
+        "2026-12-04",
+        2747,
+        1814,
+        22412,
+        48,
+        520,
+        171,
+        1257,
+        0,
+        "AD group"
+      ]
+    ],
+    "Charts": {
+      "Chat": {
+        "Title": "Copilot Chat Enabled vs. Active vs. Actions Taken",
+        "Legend": [
+          "Chat Actions Taken",
+          "Chat Users Enabled",
+          "Chat Users Active"
+        ],
+        "Top": 1000,
+        "Step": 200,
+        "Top2": 5000,
+        "Step2": 1000,
+        "X": [
+          "9/5",
+          "9/12",
+          "9/19",
+          "9/26",
+          "10/3",
+          "10/10",
+          "10/17",
+          "10/24",
+          "10/31",
+          "11/7",
+          "11/14",
+          "11/21",
+          "11/28"
+        ],
+        "Last": [
+          [
+            1257,
+            true,
+            12
+          ],
+          [
+            520,
+            true,
+            12
+          ],
+          [
+            171,
+            true,
+            12
+          ]
+        ]
+      },
+      "M365": {
+        "Title": "M365 Copilot Users Enabled vs. Active vs. Actions Taken",
+        "Legend": [
+          "M365 Copilot Actions Taken",
+          "M365 Copilot Users Enabled",
+          "M365 Copilot Users Active"
+        ],
+        "Top": 5000,
+        "Step": 1000,
+        "Top2": 50000,
+        "Step2": 10000,
+        "X": [
+          "9/5",
+          "9/12",
+          "9/19",
+          "9/26",
+          "10/3",
+          "10/10",
+          "10/17",
+          "10/24",
+          "10/31",
+          "11/7",
+          "11/14",
+          "11/21",
+          "11/28"
+        ],
+        "Last": [
+          [
+            22412,
+            true,
+            12
+          ],
+          [
+            2747,
+            true,
+            12
+          ],
+          [
+            1814,
+            true,
+            12
+          ]
+        ]
+      }
+    }
+  }
+}

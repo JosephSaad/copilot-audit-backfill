@@ -80,6 +80,16 @@
 .PARAMETER OutputFolder
     Where -Preview writes. Default: reports\preview under the scripts' folder.
 
+.PARAMETER ImportKept
+    Send nothing: keep a copy, for the dashboard's Weekly report, of each week
+    that was emailed before copies were kept, from the workbook its send left
+    in reports\<yyyy-MM-dd>\ under the scripts' folder (or the -Workbook files).
+    Only a week recorded as sent, and never over a copy already kept. Run it once
+    on the job server after the upgrade; running it again keeps nothing twice.
+
+.PARAMETER Workbook
+    With -ImportKept: these workbooks only, instead of every one in reports\.
+
 .PARAMETER IncludeDisabled
     For this run only, count disabled accounts and people who have left in the
     two people rows: Users Enabled counts every member of the AD groups, and
@@ -96,6 +106,9 @@
 
 .EXAMPLE
     powershell.exe -NoProfile -File .\tools\Send-CopilotWeeklyReport.ps1 -Preview -IncludeDisabled
+
+.EXAMPLE
+    powershell.exe -NoProfile -File .\tools\Send-CopilotWeeklyReport.ps1 -ImportKept
 #>
 [CmdletBinding()]
 param(
@@ -106,7 +119,9 @@ param(
     [string[]] $To,
     [switch]   $Force,
     [string]   $OutputFolder,
-    [switch]   $IncludeDisabled
+    [switch]   $IncludeDisabled,
+    [switch]   $ImportKept,
+    [string[]] $Workbook
 )
 
 $ErrorActionPreference = 'Stop'
@@ -293,25 +308,263 @@ function ConvertTo-ReportJson {
     '[' + ($rows -join ',') + ']'
 }
 
+function ConvertTo-TextListJson {
+    <# A list of texts as a JSON array of strings. #>
+    param([string[]] $Text)
+    '[' + ((@($Text) | Where-Object { $null -ne $_ } | ForEach-Object { ConvertTo-JsonText $_ }) -join ',') + ']'
+}
+
+function ConvertTo-NoteJson {
+    <# The Notes sheet's rows (Get-ReportNoteRow) as a JSON array of {"Label", "Text"}. #>
+    param([object[]] $Rows)
+    '[' + ((@($Rows) | ForEach-Object { '{"Label":' + (ConvertTo-JsonText ([string] $_[0])) + ',"Text":' + (ConvertTo-JsonText ([string] $_[1])) + '}' }) -join ',') + ']'
+}
+
+function ConvertTo-StoryJson {
+    <# The success stories an email quoted, as the email shows each: its words, who said it and the detail after them. #>
+    param([object[]] $Stories)
+    '[' + ((@($Stories) | ForEach-Object { '{"Quote":' + (ConvertTo-JsonText ([string] $_.Quote)) + ',"Who":' + (ConvertTo-JsonText ([string] $_.Who)) + ',"Detail":' + (ConvertTo-JsonText (Get-StoryDetail $_)) + '}' }) -join ',') + ']'
+}
+
 function Save-ReportSnapshot {
-    <# Keeps the three result sets the email was made from, for the week, in audit.WeeklyReportSnapshot, so the dashboard's
-       Weekly report shows the week as it was emailed rather than as today's data has it. Sending the week again replaces
-       the copy. Returns $false, and stores nothing, on a database without the table (before the release that added it). #>
-    param($Connection, [datetime] $Week, [System.Data.DataSet] $Data, [string] $GroupCount, [int] $Weeks)
-    $has = Invoke-ReportQuery $Connection "SELECT CASE WHEN OBJECT_ID(N'audit.WeeklyReportSnapshot', N'U') IS NULL THEN 0 ELSE 1 END AS Has;"
+    <# Keeps the three result sets the email was made from, for the week, in audit.WeeklyReportSnapshot, with the words the
+       email said (its line, its notes, the notices above its table and the stories it quoted), so the dashboard's Weekly
+       report shows the week as it was emailed rather than as today's data has it. Sending the week again replaces the
+       copy; -KeepExisting (a copy taken from a kept workbook) never does. Returns $false, and stores nothing, on a
+       database without the table (before the release that added it), or when -KeepExisting finds a copy there. The words
+       are left out on a database whose table does not have them yet. $Stories $null: not known. #>
+    param($Connection, [datetime] $Week, [System.Data.DataSet] $Data, [string] $GroupCount, [int] $Weeks,
+          [string] $Line, [object[]] $Notes, [string[]] $Warnings = @(), [object[]] $Stories, [string] $Source = 'Sent', [switch] $KeepExisting)
+    $has = Invoke-ReportQuery $Connection @"
+SELECT CASE WHEN OBJECT_ID(N'audit.WeeklyReportSnapshot', N'U') IS NULL THEN 0 ELSE 1 END AS Has,
+       CASE WHEN COL_LENGTH(N'audit.WeeklyReportSnapshot', N'Source') IS NULL THEN 0 ELSE 1 END AS Words;
+"@
     if ([int] $has.Tables[0].Rows[0].Has -eq 0) { return $false }
-    $sql = @'
-MERGE audit.WeeklyReportSnapshot AS t
-USING (SELECT @w AS WeekEnding) AS s ON t.WeekEnding = s.WeekEnding
-WHEN MATCHED THEN UPDATE SET
-    GroupCount = @g, Weeks = @n, WeekJson = @wk, TableJson = @tb, WeeksJson = @ks, StoredUtc = SYSUTCDATETIME()
-WHEN NOT MATCHED THEN INSERT (WeekEnding, GroupCount, Weeks, WeekJson, TableJson, WeeksJson)
-    VALUES (@w, @g, @n, @wk, @tb, @ks);
-'@
-    [void] (Invoke-ReportQuery $Connection $sql @{
+    $words = [int] $has.Tables[0].Rows[0].Words -eq 1
+    $p = @{
         '@w' = $Week.Date; '@g' = $GroupCount; '@n' = $Weeks
-        '@wk' = (ConvertTo-ReportJson $Data.Tables[0]); '@tb' = (ConvertTo-ReportJson $Data.Tables[1]); '@ks' = (ConvertTo-ReportJson $Data.Tables[2]) })
-    $true
+        '@wk' = (ConvertTo-ReportJson $Data.Tables[0]); '@tb' = (ConvertTo-ReportJson $Data.Tables[1]); '@ks' = (ConvertTo-ReportJson $Data.Tables[2]) }
+    $set = 'GroupCount = @g, Weeks = @n, WeekJson = @wk, TableJson = @tb, WeeksJson = @ks, StoredUtc = SYSUTCDATETIME()'
+    $cols = 'WeekEnding, GroupCount, Weeks, WeekJson, TableJson, WeeksJson'
+    $vals = '@w, @g, @n, @wk, @tb, @ks'
+    if ($words) {
+        $p['@line'] = $Line
+        $p['@notes'] = $(if ($null -eq $Notes) { $null } else { ConvertTo-NoteJson $Notes })
+        $p['@warn'] = ConvertTo-TextListJson $Warnings
+        $p['@stories'] = $(if ($null -eq $Stories) { $null } else { ConvertTo-StoryJson $Stories })
+        $p['@src'] = $Source
+        $set += ', LineText = @line, NotesJson = @notes, WarningsJson = @warn, StoriesJson = @stories, Source = @src'
+        $cols += ', LineText, NotesJson, WarningsJson, StoriesJson, Source'
+        $vals += ', @line, @notes, @warn, @stories, @src'
+    }
+    $matched = if ($KeepExisting) { '' } else { "WHEN MATCHED THEN UPDATE SET $set" }
+    $sql = @"
+MERGE audit.WeeklyReportSnapshot WITH (HOLDLOCK) AS t
+USING (SELECT @w AS WeekEnding) AS s ON t.WeekEnding = s.WeekEnding
+$matched
+WHEN NOT MATCHED THEN INSERT ($cols)
+    VALUES ($vals);
+SELECT @@ROWCOUNT AS Stored;
+"@
+    $r = Invoke-ReportQuery $Connection $sql $p
+    [int] $r.Tables[0].Rows[0].Stored -gt 0
+}
+
+# ===========================================================================
+# A week sent before copies were kept: its copy, from the workbook the send kept
+# ===========================================================================
+
+function Read-XlsxSheet {
+    <# The cells of an .xlsx file's sheets, by sheet name, as a hashtable of "A1" = value: text as text, a number as a
+       double (a date is its serial number, as Excel keeps it). Read with System.IO.Compression and the XML in the file,
+       so no module is needed. Sheets in workbook order under '__order'. #>
+    param([string] $Path)
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($Path)
+    try {
+        $read = {
+            param([string] $name)
+            $e = $zip.GetEntry($name)
+            if (-not $e) { return $null }
+            $sr = New-Object IO.StreamReader($e.Open())
+            try { $x = New-Object Xml.XmlDocument; $x.XmlResolver = $null; $x.LoadXml($sr.ReadToEnd()); $x } finally { $sr.Dispose() }
+        }
+        $main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+        $rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+        $ns = New-Object Xml.XmlNamespaceManager((New-Object Xml.NameTable))
+        $ns.AddNamespace('m', $main); $ns.AddNamespace('p', 'http://schemas.openxmlformats.org/package/2006/relationships')
+        $text = { param($node) (@($node.SelectNodes('.//m:t', $ns) | ForEach-Object { $_.InnerText }) -join '') }
+        $shared = @()
+        $ss = & $read 'xl/sharedStrings.xml'
+        if ($ss) { $shared = @($ss.SelectNodes('/m:sst/m:si', $ns) | ForEach-Object { & $text $_ }) }
+        $book = & $read 'xl/workbook.xml'
+        $rels = & $read 'xl/_rels/workbook.xml.rels'
+        if (-not $book -or -not $rels) { throw "$Path is not an Excel workbook." }
+        $out = @{ '__order' = @() }
+        foreach ($s in $book.SelectNodes('/m:workbook/m:sheets/m:sheet', $ns)) {
+            $id = $s.GetAttribute('id', $rel)
+            $target = ($rels.SelectSingleNode("/p:Relationships/p:Relationship[@Id='$id']", $ns)).GetAttribute('Target')
+            $part = if ($target.StartsWith('/')) { $target.TrimStart('/') } else { 'xl/' + $target }
+            $sheet = & $read $part
+            $cells = @{}
+            foreach ($c in $sheet.SelectNodes('/m:worksheet/m:sheetData/m:row/m:c', $ns)) {
+                $t = $c.GetAttribute('t'); $v = $c.SelectSingleNode('m:v', $ns)
+                $value = switch ($t) {
+                    's' { if ($v) { $shared[[int] $v.InnerText] } }
+                    'inlineStr' { & $text $c }
+                    'str' { if ($v) { $v.InnerText } }
+                    'b' { if ($v) { $v.InnerText -eq '1' } }
+                    default { if ($v -and $v.InnerText -ne '') { [double]::Parse($v.InnerText, [Globalization.CultureInfo]::InvariantCulture) } }
+                }
+                if ($null -ne $value) { $cells[$c.GetAttribute('r')] = $value }
+            }
+            $out[$s.GetAttribute('name')] = $cells
+            $out['__order'] += $s.GetAttribute('name')
+        }
+        $out
+    }
+    finally { $zip.Dispose() }
+}
+
+function ConvertFrom-KeptWorkbook {
+    <#
+        What an emailed week's workbook holds, as the copy the send keeps: the three result sets as the procedure gave them
+        (the week, the table, the weeks), the line under the table, the Notes sheet's rows, the notice above the table when
+        the data was not complete, and the stories (none when the workbook has no Stories sheet; not known when it has one,
+        as that sheet lists every approved story, not those the email quoted). The workbook's layout is the one
+        New-ReportWorkbook writes (the same from 3.1.3 on): Summary (the table at B7:D10, the line at B12), Weekly (one row
+        a week under twelve headings) and Notes (from row 3). Throws when the file is not that workbook.
+    #>
+    param([string] $Path)
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $x = Read-XlsxSheet $Path
+    foreach ($s in 'Summary', 'Weekly', 'Notes') { if (-not $x.ContainsKey($s)) { throw "$Path has no $s sheet: it is not a weekly report workbook." } }
+    $sum = $x['Summary']; $wk = $x['Weekly']; $nt = $x['Notes']
+    $heads = 'Week of', 'Week start', 'Week ending',
+             'M365 Copilot users enabled', 'M365 Copilot active users', 'M365 Copilot actions taken', 'M365 Copilot security alerts',
+             'Copilot Chat users enabled', 'Copilot Chat active users', 'Copilot Chat actions taken', 'Copilot Chat security alerts',
+             'M365 Copilot users enabled from'
+    $letters = 'ABCDEFGHIJKL'
+    for ($c = 0; $c -lt 12; $c++) {
+        if ([string] $wk["$($letters[$c])1"] -ne $heads[$c]) { throw "$Path's Weekly sheet does not have the weekly report's headings (column $($letters[$c]))." }
+    }
+    $day = { param($v) if ($null -eq $v) { [DBNull]::Value } else { [datetime]::FromOADate([double] $v).Date } }
+    $num = { param($v) if ($null -eq $v -or "$v" -eq '') { [DBNull]::Value } else { [long] [math]::Round([double] $v) } }
+
+    # The weeks, oldest first, as the procedure's third result set.
+    $weeks = New-Object System.Data.DataTable 'Weeks'
+    foreach ($c in @(@('WeekStart', [datetime]), @('WeekEnding', [datetime]), @('WeekLabel', [string]), @('WeekRange', [string]),
+                     @('M365Enabled', [int]), @('M365Active', [int]), @('M365Actions', [long]), @('M365Signals', [long]),
+                     @('ChatEnabled', [int]), @('ChatActive', [int]), @('ChatActions', [long]), @('ChatSignals', [long]), @('M365Estimated', [bool]))) {
+        [void] $weeks.Columns.Add($c[0], $c[1])
+    }
+    for ($r = 2; $wk.ContainsKey("A$r"); $r++) {
+        $start = & $day $wk["B$r"]; $end = & $day $wk["C$r"]
+        $row = $weeks.NewRow()
+        $row.WeekStart = $start; $row.WeekEnding = $end; $row.WeekLabel = [string] $wk["A$r"]
+        $row.WeekRange = $start.ToString('M/d', $inv) + [string] [char] 0x2013 + $end.ToString('M/d', $inv)
+        $i = 0
+        foreach ($name in 'M365Enabled', 'M365Active', 'M365Actions', 'M365Signals', 'ChatEnabled', 'ChatActive', 'ChatActions', 'ChatSignals') {
+            $row[$name] = & $num $wk["$($letters[3 + $i])$r"]; $i++
+        }
+        $row.M365Estimated = [string] $wk["L$r"] -eq 'Estimated from licenses'
+        $weeks.Rows.Add($row)
+    }
+    if ($weeks.Rows.Count -eq 0) { throw "$Path's Weekly sheet has no weeks." }
+    $last = $weeks.Rows[$weeks.Rows.Count - 1]
+
+    # The Notes sheet's rows, and what the week's row of the procedure held, read back from them.
+    $notes = New-Object System.Collections.Generic.List[object]
+    for ($r = 3; $nt.ContainsKey("A$r"); $r++) { $notes.Add(@([string] $nt["A$r"], [string] $nt["B$r"])) }
+    $note = { param([string] $label) foreach ($n in $notes) { if ($n[0] -eq $label) { return $n[1] } }; '' }
+    $date = { param([string] $text) if ($text) { [datetime]::ParseExact($text, 'M/d/yyyy', $inv) } else { [DBNull]::Value } }
+    $through = [regex]::Match((& $note 'Data through'), '^(\d{1,2}/\d{1,2}/\d{4})\. Data is complete when it reaches the Monday after the week: (True|False)\.$')
+    if (-not $through.Success) { throw "$Path's Notes sheet does not say what the data reached." }
+    $usersEnabled = & $note 'Users Enabled'
+    $groups = [regex]::Match($usersEnabled, "\(M365 Copilot: (.*?); Copilot Chat: (.*?); named on the dashboard")
+    $counted = [regex]::Match($usersEnabled, '\(counted on (\d{1,2}/\d{1,2}/\d{4})\)')
+    $zone = [regex]::Match((& $note 'Week'), 'in the reporting time zone \((.*)\): the weeks')
+    $thisWeek = @($notes | Where-Object { $_[0] -eq 'This week' } | ForEach-Object { $_[1] })
+    $first = [regex]::Match(($thisWeek -join "`n"), 'the AD groups were first counted on (\d{1,2}/\d{1,2}/\d{4})')
+    $outside = {
+        param([string] $column)
+        foreach ($t in $thisWeek) {
+            $m = [regex]::Match($t, "^([\d,]+) (?:person|people) in $([regex]::Escape($column))'s Active Users")
+            if ($m.Success) { return [int] ($m.Groups[1].Value -replace ',', '') }
+        }
+        [DBNull]::Value
+    }
+    $meta = New-Object System.Data.DataTable 'Week'
+    foreach ($c in @(@('WeekStart', [datetime]), @('WeekEnding', [datetime]), @('WeekLabel', [string]), @('DataThrough', [datetime]), @('DataComplete', [bool]),
+                     @('GroupsCounted', [datetime]), @('GroupCount', [string]), @('M365Group', [string]), @('M365Estimated', [bool]), @('GroupsFirstCounted', [datetime]),
+                     @('ChatGroup', [string]), @('ReportingTimeZone', [string]), @('M365OutsideGroup', [int]), @('ChatOutsideGroup', [int]))) {
+        [void] $meta.Columns.Add($c[0], $c[1])
+    }
+    $m = $meta.NewRow()
+    $m.WeekStart = $last.WeekStart; $m.WeekEnding = $last.WeekEnding
+    $m.WeekLabel = ([string] $sum['B3']) -replace '^Week of ', ''
+    $m.DataThrough = & $date $through.Groups[1].Value
+    $m.DataComplete = $through.Groups[2].Value -eq 'True'
+    $m.GroupsCounted = $(if ($counted.Success) { & $date $counted.Groups[1].Value } else { [DBNull]::Value })
+    $m.GroupCount = $(if ((& $note 'Who is counted').StartsWith('This report counts everyone')) { 'All' } else { 'Enabled' })
+    # The Notes sheet names a column's group, or the placeholder Get-ReportNoteRow writes when none was named.
+    $m.M365Group = $(if ($groups.Success -and $groups.Groups[1].Value -ne 'CopilotLicenseGroup') { $groups.Groups[1].Value } else { [DBNull]::Value })
+    $m.ChatGroup = $(if ($groups.Success -and $groups.Groups[2].Value -ne 'CopilotChatGroup') { $groups.Groups[2].Value } else { [DBNull]::Value })
+    $m.M365Estimated = $last.M365Estimated
+    $m.GroupsFirstCounted = $(if ($first.Success) { & $date $first.Groups[1].Value } else { [DBNull]::Value })
+    $m.ReportingTimeZone = $(if ($zone.Success) { $zone.Groups[1].Value } else { [DBNull]::Value })
+    $m.M365OutsideGroup = & $outside 'M365 Copilot'
+    $m.ChatOutsideGroup = & $outside 'Copilot Chat'
+    $meta.Rows.Add($m)
+
+    # The table, as the Summary sheet has it.
+    $table = New-Object System.Data.DataTable 'Table'
+    foreach ($c in @(@('SortOrder', [int]), @('Metric', [string]), @('WeekM365', [long]), @('WeekChat', [long]))) { [void] $table.Columns.Add($c[0], $c[1]) }
+    for ($r = 7; $r -le 10; $r++) {
+        $row = $table.NewRow()
+        $row.SortOrder = $r - 6; $row.Metric = [string] $sum["B$r"]; $row.WeekM365 = & $num $sum["C$r"]; $row.WeekChat = & $num $sum["D$r"]
+        $table.Rows.Add($row)
+    }
+    $ds = New-Object System.Data.DataSet
+    $ds.Tables.Add($meta); $ds.Tables.Add($table); $ds.Tables.Add($weeks)
+
+    $line = ([string] $sum['B12']) -replace ' The Notes sheet says how each figure is counted\.$', ''
+    # The notice the email had above its table when it went before the data was complete, in the script's words.
+    $warnings = @(if (-not $m.DataComplete) { "The data reaches $($through.Groups[1].Value) so far, so the last days of the week may be low." })
+    $stories = [object[]] @()
+    if ($x.ContainsKey('Stories')) { $stories = $null }
+    [pscustomobject] @{
+        Week = [datetime] $last.WeekEnding; Data = $ds; GroupCount = [string] $m.GroupCount; Weeks = $weeks.Rows.Count
+        Line = $line; Notes = $notes.ToArray(); Warnings = $warnings; Stories = $stories
+    }
+}
+
+function Import-KeptWorkbook {
+    <#
+        Keeps a copy of each emailed week that has none, from the workbook its send kept (reports\<yyyy-MM-dd>\Copilot
+        weekly report <yyyy-MM-dd>.xlsx under the scripts' folder, or the -Workbook files named): only a week recorded as
+        Sent in audit.WeeklyReportSend, and never over a copy already kept. One line a workbook, and a total.
+    #>
+    param($Connection, [string[]] $Files)
+    $kept = 0; $skipped = 0
+    foreach ($f in $Files) {
+        $name = [IO.Path]::GetFileNameWithoutExtension($f)
+        $stampMatch = [regex]::Match($name, '(\d{4}-\d{2}-\d{2})$')
+        try {
+            $book = ConvertFrom-KeptWorkbook -Path $f
+            $stamp = $book.Week.ToString('yyyy-MM-dd')
+            if ($stampMatch.Success -and $stampMatch.Groups[1].Value -ne $stamp) { throw "it holds the week ending $stamp, not the week its name gives." }
+            $record = Get-SendRecord -Connection $Connection -Week $book.Week
+            if (-not $record -or [string] $record.Status -ne 'Sent') { Write-ReportLog "${stamp}: not kept, no send of this week is recorded ($f)."; $skipped++; continue }
+            $stored = Save-ReportSnapshot -Connection $Connection -Week $book.Week -Data $book.Data -GroupCount $book.GroupCount -Weeks $book.Weeks `
+                -Line $book.Line -Notes $book.Notes -Warnings $book.Warnings -Stories $book.Stories -Source 'Workbook' -KeepExisting
+            if ($stored) { Write-ReportLog "${stamp}: kept as emailed, from $f."; $kept++ }
+            else { Write-ReportLog "${stamp}: not kept, a copy of this week is already kept."; $skipped++ }
+        }
+        catch { Write-ReportLog "Not kept from ${f}: $($_.Exception.Message)" 'WARN'; $skipped++ }
+    }
+    Write-ReportLog "Kept $kept emailed $(if ($kept -eq 1) { 'week' } else { 'weeks' }) from $(if ($kept -eq 1) { 'its workbook' } else { 'their workbooks' }); $skipped not."
+    $kept
 }
 
 # ===========================================================================
@@ -567,6 +820,33 @@ function Get-ReportNote {
         $notes.Add("$(Format-Count $Meta.($o[0])) $(if ($one) { 'person' } else { 'people' }) in $($o[2])'s Active Users $(if ($one) { 'was' } else { 'were' }) not found among the members of $($o[1]), so $(if ($one) { 'is' } else { 'are' }) not in its Users Enabled.")
     }
     , $notes.ToArray()
+}
+
+function Get-ReportNoteRow {
+    <# The workbook's Notes sheet, row by row: each figure's definition, then this week's notes (Get-ReportNote). The copy
+       kept for the dashboard keeps these rows as they were written, so its Weekly report shows the same words. #>
+    param($Meta, [System.Data.DataTable] $Weeks)
+    $through = ([datetime] $Meta.DataThrough).ToString('M/d/yyyy', [Globalization.CultureInfo]::InvariantCulture)
+    $groupsDay = if ($Meta.GroupsCounted -is [DBNull]) { 'not counted this week' } else { 'counted on ' + ([datetime] $Meta.GroupsCounted).ToString('M/d/yyyy', [Globalization.CultureInfo]::InvariantCulture) }
+    $members = if (Test-GroupCountAll $Meta) { 'Every member, disabled accounts included,' } else { 'The members whose AD account is enabled' }
+    $countAll = Test-GroupCountAll $Meta
+    $whoCounted = if ($countAll) { 'This report counts everyone: Users Enabled every member of the groups, and Active Users everyone who used Copilot, including accounts since disabled and people who have left (the dashboard setting, or -IncludeDisabled). Actions taken and Security Alerts count all use.' }
+                  else { 'Users Enabled and Active Users count only accounts enabled today: accounts since disabled and people who have left are not among them. Actions taken and Security Alerts count all use, theirs included. To count everyone, set the dashboard (Admin > Alerts and digests) or run with -IncludeDisabled.' }
+    $activeText = if ($countAll) { 'Everyone who used Copilot in the week' } else { 'People whose AD account is enabled today who used Copilot in the week' }
+    $notes = @(
+        @('Week', "Saturday 00:00 to Friday 23:59:59.9999 in the reporting time zone ($($Meta.ReportingTimeZone)): the weeks the dashboard and Power BI model use."),
+        @('M365 Copilot', 'Use made with a Microsoft 365 Copilot license at the time of use.'),
+        @('Copilot Chat', 'Use made without a Copilot license (including use the license history could not place).'),
+        @('Who is counted', $whoCounted),
+        @('Users Enabled', "$members of each column's AD group (M365 Copilot: $(if ($g = Get-MetaText $Meta 'M365Group') { $g } else { 'CopilotLicenseGroup' }); Copilot Chat: $(if ($g = Get-MetaText $Meta 'ChatGroup') { $g } else { 'CopilotChatGroup' }); named on the dashboard, Admin > Directory quality, or in copilot-audit.settings.psd1), nested groups included, as the nightly AD load counted them on the last day it ran in the week ($groupsDay). Blank for a week before the groups were counted."),
+        @('Active Users', "$activeText, with a license (M365 Copilot) or without one (Copilot Chat). Someone licensed part-way through a week can be in both."),
+        @('Actions taken', 'Interactions: one for each Copilot audit record, a prompt and its answer. Not sessions.'),
+        @('Security Alerts', 'One per flag: jailbreak attempts, plus prompt injections in content Copilot read, plus resources a Purview policy blocked (an outcome other than None). An interaction with two flags counts two; a resource that only failed to load is not counted.'),
+        @('Data through', "$through. Data is complete when it reaches the Monday after the week: $([bool] $Meta.DataComplete)."),
+        @('Source', 'bi.usp_WeeklyCopilotReport in the Copilot database.')
+    )
+    foreach ($note in (Get-ReportNote $Meta $Weeks)) { $notes += , @('This week', $note) }
+    , $notes
 }
 
 function Format-StoryAttribution {
@@ -902,7 +1182,6 @@ function New-ReportWorkbook {
         $ws.Column(1).Width = 2
         $ws.Column(2).Width = 30
         for ($c = 3; $c -le 4; $c++) { $ws.Column($c).Width = 34 }
-        $through = ([datetime] $Meta.DataThrough).ToString('M/d/yyyy', [Globalization.CultureInfo]::InvariantCulture)
         $ws.Cells['B2'].Value = 'Copilot Chat and M365 Copilot: Adoption and Security'
         $ws.Cells['B2'].Style.Font.Size = 15
         $ws.Cells['B2'].Style.Font.Bold = $true
@@ -981,25 +1260,7 @@ function New-ReportWorkbook {
         }
 
         # ---- Notes -------------------------------------------------------------
-        $groupsDay = if ($Meta.GroupsCounted -is [DBNull]) { 'not counted this week' } else { 'counted on ' + ([datetime] $Meta.GroupsCounted).ToString('M/d/yyyy', [Globalization.CultureInfo]::InvariantCulture) }
-        $members = if (Test-GroupCountAll $Meta) { 'Every member, disabled accounts included,' } else { 'The members whose AD account is enabled' }
-        $countAll = Test-GroupCountAll $Meta
-        $whoCounted = if ($countAll) { 'This report counts everyone: Users Enabled every member of the groups, and Active Users everyone who used Copilot, including accounts since disabled and people who have left (the dashboard setting, or -IncludeDisabled). Actions taken and Security Alerts count all use.' }
-                      else { 'Users Enabled and Active Users count only accounts enabled today: accounts since disabled and people who have left are not among them. Actions taken and Security Alerts count all use, theirs included. To count everyone, set the dashboard (Admin > Alerts and digests) or run with -IncludeDisabled.' }
-        $activeText = if ($countAll) { 'Everyone who used Copilot in the week' } else { 'People whose AD account is enabled today who used Copilot in the week' }
-        $notes = @(
-            @('Week', "Saturday 00:00 to Friday 23:59:59.9999 in the reporting time zone ($($Meta.ReportingTimeZone)): the weeks the dashboard and Power BI model use."),
-            @('M365 Copilot', 'Use made with a Microsoft 365 Copilot license at the time of use.'),
-            @('Copilot Chat', 'Use made without a Copilot license (including use the license history could not place).'),
-            @('Who is counted', $whoCounted),
-            @('Users Enabled', "$members of each column's AD group (M365 Copilot: $(if ($g = Get-MetaText $Meta 'M365Group') { $g } else { 'CopilotLicenseGroup' }); Copilot Chat: $(if ($g = Get-MetaText $Meta 'ChatGroup') { $g } else { 'CopilotChatGroup' }); named on the dashboard, Admin > Directory quality, or in copilot-audit.settings.psd1), nested groups included, as the nightly AD load counted them on the last day it ran in the week ($groupsDay). Blank for a week before the groups were counted."),
-            @('Active Users', "$activeText, with a license (M365 Copilot) or without one (Copilot Chat). Someone licensed part-way through a week can be in both."),
-            @('Actions taken', 'Interactions: one for each Copilot audit record, a prompt and its answer. Not sessions.'),
-            @('Security Alerts', 'One per flag: jailbreak attempts, plus prompt injections in content Copilot read, plus resources a Purview policy blocked (an outcome other than None). An interaction with two flags counts two; a resource that only failed to load is not counted.'),
-            @('Data through', "$through. Data is complete when it reaches the Monday after the week: $([bool] $Meta.DataComplete)."),
-            @('Source', 'bi.usp_WeeklyCopilotReport in the Copilot database.')
-        )
-        foreach ($note in (Get-ReportNote $Meta $Weeks)) { $notes += , @('This week', $note) }
+        $notes = Get-ReportNoteRow $Meta $Weeks
         $wn.Column(1).Width = 18; $wn.Column(2).Width = 110
         $wn.Cells['A1'].Value = 'How the figures are counted'
         $wn.Cells['A1'].Style.Font.Bold = $true; $wn.Cells['A1'].Style.Font.Size = 13
@@ -1201,6 +1462,19 @@ $script:LogPath = Join-Path $logDir 'weekly-report.log'
 
 $conn = Open-ReportConnection -Setting $setting
 try {
+    # ---- the weeks emailed before copies were kept: from their workbooks, then stop ---
+    if ($ImportKept) {
+        $kept = Join-Path $script:Root 'reports'
+        $files = @(if ($Workbook) { $Workbook | ForEach-Object { (Resolve-Path -LiteralPath $_).ProviderPath } }
+                   elseif (Test-Path -LiteralPath $kept) {
+                       Get-ChildItem -LiteralPath $kept -Directory | Where-Object { $_.Name -match '^\d{4}-\d{2}-\d{2}$' } | Sort-Object Name |
+                           ForEach-Object { Join-Path $_.FullName "Copilot weekly report $($_.Name).xlsx" } | Where-Object { Test-Path -LiteralPath $_ }
+                   })
+        if (-not $files.Count) { Write-ReportLog "No workbook of an emailed week in $(if ($Workbook) { 'the files named' } else { Join-Path $script:Root 'reports' }): nothing to keep." }
+        else { [void] (Import-KeptWorkbook -Connection $conn -Files $files) }
+        exit 0
+    }
+
     # ---- which week, and is it due --------------------------------------------
     $zoneId = [string] (Invoke-ReportQuery $conn 'SELECT audit.ReportingTimeZone() AS Zone;').Tables[0].Rows[0].Zone
     $tz = [TimeZoneInfo]::FindSystemTimeZoneById($zoneId)
@@ -1356,7 +1630,8 @@ try {
     # that cannot be kept leaves the week sent, and the dashboard works it out again from the data.
     if (Test-SnapshotWanted -Preview ([bool] $Preview) -To $To -Sent $keepRecord) {
         try {
-            $kept = Save-ReportSnapshot -Connection $conn -Week $week -Data $ds -GroupCount $(if (Test-GroupCountAll $meta) { 'All' } else { 'Enabled' }) -Weeks ([int] $setting.Weeks)
+            $kept = Save-ReportSnapshot -Connection $conn -Week $week -Data $ds -GroupCount $(if (Test-GroupCountAll $meta) { 'All' } else { 'Enabled' }) -Weeks ([int] $setting.Weeks) `
+                -Line (Get-ReportLine $meta $table) -Notes (Get-ReportNoteRow $meta $weeks) -Warnings $warnings.ToArray() -Stories $stories
             if (-not $kept) { Write-ReportLog 'The figures sent were not kept for the dashboard: audit.WeeklyReportSnapshot is not in the database. Run Install-CopilotAudit.ps1 -Dashboard from the current release.' 'WARN' }
         }
         catch { Write-ReportLog "The figures sent were not kept for the dashboard, which works the week out again from the data instead: $($_.Exception.Message)" 'WARN' }

@@ -390,56 +390,69 @@ public static class Chart
     }
 
     /// <summary>
-    /// Two counts of people as lines on the left axis and a larger count as a shaded area on the right one, each axis
-    /// from zero and titled, the weeks titled under them: the weekly Copilot email's chart (users enabled, users active,
-    /// actions taken), drawn here rather than as a picture. A missing value leaves a gap in its line.
+    /// The weekly Copilot email's chart, drawn as the email draws its picture (tools\Send-CopilotWeeklyReport.ps1,
+    /// New-WeeklyChartPng), so the page shows what the email showed: actions taken as a shaded area on the right axis,
+    /// users enabled and users active as lines on the left one, each point labeled with its value and the last week's
+    /// label bold and larger, every week labeled, the legend under the chart in the email's order (the area, then the
+    /// lines), the email's colors on its white ground, and each axis's top and step as the email works them out
+    /// (<see cref="Data.WeeklyEmail.Scale"/>). A missing users enabled value is a gap with no label.
     /// </summary>
-    public static HtmlString Combo(IReadOnlyList<string> x, IReadOnlyList<Series> lines, Series area, string aria,
-                                   string leftTitle, string rightTitle, string xTitle) =>
-        Svg(() => ComboAt(x, lines, area, aria, leftTitle, rightTitle, xTitle));
+    public static HtmlString EmailCombo(IReadOnlyList<string> x, Series enabled, Series active, Series actions, string aria,
+                                        string leftTitle, string rightTitle, string xTitle) =>
+        Svg(() => EmailComboAt(x, enabled, active, actions, aria, leftTitle, rightTitle, xTitle));
 
-    static HtmlString ComboAt(IReadOnlyList<string> x, IReadOnlyList<Series> lines, Series area, string aria,
-                              string leftTitle, string rightTitle, string xTitle)
+    /// <summary>The email chart's colors (its $script:Palette): the users enabled line, the users active line, the area and its edge.</summary>
+    public const string EmailNavy = "#1F3B5A", EmailOrange = "#E8743B", EmailAreaFill = "#BCCFE0", EmailAreaEdge = "#8FAAC4";
+
+    /// <summary>The area's opacity in the email: its fill drawn at alpha 190 of 255.</summary>
+    public const double EmailAreaOpacity = 190 / 255.0;
+
+    static HtmlString EmailComboAt(IReadOnlyList<string> x, Series enabled, Series active, Series actions, string aria,
+                                   string leftTitle, string rightTitle, string xTitle)
     {
-        var all = lines.Append(area).ToList();
-        if (x.Count == 0 || all.All(s => s.Values.All(v => v is null))) return new(Empty("No data for these weeks."));
-        var (top, step) = Nice(lines.SelectMany(s => s.Values).Where(v => v.HasValue).Select(v => v!.Value).DefaultIfEmpty(0).Max(), Fmt.Count);
-        var (top2, step2) = Nice(area.Values.Where(v => v.HasValue).Select(v => v!.Value).DefaultIfEmpty(0).Max(), Fmt.Count);
-        var right = (int)Math.Max(72, TextW(Format(top2, Fmt.Count)) + 34);
-        var left = (int)Math.Max(66, Math.Ceiling(TextW(Format(top, Fmt.Count))) + 24);
-        using var layout = new Layout(right, BottomFor(x, W - right - left) + 18, TopFor(x));
-        double X(int i) => x.Count == 1 ? (left + W - R) / 2.0 : left + i * (W - R - left) / (double)(x.Count - 1);
+        if (x.Count == 0) return new(Empty("No data for these weeks."));
+        var (top, step, top2, step2) = Data.WeeklyEmail.Scale(enabled.Values, active.Values, actions.Values);
+        static string Count(double v) => v.ToString("#,##0", Ci);
+        var right = (int)Math.Max(72, TextW(Count(top2)) + 34);
+        var left = (int)Math.Max(66, Math.Ceiling(TextW(Count(top))) + 24);
+        using var layout = new Layout(right, 48, 24);
+        double X(int i) => x.Count == 1 ? (left + W - R) / 2.0 : left + (i + 0.5) * (W - R - left) / x.Count;
         double Y(double v) => T + (H - T - B) * (1 - v / top);
         double Y2(double v) => T + (H - T - B) * (1 - v / top2);
-        var sb = new StringBuilder($"<svg class=\"chart\" viewBox=\"0 0 {W} {H}\"{MaxWidth} role=\"img\" aria-label=\"{E(aria)}\">");
-        for (double v = 0; v <= top + step / 2; v += step)
+        var sb = new StringBuilder($"<svg class=\"chart email-chart\" viewBox=\"0 0 {W} {H}\"{MaxWidth} role=\"img\" aria-label=\"{E(aria)}\">");
+        sb.Append($"<rect x=\"0\" y=\"0\" width=\"{W}\" height=\"{H}\" fill=\"#ffffff\"/>");
+        for (var k = 0; k <= 5; k++)
         {
+            var v = step * k;
             sb.Append($"<line class=\"grid\" x1=\"{left}\" x2=\"{W - R}\" y1=\"{N(Y(v))}\" y2=\"{N(Y(v))}\"/>");
-            sb.Append($"<text class=\"tick\" x=\"{left - 8}\" y=\"{N(Y(v) + 4)}\" text-anchor=\"end\">{E(Format(v, Fmt.Count))}</text>");
+            sb.Append($"<text class=\"tick yl\" x=\"{left - 8}\" y=\"{N(Y(v) + 4)}\" text-anchor=\"end\">{E(Count(v))}</text>");
+            var v2 = step2 * k;
+            sb.Append($"<text class=\"tick yr\" x=\"{W - R + 8}\" y=\"{N(Y2(v2) + 4)}\" text-anchor=\"start\">{E(Count(v2))}</text>");
         }
-        for (double v = 0; v <= top2 + step2 / 2; v += step2)
-            sb.Append($"<text class=\"tick\" x=\"{W - R + 8}\" y=\"{N(Y2(v) + 4)}\" text-anchor=\"start\">{E(Format(v, Fmt.Count))}</text>");
+        sb.Append($"<line class=\"axis\" x1=\"{left}\" x2=\"{W - R}\" y1=\"{N(Y(0))}\" y2=\"{N(Y(0))}\"/>");
         var mid = (T + H - B) / 2.0;
-        sb.Append($"<text class=\"tick\" transform=\"translate(12 {N(mid)}) rotate(-90)\" text-anchor=\"middle\">{E(leftTitle)}</text>");
-        sb.Append($"<text class=\"tick\" transform=\"translate({W - 14} {N(mid)}) rotate(90)\" text-anchor=\"middle\">{E(rightTitle)}</text>");
-        sb.Append($"<text class=\"tick\" x=\"{N((left + W - R) / 2.0)}\" y=\"{H - 4}\" text-anchor=\"middle\">{E(xTitle)}</text>");
-        XLabels(sb, x, X);
+        sb.Append($"<text class=\"tick title yt\" transform=\"translate(12 {N(mid)}) rotate(-90)\" text-anchor=\"middle\">{E(leftTitle)}</text>");
+        sb.Append($"<text class=\"tick title y2t\" transform=\"translate({W - 14} {N(mid)}) rotate(90)\" text-anchor=\"middle\">{E(rightTitle)}</text>");
+        sb.Append($"<text class=\"tick title xt\" x=\"{N((left + W - R) / 2.0)}\" y=\"{H - 6}\" text-anchor=\"middle\">{E(xTitle)}</text>");
+        /* Every week labeled, as the email's axis (an interval of one). */
+        for (var i = 0; i < x.Count; i++)
+            sb.Append($"<text class=\"tick xl\" x=\"{N(X(i))}\" y=\"{H - B + 16}\" text-anchor=\"middle\">{E(x[i])}</text>");
 
         /* The area first, under the lines: each run of weeks with a value, closed down to zero. */
         var runs = new List<List<(int I, double V)>>();
         for (var i = 0; i < x.Count; i++)
         {
-            if (area.Values.ElementAtOrDefault(i) is not { } v) continue;
+            if (actions.Values.ElementAtOrDefault(i) is not { } v) continue;
             if (runs.Count == 0 || runs[^1][^1].I != i - 1) runs.Add([]);
             runs[^1].Add((i, v));
         }
         foreach (var run in runs)
         {
             var edge = string.Join(" ", run.Select((p, j) => $"{(j == 0 ? "M" : "L")}{N(X(p.I))},{N(Y2(p.V))}"));
-            sb.Append($"<path class=\"band\" d=\"{edge} L{N(X(run[^1].I))},{N(Y2(0))} L{N(X(run[0].I))},{N(Y2(0))} Z\" style=\"fill:var(--s{area.Slot});opacity:0.3\"/>");
-            sb.Append($"<path class=\"line\" d=\"{edge}\" style=\"stroke:var(--s{area.Slot})\"/>");
+            sb.Append($"<path class=\"area\" data-s=\"0\" d=\"{edge} L{N(X(run[^1].I))},{N(Y2(0))} L{N(X(run[0].I))},{N(Y2(0))} Z\" fill=\"{EmailAreaFill}\" fill-opacity=\"{N3(EmailAreaOpacity)}\" stroke=\"none\"/>");
+            sb.Append($"<path class=\"line\" data-s=\"0\" d=\"{edge}\" style=\"stroke:{EmailAreaEdge};stroke-width:2\"/>");
         }
-        foreach (var s in lines)
+        foreach (var (s, color, index) in new[] { (enabled, EmailNavy, 1), (active, EmailOrange, 2) })
         {
             var pts = s.Values.Select((v, i) => (v, i)).Where(p => p.v.HasValue).ToList();
             if (pts.Count == 0) continue;
@@ -447,19 +460,41 @@ public static class Chart
             var d = new StringBuilder();
             for (var j = 0; j < pts.Count; j++)
                 d.Append(j == 0 || pts[j].i != pts[j - 1].i + 1 ? " M" : " L").Append($"{N(X(pts[j].i))},{N(Y(pts[j].v!.Value))}");
-            sb.Append($"<path class=\"line\" d=\"{d.ToString().Trim()}\" style=\"stroke:var(--s{s.Slot});stroke-width:2.5\"/>");
+            sb.Append($"<path class=\"line\" data-s=\"{index}\" d=\"{d.ToString().Trim()}\" style=\"stroke:{color};stroke-width:3\"/>");
             foreach (var (v, i) in pts)
-                sb.Append($"<circle class=\"end\" cx=\"{N(X(i))}\" cy=\"{N(Y(v!.Value))}\" r=\"3\" style=\"fill:var(--s{s.Slot})\"/>");
+                sb.Append($"<circle class=\"pt\" cx=\"{N(X(i))}\" cy=\"{N(Y(v!.Value))}\" r=\"3.5\" fill=\"#ffffff\" stroke=\"{color}\" stroke-width=\"2\"/>");
         }
+        /* Each point's value: the area's above its edge, users enabled above its line, users active under its own; the last week's bold and larger. */
+        void Labels(Series s, int index, string color, Func<double, double> y, double dy, bool bold)
+        {
+            for (var i = 0; i < x.Count; i++)
+            {
+                if (s.Values.ElementAtOrDefault(i) is not { } v) continue;
+                var last = i == x.Count - 1;
+                sb.Append($"<text class=\"plabel{(last ? " last" : "")}\" data-s=\"{index}\" x=\"{N(X(i))}\" y=\"{N(y(v) + dy)}\" text-anchor=\"middle\" fill=\"{color}\"" +
+                          $"{(bold || last ? " font-weight=\"700\"" : "")} font-size=\"{(last ? "12" : "10.5")}\">{E(Count(v))}</text>");
+            }
+        }
+        Labels(actions, 0, "#46586A", Y2, -7, false);
+        Labels(enabled, 1, EmailNavy, Y, -9, true);
+        Labels(active, 2, EmailOrange, Y, 17, true);
+        var all = new[] { actions, enabled, active };
         for (var i = 0; i < x.Count; i++)
         {
-            var tip = x[i] + ": " + string.Join("; ", all.Select(s => $"{s.Name} {Format(s.Values.ElementAtOrDefault(i), Fmt.Count)}"));
-            var w = x.Count == 1 ? 60 : (W - R - left) / (double)(x.Count - 1);
+            var tip = x[i] + ": " + string.Join("; ", all.Select(s => $"{s.Name} {(s.Values.ElementAtOrDefault(i) is { } v ? Count(v) : "\u2013")}"));
+            var w = (W - R - left) / (double)x.Count;
             sb.Append($"<rect class=\"hit\" x=\"{N(X(i) - w / 2)}\" y=\"{T}\" width=\"{N(w)}\" height=\"{H - T - B}\" data-tip=\"{E(tip)}\" data-x=\"{N(X(i))}\"/>");
         }
         sb.Append($"<line class=\"cross\" x1=\"0\" x2=\"0\" y1=\"{T}\" y2=\"{H - B}\"/></svg>");
-        return new(Legend(all).Value + sb);
+        /* The legend under the chart, in the email's order, its swatches in the email's colors. */
+        var legend = "<div class=\"legend email-legend\">" +
+            $"<span><i class=\"sw\" style=\"background:{EmailAreaFill};border:1px solid {EmailAreaEdge}\"></i>{E(actions.Name)}</span>" +
+            $"<span><i class=\"sw\" style=\"background:{EmailNavy}\"></i>{E(enabled.Name)}</span>" +
+            $"<span><i class=\"sw\" style=\"background:{EmailOrange}\"></i>{E(active.Name)}</span></div>";
+        return new("<div class=\"email-chart-wrap\">" + sb + legend + "</div>");
     }
+
+    static string N3(double d) => d.ToString("0.###", Ci);
 
     /// <summary>
     /// History and its projection on one axis: each history series solid, its

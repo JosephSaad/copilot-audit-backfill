@@ -2128,7 +2128,7 @@ Indexes and constraints:
 
 ### audit.WeeklyReportSnapshot
 
-*Table.* One row per week the weekly Copilot report was emailed: the figures exactly as they were sent, so the dashboard's Weekly report shows a past week as it was emailed. Written right after a real send is recorded as Sent (a scheduled or normal send, or -Force, which replaces it); never by -Preview or a send with -To. A week without a row is worked out again from today's data, and the page says so.
+*Table.* One row per week the weekly Copilot report was emailed: the figures and the email's words exactly as they were sent, so the dashboard's Weekly report shows a past week as it was emailed. Written right after a real send is recorded as Sent (a scheduled or normal send, or -Force, which replaces it); never by -Preview or a send with -To. A week emailed before 3.9.19 is taken from the workbook its send kept (Send-CopilotWeeklyReport.ps1 -ImportKept, Source Workbook), never over a row. A week without a row is worked out again from today's data, and the page says so.
 
 **Script** `Create-WeeklyReport.sql` · **In** Copilot database
 
@@ -2141,11 +2141,17 @@ Indexes and constraints:
 | 5 | `TableJson` | nvarchar(max) | **no** |  | its second (the table), one object per row |
 | 6 | `WeeksJson` | nvarchar(max) | **no** |  | its third (the weeks), oldest first |
 | 7 | `StoredUtc` | datetime2(0) | **no** | `sysutcdatetime` | when the copy was stored |
+| 8 | `LineText` | nvarchar(1000) | yes |  | the line under the email's table, as sent |
+| 9 | `NotesJson` | nvarchar(max) | yes |  | the workbook's Notes rows, a JSON array of {Label, Text} |
+| 10 | `WarningsJson` | nvarchar(max) | yes |  | the notices above the table, a JSON array of text |
+| 11 | `StoriesJson` | nvarchar(max) | yes |  | the success stories quoted, a JSON array of {Quote, Who, Detail}; NULL: not known |
+| 12 | `Source` | varchar(16) | yes |  | Sent: kept by the send; Workbook: taken from its kept workbook (-ImportKept) |
 
 Indexes and constraints:
 
 - `PK_WeeklyReportSnapshot`: primary key, clustered (WeekEnding)
 - `CK_WeeklyReportSnapshot_WeekJson`, `CK_WeeklyReportSnapshot_TableJson`, `CK_WeeklyReportSnapshot_WeeksJson`: each holds valid JSON
+- `CK_WeeklyReportSnapshot_NotesJson`, `CK_WeeklyReportSnapshot_WarningsJson`, `CK_WeeklyReportSnapshot_StoriesJson`: each NULL or valid JSON
 
 ## License events (license-event database)
 
