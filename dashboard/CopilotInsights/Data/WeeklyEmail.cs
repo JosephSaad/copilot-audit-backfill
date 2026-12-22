@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace CopilotInsights.Data;
 
@@ -97,7 +98,7 @@ public static class WeeklyEmail
     /// <summary>The information beside <see cref="WorkedOutSent"/>.</summary>
     public const string WorkedOutSentTip = "This week was emailed before the report kept a copy of what it sent, so the page works the week out again, " +
         "and records that arrived late or accounts that changed since can move its figures. Send-CopilotWeeklyReport.ps1 -ImportKept, run on the job server, " +
-        "keeps the copy from the workbook the send left in its reports folder, and the week is then shown as it was emailed.";
+        "keeps the copy from the workbook and the email the send left in its reports folder, and the week is then shown as it was emailed.";
 
     /// <summary>The same for a week that was never emailed (not sent, or every try failed).</summary>
     public const string WorkedOutNotSent = "Worked out from today's data: this week was not emailed.";
@@ -114,6 +115,31 @@ public static class WeeklyEmail
     /// <summary>The same, for a copy taken afterwards from the workbook the send kept (Source Workbook).</summary>
     public const string KeptFromWorkbookTip = "The figures, the line and the notes of the workbook this week's send kept, taken into the report afterwards " +
         "(Send-CopilotWeeklyReport.ps1 -ImportKept), shown as the email showed them, whatever has changed in the data since.";
+
+    /// <summary>The same, for a week kept as its email alone (audit.WeeklyReportEmail): shown as it went, in a frame.</summary>
+    public const string KeptEmailTip = "The email itself, as the scheduled send sent it this week, taken afterwards from the files that send left on the job " +
+        "server or from the email saved from a mailbox (Send-CopilotWeeklyReport.ps1 -ImportKept). Its figures are not read back " +
+        "from it: the email is shown as it is, and there is no download of its figures here.";
+
+    /// <summary>Said where a kept email went without its charts (they could not be drawn), which the page leaves out too.</summary>
+    public const string NoCharts = "This email went without its charts, which could not be drawn when it was sent, so they are not shown here either.";
+
+    /// <summary>Said where a kept email went without its workbook, which the page leaves out too.</summary>
+    public const string NoWorkbook = "This email went without its workbook, which could not be written when it was sent, so its weeks, notes and download are not shown here either.";
+
+    /// <summary>
+    /// The policy a kept email is served under, in a frame of the page or on its own: nothing runs, nothing loads from
+    /// anywhere (its images are in it as data: addresses), no form, no link out of the frame, and only this site may
+    /// frame it.
+    /// </summary>
+    public const string EmailPolicy = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'; sandbox";
+
+    /// <summary>
+    /// A kept email with no one named, for privacy mode: each story's attribution (the line under its quote, after the
+    /// em dash) reads "a colleague", as the email writes it for anyone who did not agree to be named. Pure, for the tests.
+    /// </summary>
+    public static string WithoutNames(string html) => Regex.Replace(html,
+        "(<div style=\"[^\"]*font-size:12px;[^\"]*padding:4px 0 0 0;[^\"]*\">)\u2014 [^<]*(</div></div>)", "$1\u2014 a colleague$2");
 
     /// <summary>
     /// The week the script reports when none is named: the Friday before yesterday's date in the reporting time zone,

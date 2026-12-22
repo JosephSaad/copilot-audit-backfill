@@ -98,8 +98,24 @@ IF OBJECT_ID(N'audit.WeeklyReportSend', N'U') IS NULL
         SentUtc      DATETIME2(0)   NULL,
         Recipients   NVARCHAR(4000) NULL,
         DataComplete BIT            NULL,
-        Detail       NVARCHAR(4000) NULL
+        Detail       NVARCHAR(4000) NULL,
+        GroupCount   VARCHAR(8)     NULL,       -- Enabled, All: how the send counted the people rows
+        Scheduled    BIT            NULL,       -- 1: the scheduled task's run (-Scheduled); 0: a run by hand
+        ResentUtc    DATETIME2(0)   NULL        -- the last -Force resend of a week already sent
     );
+GO
+
+/* How each send counted the people rows (Enabled, or All with -IncludeDisabled or the dashboard's setting), written on
+   every try, so the dashboard works out a week no copy was kept of the way the emails go. NULL before it was recorded;
+   -ImportKept fills it for an emailed week from the words of the workbook or the email its send left. */
+IF COL_LENGTH(N'audit.WeeklyReportSend', N'GroupCount') IS NULL
+    ALTER TABLE audit.WeeklyReportSend ADD GroupCount VARCHAR(8) NULL;
+/* The send of record is the week's first send recorded as Sent, the scheduled one: whether it was the scheduled
+   task's run, and when a -Force resend last went, which leaves SentUtc, Recipients and the kept copy as they were. */
+IF COL_LENGTH(N'audit.WeeklyReportSend', N'Scheduled') IS NULL
+    ALTER TABLE audit.WeeklyReportSend ADD Scheduled BIT NULL;
+IF COL_LENGTH(N'audit.WeeklyReportSend', N'ResentUtc') IS NULL
+    ALTER TABLE audit.WeeklyReportSend ADD ResentUtc DATETIME2(0) NULL;
 GO
 
 /*
@@ -122,6 +138,8 @@ GO
                     NULL when not known (a copy taken from a workbook whose email could have quoted some).
       Source        Sent: kept by the send itself. Workbook: taken afterwards from the workbook the send kept in
                     reports\<week>\ (Send-CopilotWeeklyReport.ps1 -ImportKept), for a week sent before copies were kept.
+      HasCharts     whether the email carried its two charts (0: they could not be drawn, and it went without them).
+      HasWorkbook   whether it carried its workbook (0: it could not be written, and it went without it).
     Each is NULL in a copy kept before it was added: the page then writes those words from the result sets, as the
     email did.
 */
@@ -139,7 +157,9 @@ IF OBJECT_ID(N'audit.WeeklyReportSnapshot', N'U') IS NULL
         NotesJson    NVARCHAR(MAX)  NULL CONSTRAINT CK_WeeklyReportSnapshot_NotesJson CHECK (NotesJson IS NULL OR ISJSON(NotesJson) = 1),
         WarningsJson NVARCHAR(MAX)  NULL CONSTRAINT CK_WeeklyReportSnapshot_WarningsJson CHECK (WarningsJson IS NULL OR ISJSON(WarningsJson) = 1),
         StoriesJson  NVARCHAR(MAX)  NULL CONSTRAINT CK_WeeklyReportSnapshot_StoriesJson CHECK (StoriesJson IS NULL OR ISJSON(StoriesJson) = 1),
-        Source       VARCHAR(16)    NULL
+        Source       VARCHAR(16)    NULL,
+        HasCharts    BIT            NULL,
+        HasWorkbook  BIT            NULL
     );
 GO
 
@@ -157,6 +177,33 @@ IF COL_LENGTH(N'audit.WeeklyReportSnapshot', N'StoriesJson') IS NULL
         CONSTRAINT CK_WeeklyReportSnapshot_StoriesJson CHECK (StoriesJson IS NULL OR ISJSON(StoriesJson) = 1);
 IF COL_LENGTH(N'audit.WeeklyReportSnapshot', N'Source') IS NULL
     ALTER TABLE audit.WeeklyReportSnapshot ADD Source VARCHAR(16) NULL;
+/* Whether the email carried its charts and its workbook, so the page leaves out what the email went without. */
+IF COL_LENGTH(N'audit.WeeklyReportSnapshot', N'HasCharts') IS NULL
+    ALTER TABLE audit.WeeklyReportSnapshot ADD HasCharts BIT NULL;
+IF COL_LENGTH(N'audit.WeeklyReportSnapshot', N'HasWorkbook') IS NULL
+    ALTER TABLE audit.WeeklyReportSnapshot ADD HasWorkbook BIT NULL;
+GO
+
+/*
+    audit.WeeklyReportEmail: each week's email itself, as it went: its HTML, with its two chart images in it as data:
+    addresses, so it reads the same anywhere. Send-CopilotWeeklyReport.ps1 writes it with the copy of the figures, after
+    a real send (a send with -Force replaces it). -ImportKept writes it for a week emailed before copies were kept, from
+    the .html and the chart images the send left in reports\<week>\, and never over a row. The dashboard's Weekly report
+    shows a week's figures when they were kept, and this email, as it went, when only it was (an email laid out before
+    the workbook's current layout, whose figures cannot be read back).
+      EmailHtml   the email's HTML.
+      Source      Sent: kept by the send. Kept: taken from the files the send left in reports\<week>\.
+      FileUtc     when that .html was written (Kept only).
+*/
+IF OBJECT_ID(N'audit.WeeklyReportEmail', N'U') IS NULL
+    CREATE TABLE audit.WeeklyReportEmail
+    (
+        WeekEnding   DATE           NOT NULL CONSTRAINT PK_WeeklyReportEmail PRIMARY KEY,
+        EmailHtml    NVARCHAR(MAX)  NOT NULL,
+        Source       VARCHAR(16)    NOT NULL,
+        FileUtc      DATETIME2(0)   NULL,
+        StoredUtc    DATETIME2(0)   NOT NULL CONSTRAINT DF_WeeklyReportEmail_Stored DEFAULT (SYSUTCDATETIME())
+    );
 GO
 
 CREATE OR ALTER PROCEDURE bi.usp_WeeklyCopilotReport

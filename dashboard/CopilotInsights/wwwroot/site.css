@@ -443,7 +443,12 @@ svg.spark path { fill: none; stroke: var(--s1); stroke-width: 1.5; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 /* The weekly email's chart, as the email draws it: its colors on its white ground, in either theme. */
-.email-chart-wrap { background: #ffffff; border: 1px solid #E3E8EE; padding: 6px 8px 8px; }
+.email-chart-wrap { background: #ffffff; border: 1px solid #E3E8EE; padding: 6px 8px 8px; overflow-x: auto; }
+/* The email's chart at the email's size, as its image is: the box scrolls sideways on a narrow screen. */
+svg.chart.email-chart { width: 900px; max-width: none; height: auto; }
+.email-chart-wrap .legend { position: sticky; left: 0; flex-wrap: wrap; }
+/* A week kept as its email alone, shown as it went in a frame that runs nothing. */
+.weekly-frame { display: block; width: 100%; height: 80vh; min-height: 480px; border: 1px solid #E3E8EE; background: #ffffff; }
 svg.chart.email-chart .grid { stroke: #E3E8EE; }
 svg.chart.email-chart .axis { stroke: #B8C2CC; stroke-width: 1; }
 svg.chart.email-chart .tick { fill: #5F6B76; }

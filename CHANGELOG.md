@@ -17,9 +17,12 @@ the people who hold its seats; and every list of people says since when each per
 `Deploy-Database.ps1` again (the seat spans). Copy `tools\Send-CopilotWeeklyReport.ps1` to the job server, so the
 weekly email keeps what it sends, and run it there once with `-ImportKept`
 (`powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Send-CopilotWeeklyReport.ps1 -ImportKept`): it sends
-nothing, and keeps each week already emailed from the workbook its send left in `reports\<week>\`, so the Weekly report
-shows those weeks as they were emailed. It prints one line a week (`2026-12-04: kept as emailed, from ...`) and a
-total (`Kept 3 emailed weeks from their workbooks; 0 not.`); run again, it keeps nothing twice. Build and deploy the dashboard to every web server (docs\BUILD-FROM-SOURCE.md), or
+nothing, and keeps each week already emailed from what its scheduled send left in `reports\<week>\` (the email itself,
+and the figures from a workbook laid out as 3.9.15 and later write it), so the Weekly report shows those weeks as they
+were emailed. Files a test or a resend wrote again that week are refused: save that week's scheduled email from a
+mailbox as .eml and run `-ImportKept -Email <file.eml>` (docs\WEEKLY-REPORT.md). It prints one line a week
+(`2026-12-04: kept as emailed, the figures and the email itself, from ...`) and a total (`Kept 3 emailed weeks; 0
+not.`); run again, it keeps nothing twice. Build and deploy the dashboard to every web server (docs\BUILD-FROM-SOURCE.md), or
 apply the change bundle with Split-ChangeBundle.ps1 and build; the Governance worker takes the seat spans from its
 next build. Then run `tools\Test-CopilotUpgrade.ps1`, and open Admin > Health > Web servers to see every web server on
 3.9.19. The site's start-up file and its project file are not in this release.
@@ -81,6 +84,11 @@ next build. Then run `tools\Test-CopilotUpgrade.ps1`, and open Admin > Health > 
 
 ### Changed
 
+- **The weekly email: only the scheduled send is the week's email of record.** It alone keeps the week's copy and
+  writes `reports\<week>\`; a test (`-To`), a resend (`-Force`) or another run by hand writes its own
+  `test-`, `resend-` or `manual-<yyyyMMdd-HHmmss>` folder, and a resend never changes the week's recorded send. Each send
+  records how it counted the people rows and whether it was the scheduled one, and `-IncludeDisabledUsers` is another
+  name for `-IncludeDisabled`. The weekly email's chart numbers are drawn the same whatever the server's language.
 - **Person record reads from the top down.** The headline figures and who the person is (name, sign-in, department,
   manager, job title, licensed since, last used) come first, then their use over time, then the interactions. The
   whole directory and license record, with its history, is folded at the foot. Person details, built on it, has the

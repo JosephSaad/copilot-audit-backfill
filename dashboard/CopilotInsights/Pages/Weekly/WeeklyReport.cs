@@ -12,9 +12,11 @@ namespace CopilotInsights.Pages.Weekly;
 /// <summary>
 /// The weekly Copilot email for any week, in the Weekly report section: its table, the line under it, its two charts and
 /// the workbook's notes, in the email's own words (<see cref="WeeklyEmail"/>), with every week's send and a download for
-/// Excel. A week the report kept when it was emailed (audit.WeeklyReportSnapshot) is shown as it was emailed; any other
-/// week is worked out again from today's data by the procedure the email runs, and the page says so beside the week.
-/// The two are never mixed. Company-wide totals, no names.
+/// Excel. A week the report kept when it was emailed (audit.WeeklyReportSnapshot) is shown as it was emailed; a week kept
+/// as its email alone (audit.WeeklyReportEmail: an email laid out before the workbook's current layout) is shown as that
+/// email, as it went, in a frame that runs nothing; any other week is worked out again from today's data by the procedure
+/// the email runs, counting people the way the emails were last sent, and the page says so beside the week. They are
+/// never mixed. Company-wide totals, no names.
 /// </summary>
 public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
 {
@@ -22,7 +24,8 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
     public override string Persona => Sections.WeeklyReportName;
     public override string Intro => "The weekly Copilot email for any week: the same table, the line under it, the two charts and the notes the email's workbook carries, " +
         "in its words. A week kept when it was emailed is shown as it was sent; any other week is worked out again from today's data, and the page says which. " +
-        "Company-wide totals, with no names. The weeks below say whether each week's email went, and when.";
+        "Company-wide totals, with no names, and every count shown as the email shows it, whatever its size: the minimum group size other pages apply holds none back here. " +
+        "The weeks below say whether each week's email went, and when.";
     public override bool UsesFilters => false;
     public override bool UsesPeriod => false;
     public override bool UsesTeam => false;
@@ -42,6 +45,8 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
         public int Attempts { get; set; }
         public DateTime? SentUtc { get; set; }
         public DateTime LastTryUtc { get; set; }
+        /// <summary>How the send counted the people rows (Enabled or All); NULL before sends recorded it.</summary>
+        public string? GroupCount { get; set; }
     }
 
     /// <summary>A week's kept copy, without its figures: for the list of weeks.</summary>
@@ -50,6 +55,7 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
         public DateTime WeekEnding { get; set; }
         public int Weeks { get; set; }
         public DateTime StoredUtc { get; set; }
+        public string GroupCount { get; set; } = "";
     }
 
     sealed class KeptFigures
@@ -64,11 +70,18 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
         public string? WarningsJson { get; set; }
         public string? StoriesJson { get; set; }
         public string? Source { get; set; }
+        public bool? HasCharts { get; set; }
+        public bool? HasWorkbook { get; set; }
     }
 
-    /// <summary>What the page and its files show: the week chosen and its figures, every week offered, and why it shows these figures.</summary>
-    sealed record Loaded(DateTime Week, WeeklyFigures Figures, (string Text, string Tip) Source, IReadOnlyList<DateTime> Weeks,
-                         IReadOnlyDictionary<DateTime, SendRow> Sends, IReadOnlyDictionary<DateTime, KeptRow> Kept, string? Asked);
+    /// <summary>
+    /// What the page and its files show: the week chosen and its figures (none for a week kept as its email alone), every
+    /// week offered, the weeks whose email itself is kept, why it shows these figures, and whether the email carried its
+    /// charts and its workbook (the page leaves out what it went without).
+    /// </summary>
+    sealed record Loaded(DateTime Week, WeeklyFigures? Figures, (string Text, string Tip) Source, IReadOnlyList<DateTime> Weeks,
+                         IReadOnlyDictionary<DateTime, SendRow> Sends, IReadOnlyDictionary<DateTime, KeptRow> Kept, IReadOnlySet<DateTime> Emails,
+                         string? Asked, bool Charts = true, bool Workbook = true);
 
     Loaded? _loaded;
 
@@ -79,7 +92,8 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
     /// </summary>
     public static (string Text, string Tip) SourceNote(bool kept, string? sendStatus, string? sentWhen, string? keptSource = null) =>
         kept ? ($"As emailed{(sentWhen is null ? "" : " " + sentWhen)}.",
-                string.Equals(keptSource, "Workbook", StringComparison.OrdinalIgnoreCase) ? WeeklyEmail.KeptFromWorkbookTip : WeeklyEmail.KeptTip)
+                string.Equals(keptSource, "Workbook", StringComparison.OrdinalIgnoreCase) ? WeeklyEmail.KeptFromWorkbookTip
+                : string.Equals(keptSource, "Email", StringComparison.OrdinalIgnoreCase) ? WeeklyEmail.KeptEmailTip : WeeklyEmail.KeptTip)
         : string.Equals(sendStatus, "Sent", StringComparison.OrdinalIgnoreCase) ? (WeeklyEmail.WorkedOutSent, WeeklyEmail.WorkedOutSentTip)
         : (WeeklyEmail.WorkedOutNotSent, WeeklyEmail.WorkedOutNotSentTip);
 
@@ -110,15 +124,29 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
         return offered.Contains(scriptWeek) ? scriptWeek : offered.FirstOrDefault(w => w <= scriptWeek, offered[0]);
     }
 
+    /// <summary>
+    /// How a week worked out from today's data counts the people rows: the way the emails were last sent, from the
+    /// latest emailed week that says (its send, as recorded, or its kept copy); NULL when none says, and the procedure
+    /// then reads the dashboard's setting, as a scheduled send without -IncludeDisabled does. Pure, for the tests.
+    /// </summary>
+    public static string? CountedAs(IEnumerable<(DateTime Week, string? Status, string? GroupCount)> sends, IEnumerable<(DateTime Week, string GroupCount)> kept)
+    {
+        static string? Valid(string? g) => g is "Enabled" or "All" ? g : null;
+        return sends.Where(s => string.Equals(s.Status, "Sent", StringComparison.OrdinalIgnoreCase) && Valid(s.GroupCount) is not null).Select(s => (Date: s.Week.Date, Counted: s.GroupCount))
+            .Concat(kept.Where(k => Valid(k.GroupCount) is not null).Select(k => (Date: k.Week.Date, Counted: (string?)k.GroupCount)))
+            .OrderByDescending(x => x.Date).Select(x => x.Counted).FirstOrDefault();
+    }
+
     /// <summary>The week's own label, as the procedure writes it: 11/21, an en dash, 11/27/2026.</summary>
     public static string Label(DateTime weekEnding) => $"{weekEnding.AddDays(-6).ToString("M/d", Inv)} \u2013 {weekEnding.ToString("M/d/yyyy", Inv)}";
 
     async Task<Loaded?> LoadAsync()
     {
         if (_loaded is not null) return _loaded;
-        var (proc, sendTable, keptTable, words) = (await Db.QueryAsync<(int? Proc, int? Send, int? Kept, int? Words)>(
+        var (proc, sendTable, keptTable, words, flags, emailTable, sendCounted) = (await Db.QueryAsync<(int? Proc, int? Send, int? Kept, int? Words, int? Flags, int? Email, int? Counted)>(
             "SELECT OBJECT_ID(N'bi.usp_WeeklyCopilotReport', N'P'), OBJECT_ID(N'audit.WeeklyReportSend', N'U'), OBJECT_ID(N'audit.WeeklyReportSnapshot', N'U'), " +
-            "COL_LENGTH(N'audit.WeeklyReportSnapshot', N'Source');")).Single();
+            "COL_LENGTH(N'audit.WeeklyReportSnapshot', N'Source'), COL_LENGTH(N'audit.WeeklyReportSnapshot', N'HasCharts'), OBJECT_ID(N'audit.WeeklyReportEmail', N'U'), " +
+            "COL_LENGTH(N'audit.WeeklyReportSend', N'GroupCount');")).Single();
         if (proc is null)
         {
             Notice = await NotSetUpAsync("The weekly report cannot be shown here yet", "3.9.19", "bi.usp_WeeklyCopilotReport", "audit.WeeklyReportSnapshot");
@@ -128,20 +156,25 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
            between the dashboard's loads, and a week kept a minute ago is shown as emailed at once. Small tables. */
         List<SendRow> sends;
         List<KeptRow> kept;
+        List<DateTime> emailed;
         using (QueryCache.Off())
         {
-            sends = sendTable is null ? [] : await Db.QueryAsync<SendRow>("SELECT WeekEnding, Status, Attempts, SentUtc, LastTryUtc FROM audit.WeeklyReportSend;");
-            kept = keptTable is null ? [] : await Db.QueryAsync<KeptRow>("SELECT WeekEnding, Weeks, StoredUtc FROM audit.WeeklyReportSnapshot;");
+            sends = sendTable is null ? [] : await Db.QueryAsync<SendRow>(
+                $"SELECT WeekEnding, Status, Attempts, SentUtc, LastTryUtc{(sendCounted is null ? "" : ", GroupCount")} FROM audit.WeeklyReportSend;");
+            kept = keptTable is null ? [] : await Db.QueryAsync<KeptRow>("SELECT WeekEnding, Weeks, StoredUtc, GroupCount FROM audit.WeeklyReportSnapshot;");
+            /* Which weeks' email itself is kept; not the email, which only its own address reads. */
+            emailed = emailTable is null ? [] : await Db.QueryAsync<DateTime>("SELECT WeekEnding FROM audit.WeeklyReportEmail;");
         }
         var sendBy = sends.GroupBy(r => r.WeekEnding.Date).ToDictionary(g => g.Key, g => g.First());
         var keptBy = kept.GroupBy(r => r.WeekEnding.Date).ToDictionary(g => g.Key, g => g.First());
+        var emails = emailed.Select(d => d.Date).ToHashSet();
 
         /* The data's first and last days, from the refresh's person-days: two seeks on its key. */
         var range = (await Db.QueryAsync<(int? First, int? Last)>("SELECT MIN(DateKey), MAX(DateKey) FROM dash.UserDay;")).Single();
         static DateTime? Day(int? key) => key is { } k ? DateTime.ParseExact(k.ToString(Inv), "yyyyMMdd", Inv) : null;
         var reporting = Zones.Resolve(null, await S.Settings.ReportingTimeZoneAsync());
         var scriptWeek = WeeklyEmail.ScriptWeek(Zones.FromUtc(DateTime.UtcNow, reporting).Date);
-        var weeks = Offered(Day(range.First), Day(range.Last), scriptWeek, sendBy.Keys.Concat(keptBy.Keys));
+        var weeks = Offered(Day(range.First), Day(range.Last), scriptWeek, sendBy.Keys.Concat(keptBy.Keys).Concat(emails));
         if (weeks.Count == 0)
         {
             Notice = "No week has Copilot use loaded yet, and no weekly email has been sent. The first week shows here once the nightly run has loaded one.";
@@ -163,12 +196,16 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
         sendBy.TryGetValue(week, out var send);
         WeeklyFigures? figures = null;
         (string Text, string Tip) source;
+        bool charts = true, workbook = true;
+        var sentOn = send?.SentUtc is { } sentUtc ? "on " + When(sentUtc) : null;
         if (keptBy.ContainsKey(week))
         {
             KeptFigures? row;
-            /* The email's words were added to the copy later: a table without them gives the figures alone. */
+            /* The email's words, then whether it carried its charts and workbook, were added to the copy later: a table
+               without them gives the figures alone. */
             var columns = words is null ? "WeekJson, TableJson, WeeksJson, Weeks, StoredUtc"
                 : "WeekJson, TableJson, WeeksJson, Weeks, StoredUtc, LineText, NotesJson, WarningsJson, StoriesJson, Source";
+            if (words is not null && flags is not null) columns += ", HasCharts, HasWorkbook";
             using (QueryCache.Off())
                 row = (await Db.QueryAsync<KeptFigures>($"SELECT {columns} FROM audit.WeeklyReportSnapshot WHERE WeekEnding = @week;", new { week })).FirstOrDefault();
             try
@@ -182,22 +219,30 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
                 /* A copy that cannot be read is not mixed with anything: the week is worked out again, and the page says why. */
                 Failure(ex, "The copy kept when this week was emailed could not be read");
             }
-            source = figures is not null ? SourceNote(true, send?.Status, send?.SentUtc is { } sent ? "on " + When(sent) : null, row?.Source)
+            source = figures is not null ? SourceNote(true, send?.Status, sentOn, row?.Source)
                 : (WeeklyEmail.WorkedOutUnreadable, WeeklyEmail.WorkedOutSentTip);
+            if (figures is not null) { charts = row?.HasCharts != false; workbook = row?.HasWorkbook != false; }
+        }
+        else if (emails.Contains(week))
+        {
+            /* Kept as its email alone: shown as it went, and nothing is worked out beside it. */
+            return _loaded = new(week, null, SourceNote(true, send?.Status, sentOn, "Email"), weeks, sendBy, keptBy, emails, asked);
         }
         else source = SourceNote(false, send?.Status, null);
 
         if (figures is null)
         {
             /* As the email would count it now: the weeks of the last copy kept (the job's setting then), else the
-               script's own 13, and the people rows as the procedure reads the dashboard's setting for the email, which
-               the scheduled send follows. The setting is in the arguments only so a change to it is not served from
-               the cache; the procedure reads it itself. */
+               script's own 13; and the people rows the way the emails were last sent (CountedAs: a send with
+               -IncludeDisabled counts everyone), else, when no send says, as the procedure reads the dashboard's setting,
+               which a scheduled send without the switch follows. The setting is in the arguments only so a change to it
+               is not served from the cache; the procedure reads it itself. */
             var shown = kept.OrderByDescending(k => k.StoredUtc).Select(k => k.Weeks).FirstOrDefault(n => n is >= 1 and <= 104);
             if (shown == 0) shown = WeeklyEmail.DefaultWeeks;
+            var counted = CountedAs(sends.Select(s => (s.WeekEnding, (string?)s.Status, s.GroupCount)), kept.Select(k => (k.WeekEnding, k.GroupCount)));
             var setting = (await S.Settings.StringAsync("WeeklyReportGroupCount"))?.Trim() ?? "";
-            figures = await Db.ReadAsync("EXEC bi.usp_WeeklyCopilotReport @WeekEnding = @week, @Weeks = @shown, @GroupCount = NULL;",
-                new { week, shown, setting }, async r =>
+            figures = await Db.ReadAsync("EXEC bi.usp_WeeklyCopilotReport @WeekEnding = @week, @Weeks = @shown, @GroupCount = @counted;",
+                new { week, shown, counted, setting }, async r =>
                 {
                     var meta = (await r.ReadAsync<WeeklyMeta>()).Single();
                     var table = (await r.ReadAsync<WeeklyMetric>()).OrderBy(x => x.SortOrder).ToList();
@@ -205,19 +250,32 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
                     return new WeeklyFigures(meta, table, points, shown, null);
                 }, timeout: 300);
         }
-        return _loaded = new(week, figures, source, weeks, sendBy, keptBy, asked);
+        return _loaded = new(week, figures, source, weeks, sendBy, keptBy, emails, asked, charts, workbook);
     }
 
     protected override async Task BuildAsync()
     {
         if (await LoadAsync() is not { } l) return;
-        var f = l.Figures;
-        var m = f.Meta;
 
         /* ---- the week: the picker, where its figures come from, the email's table and its line ---------------- */
         var picker = $"<form class=\"pager\" method=\"get\"><label>{LabelWithTip("week", "Week")} <select name=\"week\" data-autosubmit>" +
             string.Concat(l.Weeks.Select(w => $"<option value=\"{w:yyyy-MM-dd}\"{(w == l.Week ? " selected" : "")}>Week of {E(Label(w))}{E(Status(l, w) is var st && st != "Not sent" ? " (" + st.ToLowerInvariant() + ")" : "")}</option>")) +
             $"</select></label><button class=\"btn quiet\" type=\"submit\">Show</button></form>";
+        if (l.Figures is not { } f)
+        {
+            /* Kept as its email alone: the email, as it went, in a frame that runs nothing and loads nothing. */
+            var only = new StringBuilder(picker);
+            only.Append($"<p class=\"sub weekly-source\" role=\"status\">{Beside(l.Source.Text, l.Source.Tip)}</p>");
+            if (l.Asked is not null) only.Append($"<p class=\"notice\" role=\"status\">{E(l.Asked)}</p>");
+            only.Append($"<p><a class=\"csv\" href=\"{E(FileUrl("email"))}\">Open the email on its own</a></p>");
+            only.Append($"<iframe class=\"weekly-frame\" sandbox src=\"{E(FileUrl("email"))}\" title=\"{E("The email for the week of " + Label(l.Week) + ", as it went")}\"></iframe>");
+            Panels.Add(new(WeeklyEmail.Title, new HtmlString(only.ToString()),
+                "The email for the week chosen, as it went, with its charts: kept from the copy its send left on the job server. Its workbook is laid out as it was then, " +
+                "so its figures are not read back, and there are no downloads of them here. Nothing in the email runs or loads from anywhere.", "full"));
+            AddWeeks(l);
+            return;
+        }
+        var m = f.Meta;
         var sb = new StringBuilder(picker);
         /* Where the week's figures come from, in one line with its information beside it. */
         sb.Append($"<p class=\"{(f.Stored ? "sub" : "notice")} weekly-source\" role=\"status\">{Beside(l.Source.Text, l.Source.Tip)}</p>");
@@ -229,7 +287,13 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
         sb.Append(EmailTable(f));
         sb.Append($"<p class=\"sub weekly-line\">{E(WeeklyEmail.LineOf(f))}</p>");
         sb.Append("</div>");
-        sb.Append($"<p><a class=\"csv\" href=\"{E(FileUrl("xlsx"))}\">Download for Excel</a> <a class=\"csv\" href=\"{E(FileUrl("csv", "of=weeks"))}\">Download CSV of the weeks</a></p>");
+        /* What the email went without, it lacks here too. */
+        if (!l.Charts) sb.Append($"<p class=\"sub\" role=\"status\">{E(WeeklyEmail.NoCharts)}</p>");
+        if (!l.Workbook) sb.Append($"<p class=\"sub\" role=\"status\">{E(WeeklyEmail.NoWorkbook)}</p>");
+        var links = new List<string>();
+        if (l.Workbook) links.Add($"<a class=\"csv\" href=\"{E(FileUrl("xlsx"))}\">Download for Excel</a> <a class=\"csv\" href=\"{E(FileUrl("csv", "of=weeks"))}\">Download CSV of the weeks</a>");
+        if (l.Emails.Contains(l.Week)) links.Add($"<a class=\"csv\" href=\"{E(FileUrl("email"))}\">Open the email as it went</a>");
+        if (links.Count > 0) sb.Append($"<p>{string.Join(" ", links)}</p>");
         Panels.Add(new(WeeklyEmail.Title, new HtmlString(sb.ToString()),
             "The email for the week chosen: its table and the line under it, in its words and with its numbers. M365 Copilot is use made with a Microsoft 365 Copilot license at the time; Copilot Chat is use without one. " +
             "The download for Excel has the email workbook's three sheets, Summary, Weekly and Notes, with the same cells; it has no charts, which the email's workbook draws in Excel. " +
@@ -242,34 +306,47 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
             Chart.EmailCombo(x, new(en, f.Weeks.Select(w => D(enabled(w))).ToList(), 1), new(an, f.Weeks.Select(w => D(active(w))).ToList(), 2),
                 new(xn, f.Weeks.Select(w => D(actions(w))).ToList(), 3), title, WeeklyEmail.UsersAxis, WeeklyEmail.ActionsAxis, WeeklyEmail.WeekAxis);
         var weeksNote = $"The {f.Weeks.Count:#,0} {(f.Weeks.Count == 1 ? "week" : "weeks")} up to the week chosen, each labeled by its Saturday, as the email draws them. Users enabled and users active on the left axis, actions taken on the right; each point carries its value, the week chosen in bold.";
-        Panels.Add(new(WeeklyEmail.ChatChartTitle, Combo(WeeklyEmail.ChatChartTitle, w => w.ChatEnabled, w => w.ChatActive, w => w.ChatActions, "Chat Users Enabled", "Chat Users Active", "Chat Actions Taken"),
-            weeksNote + " Copilot Chat users enabled is blank for a week before the Copilot Chat group was counted."));
-        Panels.Add(new(WeeklyEmail.M365ChartTitle, Combo(WeeklyEmail.M365ChartTitle, w => w.M365Enabled, w => w.M365Active, w => w.M365Actions, "M365 Copilot Users Enabled", "M365 Copilot Users Active", "M365 Copilot Actions Taken"),
-            weeksNote + " M365 Copilot users enabled is the license holders for a week before the AD groups were counted."));
+        if (l.Charts)
+        {
+            Panels.Add(new(WeeklyEmail.ChatChartTitle, Combo(WeeklyEmail.ChatChartTitle, w => w.ChatEnabled, w => w.ChatActive, w => w.ChatActions, "Chat Users Enabled", "Chat Users Active", "Chat Actions Taken"),
+                weeksNote + " Copilot Chat users enabled is blank for a week before the Copilot Chat group was counted.", "full"));
+            Panels.Add(new(WeeklyEmail.M365ChartTitle, Combo(WeeklyEmail.M365ChartTitle, w => w.M365Enabled, w => w.M365Active, w => w.M365Actions, "M365 Copilot Users Enabled", "M365 Copilot Users Active", "M365 Copilot Actions Taken"),
+                weeksNote + " M365 Copilot users enabled is the license holders for a week before the AD groups were counted.", "full"));
+        }
 
         /* ---- the success stories the email quoted, as it quoted them ------------------------------------------- */
         if (WeeklyEmail.StoriesOf(f) is { Count: > 0 } stories)
         {
             var qs = new StringBuilder();
+            /* Privacy mode names no one: each story is "a colleague's", as the email puts it for anyone not named. */
             foreach (var s in stories)
-                qs.Append($"<blockquote class=\"weekly-story\"><p>\u201C{E(s.Quote)}\u201D</p><p class=\"who\">\u2014 {E(s.Who)}{(s.Detail.Length > 0 ? " \u00B7 " + E(s.Detail) : "")}</p></blockquote>");
-            Panels.Add(new("In their words", new HtmlString(qs.ToString()), "The success stories the email quoted this week, in the words and with the names it used then."));
+                qs.Append(PrivacyMode ? $"<blockquote class=\"weekly-story\"><p>\u201C{E(s.Quote)}\u201D</p><p class=\"who\">\u2014 a colleague</p></blockquote>"
+                    : $"<blockquote class=\"weekly-story\"><p>\u201C{E(s.Quote)}\u201D</p><p class=\"who\">\u2014 {E(s.Who)}{(s.Detail.Length > 0 ? " \u00B7 " + E(s.Detail) : "")}</p></blockquote>");
+            Panels.Add(new("In their words", new HtmlString(qs.ToString()), "The success stories the email quoted this week, in the words and with the names it used then; in privacy mode, with no names."));
         }
 
-        /* ---- the weeks behind the charts: the workbook's Weekly sheet ----------------------------------------- */
-        var wt = WeeklyTable(f);
-        if (Request.Query["of"] != "sends") CsvTable = wt;
-        Panels.Add(new("The weeks in the charts", wt.Render(),
-            "The email workbook's Weekly sheet: one row a week, oldest first. Users enabled counts the members of each column's AD group, active users the people who used Copilot, " +
-            "actions taken the interactions, security alerts the flags; the last column says whether M365 Copilot users enabled came from the AD group or was estimated from licenses.",
-            "full", FileUrl("csv", "of=weeks")));
+        if (l.Workbook)
+        {
+            /* ---- the weeks behind the charts: the workbook's Weekly sheet ------------------------------------- */
+            var wt = WeeklyTable(f);
+            if (Request.Query["of"] != "sends") CsvTable = wt;
+            Panels.Add(new("The weeks in the charts", wt.Render(),
+                "The email workbook's Weekly sheet: one row a week, oldest first. Users enabled counts the members of each column's AD group, active users the people who used Copilot, " +
+                "actions taken the interactions, security alerts the flags; the last column says whether M365 Copilot users enabled came from the AD group or was estimated from licenses.",
+                "full", FileUrl("csv", "of=weeks")));
 
-        /* ---- how the figures are counted: the workbook's Notes sheet ------------------------------------------- */
-        var notes = new StringBuilder("<dl class=\"habout\">");
-        foreach (var (label, text) in WeeklyEmail.NotesOf(f)) notes.Append($"<dt>{E(label)}</dt><dd>{E(text)}</dd>");
-        notes.Append("</dl>");
-        Panels.Add(new("How the figures are counted", new HtmlString(notes.ToString()), "The email workbook's Notes sheet for this week, in its words."));
+            /* ---- how the figures are counted: the workbook's Notes sheet --------------------------------------- */
+            var notes = new StringBuilder("<dl class=\"habout\">");
+            foreach (var (label, text) in WeeklyEmail.NotesOf(f)) notes.Append($"<dt>{E(label)}</dt><dd>{E(text)}</dd>");
+            notes.Append("</dl>");
+            Panels.Add(new("How the figures are counted", new HtmlString(notes.ToString()), "The email workbook's Notes sheet for this week, in its words."));
+        }
+        AddWeeks(l);
+    }
 
+    /// <summary>Previous weeks: every week offered, whether its email went, when, and where its figures come from.</summary>
+    void AddWeeks(Loaded l)
+    {
         /* ---- every week, and whether its email went ----------------------------------------------------------- */
         var pg = new Paging(Request, WeekSorts, "week");
         IEnumerable<DateTime> listed = l.Weeks;
@@ -312,7 +389,7 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
     static string Status(Loaded l, DateTime w) =>
         l.Sends.TryGetValue(w, out var s) ? (string.Equals(s.Status, "Sent", StringComparison.OrdinalIgnoreCase) ? "Sent" : string.Equals(s.Status, "Failed", StringComparison.OrdinalIgnoreCase) ? "Failed" : s.Status) : "Not sent";
 
-    static string Figures(Loaded l, DateTime w) => l.Kept.ContainsKey(w) ? "As emailed" : "Worked out again";
+    static string Figures(Loaded l, DateTime w) => l.Kept.ContainsKey(w) || l.Emails.Contains(w) ? "As emailed" : "Worked out again";
 
     /// <summary>The address of one of the page's files for the week shown.</summary>
     string FileUrl(string handler, string? extra = null) =>
@@ -357,10 +434,34 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
     public async Task<IActionResult> OnGetXlsxAsync()
     {
         if (!await PrepareAsync()) return Page();
-        if (await LoadAsync() is not { } l) return NotFound();
-        var bytes = Workbook(l.Figures, DateTime.UtcNow);
-        await S.Audit.WriteAsync(Viewer, "Export", Request.Path, Ctx.ScopeLabel, $"xlsx week={l.Week:yyyy-MM-dd} {(l.Figures.Stored ? "as emailed" : "worked out again")}");
+        /* None for a week kept as its email alone, or whose email went without its workbook. */
+        if (await LoadAsync() is not { Figures: { } f, Workbook: true } l) return NotFound();
+        var bytes = Workbook(f, DateTime.UtcNow);
+        await S.Audit.WriteAsync(Viewer, "Export", Request.Path, Ctx.ScopeLabel, $"xlsx week={l.Week:yyyy-MM-dd} {(f.Stored ? "as emailed" : "worked out again")}");
         return File(bytes, Xlsx.ContentType, $"Copilot weekly report {l.Week:yyyy-MM-dd}.xlsx");
+    }
+
+    /// <summary>
+    /// A week's email itself, as it went (audit.WeeklyReportEmail), for the frame on the page or on its own: served under
+    /// <see cref="WeeklyEmail.EmailPolicy"/>, so nothing in it runs or loads, and only this site may frame it. In privacy
+    /// mode its stories name no one (<see cref="WeeklyEmail.WithoutNames"/>). In the audit log as a view.
+    /// </summary>
+    public async Task<IActionResult> OnGetEmailAsync()
+    {
+        if (!await PrepareAsync()) return Page();
+        if (!DateTime.TryParseExact(Request.Query["week"].FirstOrDefault(), "yyyy-MM-dd", Inv, DateTimeStyles.None, out var week)) return NotFound();
+        string? html = null;
+        using (QueryCache.Off())
+        {
+            if ((await Db.QueryAsync<int?>("SELECT OBJECT_ID(N'audit.WeeklyReportEmail', N'U');")).Single() is not null)
+                html = (await Db.QueryAsync<string>("SELECT EmailHtml FROM audit.WeeklyReportEmail WHERE WeekEnding = @week;", new { week })).FirstOrDefault();
+        }
+        if (html is null) return NotFound();
+        if (PrivacyMode) html = WeeklyEmail.WithoutNames(html);
+        await S.Audit.WriteAsync(Viewer, "View", Request.Path, Ctx.ScopeLabel, $"email week={week:yyyy-MM-dd}");
+        Response.Headers.ContentSecurityPolicy = WeeklyEmail.EmailPolicy;
+        Response.Headers.XFrameOptions = "SAMEORIGIN";
+        return Content(html, "text/html; charset=utf-8");
     }
 
     /// <summary>The workbook's bytes, with the email workbook's cells. Pure, for the tests.</summary>

@@ -2121,6 +2121,9 @@ What tools/Send-CopilotWeeklyReport.ps1 keeps. Its figures come from `bi.usp_Wee
 | 7 | `Recipients` | nvarchar(4000) | yes |  | To, Cc and Bcc, separated by semicolons |
 | 8 | `DataComplete` | bit | yes |  | the data reached the Monday after the week when it was sent |
 | 9 | `Detail` | nvarchar(4000) | yes |  | the mail server's error, or a note |
+| 10 | `GroupCount` | varchar(8) | yes |  | Enabled \| All: how the send counted the people rows (All with -IncludeDisabled); the dashboard works out a week with no copy the same way |
+| 11 | `Scheduled` | bit | yes |  | 1: the scheduled task's run (-Scheduled); 0: a run by hand; NULL: sent before 3.9.19 |
+| 12 | `ResentUtc` | datetime2(0) | yes |  | the last -Force resend; a resend never changes the other columns |
 
 Indexes and constraints:
 
@@ -2128,7 +2131,7 @@ Indexes and constraints:
 
 ### audit.WeeklyReportSnapshot
 
-*Table.* One row per week the weekly Copilot report was emailed: the figures and the email's words exactly as they were sent, so the dashboard's Weekly report shows a past week as it was emailed. Written right after a real send is recorded as Sent (a scheduled or normal send, or -Force, which replaces it); never by -Preview or a send with -To. A week emailed before 3.9.19 is taken from the workbook its send kept (Send-CopilotWeeklyReport.ps1 -ImportKept, Source Workbook), never over a row. A week without a row is worked out again from today's data, and the page says so.
+*Table.* One row per week the weekly Copilot report was emailed: the figures and the email's words exactly as they were sent, so the dashboard's Weekly report shows a past week as it was emailed. Written right after the scheduled send (-Scheduled) is recorded as Sent, never over a row; never by -Preview, a send with -To, a -Force resend or another run by hand. A week emailed before 3.9.19 is taken from the workbook its send kept (Send-CopilotWeeklyReport.ps1 -ImportKept, Source Workbook), never over a row. A week without a row is worked out again from today's data, and the page says so.
 
 **Script** `Create-WeeklyReport.sql` · **In** Copilot database
 
@@ -2146,12 +2149,32 @@ Indexes and constraints:
 | 10 | `WarningsJson` | nvarchar(max) | yes |  | the notices above the table, a JSON array of text |
 | 11 | `StoriesJson` | nvarchar(max) | yes |  | the success stories quoted, a JSON array of {Quote, Who, Detail}; NULL: not known |
 | 12 | `Source` | varchar(16) | yes |  | Sent: kept by the send; Workbook: taken from its kept workbook (-ImportKept) |
+| 13 | `HasCharts` | bit | yes |  | whether the email carried its two charts; NULL: not known |
+| 14 | `HasWorkbook` | bit | yes |  | whether the email carried its workbook; NULL: not known |
 
 Indexes and constraints:
 
 - `PK_WeeklyReportSnapshot`: primary key, clustered (WeekEnding)
 - `CK_WeeklyReportSnapshot_WeekJson`, `CK_WeeklyReportSnapshot_TableJson`, `CK_WeeklyReportSnapshot_WeeksJson`: each holds valid JSON
 - `CK_WeeklyReportSnapshot_NotesJson`, `CK_WeeklyReportSnapshot_WarningsJson`, `CK_WeeklyReportSnapshot_StoriesJson`: each NULL or valid JSON
+
+### audit.WeeklyReportEmail
+
+*Table.* One row per week the weekly Copilot report was emailed: the email itself, its HTML as it went with its two charts in it as data: addresses, which the dashboard's Weekly report shows in a locked frame when the week's figures cannot be read back. Written by the scheduled send right after the snapshot, never over a row; for a week sent before 3.9.19, by -ImportKept from the scheduled send's files in `reports\<week>\` (Source Kept) or from the email saved from a mailbox (-Email, Source Mailbox).
+
+**Script** `Create-WeeklyReport.sql` · **In** Copilot database
+
+| # | Column | Type | Null | Default / key | Notes |
+|--:|---|---|---|---|---|
+| 1 | `WeekEnding` | date | **no** | **PK** | the Friday the week ends on |
+| 2 | `EmailHtml` | nvarchar(max) | **no** |  | the email's HTML, its images in it |
+| 3 | `Source` | varchar(16) | **no** |  | Sent \| Kept \| Mailbox |
+| 4 | `FileUtc` | datetime2(0) | yes |  | when the kept file was written (Kept) |
+| 5 | `StoredUtc` | datetime2(0) | **no** | `sysutcdatetime` | when the copy was stored |
+
+Indexes and constraints:
+
+- `PK_WeeklyReportEmail`: primary key, clustered (WeekEnding)
 
 ## License events (license-event database)
 

@@ -401,6 +401,9 @@ public static class Chart
                                         string leftTitle, string rightTitle, string xTitle) =>
         Svg(() => EmailComboAt(x, enabled, active, actions, aria, leftTitle, rightTitle, xTitle));
 
+    /// <summary>The email chart's size, its image's: drawn at it whatever the screen, in a box that scrolls sideways when narrower.</summary>
+    public const int EmailWidth = 900, EmailHeight = 340;
+
     /// <summary>The email chart's colors (its $script:Palette): the users enabled line, the users active line, the area and its edge.</summary>
     public const string EmailNavy = "#1F3B5A", EmailOrange = "#E8743B", EmailAreaFill = "#BCCFE0", EmailAreaEdge = "#8FAAC4";
 
@@ -413,30 +416,46 @@ public static class Chart
         if (x.Count == 0) return new(Empty("No data for these weeks."));
         var (top, step, top2, step2) = Data.WeeklyEmail.Scale(enabled.Values, active.Values, actions.Values);
         static string Count(double v) => v.ToString("#,##0", Ci);
-        var right = (int)Math.Max(72, TextW(Count(top2)) + 34);
-        var left = (int)Math.Max(66, Math.Ceiling(TextW(Count(top))) + 24);
-        using var layout = new Layout(right, 48, 24);
+        /* At the email's own size, as its image is: 900 wide, in a box that scrolls sideways on a narrow screen rather
+           than shrinking the chart's text (site.css). Room on each side for the axis's longest label and its title. */
+        const int W = EmailWidth, H = EmailHeight, T = 26, B = 52;
+        var R = (int)Math.Max(72, Math.Ceiling(TextW(Count(top2))) + 40);
+        var left = (int)Math.Max(66, Math.Ceiling(TextW(Count(top))) + 32);
         double X(int i) => x.Count == 1 ? (left + W - R) / 2.0 : left + (i + 0.5) * (W - R - left) / x.Count;
         double Y(double v) => T + (H - T - B) * (1 - v / top);
         double Y2(double v) => T + (H - T - B) * (1 - v / top2);
-        var sb = new StringBuilder($"<svg class=\"chart email-chart\" viewBox=\"0 0 {W} {H}\"{MaxWidth} role=\"img\" aria-label=\"{E(aria)}\">");
+        /* Every label's box, so a point's value is put where it is clear of the rest (as the email's smart labels do). */
+        var taken = new List<(double L, double T, double R, double B)>();
+        static double Width(string s, double size, bool bold) => s.Sum(c => c is ',' or '.' ? 0.3 : 0.62) * size * (bold ? 1.06 : 1.0);
+        (double L, double T, double R, double B) Box(double x0, double baseline, string s, double size, bool bold, string anchor)
+        {
+            var w = Width(s, size, bold);
+            var l = anchor == "end" ? x0 - w : anchor == "start" ? x0 : x0 - w / 2;
+            return (l - 1, baseline - size * 0.82, l + w + 1, baseline + size * 0.26);
+        }
+        var sb = new StringBuilder($"<svg class=\"chart email-chart\" viewBox=\"0 0 {W} {H}\" width=\"{W}\" height=\"{H}\" role=\"img\" aria-label=\"{E(aria)}\">");
         sb.Append($"<rect x=\"0\" y=\"0\" width=\"{W}\" height=\"{H}\" fill=\"#ffffff\"/>");
         for (var k = 0; k <= 5; k++)
         {
             var v = step * k;
             sb.Append($"<line class=\"grid\" x1=\"{left}\" x2=\"{W - R}\" y1=\"{N(Y(v))}\" y2=\"{N(Y(v))}\"/>");
             sb.Append($"<text class=\"tick yl\" x=\"{left - 8}\" y=\"{N(Y(v) + 4)}\" text-anchor=\"end\">{E(Count(v))}</text>");
+            taken.Add(Box(left - 8, Y(v) + 4, Count(v), 11, false, "end"));
             var v2 = step2 * k;
             sb.Append($"<text class=\"tick yr\" x=\"{W - R + 8}\" y=\"{N(Y2(v2) + 4)}\" text-anchor=\"start\">{E(Count(v2))}</text>");
+            taken.Add(Box(W - R + 8, Y2(v2) + 4, Count(v2), 11, false, "start"));
         }
         sb.Append($"<line class=\"axis\" x1=\"{left}\" x2=\"{W - R}\" y1=\"{N(Y(0))}\" y2=\"{N(Y(0))}\"/>");
         var mid = (T + H - B) / 2.0;
-        sb.Append($"<text class=\"tick title yt\" transform=\"translate(12 {N(mid)}) rotate(-90)\" text-anchor=\"middle\">{E(leftTitle)}</text>");
+        sb.Append($"<text class=\"tick title yt\" transform=\"translate(14 {N(mid)}) rotate(-90)\" text-anchor=\"middle\">{E(leftTitle)}</text>");
         sb.Append($"<text class=\"tick title y2t\" transform=\"translate({W - 14} {N(mid)}) rotate(90)\" text-anchor=\"middle\">{E(rightTitle)}</text>");
-        sb.Append($"<text class=\"tick title xt\" x=\"{N((left + W - R) / 2.0)}\" y=\"{H - 6}\" text-anchor=\"middle\">{E(xTitle)}</text>");
-        /* Every week labeled, as the email's axis (an interval of one). */
+        sb.Append($"<text class=\"tick title xt\" x=\"{N((left + W - R) / 2.0)}\" y=\"{H - 8}\" text-anchor=\"middle\">{E(xTitle)}</text>");
+        /* Every week labeled, as the email's axis (an interval of one), below the axis's lowest tick. */
         for (var i = 0; i < x.Count; i++)
-            sb.Append($"<text class=\"tick xl\" x=\"{N(X(i))}\" y=\"{H - B + 16}\" text-anchor=\"middle\">{E(x[i])}</text>");
+        {
+            sb.Append($"<text class=\"tick xl\" x=\"{N(X(i))}\" y=\"{H - B + 22}\" text-anchor=\"middle\">{E(x[i])}</text>");
+            taken.Add(Box(X(i), H - B + 22, x[i], 11, false, "middle"));
+        }
 
         /* The area first, under the lines: each run of weeks with a value, closed down to zero. */
         var runs = new List<List<(int I, double V)>>();
@@ -464,20 +483,35 @@ public static class Chart
             foreach (var (v, i) in pts)
                 sb.Append($"<circle class=\"pt\" cx=\"{N(X(i))}\" cy=\"{N(Y(v!.Value))}\" r=\"3.5\" fill=\"#ffffff\" stroke=\"{color}\" stroke-width=\"2\"/>");
         }
-        /* Each point's value: the area's above its edge, users enabled above its line, users active under its own; the last week's bold and larger. */
-        void Labels(Series s, int index, string color, Func<double, double> y, double dy, bool bold)
-        {
+        /* Each point's value: the area's above its edge, users enabled above its line, users active under its own; the
+           last week's bold and larger. Where that place is taken (an axis label, a week, another value) it moves up or
+           down to the nearest clear place, and a value with none is left out, as the email's chart does (its smart
+           labels, which hide a value they cannot place). The last week's go first, then the lines', then the area's. */
+        var wanted = new List<(int S, int I, double V, string Color, double Y, double Dy, bool Bold)>();
+        foreach (var (s, index, color, y, dy, bold) in new[] { (enabled, 1, EmailNavy, (Func<double, double>)Y, -9.0, true), (active, 2, EmailOrange, Y, 17.0, true), (actions, 0, "#46586A", Y2, -7.0, false) })
             for (var i = 0; i < x.Count; i++)
+                if (s.Values.ElementAtOrDefault(i) is { } v) wanted.Add((index, i, v, color, y(v), dy, bold));
+        var labels = new SortedDictionary<(int S, int I), string>();
+        foreach (var p in wanted.OrderByDescending(p => p.I == x.Count - 1).ThenBy(p => p.S == 0))
+        {
+            var last = p.I == x.Count - 1;
+            var size = last ? 12.0 : 10.5;
+            var bold = p.Bold || last;
+            var text = Count(p.V);
+            var away = p.Dy < 0 ? -1 : 1;
+            foreach (var shift in new[] { 0.0, 12, -12, 24, -24, 36, -36 })
             {
-                if (s.Values.ElementAtOrDefault(i) is not { } v) continue;
-                var last = i == x.Count - 1;
-                sb.Append($"<text class=\"plabel{(last ? " last" : "")}\" data-s=\"{index}\" x=\"{N(X(i))}\" y=\"{N(y(v) + dy)}\" text-anchor=\"middle\" fill=\"{color}\"" +
-                          $"{(bold || last ? " font-weight=\"700\"" : "")} font-size=\"{(last ? "12" : "10.5")}\">{E(Count(v))}</text>");
+                var baseline = p.Y + p.Dy + away * shift;
+                var box = Box(X(p.I), baseline, text, size, bold, "middle");
+                if (box.T < 2 || box.B > H - B + 6 || box.L < left - 4 || box.R > W - R + 4) continue;
+                if (taken.Any(t => Math.Min(t.R, box.R) - Math.Max(t.L, box.L) > 0 && Math.Min(t.B, box.B) - Math.Max(t.T, box.T) > 0)) continue;
+                taken.Add(box);
+                labels[(p.S, p.I)] = $"<text class=\"plabel{(last ? " last" : "")}\" data-s=\"{p.S}\" x=\"{N(X(p.I))}\" y=\"{N(baseline)}\" text-anchor=\"middle\" fill=\"{p.Color}\"" +
+                                     $"{(bold ? " font-weight=\"700\"" : "")} font-size=\"{(last ? "12" : "10.5")}\">{E(text)}</text>";
+                break;
             }
         }
-        Labels(actions, 0, "#46586A", Y2, -7, false);
-        Labels(enabled, 1, EmailNavy, Y, -9, true);
-        Labels(active, 2, EmailOrange, Y, 17, true);
+        foreach (var l in labels.Values) sb.Append(l);
         var all = new[] { actions, enabled, active };
         for (var i = 0; i < x.Count; i++)
         {

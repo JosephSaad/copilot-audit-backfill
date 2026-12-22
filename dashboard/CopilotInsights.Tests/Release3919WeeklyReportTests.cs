@@ -485,18 +485,21 @@ public class Release3919WeeklyReportTests
     /* ---- The script keeps what it sent ------------------------------------------------------------------- */
 
     [Fact]
-    public void The_script_keeps_the_figures_only_after_a_real_send_is_recorded_as_sent()
+    public void Only_the_scheduled_send_keeps_the_copy_after_it_is_recorded_as_sent()
     {
         var s = Script();
         var preview = s.IndexOf("    if ($Preview) {\n        $fileRefs", StringComparison.Ordinal);
         var failed = s.IndexOf("Set-SendRecord -Connection $conn -Week $week -Status 'Failed'", StringComparison.Ordinal);
-        var sent = s.IndexOf("if ($keepRecord) { Set-SendRecord -Connection $conn -Week $week -Status 'Sent'", StringComparison.Ordinal);
-        var keep = s.IndexOf("if (Test-SnapshotWanted -Preview ([bool] $Preview) -To $To -Sent $keepRecord) {", StringComparison.Ordinal);
+        var sent = s.IndexOf("Set-SendRecord -Connection $conn -Week $week -Status 'Sent'", StringComparison.Ordinal);
+        var keep = s.IndexOf("if (Test-SnapshotWanted -Preview ([bool] $Preview) -To $To -Sent ($keepRecord -and -not $alreadySent) -Scheduled ([bool] $Scheduled)) {", StringComparison.Ordinal);
         var save = s.IndexOf("$kept = Save-ReportSnapshot -Connection $conn -Week $week -Data $ds", StringComparison.Ordinal);
-        Assert.True(preview > 0 && preview < failed && failed < sent && sent < keep && keep < save, $"{preview} {failed} {sent} {keep} {save}");
+        var email = s.IndexOf("Save-ReportEmail -Connection $conn -Week $week -Html (ConvertTo-InlineEmail -Html $html -Images $cidFiles) -KeepExisting", StringComparison.Ordinal);
+        Assert.True(preview > 0 && preview < failed && failed < sent && sent < keep && keep < save && save < email, $"{preview} {failed} {sent} {keep} {save} {email}");
         Assert.Contains("$keepRecord = -not $To", s);
-        /* Only when it went, was recorded, and was neither a preview nor a test to other addresses. */
-        Assert.Contains("$Sent -and -not $Preview -and -not @($To | Where-Object { $_ }).Count", Body(s, "Test-SnapshotWanted"));
+        /* Only the scheduled run that went and was recorded as the week's first send: never a preview, a test to other
+           addresses, a -Force resend or another run by hand; and never over a copy already kept. */
+        Assert.Contains("$Sent -and $Scheduled -and -not $Preview -and -not @($To | Where-Object { $_ }).Count", Body(s, "Test-SnapshotWanted"));
+        Assert.Contains("-HasCharts ([bool] $images.Count) -HasWorkbook ([bool] $workbook) -KeepExisting", s);
         /* A copy that cannot be kept is a warning, after the week is already marked sent: it never sends again. */
         Assert.Contains("catch { Write-ReportLog \"The figures sent were not kept for the dashboard, which works the week out again from the data instead: $($_.Exception.Message)\" 'WARN' }", s);
         var store = Body(s, "Save-ReportSnapshot");
@@ -505,7 +508,73 @@ public class Release3919WeeklyReportTests
         /* Windows PowerShell 5.1, plain ASCII. */
         Assert.StartsWith("#Requires -Version 5.1", s);
         Assert.DoesNotMatch("[^\\x00-\\x7F]", s);
-        Assert.Contains("keeps the figures it\n    was made from in audit.WeeklyReportSnapshot", s);
+        Assert.Contains("also keeps\n    the figures it was made from in audit.WeeklyReportSnapshot", s);
+    }
+
+    [Fact]
+    public void A_test_a_resend_or_a_run_by_hand_writes_its_own_folder_and_never_changes_the_send_of_record()
+    {
+        var s = Script();
+        Assert.Contains("$runKind = if ($Preview) { 'preview' } elseif ($To) { 'test' } elseif ($alreadySent) { 'resend' } elseif ($Scheduled) { 'scheduled' } else { 'manual' }", s);
+        Assert.Contains("elseif ($To -or $alreadySent -or -not $Scheduled) {", s);
+        Assert.Contains("(Join-Path $stamp (\"$runKind-\" + (Get-Date).ToString('yyyyMMdd-HHmmss'", s);
+        /* A resend leaves the week's status, tries, time, recipients and how it counted as the scheduled send left them. */
+        var record = Body(s, "Set-SendRecord");
+        Assert.True(record.IndexOf("if ($Resend) {", StringComparison.Ordinal) < record.IndexOf("MERGE", StringComparison.Ordinal));
+        Assert.Contains("'UPDATE audit.WeeklyReportSend SET ResentUtc = SYSUTCDATETIME() WHERE WeekEnding = @w;'", record);
+        Assert.Contains("-Scheduled ([bool] $Scheduled) -Resend:$alreadySent", s);
+        /* Each email says which run sent it, and only the send of record is logged as "sent to". */
+        Assert.Contains("$msg.Headers.Add('X-Copilot-Weekly-Run', $Run)", s);
+        Assert.Contains("test sent to $who (-To; not recorded, nothing kept).", s);
+        /* -ImportKept takes only the scheduled send's files or email, and says how to save the email when they are gone. */
+        var import = Body(s, "Import-KeptReport");
+        Assert.Contains("Get-ScheduledSend -Week $week -Record $record -LogPath $LogPath", import);
+        Assert.Contains("run -ImportKept -Email <file.eml>", import);
+        Assert.Contains("$eml.SentUtc -gt $send.Utc.AddSeconds(1)", import);
+        Assert.Contains("[Alias('IncludeDisabledUsers')]", s);
+    }
+
+    [Fact]
+    public void A_week_kept_as_its_email_is_shown_in_a_locked_frame_that_names_no_one_in_privacy_mode()
+    {
+        foreach (var part in new[] { "default-src 'none'", "img-src data:", "frame-ancestors 'self'", "form-action 'none'", "base-uri 'none'", "sandbox" })
+            Assert.Contains(part, WeeklyEmail.EmailPolicy);
+        Assert.DoesNotContain("script", WeeklyEmail.EmailPolicy);
+        var story = "<div style=\"margin:0 0 10px 0;\">Saved me an hour.<div style=\"font-size:12px;color:#5A6B7B;padding:4px 0 0 0;\">\u2014 Avery Morgan \u00b7 Finance</div></div>";
+        var masked = WeeklyEmail.WithoutNames(story);
+        Assert.DoesNotContain("Avery", masked);
+        Assert.Contains("\u2014 a colleague</div></div>", masked);
+        Assert.Equal(WeeklyEmail.KeptEmailTip, WeeklyReportModel.SourceNote(true, "Sent", null, "Email").Tip);
+        var page = Repo("dashboard", "CopilotInsights", "Pages", "Weekly", "WeeklyReport.cs");
+        Assert.Contains("<iframe class=\\\"weekly-frame\\\" sandbox src=", page);
+        Assert.Contains("Response.Headers.ContentSecurityPolicy = WeeklyEmail.EmailPolicy;", page);
+        Assert.Contains("if (PrivacyMode) html = WeeklyEmail.WithoutNames(html);", page);
+        Assert.Contains("await S.Audit.WriteAsync(Viewer, \"View\", Request.Path, Ctx.ScopeLabel, $\"email week={week:yyyy-MM-dd}\");", page);
+    }
+
+    [Fact]
+    public void A_week_worked_out_counts_the_way_the_emails_were_last_sent()
+    {
+        DateTime W(string d) => DateTime.Parse(d, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Null(WeeklyReportModel.CountedAs([], []));
+        Assert.Equal("All", WeeklyReportModel.CountedAs([(W("2026-11-27"), "Sent", "All"), (W("2026-12-04"), "Failed", "Enabled")], []));
+        Assert.Equal("Enabled", WeeklyReportModel.CountedAs([(W("2026-11-27"), "Sent", "All")], [(W("2026-12-04"), "Enabled")]));
+        Assert.Equal("All", WeeklyReportModel.CountedAs([(W("2026-12-04"), "Sent", null), (W("2026-11-27"), "Sent", "All")], []));
+        Assert.Null(WeeklyReportModel.CountedAs([(W("2026-12-04"), "Sent", "Everyone")], []));
+    }
+
+    [Fact]
+    public void The_schema_keeps_the_email_and_how_and_by_which_run_each_week_was_sent()
+    {
+        var sql = Repo("sql", "Create-WeeklyReport.sql");
+        Assert.Contains("IF OBJECT_ID(N'audit.WeeklyReportEmail', N'U') IS NULL\n    CREATE TABLE audit.WeeklyReportEmail", sql);
+        foreach (var (table, column, type) in new[] { ("WeeklyReportSnapshot", "HasCharts", "BIT"), ("WeeklyReportSnapshot", "HasWorkbook", "BIT"),
+                                                     ("WeeklyReportSend", "GroupCount", "VARCHAR(8)"), ("WeeklyReportSend", "Scheduled", "BIT"), ("WeeklyReportSend", "ResentUtc", "DATETIME2(0)") })
+            Assert.Contains($"IF COL_LENGTH(N'audit.{table}', N'{column}') IS NULL\n    ALTER TABLE audit.{table} ADD {column} {type} NULL;", sql);
+        Assert.Contains("(N'WeeklyReportEmail')", Repo("sql", "Create-CopilotOperationsSchema.sql"));
+        var schema = Repo("docs", "SCHEMA.md");
+        Assert.Contains("### audit.WeeklyReportEmail", schema);
+        foreach (var c in new[] { "`HasCharts`", "`HasWorkbook`", "`GroupCount`", "`Scheduled`", "`ResentUtc`" }) Assert.Contains(c, schema);
     }
 
     [Fact]
