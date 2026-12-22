@@ -261,7 +261,7 @@ public static class CostRules
         var save = ownersWithPremium * processPrice + (flows - ownersWithPremium) * Math.Max(0, processPrice - premiumPrice);
         return new(CostAreas.Automate, OpportunityKind.Save, $"Move {flows:#,0} quiet flow{(flows == 1 ? "" : "s")} off Process licenses",
             $"{flows:#,0} flow{(flows == 1 ? " runs" : "s run")} under 100 times a month on a Process license at {Money(processPrice, cur)}; {ownersWithPremium:#,0} of {(flows == 1 ? "its owner holds" : "their owners hold")} Power Automate Premium already.",
-            "Unassign the Process license from these flows and run them under the owner's Premium license.", Math.Round(save, 2), 0, "Medium");
+            "Unassign the Process license from these flows and run them under the owner's Power Automate Premium license.", Math.Round(save, 2), 0, "Medium");
     }
 
     /// <summary>
