@@ -47,7 +47,7 @@ public sealed partial class MyPeopleModel
             object? change = status == "Ended" ? null
                 : !mine ? "An administrator renews or ends it"
                 : new HtmlString("<div class=\"acts\">" +
-                    (status == "Moved out" ? "" : InlineForm("renewshare", Hidden("id", g.DelegationId) +
+                    (status is "Moved out" or Delegation.AccountDisabled ? "" : InlineForm("renewshare", Hidden("id", g.DelegationId) +
                         Select("days", "Renew for", lengths, Delegation.DefaultDays.ToString(System.Globalization.CultureInfo.InvariantCulture), tipBeside: true) + Button("Renew", quiet: true))) +
                     InlineForm("endshare", Hidden("id", g.DelegationId) + Button("End", $"End {g.Delegate}'s view of your organization now?", quiet: true)) + "</div>");
             t.Rows.Add([g.Delegate == g.DelegateUpn ? g.DelegateUpn : $"{g.Delegate} ({g.DelegateUpn})", g.GivenByName ?? g.GivenByUpn,
@@ -59,7 +59,7 @@ public sealed partial class MyPeopleModel
             $"for up to {Delegation.MaxDays} days at a time. Nothing else of yours: not your other sections, not by email, and they cannot pass it on. Every page they open for you is in the audit log.</p>" +
             give + t.Render().Value),
             $"Everyone who can see your organization here, and those whose view ended or ran out in the last {Delegation.MaxDays} days. Person: who sees it. Given by and As: you, or an administrator (who gives it to anyone, with the reason shown). " +
-            "Given and Ends: when it was given and when it stops working; Renew sets a new end from today. Status: Active, Expired (past its end), Ended (ended early), or Moved out (the person no longer reports to you, so it no longer works). You renew and end the views you gave; an administrator those an administrator gave.",
+            "Given and Ends: when it was given and when it stops working; Renew sets a new end from today. Status: Active, Expired (past its end), Ended (ended early), Not in force: account disabled (your account or theirs is disabled or gone from the directory), or Moved out (the person no longer reports to you); the last two no longer work. You renew and end the views you gave; an administrator those an administrator gave.",
             Csv: Request.Path + "?handler=sharedcsv" + TenantQuery) { Id = "who-can-see" });
     }
 
@@ -67,7 +67,13 @@ public sealed partial class MyPeopleModel
     public async Task<IActionResult> OnGetSharedCsvAsync()
     {
         if (!await PrepareAsync()) return Page();
-        if (ViewingFor is not null || Viewer.Upn is not { } me || !await Delegation.InstalledAsync(Db)) return NotFound();
+        /* Through a view shared with the viewer: refused and audited, as every other refusal there. */
+        if (ViewingFor is not null)
+        {
+            await S.Audit.WriteAsync(Viewer, "Denied", Request.Path, AuditScope, "export refused: " + Delegation.NotPassedOn);
+            return StatusCode(403);
+        }
+        if (Viewer.Upn is not { } me || !await Delegation.InstalledAsync(Db)) return NotFound();
         var now = DateTime.UtcNow;
         var t = new Table { Headers = ["Person", "Sign-in", "Given by", "As", "Reason", "Given (UTC)", "Ends (UTC)", "Renewed (UTC)", "Status", "Ended (UTC)", "Ended by"] };
         foreach (var g in await Delegation.OnLeaderAsync(Db, me))

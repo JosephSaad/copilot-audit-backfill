@@ -25,6 +25,8 @@ public sealed class OrgGrant
     public string? EndedByUpn { get; set; }
     /// <summary>False for a leader's grant whose person is no longer in the leader's organization: it no longer works.</summary>
     public bool StillInOrg { get; set; } = true;
+    /// <summary>False where the leader's or the person's account is disabled or gone from the directory: it no longer works.</summary>
+    public bool AccountsEnabled { get; set; } = true;
     public int TotalRows { get; set; }
 
     /// <summary>The leader by name, or their sign-in where the directory has no name.</summary>
@@ -115,24 +117,33 @@ public static class Delegation
     public static bool Active(OrgGrant g, DateTime nowUtc) => g.EndedUtc is null && g.EndsUtc > nowUtc;
 
     /// <summary>
-    /// How a grant stands at <paramref name="nowUtc"/>: Active, Expired (past its end), Ended (ended early), or Moved out
-    /// (a leader's grant whose person is no longer in their organization, so it no longer works). Pure, for the tests.
+    /// How a grant stands at <paramref name="nowUtc"/>: Active, Expired (past its end), Ended (ended early), Not in force:
+    /// account disabled (the leader's or the person's account is disabled or gone from the directory), or Moved out (a
+    /// leader's grant whose person is no longer in their organization). The last two no longer work. Pure, for the tests.
     /// </summary>
     public static string Status(OrgGrant g, DateTime nowUtc) =>
-        g.EndedUtc is not null ? "Ended" : g.EndsUtc <= nowUtc ? "Expired" : g.StillInOrg ? "Active" : "Moved out";
+        g.EndedUtc is not null ? "Ended" : g.EndsUtc <= nowUtc ? "Expired" : !g.AccountsEnabled ? AccountDisabled : g.StillInOrg ? "Active" : "Moved out";
+
+    /// <summary>The status of a grant whose leader's or person's account is disabled or gone: kept in the lists, not in force.</summary>
+    public const string AccountDisabled = "Not in force: account disabled";
 
     /// <summary>
-    /// The SQL condition of a grant in force, on the alias d: not ended, not run out, and for a grant a leader gave, the
-    /// person still in their organization (the leader gives only to their own people: one who has moved out of it loses
-    /// the view at once). An administrator's grant holds wherever the person is.
+    /// The SQL condition of a grant in force, on the alias d: not ended, not run out, the leader's account enabled in the
+    /// directory, and the person's too: for a grant a leader gave, the person still in their organization with an enabled
+    /// account (the leader gives only to their own people: one who has moved out of it loses the view at once); for an
+    /// administrator's, wherever the person is, with an enabled account. A disabled or departed account loses it on the
+    /// next request.
     /// </summary>
     public const string ActiveSql = @"d.EndedUtc IS NULL AND d.EndsUtc > SYSUTCDATETIME()
-  AND (d.GivenAs = 'Admin' OR EXISTS (SELECT 1 FROM dash.OrgClosure AS dc WHERE dc.AncestorUpn = d.LeaderUpn AND dc.DescendantUpn = d.DelegateUpn AND dc.Depth > 0))";
+  AND EXISTS (SELECT 1 FROM dash.Person AS dl WHERE dl.Upn = d.LeaderUpn AND dl.AccountEnabled = 1)
+  AND (d.GivenAs = 'Admin' AND EXISTS (SELECT 1 FROM dash.Person AS dd WHERE dd.Upn = d.DelegateUpn AND dd.AccountEnabled = 1)
+       OR d.GivenAs = 'Leader' AND EXISTS (SELECT 1 FROM dash.OrgClosure AS dc WHERE dc.AncestorUpn = d.LeaderUpn AND dc.DescendantUpn = d.DelegateUpn AND dc.Depth > 0 AND dc.DescendantEnabled = 1))";
 
     /// <summary>The columns of <see cref="OrgGrant"/>, from dash.OrgDelegation AS d with the leader, the person and the giver named.</summary>
     public const string Columns = @"d.DelegationId, d.LeaderUpn, lp.DisplayName AS LeaderName, d.DelegateUpn, dp.DisplayName AS DelegateName,
        d.GivenByUpn, gp.DisplayName AS GivenByName, d.GivenAs, d.LeaderSignIn, d.Reason, d.GivenUtc, d.EndsUtc, d.RenewedUtc, d.EndedUtc, d.EndedByUpn,
-       CAST(CASE WHEN d.GivenAs = 'Admin' OR EXISTS (SELECT 1 FROM dash.OrgClosure AS sc WHERE sc.AncestorUpn = d.LeaderUpn AND sc.DescendantUpn = d.DelegateUpn AND sc.Depth > 0) THEN 1 ELSE 0 END AS BIT) AS StillInOrg";
+       CAST(CASE WHEN d.GivenAs = 'Admin' OR EXISTS (SELECT 1 FROM dash.OrgClosure AS sc WHERE sc.AncestorUpn = d.LeaderUpn AND sc.DescendantUpn = d.DelegateUpn AND sc.Depth > 0) THEN 1 ELSE 0 END AS BIT) AS StillInOrg,
+       CAST(CASE WHEN lp.AccountEnabled = 1 AND dp.AccountEnabled = 1 THEN 1 ELSE 0 END AS BIT) AS AccountsEnabled";
 
     public const string Joins = @"LEFT JOIN dash.Person AS lp ON lp.Upn = d.LeaderUpn
 LEFT JOIN dash.Person AS dp ON dp.Upn = d.DelegateUpn
@@ -217,8 +228,9 @@ ORDER BY CASE WHEN d.EndedUtc IS NULL AND d.EndsUtc > SYSUTCDATETIME() THEN 0 EL
     {
         using (QueryCache.Off())
         {
-            var level = (await db.QueryAsync<(string Upn, byte? Level)>("SELECT Upn, Level FROM dash.Person WHERE Upn = @leaderUpn;", new { leaderUpn })).ToList();
-            if (level.Count == 0) return false;
+            /* A leader whose account is disabled or gone from the directory sees nothing, so nobody sees through them. */
+            var level = (await db.QueryAsync<(string Upn, byte? Level, bool? Enabled)>("SELECT Upn, Level, AccountEnabled FROM dash.Person WHERE Upn = @leaderUpn;", new { leaderUpn })).ToList();
+            if (level.Count == 0 || level[0].Enabled != true) return false;
             var grants = await ViewerService.GrantsAsync(db);
             var groups = grants.Select(g => g.Principal).Where(p => p.Contains('\\')).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var held = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -250,6 +262,9 @@ ORDER BY CASE WHEN d.EndedUtc IS NULL AND d.EndsUtc > SYSUTCDATETIME() THEN 0 EL
 
     static bool Same(string a, string? b) => b is not null && string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Why an administrator cannot give or renew a view for themselves: another administrator can.</summary>
+    public const string NotToSelf = "you cannot share a leader's organization with yourself; another administrator can.";
+
     /* ---- Changes. Each runs inside the page's audited change (its transaction and audit row); what it refuses it
        throws as an ArgumentException, which the page shows and audits as "Not changed". ---------------------------- */
 
@@ -267,6 +282,7 @@ ORDER BY CASE WHEN d.EndedUtc IS NULL AND d.EndsUtc > SYSUTCDATETIME() THEN 0 EL
         if (string.Equals(person, leaderUpn, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("a leader sees their own organization already.");
         if (givenAs == AsAdmin)
         {
+            if (Same(person, givenBy)) throw new ArgumentException(NotToSelf);
             var (r, problem) = CheckReason(reason);
             if (problem is not null) throw new ArgumentException(problem);
             reason = r;
@@ -282,6 +298,9 @@ ORDER BY CASE WHEN d.EndedUtc IS NULL AND d.EndsUtc > SYSUTCDATETIME() THEN 0 EL
             if (await db.ScalarAsync<int>("SELECT COUNT(*) FROM dash.OrgClosure WHERE AncestorUpn = @leaderUpn AND DescendantUpn = @person AND Depth > 0;", new { leaderUpn, person }) == 0)
                 throw new ArgumentException($"{person} does not report to you in the directory. You can share your organization only with someone in it; an administrator can share it with anyone, in Admin › Access.");
         }
+        /* A view to or of a disabled account would not work: refused rather than given dead. */
+        if (await db.ScalarAsync<int>("SELECT COUNT(*) FROM dash.Person WHERE Upn IN (@leaderUpn, @person) AND AccountEnabled = 1;", new { leaderUpn, person }) < 2)
+            throw new ArgumentException($"the account of {leaderUpn} or of {person} is disabled or not in the directory, so the view would not work.");
         /* One in force at a time for a leader and a person: held under a lock until the insert, so two at once give one. */
         var id = await db.ScalarAsync<int>($@"
 DECLARE @now DATETIME2(0) = SYSUTCDATETIME();
@@ -310,12 +329,23 @@ END", new { leaderUpn, person, givenBy, givenAs, leaderSignIn = givenAs == AsLea
         if (g.EndedUtc is not null) throw new ArgumentException("that view was ended; share the organization again instead.");
         if (asAdmin ? g.GivenAs != AsAdmin : g.GivenAs != AsLeader || !string.Equals(g.LeaderUpn, by, StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException(asAdmin ? "an administrator renews only the views an administrator gave; the leader renews their own." : "you can renew only the views you gave of your own organization.");
+        if (asAdmin && Same(g.DelegateUpn, by)) throw new ArgumentException(NotToSelf);
         if (!asAdmin && await db.ScalarAsync<int>("SELECT COUNT(*) FROM dash.OrgClosure WHERE AncestorUpn = @leader AND DescendantUpn = @person AND Depth > 0;", new { leader = g.LeaderUpn, person = g.DelegateUpn }) == 0)
             throw new ArgumentException($"{g.DelegateUpn} no longer reports to you in the directory, so the view cannot be renewed.");
-        var n = await db.ExecuteAsync(@"
+        /* One in force at a time for a leader and a person, as a give: a view that ran out is not reopened while another
+           is in force, checked under the same lock as a give, held until the update. */
+        var n = await db.ScalarAsync<int>(@"
 DECLARE @now DATETIME2(0) = SYSUTCDATETIME();
-UPDATE dash.OrgDelegation SET EndsUtc = DATEADD(DAY, @days, @now), RenewedUtc = @now, RenewedByUpn = @by
-WHERE DelegationId = @id AND EndedUtc IS NULL AND GivenAs = @givenAs;", new { id, days, by, givenAs = g.GivenAs });
+IF EXISTS (SELECT 1 FROM dash.OrgDelegation WITH (UPDLOCK, HOLDLOCK)
+           WHERE LeaderUpn = @leader AND DelegateUpn = @person AND DelegationId <> @id AND EndedUtc IS NULL AND EndsUtc > @now)
+    SELECT CAST(-1 AS INT);
+ELSE
+BEGIN
+    UPDATE dash.OrgDelegation SET EndsUtc = DATEADD(DAY, @days, @now), RenewedUtc = @now, RenewedByUpn = @by
+    WHERE DelegationId = @id AND EndedUtc IS NULL AND GivenAs = @givenAs;
+    SELECT @@ROWCOUNT;
+END", new { id, days, by, givenAs = g.GivenAs, leader = g.LeaderUpn, person = g.DelegateUpn });
+        if (n == -1) throw new ArgumentException($"{g.DelegateUpn} has another view of this organization in force: renew or end that one instead.");
         if (n == 0) throw new ArgumentException("that view changed meanwhile; open the page again.");
         var ends = await db.ScalarAsync<DateTime>("SELECT EndsUtc FROM dash.OrgDelegation WHERE DelegationId = @id;", new { id });
         return $"Renewed the view of {g.LeaderUpn}'s organization for {g.DelegateUpn} until {ends:yyyy-MM-dd HH:mm} UTC ({days} days, view {id}; it was to end {g.EndsUtc:yyyy-MM-dd HH:mm} UTC).";

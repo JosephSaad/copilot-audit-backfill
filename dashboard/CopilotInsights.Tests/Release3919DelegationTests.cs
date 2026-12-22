@@ -130,9 +130,48 @@ public class Release3919DelegationTests
         g = Grant();
         g.StillInOrg = false;
         Assert.Equal("Moved out", Delegation.Status(g, now));
-        /* The database's own rule: not ended, not run out, and a leader's view only while the person is in their organization. */
+        /* A disabled or departed account: kept in the lists, shown as not in force, before Moved out. */
+        g = Grant();
+        g.AccountsEnabled = false;
+        Assert.Equal("Not in force: account disabled", Delegation.Status(g, now));
+        g.StillInOrg = false;
+        Assert.Equal(Delegation.AccountDisabled, Delegation.Status(g, now));
+        g.EndedUtc = now.AddMinutes(-1);
+        Assert.Equal("Ended", Delegation.Status(g, now));
+        /* The database's own rule: not ended, not run out, both accounts enabled, and a leader's view only while the
+           person is in their organization. */
         Assert.Contains("d.EndedUtc IS NULL AND d.EndsUtc > SYSUTCDATETIME()", Delegation.ActiveSql);
-        Assert.Contains("d.GivenAs = 'Admin' OR EXISTS (SELECT 1 FROM dash.OrgClosure AS dc WHERE dc.AncestorUpn = d.LeaderUpn AND dc.DescendantUpn = d.DelegateUpn AND dc.Depth > 0)", Delegation.ActiveSql);
+        Assert.Contains("EXISTS (SELECT 1 FROM dash.Person AS dl WHERE dl.Upn = d.LeaderUpn AND dl.AccountEnabled = 1)", Delegation.ActiveSql);
+        Assert.Contains("d.GivenAs = 'Admin' AND EXISTS (SELECT 1 FROM dash.Person AS dd WHERE dd.Upn = d.DelegateUpn AND dd.AccountEnabled = 1)", Delegation.ActiveSql);
+        Assert.Contains("d.GivenAs = 'Leader' AND EXISTS (SELECT 1 FROM dash.OrgClosure AS dc WHERE dc.AncestorUpn = d.LeaderUpn AND dc.DescendantUpn = d.DelegateUpn AND dc.Depth > 0 AND dc.DescendantEnabled = 1)", Delegation.ActiveSql);
+        Assert.Contains("CASE WHEN lp.AccountEnabled = 1 AND dp.AccountEnabled = 1 THEN 1 ELSE 0 END AS BIT) AS AccountsEnabled", Delegation.Columns);
+        /* The leader's own check too: a disabled leader may open nothing. */
+        Assert.Contains("if (level.Count == 0 || level[0].Enabled != true) return false;", App("Infrastructure", "Delegation.cs"));
+    }
+
+    [Fact]
+    public void A_renewal_never_leaves_two_views_in_force_and_an_administrator_never_shares_with_themselves()
+    {
+        var src = App("Infrastructure", "Delegation.cs");
+        var renew = src[src.IndexOf("public static async Task<string> RenewAsync", StringComparison.Ordinal)..src.IndexOf("public static async Task<string> EndAsync", StringComparison.Ordinal)];
+        Assert.Contains("FROM dash.OrgDelegation WITH (UPDLOCK, HOLDLOCK)", renew);
+        Assert.Contains("DelegationId <> @id AND EndedUtc IS NULL AND EndsUtc > @now", renew);
+        Assert.Contains("has another view of this organization in force", renew);
+        Assert.Contains("if (asAdmin && Same(g.DelegateUpn, by)) throw new ArgumentException(NotToSelf);", renew);
+        var give = src[src.IndexOf("public static async Task<string> GiveAsync", StringComparison.Ordinal)..src.IndexOf("public static async Task<string> RenewAsync", StringComparison.Ordinal)];
+        Assert.Contains("if (Same(person, givenBy)) throw new ArgumentException(NotToSelf);", give);
+        Assert.Contains("AccountEnabled = 1;", give);
+        Assert.Equal("you cannot share a leader's organization with yourself; another administrator can.", Delegation.NotToSelf);
+    }
+
+    [Fact]
+    public void The_leaders_list_export_through_a_view_is_refused_and_audited()
+    {
+        var page = App("Pages", "Leadership", "WhoCanSee.cs");
+        var csv = page[page.IndexOf("OnGetSharedCsvAsync", StringComparison.Ordinal)..];
+        Assert.Contains("await S.Audit.WriteAsync(Viewer, \"Denied\", Request.Path, AuditScope, \"export refused: \" + Delegation.NotPassedOn);", csv);
+        Assert.True(csv.IndexOf("export refused", StringComparison.Ordinal) < csv.IndexOf("return StatusCode(403);", StringComparison.Ordinal));
+        Assert.True(csv.IndexOf("export refused", StringComparison.Ordinal) < csv.IndexOf("OnLeaderAsync", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -410,12 +449,12 @@ public class DelegationDatabaseTests
         var (leader, inside, sibling, outside) = (await db.QueryAsync<(string, string, string, string)>(@"
 SELECT TOP (1) l.Upn, i.DescendantUpn, s.DescendantUpn, o.Upn
 FROM dash.Person AS l
-JOIN dash.OrgClosure AS i ON i.AncestorUpn = l.Upn AND i.Depth = 1
-JOIN dash.Person AS ip ON ip.Upn = i.DescendantUpn AND ip.PeopleBelow > 0
-JOIN dash.OrgClosure AS s ON s.AncestorUpn = l.Upn AND s.Depth = 1 AND s.DescendantUpn <> i.DescendantUpn
-CROSS APPLY (SELECT TOP (1) p.Upn FROM dash.Person AS p WHERE p.Upn <> l.Upn
+JOIN dash.OrgClosure AS i ON i.AncestorUpn = l.Upn AND i.Depth = 1 AND i.DescendantEnabled = 1
+JOIN dash.Person AS ip ON ip.Upn = i.DescendantUpn AND ip.PeopleBelow > 0 AND ip.AccountEnabled = 1
+JOIN dash.OrgClosure AS s ON s.AncestorUpn = l.Upn AND s.Depth = 1 AND s.DescendantUpn <> i.DescendantUpn AND s.DescendantEnabled = 1
+CROSS APPLY (SELECT TOP (1) p.Upn FROM dash.Person AS p WHERE p.Upn <> l.Upn AND p.AccountEnabled = 1
              AND NOT EXISTS (SELECT 1 FROM dash.OrgClosure AS x WHERE x.AncestorUpn = l.Upn AND x.DescendantUpn = p.Upn) ORDER BY p.Upn) AS o
-WHERE l.PeopleBelow BETWEEN 10 AND 500
+WHERE l.PeopleBelow BETWEEN 10 AND 500 AND l.AccountEnabled = 1
 ORDER BY l.Level, l.Upn;")).Single();
         var before = await db.ScalarAsync<int>("SELECT ISNULL(MAX(DelegationId), 0) FROM dash.OrgDelegation;");
         Viewer As(string upn) => new() { WindowsName = @"CONTOSO\test", Upn = upn, InDirectory = true, Roles = new HashSet<string>() };
@@ -466,6 +505,47 @@ ORDER BY l.Level, l.Upn;")).Single();
             Assert.Null(await Delegation.ValidAsync(db, sp, As(inside), leader));
             await Assert.ThrowsAsync<ArgumentException>(() => Delegation.RenewAsync(db, leaderId, 7, leader, asAdmin: false));
 
+            /* A view that ran out is not renewed while another is in force on the same pair: never two in force. */
+            Assert.Contains("Shared", await Delegation.GiveAsync(db, leader, sibling, 30, Delegation.AsLeader, leader, null, null));
+            var firstId = await db.ScalarAsync<int>("SELECT MAX(DelegationId) FROM dash.OrgDelegation WHERE LeaderUpn = @leader AND DelegateUpn = @sibling;", new { leader, sibling });
+            await db.ExecuteAsync("UPDATE dash.OrgDelegation SET GivenUtc = DATEADD(DAY, -10, SYSUTCDATETIME()), RenewedUtc = NULL, EndsUtc = DATEADD(MINUTE, -1, SYSUTCDATETIME()) WHERE DelegationId = @firstId;", new { firstId });
+            Assert.Contains("Shared", await Delegation.GiveAsync(db, leader, sibling, 30, Delegation.AsLeader, leader, null, null));
+            var twice = await Assert.ThrowsAsync<ArgumentException>(() => Delegation.RenewAsync(db, firstId, 30, leader, asAdmin: false));
+            Assert.Contains("has another view of this organization in force", twice.Message);
+            Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM dash.OrgDelegation WHERE LeaderUpn = @leader AND DelegateUpn = @sibling AND EndedUtc IS NULL AND EndsUtc > SYSUTCDATETIME();", new { leader, sibling }));
+
+            /* An administrator never shares a leader's organization with themselves, nor renews a view given to them. */
+            var self = await Assert.ThrowsAsync<ArgumentException>(() => Delegation.GiveAsync(db, leader, sibling, 30, Delegation.AsAdmin, sibling, null, "For myself"));
+            Assert.Equal(Delegation.NotToSelf, self.Message);
+            self = await Assert.ThrowsAsync<ArgumentException>(() => Delegation.RenewAsync(db, adminId, 30, outside, asAdmin: true));
+            Assert.Equal(Delegation.NotToSelf, self.Message);
+
+            /* A disabled person: the leader's view of them stops on the next request, stays in the leader's list as not in
+               force, and no new one is given. */
+            Assert.NotNull(await Delegation.ValidAsync(db, sp, As(sibling), leader));
+            await db.ExecuteAsync("UPDATE dash.OrgClosure SET DescendantEnabled = 0 WHERE DescendantUpn = @sibling; UPDATE dash.Person SET AccountEnabled = 0 WHERE Upn = @sibling;", new { sibling });
+            Assert.Null(await Delegation.ValidAsync(db, sp, As(sibling), leader));
+            Assert.DoesNotContain(await Delegation.SharedWithAsync(db, sp, As(sibling)), x => x.LeaderUpn.Equals(leader, StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(await Delegation.OnLeaderAsync(db, leader), x => x.DelegateUpn.Equals(sibling, StringComparison.OrdinalIgnoreCase) && Delegation.Status(x, DateTime.UtcNow) == Delegation.AccountDisabled);
+            Assert.Contains("disabled", (await Assert.ThrowsAsync<ArgumentException>(() => Delegation.GiveAsync(db, leader, sibling, 30, Delegation.AsAdmin, "admin@contoso.com", null, "Covering a leave"))).Message);
+            await db.ExecuteAsync("UPDATE dash.OrgClosure SET DescendantEnabled = 1 WHERE DescendantUpn = @sibling; UPDATE dash.Person SET AccountEnabled = 1 WHERE Upn = @sibling;", new { sibling });
+            Assert.NotNull(await Delegation.ValidAsync(db, sp, As(sibling), leader));
+            /* A disabled person holding an administrator's view: it stops too. */
+            Assert.NotNull(await Delegation.ValidAsync(db, sp, As(outside), leader));
+            await db.ExecuteAsync("UPDATE dash.Person SET AccountEnabled = 0 WHERE Upn = @outside;", new { outside });
+            Assert.Null(await Delegation.ValidAsync(db, sp, As(outside), leader));
+            await db.ExecuteAsync("UPDATE dash.Person SET AccountEnabled = 1 WHERE Upn = @outside;", new { outside });
+            Assert.NotNull(await Delegation.ValidAsync(db, sp, As(outside), leader));
+            /* A disabled leader: every view of their organization stops, whoever gave it. */
+            await db.ExecuteAsync("UPDATE dash.Person SET AccountEnabled = 0 WHERE Upn = @leader;", new { leader });
+            Assert.Null(await Delegation.ValidAsync(db, sp, As(sibling), leader));
+            Assert.Null(await Delegation.ValidAsync(db, sp, As(outside), leader));
+            Assert.False(await Delegation.LeaderMayAsync(db, sp, leader, null));
+            Assert.All((await Delegation.OnLeaderAsync(db, leader)).Where(x => x.EndedUtc is null && x.EndsUtc > DateTime.UtcNow),
+                x => Assert.Equal(Delegation.AccountDisabled, Delegation.Status(x, DateTime.UtcNow)));
+            await db.ExecuteAsync("UPDATE dash.Person SET AccountEnabled = 1 WHERE Upn = @leader;", new { leader });
+            Assert.NotNull(await Delegation.ValidAsync(db, sp, As(sibling), leader));
+
             /* A leader who can no longer open their lists: their view stops; an administrator's holds. */
             Assert.Contains("Shared", await Delegation.GiveAsync(db, leader, inside, 30, Delegation.AsLeader, leader, null, null));
             Assert.NotNull(await Delegation.ValidAsync(db, sp, As(inside), leader));
@@ -487,6 +567,8 @@ ORDER BY l.Level, l.Upn;")).Single();
         finally
         {
             await db.ExecuteAsync("DELETE FROM dash.OrgDelegation WHERE DelegationId > @before; DELETE FROM dash.RoleGrant WHERE Principal = @leader AND Note = N'delegation test';", new { before, leader });
+            /* The people were chosen enabled: as they were. */
+            await db.ExecuteAsync("UPDATE dash.Person SET AccountEnabled = 1 WHERE Upn IN (@leader, @sibling, @outside); UPDATE dash.OrgClosure SET DescendantEnabled = 1 WHERE DescendantUpn = @sibling;", new { leader, sibling, outside });
         }
     }
 }
