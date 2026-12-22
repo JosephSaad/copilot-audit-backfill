@@ -737,7 +737,7 @@ END");
 
     /// <summary>
     /// The names a name box offers for what has been typed, as JSON: nothing under three letters, at most twenty, a
-    /// first or a last name beginning with them. The page's own checks come first (its role, its section, privacy
+    /// first or a last name, sign-in or email address beginning with them. The page's own checks come first (its role, its section, privacy
     /// mode), and its scope decides who can be found. Each search is in the audit log, as a page view is.
     /// </summary>
     public async Task<IActionResult> OnGetPeopleAsync(string? q)
@@ -756,24 +756,34 @@ END");
         if (CopilotInsights.Data.PersonLookup.Term(q) is { } term)
             await S.Audit.WriteAsync(Viewer, "Lookup", Request.Path, AdminOnly ? null : Ctx.ScopeLabel, $"\"{term}\": {found.Count} offered");
         Response.Headers.CacheControl = "no-store";
-        return new JsonResult(found.Select(p => new { value = p.Upn, label = CopilotInsights.Data.PersonLookup.Label(p, CopilotInsights.Data.PersonLookup.OffersManagers(Lookup)) }));
+        var team = CopilotInsights.Data.PersonLookup.OffersManagers(Lookup);
+        return new JsonResult(found.Select(p => new
+        {
+            value = p.Upn, label = CopilotInsights.Data.PersonLookup.Label(p, team),
+            name = p.Name ?? p.Upn, detail = CopilotInsights.Data.PersonLookup.Detail(p, team),
+        }));
     }
 
     /// <summary>
-    /// A box that takes a person: as three letters of a first or a last name are typed, the names that match are offered
-    /// (site.js asks <see cref="OnGetPeopleAsync"/>), and choosing one fills in the sign-in. A sign-in typed in full is
-    /// taken as it is, with or without script. Boxes on one page can share one list (<paramref name="list"/>).
+    /// A box that takes a person: as three letters of a first name, a last name or an email address are typed, the
+    /// people who match are offered (site.js asks <see cref="OnGetPeopleAsync"/>) in the box's own list, each with
+    /// their department and address, and choosing one fills in the sign-in. The list is the page's, not the browser's
+    /// (a datalist), which kept only the names that begin with what was typed, so a last name or an address found
+    /// nothing. A sign-in typed in full is taken as it is, with or without script. <paramref name="list"/> names the
+    /// list; each box has its own.
     /// </summary>
     protected string PersonBox(string name, string label, string? value, int size = 34, string? tip = null, string list = "people-found")
     {
         var lookup = E(Request.Path + "?handler=people" + TenantQuery);
         var text = tip is null ? E(label) : Beside(label, tip);
-        return $"<label>{text}<input type=\"text\" name=\"{name}\" value=\"{E(value)}\" size=\"{size}\" list=\"{list}\" autocomplete=\"off\" " +
-               $"data-lookup=\"{lookup}\" data-min=\"{CopilotInsights.Data.PersonLookup.MinLetters}\" placeholder=\"3 letters of a first or last name\"/></label>" +
-               (_lists.Add(list) ? $"<datalist id=\"{list}\"></datalist>" : "");
+        var id = $"{list}-{++_boxes}";
+        return $"<label>{text}<span class=\"lookup\"><input type=\"text\" name=\"{name}\" value=\"{E(value)}\" size=\"{size}\" autocomplete=\"off\" " +
+               $"role=\"combobox\" aria-autocomplete=\"list\" aria-expanded=\"false\" aria-controls=\"{id}\" " +
+               $"data-lookup=\"{lookup}\" data-min=\"{CopilotInsights.Data.PersonLookup.MinLetters}\" placeholder=\"3 letters of a name or email\"/>" +
+               $"<span class=\"lookup-list\" id=\"{id}\" role=\"listbox\" hidden></span></span></label>";
     }
 
-    readonly HashSet<string> _lists = [];
+    int _boxes;
 
     public async Task<IActionResult> OnGetCsvAsync()
     {

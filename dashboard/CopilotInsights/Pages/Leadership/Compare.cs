@@ -39,11 +39,11 @@ public sealed class CompareModel(PageServices s, Metrics m) : InsightsPage(s)
         /* Each box offers managers once three letters of a first or a last name are typed (PersonBox): those in the
            viewer's part of the organization with a team that can reach the minimum group size. */
         var form = $"<form class=\"admin\" method=\"get\" action=\"{E(Request.Path)}\"><input type=\"hidden\" name=\"d\" value=\"{Ctx.Choice}\"/>" +
-                   PersonBox("a", "First manager", a, tip: "Type three letters of the manager's first or last name and choose them from the names offered, or type their sign-in (name@domain). The team is the manager and everyone under them, at any depth.") +
+                   PersonBox("a", "First manager", a, tip: "Type three letters of the manager's first or last name or email address and choose them from the names offered, or type their sign-in (name@domain). The team is the manager and everyone under them, at any depth.") +
                    PersonBox("b", "Second manager", b, tip: "The manager of the team to set beside the first. The two teams may overlap: one manager can report to the other.") +
                    $"{Button("Compare")}</form>";
         Panels.Add(new("Which two teams", new HtmlString(form),
-            $"Names are offered from three letters on, by first or last name. A team is shown when it has at least {Ctx.MinGroupSize} enabled people, and only where you may see it."));
+            $"Names are offered from three letters on, by first or last name or email address. A team is shown when it has at least {Ctx.MinGroupSize} enabled people, and only where you may see it."));
         if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b)) return;
         if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) { Notice = "Choose two different managers: both boxes name the same one."; return; }
 

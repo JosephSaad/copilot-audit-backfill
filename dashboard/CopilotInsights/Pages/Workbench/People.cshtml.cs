@@ -17,18 +17,18 @@ public class PeopleModel(RegistryCommands commands, CopilotInsights.Infrastructu
     public sealed record Found(string Upn, string? DisplayName, string? Department, string? JobTitle, string? Mail, Guid? ObjectId);
 
     /// <summary>
-    /// The enabled people whose name has the words typed, or whose sign-in starts with them; 15 at most, by name. The
+    /// The enabled people whose name has the words typed, or whose sign-in or email address starts with them; 15 at most, by name. The
     /// object ID only where the license load recorded it (3.0.1 and later). Mail and job title from the directory table.
     /// </summary>
     public const string FindSql = """
         IF COL_LENGTH(N'dash.Person', N'ObjectId') IS NULL
             SELECT TOP (15) p.Upn, p.DisplayName, p.Department, d.JobTitle, d.Mail, CAST(NULL AS uniqueidentifier) AS ObjectId
             FROM dash.Person AS p OUTER APPLY (SELECT TOP (1) u.JobTitle, u.Mail FROM audit.UserDirectory AS u WHERE u.UserPrincipalName = p.Upn) AS d
-            WHERE ISNULL(p.AccountEnabled, 1) = 1 AND (p.DisplayName LIKE @like OR p.Upn LIKE @prefix) ORDER BY p.DisplayName, p.Upn;
+            WHERE ISNULL(p.AccountEnabled, 1) = 1 AND (p.DisplayName LIKE @like OR p.Upn LIKE @prefix OR d.Mail LIKE @prefix) ORDER BY p.DisplayName, p.Upn;
         ELSE EXEC sp_executesql N'
             SELECT TOP (15) p.Upn, p.DisplayName, p.Department, d.JobTitle, d.Mail, p.ObjectId
             FROM dash.Person AS p OUTER APPLY (SELECT TOP (1) u.JobTitle, u.Mail FROM audit.UserDirectory AS u WHERE u.UserPrincipalName = p.Upn) AS d
-            WHERE ISNULL(p.AccountEnabled, 1) = 1 AND (p.DisplayName LIKE @like OR p.Upn LIKE @prefix) ORDER BY p.DisplayName, p.Upn;',
+            WHERE ISNULL(p.AccountEnabled, 1) = 1 AND (p.DisplayName LIKE @like OR p.Upn LIKE @prefix OR d.Mail LIKE @prefix) ORDER BY p.DisplayName, p.Upn;',
             N'@like nvarchar(300), @prefix nvarchar(300)', @like = @like, @prefix = @prefix;
         """;
 
@@ -55,7 +55,9 @@ public class PeopleModel(RegistryCommands commands, CopilotInsights.Infrastructu
             {
                 upn = r.Upn,
                 name = string.IsNullOrWhiteSpace(r.DisplayName) ? r.Upn : r.DisplayName,
-                detail = string.Join(" · ", new[] { r.Upn, r.JobTitle, r.Department }.Where(x => !string.IsNullOrWhiteSpace(x))),
+                /* The email address where it differs from the sign-in: why "bill" found William Smith. */
+                detail = string.Join(" · ", new[] { r.Upn, string.Equals(r.Mail, r.Upn, StringComparison.OrdinalIgnoreCase) ? null : r.Mail, r.JobTitle, r.Department }
+                    .Where(x => !string.IsNullOrWhiteSpace(x))),
             }));
         }
         catch (Exception ex)

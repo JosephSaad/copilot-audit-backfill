@@ -178,6 +178,7 @@ public sealed class SeatPersonModel(PageServices s) : CopilotInsights.Pages.Comp
         public string? DirectoryStatus { get; set; }
         public bool? AccountEnabled { get; set; }
         public DateTime? LicensedSinceUtc { get; set; }
+        public string? CopilotLicenseToday { get; set; }
         public DateTime FirstSeenUtc { get; set; }
     }
 
@@ -202,7 +203,7 @@ public sealed class SeatPersonModel(PageServices s) : CopilotInsights.Pages.Comp
     {
         var who = (await Db.QueryAsync<Who>(@"
 SELECT du.UserKey, du.UserPrincipalName, du.DisplayName, du.Department, du.JobTitle, du.ManagerName, du.ManagerUpn, du.CompanyName, du.Country, du.DirectoryStatus,
-       du.AccountEnabled, du.LicensedSinceUtc, du.FirstSeenUtc
+       du.AccountEnabled, du.LicensedSinceUtc, du.CopilotLicenseToday, du.FirstSeenUtc
 FROM bi.DimUser AS du WHERE du.UserPrincipalName = @upn;", new { upn })).FirstOrDefault();
         if (who is null) { Notice = await NotFoundAsync(upn); return; }
 
@@ -225,7 +226,8 @@ WHERE ud.UserKey = @key AND ud.DateKey BETWEEN @k0 AND @k1 AND ud.Interactions >
         d.Rows.Add(["Name", who.DisplayName]); d.Rows.Add(["Sign-in", who.UserPrincipalName]); d.Rows.Add(["Department", who.Department]);
         d.Rows.Add(["Job title", who.JobTitle]); d.Rows.Add(["Manager", who.ManagerName is null ? null : PersonCell(who.ManagerName, who.ManagerUpn)]); d.Rows.Add(["Company", who.CompanyName]); d.Rows.Add(["Country", who.Country]);
         d.Rows.Add(["In the directory", who.DirectoryStatus]); d.Rows.Add(["Account enabled", who.AccountEnabled is null ? null : who.AccountEnabled.Value ? "Yes" : "No"]);
-        d.Rows.Add(["Licensed since", who.LicensedSinceUtc]);
+        d.Rows.Add(["Copilot license today", who.CopilotLicenseToday == "Unknown" ? "Not known" : who.CopilotLicenseToday]);
+        d.Rows.Add(["Licensed since", CopilotInsights.Data.LicensedSince.Cell(who.CopilotLicenseToday, who.LicensedSinceUtc)]);
         var lic = (await Db.QueryAsync<(string? Sku, string? Status, DateTime? Updated)>(
             "SELECT SkuPartNumber, CapabilityStatus, UpdatedUtc FROM audit.CopilotLicense WHERE UserPrincipalName = @upn;", new { upn })).FirstOrDefault();
         if (lic.Updated is not null) { d.Rows.Add(["License (license tool)", $"{lic.Sku} {lic.Status}".Trim()]); d.Rows.Add(["License read", lic.Updated]); }
@@ -305,7 +307,7 @@ WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1
         ("Department", "As the nightly load last read it."),
         ("Manager", "Who they report to in the directory."),
         ("Job title", "Their job title in the directory."),
-        ("Licensed since", "From the license tool. Blank for someone with no Copilot license."),
+        (CopilotInsights.Data.LicensedSince.Field, CopilotInsights.Data.LicensedSince.Help),
         ("Last used on the days held", "The last day they used Copilot on the days they held a seat in your line of business, inside the period. None: no Copilot use on those days."),
     ];
 
@@ -317,13 +319,14 @@ WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1
             null => "<span class=\"muted\">\u2014</span>",
             Link l => $"<a href=\"{E(l.Href)}\">{E(l.Text)}</a>",
             DateTime t => E(t.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)),
+            HtmlString h => h.Value ?? "",
             _ => E(v.ToString()),
         };
         var values = new object?[]
         {
             who.DisplayName ?? who.UserPrincipalName, who.Department,
             who.ManagerName is null ? null : PersonCell(who.ManagerName, who.ManagerUpn), who.JobTitle,
-            who.LicensedSinceUtc?.Date, lastUsed?.Date is { } last ? last : "None",
+            CopilotInsights.Data.LicensedSince.Summary(who.CopilotLicenseToday, who.LicensedSinceUtc, who.AccountEnabled), lastUsed?.Date is { } last ? last : "None",
         };
         var sb = new System.Text.StringBuilder("<dl class=\"psum\">");
         for (var i = 0; i < SummaryFields.Length; i++)

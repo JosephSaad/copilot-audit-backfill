@@ -195,9 +195,80 @@
     d.addEventListener('change', function () { if (d.value) { from.value = ''; to.value = ''; } });
   });
   // A box that takes a person (PersonBox): nothing is asked until three letters are typed, then, a quarter of a second
-  // after the typing stops, the names whose first or last name begins with them are offered. Choosing one fills in the
-  // sign-in. A sign-in typed in full needs no search.
-  document.querySelectorAll('input[data-lookup]').forEach(function (box) {
+  // after the typing stops, the people whose first name, last name or email address begins with them are offered in
+  // the box's own list (role=listbox), each with their department and address. The browser's own list (a datalist)
+  // kept only the names that begin with what was typed, so a last name or an address found nothing. Arrow keys move
+  // through the list, Enter or a click chooses, Escape closes it. Choosing one fills in the sign-in. A sign-in typed in
+  // full needs no search.
+  document.querySelectorAll('input[data-lookup][aria-controls]').forEach(function (box) {
+    var list = document.getElementById(box.getAttribute('aria-controls'));
+    var min = parseInt(box.getAttribute('data-min'), 10) || 3;
+    var timer = null, asked = '', rows = [], active = -1;
+    if (!list) return;
+    function close() {
+      list.hidden = true; active = -1;
+      box.setAttribute('aria-expanded', 'false'); box.removeAttribute('aria-activedescendant');
+    }
+    function mark(i) {
+      var items = list.querySelectorAll('[role=option]');
+      active = i;
+      for (var k = 0; k < items.length; k++) {
+        items[k].classList.toggle('active', k === i);
+        items[k].setAttribute('aria-selected', k === i ? 'true' : 'false');
+      }
+      if (i >= 0 && items[i]) { box.setAttribute('aria-activedescendant', items[i].id); items[i].scrollIntoView({ block: 'nearest' }); }
+      else box.removeAttribute('aria-activedescendant');
+    }
+    function pick(i) {
+      if (!rows[i]) return;
+      box.value = rows[i].value; asked = box.value;
+      close();
+    }
+    function offer(found) {
+      rows = found || [];
+      while (list.firstChild) list.removeChild(list.firstChild);
+      rows.forEach(function (r, i) {
+        var o = document.createElement('span');
+        o.className = 'lookup-item'; o.id = list.id + '-' + i;
+        o.setAttribute('role', 'option'); o.setAttribute('aria-selected', 'false');
+        var n = document.createElement('span'); n.className = 'lookup-name'; n.textContent = r.name || r.label || r.value;
+        o.appendChild(n);
+        if (r.detail) { var d = document.createElement('span'); d.className = 'lookup-detail'; d.textContent = r.detail; o.appendChild(d); }
+        // mousedown, not click: the box keeps the focus, so its blur does not close the list first.
+        o.addEventListener('mousedown', function (e) { e.preventDefault(); pick(i); });
+        list.appendChild(o);
+      });
+      if (!rows.length) {
+        var none = document.createElement('span');
+        none.className = 'lookup-none'; none.textContent = 'No one found. Try a last name or the start of an email address.';
+        list.appendChild(none);
+      }
+      list.hidden = false; box.setAttribute('aria-expanded', 'true'); active = -1;
+    }
+    box.addEventListener('input', function () {
+      var q = box.value.replace(/\s+/g, ' ').trim();
+      window.clearTimeout(timer);
+      if (q.replace(/[^0-9A-Za-z\u00C0-\uFFFF]/g, '').length < min) { asked = ''; rows = []; close(); return; }
+      if (q === asked) return;
+      timer = window.setTimeout(function () {
+        asked = q;
+        fetch(box.getAttribute('data-lookup') + '&q=' + encodeURIComponent(q), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+          .then(function (r) { return r.ok ? r.json() : []; })
+          .then(function (found) { if (asked === q && document.activeElement === box) offer(found); })
+          .catch(function () { });
+      }, 250);
+    });
+    box.addEventListener('keydown', function (e) {
+      if (list.hidden) return;
+      if (e.key === 'ArrowDown') { e.preventDefault(); if (rows.length) mark((active + 1) % rows.length); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); if (rows.length) mark(active <= 0 ? rows.length - 1 : active - 1); }
+      else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); pick(active); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(); }
+    });
+    box.addEventListener('blur', function () { window.setTimeout(close, 150); });
+  });
+  // A box with the browser's own list (a datalist), for a group's name: the same search, its matches offered there.
+  document.querySelectorAll('input[data-lookup][list]').forEach(function (box) {
     var list = document.getElementById(box.getAttribute('list'));
     var min = parseInt(box.getAttribute('data-min'), 10) || 3;
     var timer = null, asked = '';

@@ -10,9 +10,9 @@
 {
     <div class="find-person" data-for="@Model.Target" data-by="@(Model.ByUpn ? "upn" : "id")" data-lookup="/workbench/People?handler=Find" hidden>
         <label class="small find-label" for="@id">Or search everyone in Active Directory</label>
-        <help>The list above holds only the people the Workbench has recorded. This searches everyone in the directory AI Insights loads from Active Directory each night, by name or sign-in. The person you choose is added to the Workbench and chosen in the list, so they can be named before they ever open the Workbench.</help>
+        <help>The list above holds only the people the Workbench has recorded. This searches everyone in the directory AI Insights loads from Active Directory each night, by name, sign-in or email address. The person you choose is added to the Workbench and chosen in the list, so they can be named before they ever open the Workbench.</help>
         <div class="find-box">
-            <input type="search" id="@id" class="find-q" placeholder="Type two letters or more of a name or sign-in" autocomplete="off" />
+            <input type="search" id="@id" class="find-q" placeholder="Type two letters or more of a name, sign-in or email" autocomplete="off" />
             <ul class="find-results"></ul>
         </div>
         <p class="small muted find-note" role="status"></p>
