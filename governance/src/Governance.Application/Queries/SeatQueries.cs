@@ -387,6 +387,29 @@ public sealed class SeatQueries(Db db, ICurrentPrincipal principal, IClock clock
             """)).ToList();
     }
 
+    /// <summary>
+    /// Since when each of these people has held a Copilot seat, as the reclaim rule and the seat lists read it
+    /// (<see cref="SeatHolderRow.LicensedSinceUtc"/>): for a list of people the page has already read, one seek each on
+    /// intg.SeatHolder's key. Someone with no seat, or a seat read before that day was kept, has none.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, DateTime?>> LicensedSinceAsync(IEnumerable<Guid> memberObjectIds)
+    {
+        var ids = memberObjectIds.Where(i => i != Guid.Empty).Distinct().ToList();
+        if (ids.Count == 0) return new Dictionary<Guid, DateTime?>();
+        await using var c = await db.OpenUserAsync();
+        var rows = await c.QueryAsync<(Guid Id, DateTime? Since)>(
+            """
+            SELECT j.Id,
+                   CASE WHEN COUNT(CASE WHEN sh.FirstSeenUtc IS NULL AND sh.StateUpdatedUtc IS NULL THEN 1 END) > 0 THEN NULL
+                        ELSE MIN(CASE WHEN sh.StateUpdatedUtc IS NULL OR sh.FirstSeenUtc < sh.StateUpdatedUtc THEN sh.FirstSeenUtc ELSE sh.StateUpdatedUtc END) END
+            FROM OPENJSON(@ids) WITH (Id uniqueidentifier '$') AS j
+            JOIN intg.SeatHolder sh ON sh.MemberObjectId = j.Id AND sh.State IN ('Active','ActiveWithError')
+            JOIN core.SeatSku ks ON ks.SkuId = sh.SkuId AND ks.Kind = 'COPILOT_ADDON' AND ks.IsActive = 1
+            GROUP BY j.Id
+            """, new { ids = System.Text.Json.JsonSerializer.Serialize(ids) });
+        return rows.ToDictionary(r => r.Id, r => r.Since);
+    }
+
     private static string HoldersSql(string groupFilter) =>
         $"""
         SELECT gm.MemberObjectId, p.PersonId, p.DisplayName, COALESCE(p.UserPrincipalName, x.UserPrincipalName) AS UserPrincipalName,

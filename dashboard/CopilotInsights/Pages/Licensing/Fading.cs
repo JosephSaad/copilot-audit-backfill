@@ -27,6 +27,7 @@ public sealed class FadingModel(PageServices s) : InsightsPage(s)
         ["upn"] = "x.UserPrincipalName", ["before"] = "x.PD DESC, x.DisplayName, x.UserPrincipalName", ["days"] = "x.RD DESC, x.DisplayName, x.UserPrincipalName",
         ["ibefore"] = "x.PI DESC, x.DisplayName, x.UserPrincipalName", ["use"] = "x.RI DESC, x.DisplayName, x.UserPrincipalName",
         ["premium"] = "x.RP DESC, x.DisplayName, x.UserPrincipalName", ["recent"] = "x.LastUsed DESC, x.DisplayName, x.UserPrincipalName",
+        ["since"] = SinceOrder("x.LicensedSinceUtc", "x.DisplayName, x.UserPrincipalName"),
     };
     static readonly Dictionary<string, string> SortLabels = new() { ["drop"] = "Largest fall", ["name"] = "Name", ["dept"] = "Department", ["manager"] = "Manager" };
 
@@ -37,6 +38,7 @@ public sealed class FadingModel(PageServices s) : InsightsPage(s)
         public string? Department { get; set; }
         public string? ManagerName { get; set; }
         public string? ManagerUpn { get; set; }
+        public DateTime? LicensedSinceUtc { get; set; }
         public int PD { get; set; }
         public int RD { get; set; }
         public long PI { get; set; }
@@ -75,7 +77,7 @@ public sealed class FadingModel(PageServices s) : InsightsPage(s)
            GROUP BY ud.UserKey)";
         var rows = await Db.QueryAsync<Row>($@"
 WITH {activity},
-x AS (SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, du.ManagerUpn, a.PD, a.RD, a.PI, a.RI, a.RP, dl.[Date] AS LastUsed
+x AS (SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, du.ManagerUpn, du.LicensedSinceUtc, a.PD, a.RD, a.PI, a.RI, a.RP, dl.[Date] AS LastUsed
       FROM a
       JOIN bi.FactLicensedDay AS ld ON ld.UserKey = a.UserKey AND ld.DateKey = @k1
       JOIN bi.DimUser AS du ON du.UserKey = a.UserKey
@@ -98,14 +100,14 @@ WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.D
 
         var t = new Table
         {
-            Headers = ["Name", "Sign-in", "Department", "Manager", "Days of use a month before", "Days of use, last 30 days", "Change",
+            Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Manager", "Licensed since", "Days of use a month before", "Days of use, last 30 days", "Change",
                        "Interactions a month before", "Interactions, last 30 days", "Days with Premium use, last 30 days", "Last used"],
-            Numeric = new HashSet<int> { 4, 5, 6, 7, 8, 9 },
+            Numeric = new HashSet<int> { 5, 6, 7, 8, 9, 10 },
             EmptyText = "Nobody's use is falling away.",
-            Server = new(pg, Request, ["name", "upn", "dept", "manager", "before", "days", "drop", "ibefore", "use", "premium", "recent"], new HashSet<int> { 4, 5, 7, 8, 9, 10 }),
+            Server = new(pg, Request, ["name", "upn", "dept", "manager", "since", "before", "days", "drop", "ibefore", "use", "premium", "recent"], new HashSet<int> { 5, 6, 8, 9, 10, 11 }),
         };
         foreach (var r in rows)
-            t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), Math.Round(r.PD / 2.0, 1), r.RD,
+            t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), r.LicensedSinceUtc?.Date, Math.Round(r.PD / 2.0, 1), r.RD,
                         Pct(r.RD / (r.PD / 2.0) - 1), Math.Round(r.PI / 2.0), r.RI, r.RP, r.LastUsed?.Date]);
         CsvTable = t;
         var choices = string.Join(" · ", Drops.Select(x =>

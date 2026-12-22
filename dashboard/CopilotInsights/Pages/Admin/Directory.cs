@@ -76,6 +76,7 @@ public sealed class DirectoryModel(PageServices s) : AdminPage(s)
         public string? Department { get; set; }
         public string? ManagerUpn { get; set; }
         public string? JobTitle { get; set; }
+        public DateTime? LicensedSinceUtc { get; set; }
         public int DirectReports { get; set; }
         public int TotalRows { get; set; }
     }
@@ -163,18 +164,21 @@ WHEN NOT MATCHED THEN INSERT (Name, Value, Description, UpdatedBy)
             {
                 ["name"] = "p.DisplayName", ["dept"] = "p.Department, p.DisplayName", ["upn"] = "p.Upn", ["title"] = "ud.JobTitle, p.DisplayName, p.Upn",
                 ["manager"] = "p.ManagerUpn, p.DisplayName, p.Upn", ["reports"] = "p.DirectReports DESC, p.DisplayName, p.Upn",
+                ["since"] = SinceOrder("lu.LicensedSinceUtc", "p.DisplayName, p.Upn"),
             }, "name");
             var rows = await Db.QueryAsync<Row>($@"
-SELECT p.Upn, p.DisplayName, p.Department, p.ManagerUpn, ud.JobTitle, p.DirectReports, COUNT(*) OVER () AS TotalRows
-{From} WHERE {check.Where} AND (@q IS NULL OR p.DisplayName LIKE @q OR p.Upn LIKE @q OR p.Department LIKE @q)
+SELECT p.Upn, p.DisplayName, p.Department, p.ManagerUpn, ud.JobTitle, lu.LicensedSinceUtc, p.DirectReports, COUNT(*) OVER () AS TotalRows
+{From}
+LEFT JOIN bi.DimUser AS lu ON lu.UserPrincipalName = p.Upn   -- Licensed since, by the sign-in's unique key
+WHERE {check.Where} AND (@q IS NULL OR p.DisplayName LIKE @q OR p.Upn LIKE @q OR p.Department LIKE @q)
 {pg.OrderAndPage()};", new { top, q = pg.Like });
             pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
             var lt = new Table
             {
-                Headers = ["Name", "Sign-in", "Department", "Job title", "Manager (UPN in AD)", "Direct reports"], Numeric = new HashSet<int> { 5 },
-                Server = new(pg, Request, ["name", "upn", "dept", "title", "manager", "reports"], new HashSet<int> { 5 }),
+                Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Job title", "Manager (UPN in AD)", "Licensed since", "Direct reports"], Numeric = new HashSet<int> { 6 },
+                Server = new(pg, Request, ["name", "upn", "dept", "title", "manager", "since", "reports"], new HashSet<int> { 6 }),
             };
-            foreach (var r in rows) lt.Rows.Add([r.DisplayName, r.Upn, r.Department, r.JobTitle, r.ManagerUpn, r.DirectReports]);
+            foreach (var r in rows) lt.Rows.Add([r.DisplayName, r.Upn, r.Department, r.JobTitle, r.ManagerUpn, r.LicensedSinceUtc?.Date, r.DirectReports]);
             CsvTable = lt;
             Panels.Add(new(check.Label, new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["name"] = "Name", ["dept"] = "Department" }).Value + lt.Render().Value),
                 check.Why + " Download the list for the AD team.", "full", CsvUrl()));

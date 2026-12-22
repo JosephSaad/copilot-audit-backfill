@@ -62,6 +62,38 @@
     try { localStorage.setItem('insights-theme', next); } catch (e) { }
   });
 
+  // ---- The top bar -----------------------------------------------------------------------------
+  // On a wide window the bar stays at the top while the page scrolls (site.css). Its height changes as it wraps (a
+  // tagline, a header link, a narrower window), so it is measured into --top-bar: the list of reports, a section's
+  // panel, a message pinned in a panel and a jump to a part of the page all start below it. It is pinned only once
+  // measured (the bar-pinned class), so without script it scrolls away as it always did.
+  var bar = document.querySelector('header.top');
+  function barBottom() { return bar ? Math.max(0, Math.round(bar.getBoundingClientRect().bottom)) : 0; }
+  if (bar) (function () {
+    var root = document.documentElement, was = -1;
+    function measure() {
+      var h = Math.ceil(bar.getBoundingClientRect().height);
+      if (h !== was && h > 0) { was = h; root.style.setProperty('--top-bar', h + 'px'); root.classList.add('bar-pinned'); }
+    }
+    measure();
+    if (window.ResizeObserver) new ResizeObserver(measure).observe(bar);
+    else window.addEventListener('resize', measure);
+  })();
+
+  // ---- A folded part on paper ----------------------------------------------------------------
+  // A fold (details.fold, such as a person's whole record) prints open: opened for the print and closed again after,
+  // as each browser prints a closed one empty, whatever the stylesheet says.
+  (function () {
+    var opened = [];
+    window.addEventListener('beforeprint', function () {
+      document.querySelectorAll('details.fold:not([open])').forEach(function (d) { d.open = true; opened.push(d); });
+    });
+    window.addEventListener('afterprint', function () {
+      opened.forEach(function (d) { d.open = false; });
+      opened = [];
+    });
+  })();
+
   // ---- Staying where you were ---------------------------------------------------------------
   // A save, a filter, a search, a sort or a page of a list loads the same page again: it opens where it was left, not
   // at its top. The place is kept when a form is sent or a link to this same page is followed, and put back when that
@@ -411,7 +443,7 @@
         // Beside the section it belongs to, level with its name, and wholly inside the window.
         if (window.innerWidth > 900) {
           var top = g.getBoundingClientRect().top, h = panel.getBoundingClientRect().height;
-          panel.style.top = Math.max(58, Math.min(top, window.innerHeight - h - 8)) + 'px';
+          panel.style.top = Math.max(barBottom() + 8, Math.min(top, window.innerHeight - h - 8)) + 'px';
         } else panel.style.top = '';
         b.setAttribute('aria-expanded', 'true');
         shown = g;

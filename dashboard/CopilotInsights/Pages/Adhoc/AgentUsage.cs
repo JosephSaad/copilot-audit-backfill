@@ -67,6 +67,8 @@ public class AgentUsageModel(PageServices s) : AdhocPage(s)
         public string AgentType { get; set; } = "";
         public string? Creator { get; set; }
         public string? Owner { get; set; }
+        public bool CreatorOutside { get; set; }
+        public bool OwnerOutside { get; set; }
         public string? Environment { get; set; }
         public DateTime? CreatedAt { get; set; }
         public bool Owned { get; set; }
@@ -76,6 +78,22 @@ public class AgentUsageModel(PageServices s) : AdhocPage(s)
         public int? LastKey { get; set; }
         public int TotalRows { get; set; }
     }
+
+    /// <summary>The text that stands for a creator or owner the list does not name: someone outside the viewer's own organization.</summary>
+    public const string Outside = "Outside your organization";
+
+    /// <summary>
+    /// The creator and owner columns of #x. A list of the viewer's own organization (or one shared with them) names only
+    /// the people in it: an agent built elsewhere that the people used, or one whose other creator or owner is elsewhere,
+    /// says Outside your organization instead, so no one in another division is named, searched or sorted by. Ad hoc
+    /// reporting's list, for anyone in the directory, names them all.
+    /// </summary>
+    string PeopleSql => OwnOrganization
+        ? @"CASE WHEN w.Creator IN (SELECT Upn FROM #people) THEN w.Creator END AS Creator,
+       CASE WHEN COALESCE(w.Owner, al.Owner) IN (SELECT Upn FROM #people) THEN COALESCE(w.Owner, al.Owner) END AS Owner,
+       CAST(CASE WHEN w.Creator IS NOT NULL AND w.Creator NOT IN (SELECT Upn FROM #people) THEN 1 ELSE 0 END AS BIT) AS CreatorOutside,
+       CAST(CASE WHEN COALESCE(w.Owner, al.Owner) IS NOT NULL AND COALESCE(w.Owner, al.Owner) NOT IN (SELECT Upn FROM #people) THEN 1 ELSE 0 END AS BIT) AS OwnerOutside"
+        : "w.Creator, COALESCE(w.Owner, al.Owner) AS Owner, CAST(0 AS BIT) AS CreatorOutside, CAST(0 AS BIT) AS OwnerOutside";
 
     /// <summary>The workbook sheet's column naming who created an agent, the first of these it has; none, no creator.</summary>
     static readonly string[] CreatorColumns = ["CreatedByUPN", "CreatedByUpn", "CreatorUPN", "CreatedBy", "Creator"];
@@ -160,7 +178,7 @@ INSERT INTO #a (InventoryAgentId, AgentKey, Owned) SELECT o.InventoryAgentId, o.
 {(OwnedOnly ? "" : UsedOnlySql)}
 SELECT COALESCE(a.InventoryAgentId, CAST(a.AgentKey AS NVARCHAR(20))) AS Id, a.AgentKey, a.InventoryAgentId,
        COALESCE(NULLIF(i.AgentName, N''), al.FriendlyName, d.AgentName, d.AgentId, a.InventoryAgentId) AS AgentName,
-       {TypeSql} AS AgentType, w.Creator, COALESCE(w.Owner, al.Owner) AS Owner, i.Environment, i.CreatedAt, a.Owned,
+       {TypeSql} AS AgentType, {PeopleSql}, i.Environment, i.CreatedAt, a.Owned,
        ISNULL(u.Users, 0) AS Users, ISNULL(u.N, 0) AS N, u.FirstKey, u.LastKey
 INTO #x
 FROM #a AS a
@@ -197,6 +215,24 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Creator LIKE @q OR En
         }
 
         var owners = await NamesAsync(rows.SelectMany(r => new[] { r.Owner, r.Creator }));
+        /* What each column counts, behind its information icon. */
+        var outsideTip = OwnOrganization
+            ? $" {Outside}: someone not in {Who}. This list names only the people in it, so a creator or owner elsewhere, of an agent your people used, is not named here."
+            : "";
+        var tips = new Dictionary<string, string>
+        {
+            ["Agent"] = "The agent's name, from the agent workbook where it lists the agent, else as the audit log names it.",
+            ["Type"] = "SharePoint and Copilot Studio Lite (made in Microsoft 365 Copilot) agents by their id, then Microsoft's own and Copilot Studio's by the audit log's source.",
+            ["Creator"] = "Who created the agent, as the agent workbook names them. Blank where the workbook does not say or does not list the agent." + outsideTip,
+            ["Owner"] = "Who owns the agent, as the agent workbook names them." + outsideTip,
+            ["Environment"] = "The Power Platform environment the agent is in, from the agent workbook.",
+            ["Created"] = "The day the agent was created, from the agent workbook.",
+            [$"Created or owned in {Who}"] = $"Yes: someone in {Who} created or owns the agent. No: they only used it.",
+            [$"Users in {Who}"] = $"People in {Who} who used the agent between the dates, whatever their account today.",
+            ["Interactions"] = $"Interactions with the agent by the people in {Who} between the dates.",
+            ["First use"] = $"The first day between the dates someone in {Who} used the agent.",
+            ["Last use"] = $"The last day between the dates someone in {Who} used the agent.",
+        };
         /* Created or owned in the scope: left out where every row is. */
         var t = OwnedOnly
             ? new Table
@@ -204,6 +240,7 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Creator LIKE @q OR En
                 Headers = ["Agent", "Type", "Creator", "Owner", "Environment", "Created", $"Users in {Who}", "Interactions", "First use", "Last use"],
                 Numeric = new HashSet<int> { 6, 7 },
                 EmptyText = "No agent here matches.",
+                Tips = tips,
                 Server = new(pg, Request, ["name", "type", null, "owner", "env", "created", "users", "n", "first", "last"], new HashSet<int> { 5, 6, 7, 9 }),
             }
             : new Table
@@ -211,6 +248,7 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Creator LIKE @q OR En
                 Headers = ["Agent", "Type", "Creator", "Owner", "Environment", "Created", $"Created or owned in {Who}", $"Users in {Who}", "Interactions", "First use", "Last use"],
                 Numeric = new HashSet<int> { 7, 8 },
                 EmptyText = "No agent here matches.",
+                Tips = tips,
                 Server = new(pg, Request, ["name", "type", null, "owner", "env", "created", null, "users", "n", "first", "last"], new HashSet<int> { 5, 7, 8, 10 }),
             };
         /* An agent's own page is in the Agents section: linked for those who have it. */
@@ -218,7 +256,8 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Creator LIKE @q OR En
         foreach (var r in rows)
         {
             List<object?> cells = [detail ? AgentCell(r.AgentName, r.AgentKey, r.InventoryAgentId) : r.AgentName, r.AgentType,
-                        r.Creator is null ? null : PersonCell(owners(r.Creator), r.Creator), r.Owner is null ? null : PrivacyMode ? owners(r.Owner) : OwnerCell(owners(r.Owner), r.Owner), r.Environment, r.CreatedAt?.Date,
+                        r.CreatorOutside ? Outside : r.Creator is null ? null : PersonCell(owners(r.Creator), r.Creator),
+                        r.OwnerOutside ? Outside : r.Owner is null ? null : PrivacyMode ? owners(r.Owner) : OwnerCell(owners(r.Owner), r.Owner), r.Environment, r.CreatedAt?.Date,
                         r.Owned ? "Yes" : "No", r.Users, r.N, Day(r.FirstKey), Day(r.LastKey)];
             if (OwnedOnly) cells.RemoveAt(6);
             t.Rows.Add([.. cells]);
@@ -228,6 +267,7 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Creator LIKE @q OR En
             (OwnedOnly ? $"The agents someone in {Who} created or owns, as the agent workbook names them, with {Whose} use of each {Scope.Dates}. " : "") +
             $"Use {Scope.Dates}, from the audit log's interactions of the people in {Who}. Creator, owner, environment and created date come from the agent workbook" +
             (creatorCol is null ? " (its sheet names no creator, so the creator is left blank)" : "") + (OwnedOnly ? ". " : "; an agent the workbook does not list shows only its use. ") +
+            (OwnedOnly ? "" : $"Used: someone in {Who} used the agent between the dates, wherever it was built and whoever owns it; created or owned: someone in {Who} created or owns it. ") +
             "Type: SharePoint agents and Copilot Studio Lite agents (made in Microsoft 365 Copilot) by their id, then Microsoft's own and Copilot Studio's by the audit log's source. " +
             $"Users counts everyone in {Who} who used the agent, whatever their account today.", "full", CsvUrl()));
     }

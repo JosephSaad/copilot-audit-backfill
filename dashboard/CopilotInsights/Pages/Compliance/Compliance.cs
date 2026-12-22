@@ -178,6 +178,7 @@ public sealed class AccessModel(PageServices s) : InsightsPage(s)
         /* x is #x when the page is picked and #pick when its rows are put back in order: both carry these columns. */
         ["upn"] = "du.UserPrincipalName", ["days"] = "x.Days DESC, du.DisplayName, du.UserPrincipalName",
         ["sites"] = "x.Sites DESC, du.DisplayName, du.UserPrincipalName", ["blocked"] = "x.Blocked DESC, du.DisplayName, du.UserPrincipalName",
+        ["since"] = SinceOrder("du.LicensedSinceUtc", "du.DisplayName, du.UserPrincipalName"),
     };
     static readonly Dictionary<string, string> SortLabels = new()
     {
@@ -189,6 +190,7 @@ public sealed class AccessModel(PageServices s) : InsightsPage(s)
         public string? DisplayName { get; set; }
         public string UserPrincipalName { get; set; } = "";
         public string? Department { get; set; }
+        public DateTime? LicensedSinceUtc { get; set; }
         public int N { get; set; }
         public int Days { get; set; }
         public string? TopLabel { get; set; }
@@ -289,7 +291,7 @@ WITH toplabel AS
     LEFT JOIN dash.SensitivityLabel AS sl ON sl.LabelId = rd.Item
     WHERE rd.Kind = 'Label' AND rd.DateKey BETWEEN @k0 AND @k1
 )
-SELECT du.DisplayName, du.UserPrincipalName, du.Department, x.N, x.Days, toplabel.Name AS TopLabel,
+SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.LicensedSinceUtc, x.N, x.Days, toplabel.Name AS TopLabel,
        x.Sites, x.Blocked, x.TotalRows
 FROM #pick AS x JOIN bi.DimUser AS du ON du.UserKey = x.UserKey
 LEFT JOIN toplabel ON toplabel.UserKey = x.UserKey AND toplabel.n = 1
@@ -298,11 +300,11 @@ ORDER BY {pg.OrderBy};", WithRanks(Ctx.Args(new { q = pg.Like, label })));
         pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
         var t = new Table
         {
-            Headers = ["Name", "Sign-in", "Department", "Labeled interactions", "Days with labeled content", "Most sensitive label", "Sites reached", "Times blocked"],
-            Numeric = new HashSet<int> { 3, 4, 6, 7 }, EmptyText = "Nobody read labeled content through Copilot in the period.",
-            Server = new(pg, Request, ["name", "upn", "dept", "most", "days", "sens", "sites", "blocked"], new HashSet<int> { 3, 4, 5, 6, 7 }),
+            Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Licensed since", "Labeled interactions", "Days with labeled content", "Most sensitive label", "Sites reached", "Times blocked"],
+            Numeric = new HashSet<int> { 4, 5, 7, 8 }, EmptyText = "Nobody read labeled content through Copilot in the period.",
+            Server = new(pg, Request, ["name", "upn", "dept", "since", "most", "days", "sens", "sites", "blocked"], new HashSet<int> { 4, 5, 6, 7, 8 }),
         };
-        foreach (var r in rows) t.Rows.Add([PersonRecordCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.N, r.Days, r.TopLabel, r.Sites, r.Blocked]);
+        foreach (var r in rows) t.Rows.Add([PersonRecordCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.LicensedSinceUtc?.Date, r.N, r.Days, r.TopLabel, r.Sites, r.Blocked]);
         CsvTable = t;
         Kpis.Add(new("People", Num(pg.Total), label is null ? "read labeled content or were blocked from content" : "read content with this label"));
         var choices = "<a href=\"" + System.Net.WebUtility.HtmlEncode(Ctx.Url(Request.Path)) + "\"" + (label is null ? " class=\"on\"" : "") + ">All labels</a>" +

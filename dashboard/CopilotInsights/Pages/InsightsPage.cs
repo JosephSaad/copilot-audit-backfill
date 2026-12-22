@@ -76,6 +76,20 @@ public sealed class Table
     /// </summary>
     public TimeZoneInfo? Zone { get; init; }
 
+    /// <summary>
+    /// What a column counts, by its heading: shown behind an information icon beside the heading (after its sort link,
+    /// never inside it). A heading with none has no icon. The CSV has the headings alone.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? Tips { get; init; }
+
+    /// <summary>
+    /// A wide list of people: its first column (the name) stays in view while the table scrolls sideways, on a phone
+    /// above all, so each row's figures can still be told apart.
+    /// </summary>
+    public bool KeepFirstColumn { get; init; }
+
+    string Tip(int i) => Tips is { } tips && tips.TryGetValue(Headers[i], out var tip) ? ((HtmlString)InfoTip.Column(tip, Header(i))).Value ?? "" : "";
+
     bool InZone(int i) => Zone is not null && i < Headers.Count && Headers[i].EndsWith("(UTC)", StringComparison.Ordinal);
     string Header(int i) => InZone(i) ? Headers[i][..^"(UTC)".Length] + $"({CopilotInsights.Data.Zones.Label(Zone!)})" : Headers[i];
     object? Shown(int i, object? v) => v is DateTime d && InZone(i) ? CopilotInsights.Data.Zones.FromUtc(d, Zone!) : v;
@@ -97,7 +111,8 @@ public sealed class Table
         /* A table sent whole (not paged on the server) with more than a page of rows shows a page at a time in the
            browser (site.js), as the server's lists do; a sort orders every row and starts again from the first page. */
         var paged = Server is null && Rows.Count - KeepLast > Paging.PageSize;
-        var sb = new StringBuilder($"<div class=\"table-wrap\"><table{(client ? " class=\"sortable\"" : "")}{(paged ? $" data-page-size=\"{Paging.PageSize}\"" : "")}><thead><tr>");
+        var classes = string.Join(" ", new[] { client ? "sortable" : null, KeepFirstColumn ? "keep-first" : null }.Where(c => c is not null));
+        var sb = new StringBuilder($"<div class=\"table-wrap\"><table{(classes.Length > 0 ? $" class=\"{classes}\"" : "")}{(paged ? $" data-page-size=\"{Paging.PageSize}\"" : "")}><thead><tr>");
         for (var i = 0; i < Headers.Count; i++)
         {
             /* scope: a screen reader reads each cell with its column's heading. */
@@ -106,12 +121,12 @@ public sealed class Table
             if (Server is { } sv && i < sv.Keys.Count && sv.Keys[i] is { } key && sv.Pager.Has(key))
             {
                 var aria = sv.Pager.AriaSort(key, sv.Descending?.Contains(i) ?? false);
-                sb.Append($"<th{cls}{(aria is null ? "" : $" aria-sort=\"{aria}\"")}><a class=\"sort\" href=\"{WebUtility.HtmlEncode(sv.Pager.SortLink(sv.Request, key))}\">{text}</a></th>");
+                sb.Append($"<th{cls}{(aria is null ? "" : $" aria-sort=\"{aria}\"")}><a class=\"sort\" href=\"{WebUtility.HtmlEncode(sv.Pager.SortLink(sv.Request, key))}\">{text}</a>{Tip(i)}</th>");
             }
             else if (client && ColumnSorts(i))
-                sb.Append($"<th{cls}><button type=\"button\" class=\"sort\">{text}</button></th>");
+                sb.Append($"<th{cls}><button type=\"button\" class=\"sort\">{text}</button>{Tip(i)}</th>");
             else
-                sb.Append($"<th{cls}>{text}</th>");
+                sb.Append($"<th{cls}>{text}{Tip(i)}</th>");
         }
         sb.Append("</tr></thead><tbody>");
         for (var n = 0; n < Rows.Count; n++)
@@ -264,6 +279,8 @@ public abstract class InsightsPage(PageServices s) : PageModel
     protected virtual bool MayChangeAdmin => Viewer.CanAdmin(Request.Path);
     /// <summary>A page that shows no usage data and that an administrator outside the dashboard's levels may still open (the start page).</summary>
     public virtual bool OpenToAdmins => false;
+    /// <summary>A page that admits, by a rule of its own, someone the dashboard's levels and grants do not (Seat holder details: a seat role). Its own refusal still applies.</summary>
+    protected virtual bool AdmitsOwnWay => false;
     /// <summary>A page for anyone with an Admin page, and no one else (not a page of the Admin section itself).</summary>
     public virtual bool AdminsOnly => false;
     public virtual bool UsesFilters => true;
@@ -300,6 +317,82 @@ public abstract class InsightsPage(PageServices s) : PageModel
 
     /// <summary>A role page that privacy mode still allows: it is about one person, on request (a data-subject request).</summary>
     public virtual bool AllowedInPrivacyMode => false;
+
+    /* ---- A view of a leader's organization shared with the viewer (see Delegation) --------------------------------- */
+
+    /// <summary>
+    /// Whether a view of a leader's organization shared with the viewer opens this page: My people's usage, My people's
+    /// agents and Person details, and no other. Elsewhere the address's leader (?for=) is not read at all.
+    /// </summary>
+    public virtual bool Delegable => false;
+
+    /// <summary>
+    /// The grant this request shows a leader's organization by, checked against the database on this request; null for the
+    /// viewer's own. Set only on a <see cref="Delegable"/> page.
+    /// </summary>
+    public OrgGrant? ViewingFor { get; private set; }
+
+    /// <summary>The views of other leaders' organizations shared with the viewer and in force now: on the pages a view opens, the start page, and a page that refused them.</summary>
+    public IReadOnlyList<OrgGrant> SharedWithYou { get; protected set; } = [];
+
+    /// <summary>Whether the viewer may open this page for their own organization, whatever the address asked for.</summary>
+    public bool MayOpenOwn { get; private set; } = true;
+
+    /// <summary>
+    /// The organization root for this request: the leader of a grant checked on this request, else the viewer. The one
+    /// place a page that a view opens takes whose organization it shows; never a value from the address.
+    /// </summary>
+    protected string? OrgRoot => ViewingFor?.LeaderUpn ?? Viewer.Upn;
+
+    /// <summary>"&amp;for=leader" while viewing a leader's organization, for the links and forms that stay on the pages a view opens; else empty.</summary>
+    protected string ForQuery => ViewingFor is { } g ? "&" + Delegation.Key + "=" + Uri.EscapeDataString(g.LeaderUpn) : "";
+
+    /// <summary>The scope a view, an export or a refusal is audited under: whose organization a shared view showed, and by which grant.</summary>
+    protected string AuditScope => ViewingFor is { } g ? Delegation.AuditScope(g) : Ctx.ScopeLabel;
+
+    /// <summary>The views shared with the viewer, read where a page shows them; a database without the table shares none.</summary>
+    protected async Task LoadSharedAsync()
+    {
+        if (Viewer.Upn is null) return;
+        try { SharedWithYou = await Delegation.SharedWithAsync(Db, HttpContext.RequestServices, Viewer); }
+        catch (Microsoft.Data.SqlClient.SqlException ex) { Failure(ex, "The views shared with you"); SharedWithYou = []; }
+    }
+
+    /// <summary>A link to one of the pages a view opens, for a leader's organization (null: the viewer's own), keeping the period.</summary>
+    string SharedHref(string path, string? leaderUpn) => Ctx.Url(path, keepOrg: false, extra: leaderUpn is null ? null : Delegation.Key + "=" + Uri.EscapeDataString(leaderUpn));
+
+    /// <summary>
+    /// The views shared with the viewer as links to My people's usage for each leader, with their end: under a refusal,
+    /// on the start page and on the pages a view opens. Empty where there are none.
+    /// </summary>
+    public HtmlString SharedLinks()
+    {
+        if (SharedWithYou.Count == 0 || PrivacyMode) return new("");
+        var items = SharedWithYou.Where(g => ViewingFor is null || !string.Equals(g.LeaderUpn, ViewingFor.LeaderUpn, StringComparison.OrdinalIgnoreCase))
+            .Select(g => $"<a href=\"{E(SharedHref("/leadership/my-people", g.LeaderUpn))}\">{E(g.Leader)}'s organization</a> <span class=\"muted\">(until {E(When(g.EndsUtc))})</span>").ToList();
+        if (items.Count == 0) return new("");
+        return new($"<p class=\"shared-links\"><b>{(ViewingFor is null ? "Organizations shared with you" : "Other organizations shared with you")}:</b> {string.Join(" · ", items)}</p>");
+    }
+
+    /// <summary>
+    /// The line at the top of a page a view opens: whose organization it shows, who shared it and until when, the three
+    /// pages for it, the way back to the viewer's own, and the other organizations shared with them. On the viewer's own
+    /// page, only the organizations shared with them, where there are any. Null where there is nothing to say.
+    /// </summary>
+    public HtmlString? SharedViewBanner()
+    {
+        if (!Delegable || Denied is not null || PrivacyMode) return null;
+        if (ViewingFor is not { } g) return SharedWithYou.Count == 0 ? null : new($"<div class=\"notice shared-view\">{SharedLinks().Value}</div>");
+        var path = Request.Path.Value?.TrimEnd('/') ?? "";
+        var pages = new[] { ("/leadership/my-people", "My people's usage"), ("/leadership/my-agents", "My people's agents") }
+            .Where(p => !Pages.HiddenReports.IsOff(HiddenReports, p.Item1, Viewer))
+            .Select(p => string.Equals(p.Item1, path, StringComparison.OrdinalIgnoreCase) ? $"<b>{E(p.Item2)}</b>" : $"<a href=\"{E(SharedHref(p.Item1, g.LeaderUpn))}\">{E(p.Item2)}</a>");
+        var by = g.GivenAs == Delegation.AsAdmin ? $"by an administrator, {E(g.GivenByName ?? g.GivenByUpn)}" : $"by {E(g.Leader)}";
+        var back = MayOpenOwn ? $"<a href=\"{E(SharedHref(path, null))}\">Back to your own organization</a>" : "<a href=\"/?home=1\">Back to the start page</a>";
+        return new($"<div class=\"notice shared-view\" role=\"status\"><p><b>Viewing {E(g.Leader)}'s organization.</b> Shared with you {by}, until {E(When(g.EndsUtc))}. " +
+            "It shows their people as they see them on these pages, and nothing else of theirs; it is not sent by email and cannot be passed on. Every page you open here is in the audit log.</p>" +
+            $"<p>{string.Join(" · ", pages)} · Person details opens from a name. {back}</p>{SharedLinks().Value}</div>");
+    }
 
     public List<Kpi> Kpis { get; } = [];
     public List<Panel> Panels { get; } = [];
@@ -399,12 +492,12 @@ public abstract class InsightsPage(PageServices s) : PageModel
         if (!await PrepareAsync()) return Denied;
         /* A list is built whole, as its export is, and not kept: one person's list of some tens of thousands of rows is no use to the next request. */
         if (EmailsList) await BuildAsync(); else await BuildCachedAsync();
-        await S.Audit.WriteAsync(Viewer, "Email", Request.Path, Ctx.ScopeLabel, $"days={Ctx.Days}{Request.QueryString}");
+        await S.Audit.WriteAsync(Viewer, "Email", Request.Path, AuditScope, $"days={Ctx.Days}{Request.QueryString}");
         return null;
     }
 
     /// <summary>Whether this report may be sent by email on a schedule (<see cref="CopilotInsights.Data.Subscriptions.Report"/>), for the link on its page.</summary>
-    public bool Subscribable => CopilotInsights.Data.Subscriptions.Report(Request.Path) is not null;
+    public bool Subscribable => ViewingFor is null && CopilotInsights.Data.Subscriptions.Report(Request.Path) is not null;
 
     async Task BuildCachedAsync()
     {
@@ -537,39 +630,72 @@ END");
         if (HttpContext.RequestServices.GetService<MostUsed>() is { } most) MostUsedPaths = await most.PathsAsync(Viewer);
         /* A report an administrator turned off is not there, for anyone: its page, its files and its forms. */
         var turnedOff = !AdminOnly && Pages.HiddenReports.IsOff(HiddenReports, Request.Path, Viewer);
-        if (turnedOff && !Pages.HiddenReports.IsOff(off, Request.Path, Viewer))
-            Denied = "This report is not open to you. An administrator can give you a preview of it in Admin › Access.";
-        else if (turnedOff) Denied = "This report is turned off. An administrator can turn it back on in Admin › Reports shown.";
-        else if (!Viewer.Admitted && !(AdminOnly ? MayOpenAdmin : OpenToAdmins && Viewer.AnyAdmin)) Denied = LimitRefusal(Viewer);
-        else if (NeedsWholeOrganization && Ctx.Root is not null)
-            Denied = Viewer.OrgWide ? "This page counts the whole organization. Choose the whole organization rather than a team inside it."
-                : "This page counts the whole organization, so it needs this section for the whole company. An administrator can give it in Admin › Access.";
-        else if (AdminsOnly && !Viewer.AnyAdmin) Denied = "This page is for dashboard administrators.";
-        else if (AdminOnly && !MayOpenAdmin)
-            Denied = Viewer.AnyAdmin ? "This Admin page is not one of those your Admin role covers. A full administrator can add it in Admin › Access." : "This page is for dashboard administrators.";
-        else if (!Nav.SectionOpen(Request.Path, Viewer, HiddenReports) && Nav.SectionOf(Request.Path) is { Key: not null } g)
-            Denied = $"The {g.Persona} section is not among those granted to you. An administrator can grant it in Admin › Access.";
-        else if ((RequiredRole is not null || NamesPeople) && PrivacyMode && !AllowedInPrivacyMode)
-            Denied = "Privacy mode is on, so no page names anyone. An administrator sets it in Admin › Privacy and retention.";
-        else if (NamesPeople && RequiredRole is null && !Viewer.NamesIn(Nav.SectionOf(Request.Path)?.Key))
-            Denied = $"This page lists named people, so it needs the {Nav.SectionOf(Request.Path)?.Persona} section granted with the lists that name people. An administrator can tick that for you in Admin › Access.";
-        else if (RequiredRole is not null && !Viewer.Has(RequiredRole))
-            Denied = $"This page lists named people, so it needs the {Roles.Title(RequiredRole)} role. {Roles.Describe[RequiredRole]} An administrator can grant it.";
+        /* A view of a leader's organization shared with the viewer: only on the pages it opens, named in the address and
+           checked against a grant in force on this request. Anything else in the address (a leader who does not exist, one
+           who shared nothing, a view that ran out or was ended, two leaders at once) is refused in the same words. */
+        string? viewRefused = null;
+        if (Delegable && Request.Query.TryGetValue(Delegation.Key, out var asked) && asked.Any(a => !string.IsNullOrWhiteSpace(a)))
+        {
+            var leader = asked.Count == 1 ? asked[0]!.Trim() : null;
+            if (leader is not null && Viewer.Upn is { } me && string.Equals(leader, me, StringComparison.OrdinalIgnoreCase)) { /* their own organization: as if not named */ }
+            else if (ForEmail) viewRefused = Delegation.NotByEmail;
+            else if (leader is null || await Delegation.ValidAsync(Db, HttpContext.RequestServices, Viewer, leader) is not { } grant) viewRefused = Delegation.NotShared(leader ?? asked.ToString());
+            else ViewingFor = grant;
+        }
+        /* What the page refuses, for the viewer's own organization or through a shared view. A view lets its holder past
+           the level limit and the Leadership section's grant, for the pages it opens only: a report turned off, privacy
+           mode and every other rule apply as they do to anyone. */
+        string? Refusal(bool shared)
+        {
+            if (turnedOff && !Pages.HiddenReports.IsOff(off, Request.Path, Viewer)) return "This report is not open to you. An administrator can give you a preview of it in Admin › Access.";
+            if (turnedOff) return "This report is turned off. An administrator can turn it back on in Admin › Reports shown.";
+            if (!shared && !Viewer.Admitted && !AdmitsOwnWay && !(AdminOnly ? MayOpenAdmin : OpenToAdmins && Viewer.AnyAdmin)) return LimitRefusal(Viewer);
+            if (NeedsWholeOrganization && Ctx.Root is not null)
+                return Viewer.OrgWide ? "This page counts the whole organization. Choose the whole organization rather than a team inside it."
+                    : "This page counts the whole organization, so it needs this section for the whole company. An administrator can give it in Admin › Access.";
+            if (AdminsOnly && !Viewer.AnyAdmin) return "This page is for dashboard administrators.";
+            if (AdminOnly && !MayOpenAdmin)
+                return Viewer.AnyAdmin ? "This Admin page is not one of those your Admin role covers. A full administrator can add it in Admin › Access." : "This page is for dashboard administrators.";
+            if (!shared && !Nav.SectionOpen(Request.Path, Viewer, HiddenReports) && Nav.SectionOf(Request.Path) is { Key: not null } g)
+                return $"The {g.Persona} section is not among those granted to you. An administrator can grant it in Admin › Access.";
+            if ((RequiredRole is not null || NamesPeople) && PrivacyMode && !AllowedInPrivacyMode)
+                return "Privacy mode is on, so no page names anyone. An administrator sets it in Admin › Privacy and retention.";
+            if (!shared && NamesPeople && RequiredRole is null && !Viewer.NamesIn(Nav.SectionOf(Request.Path)?.Key))
+                return $"This page lists named people, so it needs the {Nav.SectionOf(Request.Path)?.Persona} section granted with the lists that name people. An administrator can tick that for you in Admin › Access.";
+            if (RequiredRole is not null && !Viewer.Has(RequiredRole))
+                return $"This page lists named people, so it needs the {Roles.Title(RequiredRole)} role. {Roles.Describe[RequiredRole]} An administrator can grant it.";
+            return null;
+        }
+        var ownRefusal = Refusal(false);
+        MayOpenOwn = ownRefusal is null;
+        Denied = ViewingFor is not null ? Refusal(true) : viewRefused is not null && !turnedOff ? viewRefused : ownRefusal;
+        /* A page's own rule, last: who it may show (Seat holder details, the holders of the viewer's lines of business). */
+        if (Denied is null && await RefusalAsync() is { } own) Denied = own;
         Stale = await S.Freshness.BannerAsync();
         if (UsesFilters) await LoadMarkersAsync();
         /* An information icon on every field of the forms this page writes (see FieldTips). */
         try { _fieldTips = FieldTips.For(Request.Path, await Db.QueryAsync<(string Name, string? Description)>("SELECT Name, Description FROM dash.Setting;")); }
         catch (Microsoft.Data.SqlClient.SqlException) { _fieldTips = FieldTips.For(Request.Path, []); }
+        /* The views shared with the viewer, where a page shows them: under a refusal (a way in for someone a view lets in
+           to these pages only), and at the top of the pages a view opens. Not for an email, a download or a form. */
+        var shows = !ForEmail && !Warming && HttpMethods.IsGet(Request.Method) && Request.Query["handler"].Count == 0;
+        if (shows && (Denied is not null || Delegable)) await LoadSharedAsync();
         if (Denied is not null)
         {
             Administrators = await AdministratorsAsync();
             if (!turnedOff) RequestAccess = await RequestLinksAsync(AdminOnly ? Roles.Admin : RequiredRole, AdminOnly ? null : Nav.SectionOf(Request.Path)?.Key, NamesPeople && RequiredRole is null, NeedsWholeOrganization && !Viewer.OrgWide);
-            await S.Audit.WriteAsync(Viewer, "Denied", Request.Path, Ctx.ScopeLabel, Denied);
+            await S.Audit.WriteAsync(Viewer, "Denied", Request.Path, AuditScope, Denied);
             Response.StatusCode = turnedOff ? 404 : 403;
             return false;
         }
         return true;
     }
+
+    /// <summary>
+    /// A page's own access rule, checked after every one above, on the page, its export, its name box and its email
+    /// alike: the reason it is refused, or null to open it. Refused, it is answered and audited as the others are.
+    /// </summary>
+    protected virtual Task<string?> RefusalAsync() => Task.FromResult<string?>(null);
 
     /// <summary>What a viewer outside the dashboard's levels is told, on every page, export and form.</summary>
     public static string LimitRefusal(Viewer viewer) =>
@@ -581,7 +707,7 @@ END");
     {
         if (!await PrepareAsync()) return Page();
         await BuildCachedAsync();
-        await S.Audit.WriteAsync(Viewer, "View", Request.Path, Ctx.ScopeLabel, $"days={Ctx.Days}{Request.QueryString}");
+        await S.Audit.WriteAsync(Viewer, "View", Request.Path, AuditScope, $"days={Ctx.Days}{Request.QueryString}");
         return Page();
     }
 
@@ -597,6 +723,12 @@ END");
     {
         if (!await PrepareAsync()) return new JsonResult(Array.Empty<object>()) { StatusCode = Response.StatusCode };
         if (Lookup == CopilotInsights.Data.LookupKind.None) return NotFound();
+        /* A name box is the viewer's own: nothing is looked up through a view of someone else's organization. */
+        if (ViewingFor is not null)
+        {
+            await S.Audit.WriteAsync(Viewer, "Denied", Request.Path, AuditScope, "name lookup refused: " + Delegation.NotPassedOn);
+            return new JsonResult(Array.Empty<object>()) { StatusCode = 403 };
+        }
         /* In privacy mode nobody is offered by name, but on a page privacy mode leaves open (a person's own record, on request). */
         var none = PrivacyMode && !AllowedInPrivacyMode;
         var found = none ? [] : await CopilotInsights.Data.PersonLookup.FindAsync(Db, Ctx, Lookup, q);
@@ -627,7 +759,7 @@ END");
         if (!await PrepareAsync()) return Page();
         await BuildAsync();
         if (CsvTable is null) return NotFound();
-        await S.Audit.WriteAsync(Viewer, "Export", Request.Path, Ctx.ScopeLabel, $"{CsvTable.Rows.Count} rows{Request.QueryString}");
+        await S.Audit.WriteAsync(Viewer, "Export", Request.Path, AuditScope, $"{CsvTable.Rows.Count} rows{Request.QueryString}");
         var name = Title.ToLowerInvariant().Replace(' ', '-') + $"-{Ctx.End:yyyyMMdd}.csv";
         return File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(CsvTable.ToCsv())).ToArray(), "text/csv", name);
     }
@@ -648,6 +780,7 @@ END");
     protected async Task<IActionResult> AdminChangeAsync(bool transactional, Func<Task<string>> change)
     {
         if (!await PrepareAsync()) return Page();
+        if (await RefusedThroughViewAsync()) return StatusCode(403);
         /* On an Admin page, whoever may open it (a limited administrator, their own pages); elsewhere, full administrators. */
         if (!MayChangeAdmin)
         {
@@ -655,6 +788,17 @@ END");
             return StatusCode(403);
         }
         return Back(await AuditedAsync("Admin", transactional, change));
+    }
+
+    /// <summary>
+    /// Whether a change is refused because the page was opened through a view of someone else's organization: a view
+    /// is for reading, so nothing is changed from it, and above all no view is passed on. Audited when it is.
+    /// </summary>
+    async Task<bool> RefusedThroughViewAsync()
+    {
+        if (ViewingFor is null) return false;
+        await S.Audit.WriteAsync(Viewer, "Denied", Request.Path, AuditScope, "change refused: " + Delegation.NotPassedOn);
+        return true;
     }
 
     /// <summary>Work that follows an admin change, and what the person is told is left undone if it fails.</summary>
@@ -669,6 +813,7 @@ END");
     protected async Task<IActionResult> AdminChangeThenAsync(Func<Task<string>> change, Func<Follow?> then)
     {
         if (!await PrepareAsync()) return Page();
+        if (await RefusedThroughViewAsync()) return StatusCode(403);
         if (!MayChangeAdmin)
         {
             await S.Audit.WriteAsync(Viewer, "Denied", Request.Path, null, "admin change refused");
@@ -753,6 +898,7 @@ END");
     protected async Task<IActionResult> RoleChangeAsync(string? role, Func<Task<string>> change)
     {
         if (!await PrepareAsync()) return Page();
+        if (await RefusedThroughViewAsync()) return StatusCode(403);
         if (role is not null && !Viewer.Has(role))
         {
             await S.Audit.WriteAsync(Viewer, "Denied", Request.Path, null, $"change refused: needs {role}");
@@ -859,6 +1005,22 @@ SELECT DB_NAME(), USER_NAME(), STRING_AGG(n, N'|') FROM (VALUES {names}) AS o(n)
 
     /// <summary>Compliance's Person record: everything recorded about one person's Copilot use.</summary>
     public const string PersonRecordPath = "/compliance/person";
+
+    /// <summary>
+    /// What a list's Licensed since column holds, shown behind the column's information icon (<see cref="SinceTips"/>).
+    /// Every list of people who may hold a license has the column, read from bi.DimUser.LicensedSinceUtc beside the
+    /// person's name.
+    /// </summary>
+    public const string LicensedSinceHelp = "Since when the person has held the Microsoft 365 Copilot license they hold today, from the license tool; blank for someone without one.";
+
+    /// <summary>The information icon on a list's Licensed since column (<see cref="Table.Tips"/>).</summary>
+    public static readonly IReadOnlyDictionary<string, string> SinceTips = new Dictionary<string, string> { ["Licensed since"] = LicensedSinceHelp };
+
+    /// <summary>
+    /// The order of a list sorted by Licensed since, for the column given (du.LicensedSinceUtc): licensed longest first,
+    /// and people without a license last.
+    /// </summary>
+    public static string SinceOrder(string column, string then) => $"CASE WHEN {column} IS NULL THEN 1 ELSE 0 END {Paging.Kept}, {column}, {then}";
 
     /// <summary>
     /// A person's name in a list, linked to their Person record where this viewer may open it (the Compliance or Ad hoc

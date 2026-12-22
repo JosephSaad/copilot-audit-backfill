@@ -316,6 +316,36 @@ CREATE TABLE intg.SeatHolder
 -- When the seat read first saw this assignment (set on insert, never changed). A seat newer than Seats.InactiveDays
 -- is not proposed for reclaim: its holder has not had the time to use it. NULL for rows read before the column existed.
 IF COL_LENGTH('intg.SeatHolder', 'FirstSeenUtc') IS NULL ALTER TABLE intg.SeatHolder ADD FirstSeenUtc datetime2 NULL;
+-- Seat holder details opens one holder by the sign-in in the seat pages' link: a seek, not a scan of every seat.
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_SeatHolder_Upn' AND object_id = OBJECT_ID('intg.SeatHolder'))
+    CREATE INDEX IX_SeatHolder_Upn ON intg.SeatHolder (UserPrincipalName) INCLUDE (SkuId, State);
+
+-- Who held a Copilot seat in each line of business, as spans of days per person and line (intg.SeatHolder is rewritten
+-- by every seat read and keeps no history). Written by each seat read, in the Workbench time zone: a span runs on while
+-- every read finds the person with a seat in the line's tracking group, and a new one starts after a read that did not.
+-- Seat holder details reads it: a line's business owner and seat admins open someone who held a seat in their line on
+-- any day of the period shown. UserPrincipalName: the sign-in the seat pages link with, as the latest read had it.
+-- Nothing before the first read that wrote it can be read back.
+IF OBJECT_ID('intg.SeatHolderSpan') IS NULL
+CREATE TABLE intg.SeatHolderSpan
+(
+    FundingOwnerId    int              NOT NULL,
+    MemberObjectId    uniqueidentifier NOT NULL,
+    FirstDay          date             NOT NULL,
+    LastDay           date             NOT NULL,
+    UserPrincipalName nvarchar(256)    NULL,
+    CONSTRAINT PK_SeatHolderSpan PRIMARY KEY (FundingOwnerId, MemberObjectId, FirstDay)
+);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_SeatHolderSpan_Upn' AND object_id = OBJECT_ID('intg.SeatHolderSpan'))
+    CREATE INDEX IX_SeatHolderSpan_Upn ON intg.SeatHolderSpan (UserPrincipalName, FundingOwnerId) INCLUDE (FirstDay, LastDay);
+-- The days the spans were written, one row a day: a span held at the read of the day before today's runs on to today.
+IF OBJECT_ID('intg.SeatHolderSpanDay') IS NULL
+CREATE TABLE intg.SeatHolderSpanDay
+(
+    Day        date      NOT NULL CONSTRAINT PK_SeatHolderSpanDay PRIMARY KEY,
+    Reads      int       NOT NULL CONSTRAINT DF_SeatHolderSpanDay_Reads DEFAULT 1,
+    UpdatedUtc datetime2 NOT NULL CONSTRAINT DF_SeatHolderSpanDay_Updated DEFAULT SYSUTCDATETIME()
+);
 
 -- Per seat group per run: whether it is found, synced from AD, and whether it nests other groups
 -- (group-based licensing ignores members of nested groups).

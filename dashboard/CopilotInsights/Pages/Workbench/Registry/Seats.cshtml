@@ -136,7 +136,7 @@
                 @foreach (var h in Model.Unattributed)
                 {
                     <tr>
-                        <td data-label="Person">@Model.NameOf(h) <div class="small muted">@Model.UpnOf(h)</div></td>
+                        <td data-label="Person">@if (Model.RecordHref(h) is string rec) { <a href="@rec">@Model.NameOf(h)</a> } else { @Model.NameOf(h) } <div class="small muted">@Model.UpnOf(h)</div></td>
                         <td data-label="How assigned">@(h.Direct ? "Directly" : "License group")</td>
                         <td data-label="State">@h.State @if (h.Error is not null) { <span class="pill pill-bad">@Ui.Words(h.Error)</span> }</td>
                         <td data-label="Licensed since">@(h.LicensedSinceUtc is null ? "" : Ui.Date(h.LicensedSinceUtc))</td>

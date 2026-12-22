@@ -77,16 +77,17 @@ SELECT Department, Tier, InSuite, COUNT(*) FROM marked GROUP BY Department, Tier
         /* The owners by name: the people who must be licensed, for the Licensing role. */
         if (Viewer.Has(Roles.Licensing) && !PrivacyMode)
         {
-            var list = await Db.QueryAsync<(string Upn, string? Name, string? Department, int Agents, bool InSuite)>($@"
+            var list = await Db.QueryAsync<(string Upn, string? Name, string? Department, DateTime? Since, int Agents, bool InSuite)>($@"
 WITH o AS (SELECT a.Owner AS Upn, a.AgentKey AS K FROM dash.Agent AS a WHERE a.AgentSource <> N'(no agent)' AND a.Owner IS NOT NULL
            UNION SELECT i.OwnerUpn, ISNULL(i.AgentKey, -1) FROM dash.AgentInventory AS i WHERE i.OwnerUpn IS NOT NULL)
-SELECT TOP (500) p.Upn, p.DisplayName, p.Department, COUNT(DISTINCT o.K),
+SELECT TOP (500) p.Upn, p.DisplayName, p.Department, lu.LicensedSinceUtc, COUNT(DISTINCT o.K),
        CAST(CASE WHEN EXISTS (SELECT 1 FROM dash.CopilotSuiteHolder AS csh WHERE csh.Upn = p.Upn) THEN 1 ELSE 0 END AS BIT)
 FROM o JOIN dash.Person AS p ON p.Upn = o.Upn {Ctx.PersonScope("p.Upn")}
+LEFT JOIN bi.DimUser AS lu ON lu.UserPrincipalName = p.Upn   -- Licensed since, by the sign-in's unique key
 WHERE p.AccountEnabled = 1
-GROUP BY p.Upn, p.DisplayName, p.Department ORDER BY COUNT(DISTINCT o.K) DESC, p.DisplayName;", Ctx.Args());
-            var lt = new Table { Headers = ["Owner", "Sign-in", "Department", "Agents", "Agent 365 in a suite"], Numeric = new HashSet<int> { 3 }, EmptyText = "No agent has an owner here." };
-            foreach (var o in list) lt.Rows.Add([OwnerCell(o.Name, o.Upn), o.Upn, o.Department, o.Agents, o.InSuite ? "Yes" : "No"]);
+GROUP BY p.Upn, p.DisplayName, p.Department, lu.LicensedSinceUtc ORDER BY COUNT(DISTINCT o.K) DESC, p.DisplayName;", Ctx.Args());
+            var lt = new Table { Tips = SinceTips, Headers = ["Owner", "Sign-in", "Department", "Licensed since", "Agents", "Agent 365 in a suite"], Numeric = new HashSet<int> { 4 }, EmptyText = "No agent has an owner here." };
+            foreach (var o in list) lt.Rows.Add([OwnerCell(o.Name, o.Upn), o.Upn, o.Department, o.Since?.Date, o.Agents, o.InSuite ? "Yes" : "No"]);
             Panels.Add(new("Owners to license", lt.Render(), "Each owner of an agent and how many they own (the first 500), with whether they already hold Agent 365 in Microsoft 365 E7. My agents shows each one's agents.", "full"));
         }
     }

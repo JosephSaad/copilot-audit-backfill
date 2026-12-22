@@ -85,23 +85,24 @@ public class LeadershipPeopleTweaksTests
         Assert.DoesNotContain("Kpis", Source("Pages", "Leadership", "MyPeople.cs"));
     }
 
-    /* ---- My people's agents: created or owned only; Ad hoc Agent usage as it was --------------------- */
+    /* ---- My people's agents: the Agents choice of Ad hoc Agent usage, created, owned or used by default ---- */
 
     [Fact]
-    public void My_peoples_agents_has_no_relationship_box_and_ignores_rel_in_the_address()
+    public void My_peoples_agents_offers_the_agents_choice_with_created_owned_or_used_first()
     {
-        var mine = Model<CopilotInsights.Pages.Leadership.MyAgentsModel>("?rel=used&type=all");
-        Assert.Equal(true, Get(mine, "OwnedOnly"));
-        Assert.Equal("owned", Get(mine, "Rel"));
+        var mine = Model<CopilotInsights.Pages.Leadership.MyAgentsModel>("?type=all");
+        Assert.Equal(false, Get(mine, "OwnedOnly"));
+        Assert.Equal("either", Get(mine, "Rel"));
         var boxes = Call(mine, "OwnBoxes");
-        Assert.DoesNotContain("name=\"rel\"", boxes);
+        Assert.Contains("name=\"rel\"", boxes);
+        Assert.Contains("<option value=\"either\" selected>Created, owned or used</option>", boxes);
         Assert.Contains("name=\"type\"", boxes);
-        Assert.DoesNotContain("rel", (IReadOnlyList<string>)Get(mine, "OwnKeys")!);
-        /* Whatever rel is asked for, the list is the agents created or owned. */
-        foreach (var rel in new[] { "either", "used", "both", "idle", "nonsense" })
-            Assert.Equal("owned", Get(Model<CopilotInsights.Pages.Leadership.MyAgentsModel>($"?rel={rel}"), "Rel"));
-        Assert.Contains("protected override bool OwnedOnly => true;", Source("Pages", "Leadership", "MyPeople.cs"));
-        Assert.Equal(1, Count(Source("Pages", "Leadership", "MyPeople.cs"), "OwnedOnly"));
+        Assert.Contains("rel", (IReadOnlyList<string>)Get(mine, "OwnKeys")!);
+        /* Each choice in the address is taken, as on Ad hoc Agent usage; anything else is the default. */
+        foreach (var rel in new[] { "owned", "used", "both", "idle" })
+            Assert.Equal(rel, Get(Model<CopilotInsights.Pages.Leadership.MyAgentsModel>($"?rel={rel}"), "Rel"));
+        Assert.Equal("either", Get(Model<CopilotInsights.Pages.Leadership.MyAgentsModel>("?rel=nonsense"), "Rel"));
+        Assert.DoesNotContain("OwnedOnly", Source("Pages", "Leadership", "MyPeople.cs"));
     }
 
     [Fact]
@@ -127,9 +128,10 @@ public class LeadershipPeopleTweaksTests
         Assert.Contains("{(OwnedOnly ? \"\" : UsedOnlySql)}", page);
         /* The column that would say Yes on every row is left out of the Leadership list and its email. */
         Assert.Contains("if (OwnedOnly) cells.RemoveAt(6);", page);
-        Assert.DoesNotContain("Created or owned in your organization", Source("Pages", "Leadership", "MyPeople.cs"));
+        /* My people's agents lists agents only used too: its email says which are the people's own. */
+        Assert.Contains("\"Created or owned in your organization\"", Source("Pages", "Leadership", "MyPeople.cs"));
         var tips = Source("Infrastructure", "FieldTips.cs");
-        Assert.DoesNotContain("[\"/leadership/my-agents|rel\"]", tips);
+        Assert.Contains("[\"/leadership/my-agents|rel\"]", tips);
         Assert.Contains("[\"/adhoc/agent-usage|rel\"]", tips);
     }
 
@@ -219,7 +221,7 @@ public class LeadershipPeopleTweaksTests
         Assert.DoesNotContain(Person, Paths(V([Sections.Leadership], Roles.Admin)));
         Assert.Contains(Person, Paths(VN([Sections.Leadership], Roles.Admin)));
         /* The page refuses for itself as the two lists do. */
-        Assert.Contains("else if (NamesPeople && RequiredRole is null && !Viewer.NamesIn(Nav.SectionOf(Request.Path)?.Key))", Source("Pages", "InsightsPage.cs"));
+        Assert.Contains("if (!shared && NamesPeople && RequiredRole is null && !Viewer.NamesIn(Nav.SectionOf(Request.Path)?.Key))", Source("Pages", "InsightsPage.cs"));
     }
 
     [Fact]
@@ -248,8 +250,9 @@ public class LeadershipPeopleTweaksTests
         Assert.Contains("protected override Panel? WhoseRecord(string? upn) => null;", page);
         Assert.DoesNotContain("PersonBox(", page);
         Assert.Contains("public override CopilotInsights.Data.LookupKind Lookup => CopilotInsights.Data.LookupKind.None;", page);
-        /* The viewer is the signed-in account; the address gives only the person. */
-        Assert.Contains("Viewer.Upn is not { } me ? null", page);
+        /* The viewer is the signed-in account, or the leader of a view shared with them (InsightsPage checks the grant
+           on every request); the address gives only the person. */
+        Assert.Contains("OrgRoot is not { } orgRoot ? null", page);
         /* The address gives the person here; the dates the list was shown with are read by Person record, which it is
            built on, and nothing else. */
         Assert.Equal(1, Count(page, "Request.Query["));
@@ -270,8 +273,11 @@ public class LeadershipPeopleTweaksTests
         var page = Source("Pages", "Leadership", "PersonDetails.cs");
         var who = page[page.IndexOf("WhoQuery(string upn)", StringComparison.Ordinal)..page.IndexOf("NotFoundAsync(string upn)", StringComparison.Ordinal)];
         Assert.Contains("WHERE du.UserPrincipalName = @upn", who);
-        Assert.Contains("AND EXISTS (SELECT 1 FROM dash.OrgClosure AS c WHERE c.AncestorUpn = @me AND c.DescendantUpn = du.UserPrincipalName AND c.Depth > 0)", who);
-        Assert.Contains("new { upn, me }", who);
+        Assert.Contains("AND EXISTS (SELECT 1 FROM dash.OrgClosure AS c WHERE c.AncestorUpn = @orgRoot AND c.DescendantUpn = du.UserPrincipalName AND c.Depth > 0)", who);
+        Assert.Contains("new { upn, orgRoot }", who);
+        /* The root is the viewer, or the leader of a view shared with them and checked on this request: never the address. */
+        Assert.Contains("OrgRoot is not { } orgRoot ? null", who);
+        Assert.Contains("protected string? OrgRoot => ViewingFor?.LeaderUpn ?? Viewer.Upn;", Source("Pages", "InsightsPage.cs"));
         /* Not the viewer's scope of the dashboard (which a team or whole-organization grant could widen): only their line. */
         Assert.DoesNotContain("Ctx.Scope(", page);
         /* The base runs that query for the person, or says the page's not-found line. */
@@ -286,8 +292,8 @@ public class LeadershipPeopleTweaksTests
         var page = Source("Pages", "Leadership", "PersonDetails.cs");
         var missing = page[page.IndexOf("NotFoundAsync(string upn)", StringComparison.Ordinal)..page.IndexOf("public static string Refusal", StringComparison.Ordinal)];
         /* Only one of the viewer's own people (Depth > 0: not the viewer) is told anything else. */
-        Assert.Contains("SELECT COUNT(*) FROM dash.OrgClosure WHERE AncestorUpn = @me AND DescendantUpn = @upn AND Depth > 0;", missing);
-        Assert.Contains("return Refusal(upn);", missing);
+        Assert.Contains("SELECT COUNT(*) FROM dash.OrgClosure WHERE AncestorUpn = @orgRoot AND DescendantUpn = @upn AND Depth > 0;", missing);
+        Assert.Contains("return ViewingFor is { } shared ? Refusal(upn, shared.Leader) : Refusal(upn);", missing);
         /* One sentence for all of them, the same but for the sign-in typed, saying nothing of whether it exists. */
         var outsider = CopilotInsights.Pages.Leadership.PersonDetailsModel.Refusal("peer@contoso.com");
         var unknown = CopilotInsights.Pages.Leadership.PersonDetailsModel.Refusal("nobody@contoso.com");
@@ -351,8 +357,10 @@ public class LeadershipPeopleTweaksTests
     {
         var page = Source("Pages", "InsightsPage.cs");
         /* The address, with upn=, is kept with each View and Export row, as for Person record. */
-        Assert.Contains("await S.Audit.WriteAsync(Viewer, \"View\", Request.Path, Ctx.ScopeLabel, $\"days={Ctx.Days}{Request.QueryString}\");", page);
-        Assert.Contains("await S.Audit.WriteAsync(Viewer, \"Export\", Request.Path, Ctx.ScopeLabel, $\"{CsvTable.Rows.Count} rows{Request.QueryString}\");", page);
+        Assert.Contains("await S.Audit.WriteAsync(Viewer, \"View\", Request.Path, AuditScope, $\"days={Ctx.Days}{Request.QueryString}\");", page);
+        Assert.Contains("await S.Audit.WriteAsync(Viewer, \"Export\", Request.Path, AuditScope, $\"{CsvTable.Rows.Count} rows{Request.QueryString}\");", page);
+        /* The scope is the viewer's own, or the leader's organization of a view shared with them. */
+        Assert.Contains("protected string AuditScope => ViewingFor is { } g ? Delegation.AuditScope(g) : Ctx.ScopeLabel;", page);
         var details = Source("Pages", "Leadership", "PersonDetails.cs");
         foreach (var handler in new[] { "OnGetAsync", "OnGetCsvAsync", "OnGetPeopleAsync" })
             Assert.DoesNotContain(handler, details);
@@ -366,9 +374,10 @@ public class LeadershipPeopleTweaksTests
     public void A_name_on_my_peoples_usage_opens_person_details_and_stays_text_in_the_CSV()
     {
         Assert.Contains("protected new virtual object? PersonCell(string? name, string? upn) =>", Source("Pages", "Adhoc", "UserUsage.cs"));
-        Assert.Contains("t.Rows.Add([PersonCell(r.Name, r.Upn), r.Upn,", Source("Pages", "Adhoc", "UserUsage.cs"));
+        Assert.Contains("object?[] cells = [PersonCell(r.Name, r.Upn), r.Upn,", Source("Pages", "Adhoc", "UserUsage.cs"));
+        Assert.Contains("t.Rows.Add(cells);", Source("Pages", "Adhoc", "UserUsage.cs"));
         var mine = Source("Pages", "Leadership", "MyPeople.cs");
-        Assert.Contains(": new Link(name ?? upn, Ctx.Url(PersonDetailsModel.PagePath, extra: \"upn=\" + Uri.EscapeDataString(upn) + OwnDatesQuery));", mine);
+        Assert.Contains(": new Link(name ?? upn, Ctx.Url(PersonDetailsModel.PagePath, extra: \"upn=\" + Uri.EscapeDataString(upn) + OwnDatesQuery + ForQuery));", mine);
         /* Only My people's usage overrides it, to Person details; Ad hoc User usage opens Person record. */
         Assert.Equal(1, Count(mine, "PersonCell"));
         var t = new Table { Headers = ["Person", "Sign-in"] };

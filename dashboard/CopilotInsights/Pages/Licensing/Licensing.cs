@@ -154,7 +154,7 @@ public sealed class UnusedModel(PageServices s) : InsightsPage(s)
     static readonly Dictionary<string, string> Sorts = new()
     {
         ["idle"] = "CASE WHEN x.LastKey IS NULL THEN 0 ELSE 1 END, x.LastKey, du.DisplayName",
-        ["since"] = "du.LicensedSinceUtc, du.DisplayName", ["name"] = "du.DisplayName, du.UserPrincipalName",
+        ["since"] = SinceOrder("du.LicensedSinceUtc", "du.DisplayName"), ["name"] = "du.DisplayName, du.UserPrincipalName",
         ["dept"] = "du.Department, du.DisplayName", ["manager"] = "du.ManagerName, du.DisplayName",
         ["upn"] = "du.UserPrincipalName", ["sku"] = "du.CopilotSku, du.DisplayName", ["recent"] = "x.LastKey DESC, du.DisplayName, du.UserPrincipalName",
     };
@@ -201,7 +201,7 @@ WHERE ld.DateKey = @k1 AND (x.LastKey IS NULL OR x.LastKey < @idleKey)
 
         var t = new Table
         {
-            Headers = ["Name", "Sign-in", "Department", "Manager", "License", "Licensed since", "Last used", "Days since last use"],
+            Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Manager", "License", "Licensed since", "Last used", "Days since last use"],
             Numeric = new HashSet<int> { 7 }, EmptyText = "Every license is in use.",
             /* Idle longest puts the most days since last use first: never used, then the oldest. */
             Server = new(pg, Request, ["name", "upn", "dept", "manager", "sku", "since", "recent", "idle"], new HashSet<int> { 6, 7 }),
@@ -317,7 +317,8 @@ WHERE NOT EXISTS (SELECT 1 FROM bi.FactLicensedDay AS hl WHERE hl.UserKey = du.U
         };
         foreach (var r in rows) t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), r.ActiveDays, r.Interactions]);
         CsvTable = t;
-        Panels.Add(new("People without a license using Copilot Chat", new HtmlString(pg.Controls(Request, SortLabels).Value + t.Render().Value), null, "full", CsvUrl()) { Id = "p-people" });
+        Panels.Add(new("People without a license using Copilot Chat", new HtmlString(pg.Controls(Request, SortLabels).Value + t.Render().Value),
+            $"People with an enabled account and no Copilot license held on {Ctx.End:d MMM yyyy} who used Copilot in the period, none of it under a license.", "full", CsvUrl()) { Id = "p-people" });
     }
 
     int Heavy => Ctx.HeavyDays;

@@ -30,7 +30,7 @@ namespace CopilotInsights.Pages
 
         static readonly Dictionary<string, string> Sorts = new()
         {
-            ["name"] = "x.DisplayName, x.UserPrincipalName", ["since"] = "x.LicensedSinceUtc, x.DisplayName", ["idle"] = "x.LastKey, x.DisplayName",
+            ["name"] = "x.DisplayName, x.UserPrincipalName", ["since"] = SinceOrder("x.LicensedSinceUtc", "x.DisplayName"), ["idle"] = "x.LastKey, x.DisplayName",
             ["upn"] = "x.UserPrincipalName", ["dept"] = "x.Department, x.DisplayName", ["type"] = "x.EmployeeType, x.DisplayName",
         };
         static readonly Dictionary<string, string> SortLabels = new() { ["name"] = "Name", ["since"] = "Licensed longest", ["idle"] = "Idle longest" };
@@ -58,6 +58,7 @@ namespace CopilotInsights.Pages
         {
             public string UserPrincipalName { get; set; } = "";
             public string? DisplayName { get; set; }
+            public DateTime? LicensedSinceUtc { get; set; }
             public string Reason { get; set; } = "";
             public string ConfirmedBy { get; set; } = "";
             public DateTime ConfirmedUtc { get; set; }
@@ -96,7 +97,7 @@ SELECT COUNT(CASE WHEN Breach = 1 THEN 1 END), COUNT(CASE WHEN Breach = 1 AND Gu
        COUNT(CASE WHEN Breach = 1 AND NoChart = 1 THEN 1 END), COUNT(CASE WHEN Breach = 1 AND TypeMatch = 1 THEN 1 END),
        COUNT(CASE WHEN Breach = 1 AND GroupMatch = 1 THEN 1 END), COUNT(CASE WHEN Confirmed = 1 THEN 1 END) FROM #x;
 SELECT ISNULL(x.EmployeeType, N'(not set)'), COUNT(*) FROM #x AS x GROUP BY x.EmployeeType ORDER BY COUNT(*) DESC;
-SELECT x.UserPrincipalName, x.DisplayName, x.Reason, x.ConfirmedBy, x.ConfirmedUtc FROM #x AS x WHERE x.Confirmed = 1 ORDER BY x.ConfirmedUtc DESC;", args, async r =>
+SELECT x.UserPrincipalName, x.DisplayName, x.LicensedSinceUtc, x.Reason, x.ConfirmedBy, x.ConfirmedUtc FROM #x AS x WHERE x.Confirmed = 1 ORDER BY x.ConfirmedUtc DESC;", args, async r =>
                 ((await r.ReadAsync<Row>()).ToList(),
                  (await r.ReadAsync<(int Any, int Guest, int Name, int Chart, int Type, int Group, int Confirmed)>()).Single(),
                  (await r.ReadAsync<(string Type, int N)>()).ToList(),
@@ -115,7 +116,7 @@ SELECT x.UserPrincipalName, x.DisplayName, x.Reason, x.ConfirmedBy, x.ConfirmedU
             var admin = Viewer.IsAdmin;
             var t = new Table
             {
-                Headers = admin ? ["Name", "Sign-in", "Department", "Employee type", "Why", "Licensed since", "Last used", ""] : ["Name", "Sign-in", "Department", "Employee type", "Why", "Licensed since", "Last used"],
+                Tips = SinceTips, Headers = admin ? ["Name", "Sign-in", "Department", "Employee type", "Why", "Licensed since", "Last used", ""] : ["Name", "Sign-in", "Department", "Employee type", "Why", "Licensed since", "Last used"],
                 EmptyText = type is null ? "No Copilot license on a non-human account." : $"No license holder has employee type {type}.",
                 Server = new(pg, Request, ["name", "upn", "dept", "type", null, "since", "idle", null]),
             };
@@ -146,7 +147,7 @@ SELECT x.UserPrincipalName, x.DisplayName, x.Reason, x.ConfirmedBy, x.ConfirmedU
             {
                 var ct = new Table
                 {
-                    Zone = Zone, Headers = admin ? ["Name", "Sign-in", "Why it is a person", "Confirmed by", "When (UTC)", ""] : ["Name", "Sign-in", "Why it is a person", "Confirmed by", "When (UTC)"],
+                    Zone = Zone, Tips = SinceTips, Headers = admin ? ["Name", "Sign-in", "Licensed since", "Why it is a person", "Confirmed by", "When (UTC)", ""] : ["Name", "Sign-in", "Licensed since", "Why it is a person", "Confirmed by", "When (UTC)"],
                     EmptyText = "No account confirmed as a person.",
                 };
                 /* Who confirmed it, by name where the directory knows them; a Windows name it does not know stays as recorded. */
@@ -154,7 +155,7 @@ SELECT x.UserPrincipalName, x.DisplayName, x.Reason, x.ConfirmedBy, x.ConfirmedU
                 foreach (var x in confirmed)
                 {
                     var by = names(x.ConfirmedBy) is { } who && !string.Equals(who, x.ConfirmedBy, StringComparison.OrdinalIgnoreCase) ? PersonCell(who, x.ConfirmedBy) : x.ConfirmedBy;
-                    object?[] cells = [PersonCell(x.DisplayName, x.UserPrincipalName), x.UserPrincipalName, x.Reason, by, x.ConfirmedUtc];
+                    object?[] cells = [PersonCell(x.DisplayName, x.UserPrincipalName), x.UserPrincipalName, x.LicensedSinceUtc?.Date, x.Reason, by, x.ConfirmedUtc];
                     ct.Rows.Add(admin ? [.. cells, new HtmlString(InlineForm("unconfirm", Hidden("upn", x.UserPrincipalName) +
                         Button("Flag it again", $"Flag {x.UserPrincipalName} again?", quiet: true)))] : cells);
                 }

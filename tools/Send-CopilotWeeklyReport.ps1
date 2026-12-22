@@ -23,6 +23,18 @@
     are in. A week already sent is not sent again; a failed send is tried again
     on the next run, up to MaxAttempts. Every send and failure is recorded in
     audit.WeeklyReportSend.
+    The scheduled send (the task runs the script with -Scheduled) also keeps
+    the figures it was made from in audit.WeeklyReportSnapshot (the three
+    result sets as JSON, with the number of weeks and who the people rows
+    counted) and the email itself in audit.WeeklyReportEmail, right after the
+    send is recorded, and writes its files to reports\<week>\. The
+    dashboard's Weekly report shows that copy, so a week reads there as it was
+    emailed. A preview, a send with -To (a test), a -Force resend, any other
+    run by hand and a send that failed keep nothing and never change it; a
+    test, a resend or a run by hand writes its files to its own folder,
+    reports\<week>\test-, resend- or manual-<yyyyMMdd-HHmmss>\. A copy that
+    cannot be kept is a warning in the log; the week stays sent and the
+    dashboard works it out again.
     In their words (3.1.6): not sent while $script:StoriesOffered is off (as
     the dashboard's SuccessStories.Offered is): no story is quoted, the
     workbook has no Stories sheet and no curators' reminder goes. When on:
@@ -59,25 +71,55 @@
 
 .PARAMETER Preview
     Write the email (HTML), the charts and the workbook to -OutputFolder and
-    send nothing. Nothing is recorded.
+    send nothing. Nothing is recorded and no copy of the figures is kept.
 
 .PARAMETER To
     Send to these addresses instead of the settings' To, Cc and Bcc. For a test;
-    nothing is recorded, so the scheduled send still goes.
+    nothing is recorded and no copy of the figures is kept, so the scheduled
+    send still goes. Its files go to reports\<week>\test-<yyyyMMdd-HHmmss>\,
+    never over the scheduled send's.
 
 .PARAMETER Force
-    Send even though the week was already sent. Recorded as a send.
+    Send even though the week was already sent. A resend: counted as a try, with
+    when it went again, but the week's send of record (the scheduled one), its
+    files in reports\<week>\ and the copy the dashboard shows stay as they were;
+    its own files go to reports\<week>\resend-<yyyyMMdd-HHmmss>\.
 
 .PARAMETER OutputFolder
     Where -Preview writes. Default: reports\preview under the scripts' folder.
+
+.PARAMETER ImportKept
+    Send nothing: keep a copy, for the dashboard's Weekly report, of each week
+    that was emailed before copies were kept, from what its send left in
+    reports\<yyyy-MM-dd>\ under the scripts' folder (or the -Workbook files):
+    the figures and words from its workbook, when it is laid out as the
+    workbook is now, and the email itself from its .html and chart images.
+    Only a week recorded as sent, only files written when it was sent, and
+    never over a copy already kept. Run it once on the job server after the
+    upgrade; running it again keeps nothing twice.
+
+.PARAMETER Workbook
+    With -ImportKept: these workbooks or week folders only, instead of every
+    week in reports\. A workbook's email is read from beside it. Only files the
+    scheduled send wrote are taken (by its line in logs\weekly-report.log).
+
+.PARAMETER Email
+    With -ImportKept: the weekly email itself, as a mailbox received it, saved
+    as .eml (the new Outlook and Outlook on the web save or download a message
+    as .eml; the classic Outlook's .msg is not read), for a week whose files in
+    reports\<week>\ a test or a resend wrote again. Only the scheduled send's email: its subject's week, its
+    sender, its recipients and its time are checked. Kept as that week's email,
+    never over a copy already kept.
 
 .PARAMETER IncludeDisabled
     For this run only, count disabled accounts and people who have left in the
     two people rows: Users Enabled counts every member of the AD groups, and
     Active Users everyone who used Copilot (3.1.3). Without it, the run follows
     the dashboard's setting (Admin > Alerts and digests > Weekly Copilot
-    report), which the scheduled task uses. Actions taken and Security Alerts
-    count all use either way.
+    report). Actions taken and Security Alerts count all use either way. Also
+    accepted as -IncludeDisabledUsers. Each send records how it counted, and
+    the dashboard's Weekly report works out a week with no kept copy the same
+    way as the latest emailed week.
 
 .EXAMPLE
     powershell.exe -NoProfile -File .\tools\Send-CopilotWeeklyReport.ps1 -Preview
@@ -87,6 +129,12 @@
 
 .EXAMPLE
     powershell.exe -NoProfile -File .\tools\Send-CopilotWeeklyReport.ps1 -Preview -IncludeDisabled
+
+.EXAMPLE
+    powershell.exe -NoProfile -File .\tools\Send-CopilotWeeklyReport.ps1 -ImportKept
+
+.EXAMPLE
+    powershell.exe -NoProfile -File .\tools\Send-CopilotWeeklyReport.ps1 -ImportKept -Email 'C:\Temp\Copilot weekly report.eml'
 #>
 [CmdletBinding()]
 param(
@@ -97,7 +145,11 @@ param(
     [string[]] $To,
     [switch]   $Force,
     [string]   $OutputFolder,
-    [switch]   $IncludeDisabled
+    [Alias('IncludeDisabledUsers')]
+    [switch]   $IncludeDisabled,
+    [switch]   $ImportKept,
+    [string[]] $Workbook,
+    [string[]] $Email
 )
 
 $ErrorActionPreference = 'Stop'
@@ -200,25 +252,759 @@ function Invoke-ReportQuery {
 
 function Get-SendRecord {
     param($Connection, [datetime] $Week)
-    $ds = Invoke-ReportQuery $Connection 'SELECT Status, Attempts, SentUtc FROM audit.WeeklyReportSend WHERE WeekEnding = @w;' @{ '@w' = $Week.Date }
+    $ds = Invoke-ReportQuery $Connection 'SELECT * FROM audit.WeeklyReportSend WHERE WeekEnding = @w;' @{ '@w' = $Week.Date }
     if ($ds.Tables[0].Rows.Count) { $ds.Tables[0].Rows[0] } else { $null }
 }
 
 function Set-SendRecord {
-    param($Connection, [datetime] $Week, [string] $Status, [string] $Recipients, $DataComplete, [string] $Detail)
-    $sql = @'
+    <# Records a try at sending the week. $GroupCount (Enabled or All): how it counted the people rows; $Scheduled: whether
+       it was the scheduled task's run; each kept on a database whose table has the columns, so the dashboard works out a
+       week with no kept copy the way the emails go. -Resend: a -Force send of a week already sent, which never changes
+       the send of record (its status, tries, time, recipients, how it counted): only when it was last sent again. #>
+    param($Connection, [datetime] $Week, [string] $Status, [string] $Recipients, $DataComplete, [string] $Detail, [string] $GroupCount,
+          [bool] $Scheduled, [switch] $Resend)
+    $cols = (Invoke-ReportQuery $Connection @"
+SELECT CASE WHEN COL_LENGTH(N'audit.WeeklyReportSend', N'GroupCount') IS NULL THEN 0 ELSE 1 END AS Counted,
+       CASE WHEN COL_LENGTH(N'audit.WeeklyReportSend', N'ResentUtc') IS NULL THEN 0 ELSE 1 END AS Resent;
+"@).Tables[0].Rows[0]
+    if ($Resend) {
+        if ($Status -eq 'Sent' -and [int] $cols.Resent -eq 1) {
+            [void] (Invoke-ReportQuery $Connection 'UPDATE audit.WeeklyReportSend SET ResentUtc = SYSUTCDATETIME() WHERE WeekEnding = @w;' @{ '@w' = $Week.Date })
+        }
+        return
+    }
+    $counted = [int] $cols.Counted -eq 1
+    $set = if ($counted) { ', GroupCount = @g' } else { '' }
+    $col = if ($counted) { ', GroupCount' } else { '' }
+    $val = if ($counted) { ', @g' } else { '' }
+    if ([int] $cols.Resent -eq 1) { $set += ', Scheduled = @sch'; $col += ', Scheduled'; $val += ', @sch' }
+    $sql = @"
 MERGE audit.WeeklyReportSend AS t
 USING (SELECT @w AS WeekEnding) AS s ON t.WeekEnding = s.WeekEnding
 WHEN MATCHED THEN UPDATE SET
     Status = @st, Attempts = t.Attempts + 1, LastTryUtc = SYSUTCDATETIME(),
     SentUtc = CASE WHEN @st = 'Sent' THEN SYSUTCDATETIME() ELSE t.SentUtc END,
-    Recipients = @r, DataComplete = @dc, Detail = @d
-WHEN NOT MATCHED THEN INSERT (WeekEnding, Status, Attempts, SentUtc, Recipients, DataComplete, Detail)
-    VALUES (@w, @st, 1, CASE WHEN @st = 'Sent' THEN SYSUTCDATETIME() END, @r, @dc, @d);
-'@
+    Recipients = @r, DataComplete = @dc, Detail = @d$set
+WHEN NOT MATCHED THEN INSERT (WeekEnding, Status, Attempts, SentUtc, Recipients, DataComplete, Detail$col)
+    VALUES (@w, @st, 1, CASE WHEN @st = 'Sent' THEN SYSUTCDATETIME() END, @r, @dc, @d$val);
+"@
     if ($Detail -and $Detail.Length -gt 4000) { $Detail = $Detail.Substring(0, 4000) }
     if ($Recipients -and $Recipients.Length -gt 4000) { $Recipients = $Recipients.Substring(0, 4000) }
-    [void] (Invoke-ReportQuery $Connection $sql @{ '@w' = $Week.Date; '@st' = $Status; '@r' = $Recipients; '@dc' = $DataComplete; '@d' = $Detail })
+    $g = if ($GroupCount) { $GroupCount } else { $null }
+    [void] (Invoke-ReportQuery $Connection $sql @{ '@w' = $Week.Date; '@st' = $Status; '@r' = $Recipients; '@dc' = $DataComplete; '@d' = $Detail; '@g' = $g; '@sch' = $Scheduled })
+}
+
+function Get-KeptGroupCount {
+    <# How a kept email or workbook counted the people rows, from its own words: All or Enabled, or $null when it does not
+       say. Every wording the script has used: the Notes sheet's Who is counted, the box under the table that
+       emails carried before the one line, and that line. #>
+    param([string[]] $Text)
+    $all = 'This report counts everyone', 'This report counts disabled accounts and people who have left in every row.', 'Users include disabled accounts and people who have left.'
+    $enabled = 'count only accounts enabled today', 'Disabled accounts and people who have left are counted differently in each row.', 'Users leave out disabled accounts.'
+    $joined = $Text -join "`n"
+    foreach ($w in $all) { if ($joined.IndexOf($w, [StringComparison]::Ordinal) -ge 0) { return 'All' } }
+    foreach ($w in $enabled) { if ($joined.IndexOf($w, [StringComparison]::Ordinal) -ge 0) { return 'Enabled' } }
+    $null
+}
+
+function Set-SendGroupCount {
+    <# For a week sent before sends recorded how they counted: how it counted, read from what it left. Never over a value
+       recorded. Nothing on a database whose table does not have the column. #>
+    param($Connection, [datetime] $Week, [string] $GroupCount)
+    [void] (Invoke-ReportQuery $Connection @"
+IF COL_LENGTH(N'audit.WeeklyReportSend', N'GroupCount') IS NOT NULL
+    EXEC sp_executesql N'UPDATE audit.WeeklyReportSend SET GroupCount = @g WHERE WeekEnding = @w AND GroupCount IS NULL;', N'@g varchar(8), @w date', @g = @g, @w = @w;
+"@ @{ '@w' = $Week.Date; '@g' = $GroupCount })
+}
+
+# ===========================================================================
+# The copy kept of what was sent (audit.WeeklyReportSnapshot)
+# ===========================================================================
+
+function Test-SnapshotWanted {
+    <# Whether this run keeps a copy of what it emailed, for the dashboard's Weekly report: the scheduled send (the task's
+       -Scheduled run) that went and is recorded as the week's first send, alone. A preview sends nothing, a send with -To
+       is a test, a -Force resend or another run by hand is not the scheduled send, and a send that failed sent nothing:
+       none of them keeps one. #>
+    param([bool] $Preview, [string[]] $To, [bool] $Sent, [bool] $Scheduled)
+    $Sent -and $Scheduled -and -not $Preview -and -not @($To | Where-Object { $_ }).Count
+}
+
+function ConvertTo-JsonText {
+    <# Text as a JSON string, ASCII only: quotes, backslashes, control characters and anything past ASCII as \uXXXX. #>
+    param([string] $Text)
+    $sb = New-Object System.Text.StringBuilder
+    [void] $sb.Append('"')
+    foreach ($ch in $Text.ToCharArray()) {
+        $n = [int] $ch
+        if ($n -eq 34) { [void] $sb.Append('\"') }
+        elseif ($n -eq 92) { [void] $sb.Append('\\') }
+        elseif ($n -lt 32 -or $n -gt 126) { [void] $sb.Append(('\u{0:x4}' -f $n)) }
+        else { [void] $sb.Append($ch) }
+    }
+    [void] $sb.Append('"')
+    $sb.ToString()
+}
+
+function ConvertTo-JsonValue {
+    <# One value of a result set as JSON: NULL as null, a bit as true or false, a date as yyyy-MM-dd (with its time when it
+       has one), a number as the invariant culture writes it, anything else as text. #>
+    param($Value)
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    if ($null -eq $Value -or $Value -is [DBNull]) { return 'null' }
+    if ($Value -is [bool]) { if ($Value) { return 'true' } else { return 'false' } }
+    if ($Value -is [datetime]) {
+        if ($Value.TimeOfDay.Ticks -eq 0) { return '"' + $Value.ToString('yyyy-MM-dd', $inv) + '"' }
+        return '"' + $Value.ToString('yyyy-MM-ddTHH:mm:ss.fffffff', $inv) + '"'
+    }
+    if ($Value -is [double] -or $Value -is [single]) {
+        if ([double]::IsNaN([double] $Value) -or [double]::IsInfinity([double] $Value)) { return 'null' }
+        return ([double] $Value).ToString('R', $inv)
+    }
+    if ($Value -is [byte] -or $Value -is [int16] -or $Value -is [int32] -or $Value -is [int64] -or $Value -is [decimal]) {
+        return ([IFormattable] $Value).ToString($null, $inv)
+    }
+    ConvertTo-JsonText ([string] $Value)
+}
+
+function ConvertTo-ReportJson {
+    <# A result set as a JSON array of objects named by its columns, as audit.WeeklyReportSnapshot keeps it. Written here
+       rather than with ConvertTo-Json, which in Windows PowerShell 5.1 writes a DataRow's own properties and dates as
+       \/Date(...)\/. #>
+    param([System.Data.DataTable] $Table)
+    $rows = New-Object System.Collections.Generic.List[string]
+    foreach ($r in $Table.Rows) {
+        $fields = New-Object System.Collections.Generic.List[string]
+        foreach ($c in $Table.Columns) { $fields.Add((ConvertTo-JsonText $c.ColumnName) + ':' + (ConvertTo-JsonValue $r[$c.ColumnName])) }
+        $rows.Add('{' + ($fields -join ',') + '}')
+    }
+    '[' + ($rows -join ',') + ']'
+}
+
+function ConvertTo-TextListJson {
+    <# A list of texts as a JSON array of strings. #>
+    param([string[]] $Text)
+    '[' + ((@($Text) | Where-Object { $null -ne $_ } | ForEach-Object { ConvertTo-JsonText $_ }) -join ',') + ']'
+}
+
+function ConvertTo-NoteJson {
+    <# The Notes sheet's rows (Get-ReportNoteRow) as a JSON array of {"Label", "Text"}. #>
+    param([object[]] $Rows)
+    '[' + ((@($Rows) | ForEach-Object { '{"Label":' + (ConvertTo-JsonText ([string] $_[0])) + ',"Text":' + (ConvertTo-JsonText ([string] $_[1])) + '}' }) -join ',') + ']'
+}
+
+function ConvertTo-StoryJson {
+    <# The success stories an email quoted, as the email shows each: its words, who said it and the detail after them. #>
+    param([object[]] $Stories)
+    '[' + ((@($Stories) | ForEach-Object { '{"Quote":' + (ConvertTo-JsonText ([string] $_.Quote)) + ',"Who":' + (ConvertTo-JsonText ([string] $_.Who)) + ',"Detail":' + (ConvertTo-JsonText (Get-StoryDetail $_)) + '}' }) -join ',') + ']'
+}
+
+function Save-ReportSnapshot {
+    <# Keeps the three result sets the email was made from, for the week, in audit.WeeklyReportSnapshot, with the words the
+       email said (its line, its notes, the notices above its table and the stories it quoted), so the dashboard's Weekly
+       report shows the week as it was emailed rather than as today's data has it. Without -KeepExisting a copy there is
+       replaced; the scheduled send and -ImportKept both pass it, so none is. Returns $false, and stores nothing, on a
+       database without the table (before the release that added it), or when -KeepExisting finds a copy there. The words
+       are left out on a database whose table does not have them yet. $Stories $null: not known. $HasCharts and
+       $HasWorkbook: whether the email carried its charts and its workbook ($null: not known). #>
+    param($Connection, [datetime] $Week, [System.Data.DataSet] $Data, [string] $GroupCount, [int] $Weeks,
+          [string] $Line, [object[]] $Notes, [string[]] $Warnings = @(), [object[]] $Stories, [string] $Source = 'Sent',
+          $HasCharts = $null, $HasWorkbook = $null, [switch] $KeepExisting)
+    $has = Invoke-ReportQuery $Connection @"
+SELECT CASE WHEN OBJECT_ID(N'audit.WeeklyReportSnapshot', N'U') IS NULL THEN 0 ELSE 1 END AS Has,
+       CASE WHEN COL_LENGTH(N'audit.WeeklyReportSnapshot', N'Source') IS NULL THEN 0 ELSE 1 END AS Words,
+       CASE WHEN COL_LENGTH(N'audit.WeeklyReportSnapshot', N'HasCharts') IS NULL THEN 0 ELSE 1 END AS Flags;
+"@
+    if ([int] $has.Tables[0].Rows[0].Has -eq 0) { return $false }
+    $words = [int] $has.Tables[0].Rows[0].Words -eq 1
+    $p = @{
+        '@w' = $Week.Date; '@g' = $GroupCount; '@n' = $Weeks
+        '@wk' = (ConvertTo-ReportJson $Data.Tables[0]); '@tb' = (ConvertTo-ReportJson $Data.Tables[1]); '@ks' = (ConvertTo-ReportJson $Data.Tables[2]) }
+    $set = 'GroupCount = @g, Weeks = @n, WeekJson = @wk, TableJson = @tb, WeeksJson = @ks, StoredUtc = SYSUTCDATETIME()'
+    $cols = 'WeekEnding, GroupCount, Weeks, WeekJson, TableJson, WeeksJson'
+    $vals = '@w, @g, @n, @wk, @tb, @ks'
+    if ($words) {
+        $p['@line'] = $Line
+        $p['@notes'] = $(if ($null -eq $Notes) { $null } else { ConvertTo-NoteJson $Notes })
+        $p['@warn'] = ConvertTo-TextListJson $Warnings
+        $p['@stories'] = $(if ($null -eq $Stories) { $null } else { ConvertTo-StoryJson $Stories })
+        $p['@src'] = $Source
+        $set += ', LineText = @line, NotesJson = @notes, WarningsJson = @warn, StoriesJson = @stories, Source = @src'
+        $cols += ', LineText, NotesJson, WarningsJson, StoriesJson, Source'
+        $vals += ', @line, @notes, @warn, @stories, @src'
+    }
+    if ([int] $has.Tables[0].Rows[0].Flags -eq 1) {
+        $p['@charts'] = $(if ($null -eq $HasCharts) { $null } else { [bool] $HasCharts })
+        $p['@book'] = $(if ($null -eq $HasWorkbook) { $null } else { [bool] $HasWorkbook })
+        $set += ', HasCharts = @charts, HasWorkbook = @book'
+        $cols += ', HasCharts, HasWorkbook'
+        $vals += ', @charts, @book'
+    }
+    $matched = if ($KeepExisting) { '' } else { "WHEN MATCHED THEN UPDATE SET $set" }
+    $sql = @"
+MERGE audit.WeeklyReportSnapshot WITH (HOLDLOCK) AS t
+USING (SELECT @w AS WeekEnding) AS s ON t.WeekEnding = s.WeekEnding
+$matched
+WHEN NOT MATCHED THEN INSERT ($cols)
+    VALUES ($vals);
+SELECT @@ROWCOUNT AS Stored;
+"@
+    $r = Invoke-ReportQuery $Connection $sql $p
+    [int] $r.Tables[0].Rows[0].Stored -gt 0
+}
+
+function Save-ReportEmail {
+    <# Keeps the email itself, as it went (its HTML, its charts in it as data: addresses: ConvertTo-InlineEmail), in
+       audit.WeeklyReportEmail, for the dashboard's Weekly report. Without -KeepExisting a copy there is replaced; the
+       scheduled send and -ImportKept both pass it, so none is. Returns $false, and stores nothing, on a database without
+       the table, or when -KeepExisting finds a copy there. #>
+    param($Connection, [datetime] $Week, [string] $Html, [string] $Source = 'Sent', $FileUtc = $null, [switch] $KeepExisting)
+    $has = Invoke-ReportQuery $Connection "SELECT CASE WHEN OBJECT_ID(N'audit.WeeklyReportEmail', N'U') IS NULL THEN 0 ELSE 1 END AS Has;"
+    if ([int] $has.Tables[0].Rows[0].Has -eq 0) { return $false }
+    $matched = if ($KeepExisting) { '' } else { 'WHEN MATCHED THEN UPDATE SET EmailHtml = @h, Source = @s, FileUtc = @f, StoredUtc = SYSUTCDATETIME()' }
+    $sql = @"
+MERGE audit.WeeklyReportEmail WITH (HOLDLOCK) AS t
+USING (SELECT @w AS WeekEnding) AS s ON t.WeekEnding = s.WeekEnding
+$matched
+WHEN NOT MATCHED THEN INSERT (WeekEnding, EmailHtml, Source, FileUtc)
+    VALUES (@w, @h, @s, @f);
+SELECT @@ROWCOUNT AS Stored;
+"@
+    $r = Invoke-ReportQuery $Connection $sql @{ '@w' = $Week.Date; '@h' = $Html; '@s' = $Source; '@f' = $FileUtc }
+    [int] $r.Tables[0].Rows[0].Stored -gt 0
+}
+
+function ConvertTo-InlineEmail {
+    <# The email's HTML with each chart it shows (src="cid:<name>", as it went) made a data: address from its PNG, so the
+       copy kept for the dashboard shows the email as it went with nothing beside it. $Images: the name after cid:
+       (chartChat, chartM365) = the PNG's path, or its bytes (an email saved from a mailbox). Throws when an image the
+       email shows is not there. #>
+    param([string] $Html, [hashtable] $Images)
+    $refs = [regex]::Matches($Html, 'src="cid:([^"]+)"')
+    foreach ($m in $refs) {
+        $name = $m.Groups[1].Value
+        $there = $Images.ContainsKey($name) -and ($Images[$name] -is [byte[]] -or (Test-Path -LiteralPath ([string] $Images[$name]) -PathType Leaf))
+        if (-not $there) { throw "the chart image it shows ($name) is not there." }
+    }
+    $out = $Html
+    foreach ($name in @($refs | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)) {
+        $bytes = if ($Images[$name] -is [byte[]]) { $Images[$name] } else { [IO.File]::ReadAllBytes([string] $Images[$name]) }
+        $data = 'data:image/png;base64,' + [Convert]::ToBase64String($bytes)
+        $out = $out.Replace("src=`"cid:$name`"", "src=`"$data`"")
+    }
+    $out
+}
+
+# ===========================================================================
+# A week sent before copies were kept: its copy, from what the send left in reports\<week>\
+# ===========================================================================
+
+function Read-XlsxPart {
+    <# One XML part of an .xlsx file, read safely: no DTD, nothing resolved outside it, and no part larger than a weekly
+       report's workbook could have. $null when the part is not there. #>
+    param([System.IO.Compression.ZipArchive] $Zip, [string] $Name)
+    $e = $Zip.GetEntry($Name)
+    if (-not $e) { return $null }
+    if ($e.Length -gt 32MB) { throw "its part $Name is larger than a weekly report workbook's." }
+    $settings = New-Object Xml.XmlReaderSettings
+    $settings.DtdProcessing = [Xml.DtdProcessing]::Prohibit
+    $settings.XmlResolver = $null
+    $settings.MaxCharactersInDocument = 64MB
+    $stream = $e.Open()
+    try {
+        $reader = [Xml.XmlReader]::Create($stream, $settings)
+        try { $x = New-Object Xml.XmlDocument; $x.XmlResolver = $null; $x.Load($reader); $x } finally { $reader.Dispose() }
+    }
+    finally { $stream.Dispose() }
+}
+
+function Get-XlsxModifiedUtc {
+    <# When an .xlsx file says it was last saved (docProps/core.xml, dcterms:modified), in UTC; nothing when it does not say. #>
+    param([string] $Path)
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($Path)
+    try {
+        $core = Read-XlsxPart $zip 'docProps/core.xml'
+        if (-not $core) { return }
+        $ns = New-Object Xml.XmlNamespaceManager($core.NameTable)
+        $ns.AddNamespace('dcterms', 'http://purl.org/dc/terms/')
+        $m = $core.SelectSingleNode('//dcterms:modified', $ns)
+        $t = [datetime]::MinValue
+        if ($m -and [datetime]::TryParse($m.InnerText, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal, [ref] $t)) { $t }
+    }
+    finally { $zip.Dispose() }
+}
+
+function Test-KeptWorkbookLayout {
+    <# Why a kept workbook is not laid out as the email's workbook is now, or $null when it is: its Summary sheet's week
+       line (B3) and line under the table (B12), and the Notes sheet's Users Enabled, which names both groups. Only that
+       layout can be read back into the figures and the words the dashboard shows; an earlier one is kept as its email. #>
+    param([hashtable] $Sheets)
+    $sum = $Sheets['Summary']; $notes = $Sheets['Notes']
+    if ([string] $sum['B3'] -notmatch '^Week of [^(]+$') { return 'its Summary sheet gives the week in an earlier layout' }
+    if (-not ([string] $sum['B12']).EndsWith(' The Notes sheet says how each figure is counted.', [StringComparison]::Ordinal)) { return 'its Summary sheet has an earlier line under the table' }
+    $users = ''
+    for ($r = 3; $notes.ContainsKey("A$r"); $r++) { if ([string] $notes["A$r"] -eq 'Users Enabled') { $users = [string] $notes["B$r"] } }
+    if ($users.IndexOf('(M365 Copilot: ', [StringComparison]::Ordinal) -lt 0) { return 'its Notes sheet is in an earlier layout' }
+    $null
+}
+
+function Read-XlsxSheet {
+    <# The cells of an .xlsx file's sheets, by sheet name, as a hashtable of "A1" = value: text as text, a number as a
+       double (a date is its serial number, as Excel keeps it). Read with System.IO.Compression and the XML in the file
+       (Read-XlsxPart), so no module is needed. A string's text is its own runs (t, r/t), not its phonetic guide.
+       Sheets in workbook order under '__order'. #>
+    param([string] $Path)
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($Path)
+    try {
+        $read = { param([string] $name) Read-XlsxPart $zip $name }
+        $main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+        $rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+        $ns = New-Object Xml.XmlNamespaceManager((New-Object Xml.NameTable))
+        $ns.AddNamespace('m', $main); $ns.AddNamespace('p', 'http://schemas.openxmlformats.org/package/2006/relationships')
+        $text = { param($node) if ($node) { (@($node.SelectNodes('m:t | m:r/m:t', $ns) | ForEach-Object { $_.InnerText }) -join '') } }
+        $shared = @()
+        $ss = & $read 'xl/sharedStrings.xml'
+        if ($ss) { $shared = @($ss.SelectNodes('/m:sst/m:si', $ns) | ForEach-Object { & $text $_ }) }
+        $book = & $read 'xl/workbook.xml'
+        $rels = & $read 'xl/_rels/workbook.xml.rels'
+        if (-not $book -or -not $rels) { throw "$Path is not an Excel workbook." }
+        $out = @{ '__order' = @() }
+        foreach ($s in $book.SelectNodes('/m:workbook/m:sheets/m:sheet', $ns)) {
+            $id = $s.GetAttribute('id', $rel)
+            $target = ($rels.SelectSingleNode("/p:Relationships/p:Relationship[@Id='$id']", $ns)).GetAttribute('Target')
+            $part = if ($target.StartsWith('/')) { $target.TrimStart('/') } else { 'xl/' + $target }
+            $sheet = & $read $part
+            $cells = @{}
+            foreach ($c in $sheet.SelectNodes('/m:worksheet/m:sheetData/m:row/m:c', $ns)) {
+                $t = $c.GetAttribute('t'); $v = $c.SelectSingleNode('m:v', $ns)
+                $value = switch ($t) {
+                    's' { if ($v) { $shared[[int] $v.InnerText] } }
+                    'inlineStr' { & $text $c.SelectSingleNode('m:is', $ns) }
+                    'str' { if ($v) { $v.InnerText } }
+                    'b' { if ($v) { $v.InnerText -eq '1' } }
+                    default { if ($v -and $v.InnerText -ne '') { [double]::Parse($v.InnerText, [Globalization.CultureInfo]::InvariantCulture) } }
+                }
+                if ($null -ne $value) { $cells[$c.GetAttribute('r')] = $value }
+            }
+            $out[$s.GetAttribute('name')] = $cells
+            $out['__order'] += $s.GetAttribute('name')
+        }
+        $out
+    }
+    finally { $zip.Dispose() }
+}
+
+function ConvertFrom-KeptWorkbook {
+    <#
+        What an emailed week's workbook holds, as the copy the send keeps: the three result sets as the procedure gave them
+        (the week, the table, the weeks), the line under the table, the Notes sheet's rows, the notice above the table when
+        the data was not complete, and the stories (none when the workbook has no Stories sheet; not known when it has one,
+        as that sheet lists every approved story, not those the email quoted). The workbook's layout is the one
+        New-ReportWorkbook writes now: Summary (the week at B3, the table at B7:D10, the line at B12), Weekly (one row a
+        week under twelve headings) and Notes (from row 3). Throws when the file is not that workbook, or is laid out as
+        it was before (Test-KeptWorkbookLayout): the email of such a week is kept from its .html instead.
+    #>
+    param([string] $Path)
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $x = Read-XlsxSheet $Path
+    foreach ($s in 'Summary', 'Weekly', 'Notes') { if (-not $x.ContainsKey($s)) { throw "$Path has no $s sheet: it is not a weekly report workbook." } }
+    $layout = Test-KeptWorkbookLayout $x
+    if ($layout) { throw "$layout, so its figures cannot be read back." }
+    $sum = $x['Summary']; $wk = $x['Weekly']; $nt = $x['Notes']
+    $heads = 'Week of', 'Week start', 'Week ending',
+             'M365 Copilot users enabled', 'M365 Copilot active users', 'M365 Copilot actions taken', 'M365 Copilot security alerts',
+             'Copilot Chat users enabled', 'Copilot Chat active users', 'Copilot Chat actions taken', 'Copilot Chat security alerts',
+             'M365 Copilot users enabled from'
+    $letters = 'ABCDEFGHIJKL'
+    for ($c = 0; $c -lt 12; $c++) {
+        if ([string] $wk["$($letters[$c])1"] -ne $heads[$c]) { throw "$Path's Weekly sheet does not have the weekly report's headings (column $($letters[$c]))." }
+    }
+    $day = { param($v) if ($null -eq $v) { [DBNull]::Value } else { [datetime]::FromOADate([double] $v).Date } }
+    $num = { param($v) if ($null -eq $v -or "$v" -eq '') { [DBNull]::Value } else { [long] [math]::Round([double] $v) } }
+
+    # The weeks, oldest first, as the procedure's third result set.
+    $weeks = New-Object System.Data.DataTable 'Weeks'
+    foreach ($c in @(@('WeekStart', [datetime]), @('WeekEnding', [datetime]), @('WeekLabel', [string]), @('WeekRange', [string]),
+                     @('M365Enabled', [int]), @('M365Active', [int]), @('M365Actions', [long]), @('M365Signals', [long]),
+                     @('ChatEnabled', [int]), @('ChatActive', [int]), @('ChatActions', [long]), @('ChatSignals', [long]), @('M365Estimated', [bool]))) {
+        [void] $weeks.Columns.Add($c[0], $c[1])
+    }
+    for ($r = 2; $wk.ContainsKey("A$r"); $r++) {
+        $start = & $day $wk["B$r"]; $end = & $day $wk["C$r"]
+        $row = $weeks.NewRow()
+        $row.WeekStart = $start; $row.WeekEnding = $end; $row.WeekLabel = [string] $wk["A$r"]
+        $row.WeekRange = $start.ToString('M/d', $inv) + [string] [char] 0x2013 + $end.ToString('M/d', $inv)
+        $i = 0
+        foreach ($name in 'M365Enabled', 'M365Active', 'M365Actions', 'M365Signals', 'ChatEnabled', 'ChatActive', 'ChatActions', 'ChatSignals') {
+            $row[$name] = & $num $wk["$($letters[3 + $i])$r"]; $i++
+        }
+        $row.M365Estimated = [string] $wk["L$r"] -eq 'Estimated from licenses'
+        $weeks.Rows.Add($row)
+    }
+    if ($weeks.Rows.Count -eq 0) { throw "$Path's Weekly sheet has no weeks." }
+    $last = $weeks.Rows[$weeks.Rows.Count - 1]
+
+    # The Notes sheet's rows, and what the week's row of the procedure held, read back from them.
+    $notes = New-Object System.Collections.Generic.List[object]
+    for ($r = 3; $nt.ContainsKey("A$r"); $r++) { $notes.Add(@([string] $nt["A$r"], [string] $nt["B$r"])) }
+    $note = { param([string] $label) foreach ($n in $notes) { if ($n[0] -eq $label) { return $n[1] } }; '' }
+    $date = { param([string] $text) if ($text) { [datetime]::ParseExact($text, 'M/d/yyyy', $inv) } else { [DBNull]::Value } }
+    $through = [regex]::Match((& $note 'Data through'), '^(\d{1,2}/\d{1,2}/\d{4})\. Data is complete when it reaches the Monday after the week: (True|False)\.$')
+    if (-not $through.Success) { throw "$Path's Notes sheet does not say what the data reached." }
+    $usersEnabled = & $note 'Users Enabled'
+    $groups = [regex]::Match($usersEnabled, "\(M365 Copilot: (.*?); Copilot Chat: (.*?); named on the dashboard")
+    $counted = [regex]::Match($usersEnabled, '\(counted on (\d{1,2}/\d{1,2}/\d{4})\)')
+    $zone = [regex]::Match((& $note 'Week'), 'in the reporting time zone \((.*)\): the weeks')
+    $thisWeek = @($notes | Where-Object { $_[0] -eq 'This week' } | ForEach-Object { $_[1] })
+    $first = [regex]::Match(($thisWeek -join "`n"), 'the AD groups were first counted on (\d{1,2}/\d{1,2}/\d{4})')
+    $outside = {
+        param([string] $column)
+        foreach ($t in $thisWeek) {
+            $m = [regex]::Match($t, "^([\d,]+) (?:person|people) in $([regex]::Escape($column))'s Active Users")
+            if ($m.Success) { return [int] ($m.Groups[1].Value -replace ',', '') }
+        }
+        [DBNull]::Value
+    }
+    $meta = New-Object System.Data.DataTable 'Week'
+    foreach ($c in @(@('WeekStart', [datetime]), @('WeekEnding', [datetime]), @('WeekLabel', [string]), @('DataThrough', [datetime]), @('DataComplete', [bool]),
+                     @('GroupsCounted', [datetime]), @('GroupCount', [string]), @('M365Group', [string]), @('M365Estimated', [bool]), @('GroupsFirstCounted', [datetime]),
+                     @('ChatGroup', [string]), @('ReportingTimeZone', [string]), @('M365OutsideGroup', [int]), @('ChatOutsideGroup', [int]))) {
+        [void] $meta.Columns.Add($c[0], $c[1])
+    }
+    $m = $meta.NewRow()
+    $m.WeekStart = $last.WeekStart; $m.WeekEnding = $last.WeekEnding
+    $m.WeekLabel = ([string] $sum['B3']) -replace '^Week of ', ''
+    $m.DataThrough = & $date $through.Groups[1].Value
+    $m.DataComplete = $through.Groups[2].Value -eq 'True'
+    $m.GroupsCounted = $(if ($counted.Success) { & $date $counted.Groups[1].Value } else { [DBNull]::Value })
+    $m.GroupCount = $(if ((& $note 'Who is counted').StartsWith('This report counts everyone')) { 'All' } else { 'Enabled' })
+    # The Notes sheet names a column's group, or the placeholder Get-ReportNoteRow writes when none was named.
+    $m.M365Group = $(if ($groups.Success -and $groups.Groups[1].Value -ne 'CopilotLicenseGroup') { $groups.Groups[1].Value } else { [DBNull]::Value })
+    $m.ChatGroup = $(if ($groups.Success -and $groups.Groups[2].Value -ne 'CopilotChatGroup') { $groups.Groups[2].Value } else { [DBNull]::Value })
+    $m.M365Estimated = $last.M365Estimated
+    $m.GroupsFirstCounted = $(if ($first.Success) { & $date $first.Groups[1].Value } else { [DBNull]::Value })
+    $m.ReportingTimeZone = $(if ($zone.Success) { $zone.Groups[1].Value } else { [DBNull]::Value })
+    $m.M365OutsideGroup = & $outside 'M365 Copilot'
+    $m.ChatOutsideGroup = & $outside 'Copilot Chat'
+    $meta.Rows.Add($m)
+
+    # The table, as the Summary sheet has it.
+    $table = New-Object System.Data.DataTable 'Table'
+    foreach ($c in @(@('SortOrder', [int]), @('Metric', [string]), @('WeekM365', [long]), @('WeekChat', [long]))) { [void] $table.Columns.Add($c[0], $c[1]) }
+    for ($r = 7; $r -le 10; $r++) {
+        $row = $table.NewRow()
+        $row.SortOrder = $r - 6; $row.Metric = [string] $sum["B$r"]; $row.WeekM365 = & $num $sum["C$r"]; $row.WeekChat = & $num $sum["D$r"]
+        $table.Rows.Add($row)
+    }
+    $ds = New-Object System.Data.DataSet
+    $ds.Tables.Add($meta); $ds.Tables.Add($table); $ds.Tables.Add($weeks)
+
+    $line = ([string] $sum['B12']) -replace ' The Notes sheet says how each figure is counted\.$', ''
+    # The notice the email had above its table when it went before the data was complete, in the script's words.
+    $warnings = @(if (-not $m.DataComplete) { "The data reaches $($through.Groups[1].Value) so far, so the last days of the week may be low." })
+    $stories = [object[]] @()
+    if ($x.ContainsKey('Stories')) { $stories = $null }
+    [pscustomobject] @{
+        Week = [datetime] $last.WeekEnding; Data = $ds; GroupCount = [string] $m.GroupCount; Weeks = $weeks.Rows.Count
+        Line = $line; Notes = $notes.ToArray(); Warnings = $warnings; Stories = $stories
+    }
+}
+
+function Get-ScheduledSend {
+    <#
+        When the week's email of record went, in UTC: the scheduled send (the task runs the script with -Scheduled, and
+        a week already sent is not sent again without -Force, so the first send recorded is the scheduled one). Read
+        from the log, where every real send writes "Week ending <week>: sent to <recipients>.": the first such line with
+        the recipients the send record has (the settings' list, not a test's -To). Without one, the recorded send time,
+        but only when the week was tried once (no -Force resend can have moved it). $null when neither says. Slack: how
+        long after that time the send's own files can have been written (none: they are written before it sends). A first
+        send before the week's send time ($DueUtc) was a run by hand, and a send recorded as not the scheduled task's
+        run is one too: neither is the scheduled send, so $null with a reason (Why).
+    #>
+    param([datetime] $Week, $Record, [string] $LogPath, $DueUtc)
+    $byHand = { param([string] $why) [pscustomobject] @{ Utc = $null; From = $null; Slack = $null; Why = $why } }
+    if ($Record.Table.Columns.Contains('Scheduled') -and $Record.Scheduled -isnot [DBNull] -and -not [bool] $Record.Scheduled) {
+        return (& $byHand 'its send was run by hand, not by the scheduled task')
+    }
+    $found = $null
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $want = "Week ending $($Week.ToString('yyyy-MM-dd', $inv)): sent to $([string] $Record.Recipients)."
+    if ($LogPath -and (Test-Path -LiteralPath $LogPath -PathType Leaf)) {
+        foreach ($line in [IO.File]::ReadLines($LogPath)) {
+            $line = $line.TrimStart([char] 0xFEFF)
+            if ($line.Length -le 26 -or -not $line.EndsWith($want, [StringComparison]::Ordinal) -or $line.Substring(20, 5).Trim() -ne 'INFO') { continue }
+            $t = [datetime]::MinValue
+            if ([datetime]::TryParseExact($line.Substring(0, 19), 'yyyy-MM-dd HH:mm:ss', $inv, [Globalization.DateTimeStyles]::AssumeLocal, [ref] $t)) {
+                $found = [pscustomobject] @{ Utc = $t.ToUniversalTime(); From = 'the log'; Slack = [TimeSpan]::FromSeconds(5); Why = $null }
+                break
+            }
+        }
+    }
+    if (-not $found -and $Record.SentUtc -isnot [DBNull] -and [int] $Record.Attempts -eq 1) {
+        $found = [pscustomobject] @{ Utc = [datetime] $Record.SentUtc; From = 'the send record'; Slack = [TimeSpan]::FromMinutes(2); Why = $null }
+    }
+    if ($found -and $DueUtc -and $found.Utc -lt ([datetime] $DueUtc).AddMinutes(-1)) {
+        return (& $byHand "its first send, at $($found.Utc.ToString('yyyy-MM-dd HH:mm', $inv)) UTC, went before the week's send time ($(([datetime] $DueUtc).ToString('yyyy-MM-dd HH:mm', $inv)) UTC): a run by hand, not the scheduled send")
+    }
+    $found
+}
+
+function Test-KeptFileTime {
+    <# Whether a file in reports\<week>\ was written by the send of record: in the 30 minutes before it went (the run
+       draws the charts, writes the workbook and the email, then sends), and not after (Get-ScheduledSend's slack). A
+       file written later is from a test with -To or a -Force resend that wrote the folder again, and is not what the
+       scheduled send sent. Any of the times given will do (a workbook's file time, or the time it says it was saved). #>
+    param([datetime[]] $FileUtc, [datetime] $SendUtc, [TimeSpan] $Slack = [TimeSpan]::FromSeconds(5))
+    foreach ($t in $FileUtc) { if ($t -ge $SendUtc.AddMinutes(-30) -and $t -le $SendUtc.Add($Slack)) { return $true } }
+    $false
+}
+
+function ConvertFrom-EncodedWord {
+    <# A header's text with its encoded words (=?charset?B|Q?...?=) decoded. #>
+    param([string] $Text)
+    $joined = [regex]::Replace($Text, '(\?=)\s+(=\?)', '$1$2')
+    [regex]::Replace($joined, '=\?([^?]+)\?([BbQq])\?([^?]*)\?=', [Text.RegularExpressions.MatchEvaluator] {
+        param($m)
+        $enc = [Text.Encoding]::GetEncoding($m.Groups[1].Value)
+        if ($m.Groups[2].Value -eq 'B' -or $m.Groups[2].Value -eq 'b') { $enc.GetString([Convert]::FromBase64String($m.Groups[3].Value)) }
+        else { $enc.GetString((ConvertFrom-QuotedPrintable ($m.Groups[3].Value -replace '_', ' '))) }
+    })
+}
+
+function ConvertFrom-QuotedPrintable {
+    <# The bytes of quoted-printable text (its soft line breaks removed). #>
+    param([string] $Text)
+    $t = [regex]::Replace($Text, "=\r?\n", '')
+    $bytes = New-Object System.Collections.Generic.List[byte]
+    for ($i = 0; $i -lt $t.Length; $i++) {
+        if ($t[$i] -eq '=' -and $i + 2 -lt $t.Length -and $t.Substring($i + 1, 2) -match '^[0-9A-Fa-f]{2}$') {
+            $bytes.Add([Convert]::ToByte($t.Substring($i + 1, 2), 16)); $i += 2
+        }
+        else { $bytes.Add([byte] [int] $t[$i]) }
+    }
+    , $bytes.ToArray()
+}
+
+function ConvertFrom-MimePart {
+    <# One MIME part, read from its text (each byte one character): its headers (names in lower case), its type, its
+       decoded bytes and, for a multipart, its parts. #>
+    param([string] $Raw, [int] $Depth = 0)
+    if ($Depth -gt 8) { throw 'its parts are nested deeper than an email has them.' }
+    $m = [regex]::Match($Raw, "\r?\n\r?\n")
+    $head = if ($m.Success) { $Raw.Substring(0, $m.Index) } else { $Raw }
+    $body = if ($m.Success) { $Raw.Substring($m.Index + $m.Length) } else { '' }
+    $headers = @{}
+    foreach ($l in ([regex]::Replace($head, "\r?\n[ \t]+", ' ') -split "\r?\n")) {
+        $i = $l.IndexOf(':')
+        if ($i -gt 0) { $k = $l.Substring(0, $i).Trim().ToLowerInvariant(); if (-not $headers.ContainsKey($k)) { $headers[$k] = $l.Substring($i + 1).Trim() } }
+    }
+    $type = if ($headers['content-type']) { [string] $headers['content-type'] } else { 'text/plain' }
+    $kind = ($type -split ';')[0].Trim().ToLowerInvariant()
+    $part = [pscustomobject] @{ Headers = $headers; Type = $kind; ContentType = $type; Bytes = [byte[]] @(); Parts = @() }
+    if ($kind.StartsWith('multipart/')) {
+        $b = [regex]::Match($type, 'boundary\s*=\s*"?([^";]+)"?', 'IgnoreCase').Groups[1].Value
+        if (-not $b) { throw 'a multipart has no boundary.' }
+        $close = [regex]::Match($body, '(?m)^--' + [regex]::Escape($b) + '--')
+        if ($close.Success) { $body = $body.Substring(0, $close.Index) }
+        $chunks = [regex]::Split($body, '(?m)^--' + [regex]::Escape($b) + '[ \t]*\r?\n')
+        $part.Parts = @(for ($c = 1; $c -lt $chunks.Count; $c++) { ConvertFrom-MimePart -Raw ($chunks[$c] -replace "\r?\n$", '') -Depth ($Depth + 1) })
+        return $part
+    }
+    $latin = [Text.Encoding]::GetEncoding(28591)
+    $part.Bytes = switch (([string] $headers['content-transfer-encoding']).Trim().ToLowerInvariant()) {
+        'base64' { , [Convert]::FromBase64String(($body -replace '[^A-Za-z0-9+/=]', '')) }
+        'quoted-printable' { , (ConvertFrom-QuotedPrintable $body) }
+        default { , $latin.GetBytes($body) }
+    }
+    $part
+}
+
+function Read-KeptEml {
+    <#
+        A weekly email as a mailbox saved it (.eml, MIME): its sender, the addresses it went to, when it says it was
+        sent (UTC), its subject, its HTML and its inline images (by Content-ID). Throws when it is not a MIME message
+        with an HTML part. Read with nothing but .NET.
+    #>
+    param([string] $Path)
+    $item = Get-Item -LiteralPath $Path
+    if ($item.Length -gt 64MB) { throw 'it is larger than a weekly email.' }
+    $raw = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($item.FullName))
+    $root = ConvertFrom-MimePart -Raw $raw
+    $html = $null; $images = @{}
+    $stack = New-Object System.Collections.Generic.Stack[object]
+    $stack.Push($root)
+    while ($stack.Count) {
+        $p = $stack.Pop()
+        foreach ($c in $p.Parts) { $stack.Push($c) }
+        if ($p.Type -eq 'text/html' -and $null -eq $html -and -not ([string] $p.Headers['content-disposition']).StartsWith('attachment')) {
+            $charset = [regex]::Match($p.ContentType, 'charset\s*=\s*"?([^";]+)"?', 'IgnoreCase').Groups[1].Value
+            $enc = try { if ($charset) { [Text.Encoding]::GetEncoding($charset) } else { [Text.Encoding]::UTF8 } } catch { [Text.Encoding]::UTF8 }
+            $html = $enc.GetString($p.Bytes)
+        }
+        elseif ($p.Type.StartsWith('image/') -and $p.Headers['content-id']) { $images[([string] $p.Headers['content-id']).Trim().Trim('<', '>')] = $p.Bytes }
+    }
+    if ($null -eq $html) { throw 'it has no HTML part: it is not an email saved as .eml.' }
+    $address = { param([string] $h) @([regex]::Matches([string] $h, '[^\s<>",;:]+@[^\s<>",;]+') | ForEach-Object { $_.Value.ToLowerInvariant() }) }
+    $sentUtc = $null
+    $d = [regex]::Match([string] $root.Headers['date'], '(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([+-])(\d{2})(\d{2})')
+    if ($d.Success) {
+        $month = [array]::IndexOf(@('jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'), $d.Groups[2].Value.ToLowerInvariant()) + 1
+        if ($month -gt 0) {
+            $local = [datetime]::new([int] $d.Groups[3].Value, $month, [int] $d.Groups[1].Value, [int] $d.Groups[4].Value, [int] $d.Groups[5].Value, $(if ($d.Groups[6].Success) { [int] $d.Groups[6].Value } else { 0 }))
+            $offset = [TimeSpan]::new([int] $d.Groups[8].Value, [int] $d.Groups[9].Value, 0)
+            $sentUtc = if ($d.Groups[7].Value -eq '-') { $local.Add($offset) } else { $local.Subtract($offset) }
+        }
+    }
+    [pscustomobject] @{
+        From = @(& $address $root.Headers['from']) | Select-Object -First 1
+        To = @(& $address $root.Headers['to']) + @(& $address $root.Headers['cc'])
+        SentUtc = $sentUtc
+        Subject = ConvertFrom-EncodedWord ([string] $root.Headers['subject'])
+        Html = $html
+        Images = $images
+        Run = [string] $root.Headers['x-copilot-weekly-run']
+    }
+}
+
+function Import-KeptReport {
+    <#
+        Keeps a copy of each emailed week that has none, from what its scheduled send left in reports\<yyyy-MM-dd>\ under
+        the scripts' folder (or the -Workbook files or week folders named), or from the email itself as a mailbox saved
+        it (-Email, .eml). Only a week recorded as Sent in audit.WeeklyReportSend; only files that send wrote (before it
+        went, by the log: Get-ScheduledSend), so a test with -To or a -Force resend that wrote the folder again that week
+        is refused; and never over a copy already kept. The workbook, when it is laid out as the email's workbook is now,
+        gives the figures and the words the dashboard shows; the email's .html with its chart images, or the .eml, gives
+        the email itself, which the dashboard shows as it went when the figures cannot be read back. How the send counted
+        the people rows is read from their words and recorded. A week with none of these stays worked out from today's
+        data. One line a week, and a total.
+    #>
+    param($Connection, [string[]] $Paths = @(), [string[]] $Emails = @(), [string] $LogPath, [scriptblock] $DueUtc)
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $when = { param([datetime] $t) $t.ToString('yyyy-MM-dd HH:mm:ss', $inv) + ' UTC' }
+    $label = { param([datetime] $w) $w.AddDays(-6).ToString('M/d', $inv) + ' ' + [char] 0x2013 + ' ' + $w.ToString('M/d/yyyy', $inv) }
+    $mailbox = 'To keep it, save the scheduled email from a mailbox that received it as an .eml file (the new Outlook and Outlook on the web save or download a message as .eml; the classic Outlook saves .msg, which is not read) and run -ImportKept -Email <file.eml>'
+    $kept = 0; $skipped = 0
+    foreach ($path in $Paths) {
+        try {
+            if (Test-Path -LiteralPath $path -PathType Container) { $folder = $path; $book = $null; $name = Split-Path $path -Leaf }
+            else { $folder = Split-Path $path; $book = $path; $name = [IO.Path]::GetFileNameWithoutExtension($path) }
+            $stampMatch = [regex]::Match($name, '(\d{4}-\d{2}-\d{2})$')
+            if (-not $stampMatch.Success) { throw 'its name does not give the week ending (yyyy-MM-dd).' }
+            $stamp = $stampMatch.Groups[1].Value
+            $week = [datetime]::ParseExact($stamp, 'yyyy-MM-dd', $inv)
+            if (-not $book) { $book = Join-Path $folder "Copilot weekly report $stamp.xlsx" }
+            $mail = Join-Path $folder "Copilot weekly report $stamp.html"
+            $record = Get-SendRecord -Connection $Connection -Week $week
+            if (-not $record -or [string] $record.Status -ne 'Sent' -or $record.SentUtc -is [DBNull]) {
+                Write-ReportLog "${stamp}: not kept, no send of this week is recorded ($folder)."; $skipped++; continue
+            }
+            $send = Get-ScheduledSend -Week $week -Record $record -LogPath $LogPath -DueUtc $(if ($DueUtc) { & $DueUtc $week })
+            if (-not $send) {
+                Write-ReportLog "${stamp}: not kept, the log ($LogPath) has no line of its send to $($record.Recipients), and the week was tried $($record.Attempts) times, so which files the scheduled send wrote cannot be told. $mailbox." 'WARN'
+                $skipped++; continue
+            }
+            if ($send.Why) { Write-ReportLog "${stamp}: not kept, $($send.Why) ($folder)." 'WARN'; $skipped++; continue }
+            $why = New-Object System.Collections.Generic.List[string]
+            $figures = $null; $email = $null; $mailUtc = $null
+            if (Test-Path -LiteralPath $book -PathType Leaf) {
+                $bookUtc = (Get-Item -LiteralPath $book).LastWriteTimeUtc
+                if (-not (Test-KeptFileTime -FileUtc (@($bookUtc) + @(Get-XlsxModifiedUtc $book)) -SendUtc $send.Utc -Slack $send.Slack)) {
+                    $why.Add("its workbook was written at $(& $when $bookUtc), not by the scheduled send at $(& $when $send.Utc) (from $($send.From)): a test with -To or a resend that week wrote it again")
+                }
+                else {
+                    try {
+                        $figures = ConvertFrom-KeptWorkbook -Path $book
+                        if ($figures.Week -ne $week) { throw "it holds the week ending $($figures.Week.ToString('yyyy-MM-dd')), not $stamp." }
+                    }
+                    catch { $figures = $null; $why.Add("its workbook: $($_.Exception.Message.TrimEnd('.'))") }
+                }
+            }
+            else { $why.Add('it has no workbook') }
+            if (Test-Path -LiteralPath $mail -PathType Leaf) {
+                $mailUtc = (Get-Item -LiteralPath $mail).LastWriteTimeUtc
+                if (-not (Test-KeptFileTime -FileUtc @($mailUtc) -SendUtc $send.Utc -Slack $send.Slack)) {
+                    $why.Add("its email was written at $(& $when $mailUtc), not by the scheduled send at $(& $when $send.Utc) (from $($send.From)): a test with -To or a resend that week wrote it again")
+                }
+                else {
+                    try {
+                        $html = [IO.File]::ReadAllText($mail)
+                        if ($html.IndexOf("Week of $(& $label $week)", [StringComparison]::Ordinal) -lt 0) { throw "it is not the email of the week of $(& $label $week)." }
+                        $email = ConvertTo-InlineEmail -Html $html -Images @{
+                            chartChat = Join-Path $folder "copilot-chat-$stamp.png"; chartM365 = Join-Path $folder "m365-copilot-$stamp.png" }
+                    }
+                    catch { $email = $null; $why.Add("its email: $($_.Exception.Message.TrimEnd('.'))") }
+                }
+            }
+            else { $why.Add('it has no copy of its email') }
+            if (-not $figures -and -not $email) {
+                Write-ReportLog "${stamp}: not kept, $($why -join '; '). The week stays worked out from today's data. $mailbox." 'WARN'; $skipped++; continue
+            }
+            # How the send counted the people rows, for a week sent before sends recorded it: in its words.
+            $counted = if ($figures) { $figures.GroupCount } else {
+                $words = @()
+                if (Test-Path -LiteralPath $book -PathType Leaf) {
+                    try { $sheets = Read-XlsxSheet $book; foreach ($k in @($sheets['__order'])) { $words += @($sheets[$k].Values | Where-Object { $_ -is [string] }) } } catch { $words = @() }
+                }
+                Get-KeptGroupCount -Text (@($words) + @($email))
+            }
+            if ($counted) { Set-SendGroupCount -Connection $Connection -Week $week -GroupCount $counted }
+            $storedFigures = $false; $storedEmail = $false
+            if ($figures) {
+                $storedFigures = Save-ReportSnapshot -Connection $Connection -Week $week -Data $figures.Data -GroupCount $figures.GroupCount -Weeks $figures.Weeks `
+                    -Line $figures.Line -Notes $figures.Notes -Warnings $figures.Warnings -Stories $figures.Stories -Source 'Workbook' `
+                    -HasWorkbook $true -HasCharts $(if ($email) { $email.Contains('src="data:image/png;base64,') } else { $null }) -KeepExisting
+            }
+            if ($email) { $storedEmail = Save-ReportEmail -Connection $Connection -Week $week -Html $email -Source 'Kept' -FileUtc $mailUtc -KeepExisting }
+            if ($storedFigures -or $storedEmail) {
+                $what = if ($storedFigures -and $storedEmail) { 'the figures and the email itself' } elseif ($storedFigures) { 'the figures' } else { 'the email itself' }
+                Write-ReportLog "${stamp}: kept as emailed, $what$(if (-not ($figures -and $email) -and $why.Count) { " ($($why -join '; '))" }), from $folder."
+                $kept++
+            }
+            else { Write-ReportLog "${stamp}: not kept, a copy of this week is already kept."; $skipped++ }
+        }
+        catch { Write-ReportLog "Not kept from ${path}: $($_.Exception.Message)" 'WARN'; $skipped++ }
+    }
+    foreach ($path in $Emails) {
+        try {
+            $eml = Read-KeptEml -Path $path
+            $s = [regex]::Match($eml.Subject, 'week of (\d{1,2}/\d{1,2}) ' + [char] 0x2013 + ' (\d{1,2}/\d{1,2}/\d{4})$')
+            if (-not $s.Success) { throw "its subject ($($eml.Subject)) is not the weekly email's." }
+            $week = [datetime]::ParseExact($s.Groups[2].Value, 'M/d/yyyy', $inv)
+            $stamp = $week.ToString('yyyy-MM-dd', $inv)
+            # A mailbox can write the HTML again, with its characters as entities: read as text.
+            $plain = [regex]::Replace([Net.WebUtility]::HtmlDecode($eml.Html), '\s+', ' ')
+            if ($week.DayOfWeek -ne [DayOfWeek]::Friday -or $plain.IndexOf("Week of $(& $label $week)", [StringComparison]::Ordinal) -lt 0) { throw "it is not the weekly email of the week of $(& $label $week)." }
+            $record = Get-SendRecord -Connection $Connection -Week $week
+            if (-not $record -or [string] $record.Status -ne 'Sent' -or $record.SentUtc -is [DBNull]) { Write-ReportLog "${stamp}: not kept, no send of this week is recorded ($path)."; $skipped++; continue }
+            $from = $null
+            try { $from = ([string] (Get-DashboardMail $Connection).From).ToLowerInvariant() } catch { $from = $null }
+            if ($from -and $eml.From -and $from.IndexOf($eml.From, [StringComparison]::Ordinal) -lt 0) { throw "it is from $($eml.From), not from the weekly email's sender ($from)." }
+            $sentTo = @(([string] $record.Recipients) -split ';' | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ })
+            $others = @($eml.To | Where-Object { $sentTo -notcontains $_ })
+            if ($others.Count) { throw "it went to $($others -join ', '), whom the scheduled send did not address: a test." }
+            $send = Get-ScheduledSend -Week $week -Record $record -LogPath $LogPath -DueUtc $(if ($DueUtc) { & $DueUtc $week })
+            if (-not $send) { throw "the log ($LogPath) has no line of the scheduled send to $($record.Recipients), and the week was tried $($record.Attempts) times, so its time cannot be checked." }
+            if ($send.Why) { throw "$($send.Why)." }
+            # Its Date is stamped as it is handed to the mail server, before the send is logged or recorded: an email
+            # dated after that, or minutes before it, is a test sent to someone on the list or a resend.
+            if (-not $eml.SentUtc -or $eml.SentUtc -lt $send.Utc.AddMinutes(-2) -or $eml.SentUtc -gt $send.Utc.AddSeconds(1)) {
+                throw "it says it was sent at $(if ($eml.SentUtc) { & $when $eml.SentUtc } else { 'no time' }), not at the scheduled send at $(& $when $send.Utc) (from $($send.From)): another send of that week."
+            }
+            if ($eml.Run -and $eml.Run -ne 'scheduled') { throw "it is a $($eml.Run) send of that week (its X-Copilot-Weekly-Run header), not the scheduled one." }
+            $html = ConvertTo-InlineEmail -Html $eml.Html -Images $eml.Images
+            $counted = Get-KeptGroupCount -Text @($html)
+            if ($counted) { Set-SendGroupCount -Connection $Connection -Week $week -GroupCount $counted }
+            if (Save-ReportEmail -Connection $Connection -Week $week -Html $html -Source 'Mailbox' -KeepExisting) {
+                Write-ReportLog "${stamp}: kept as emailed, the email itself, from $path."; $kept++
+            }
+            else { Write-ReportLog "${stamp}: not kept, a copy of this week's email is already kept."; $skipped++ }
+        }
+        catch { Write-ReportLog "Not kept from ${path}: $($_.Exception.Message)" 'WARN'; $skipped++ }
+    }
+    Write-ReportLog "Kept $kept emailed $(if ($kept -eq 1) { 'week' } else { 'weeks' }); $skipped not."
+    $kept
 }
 
 # ===========================================================================
@@ -412,8 +1198,16 @@ function New-WeeklyChartPng {
     [void] $chart.Series.Add($sArea)
     [void] $chart.Series.Add($sEnabled)
     [void] $chart.Series.Add($sActive)
-    $chart.SaveImage($Path, [System.Windows.Forms.DataVisualization.Charting.ChartImageFormat]::Png)
-    $chart.Dispose()
+    # The labels' numbers are drawn as the table writes its own (Format-Count), whatever the job server's culture.
+    $culture = [Threading.Thread]::CurrentThread.CurrentCulture
+    try {
+        [Threading.Thread]::CurrentThread.CurrentCulture = [Globalization.CultureInfo]::InvariantCulture
+        $chart.SaveImage($Path, [System.Windows.Forms.DataVisualization.Charting.ChartImageFormat]::Png)
+    }
+    finally {
+        [Threading.Thread]::CurrentThread.CurrentCulture = $culture
+        $chart.Dispose()
+    }
 }
 
 # ===========================================================================
@@ -474,6 +1268,33 @@ function Get-ReportNote {
         $notes.Add("$(Format-Count $Meta.($o[0])) $(if ($one) { 'person' } else { 'people' }) in $($o[2])'s Active Users $(if ($one) { 'was' } else { 'were' }) not found among the members of $($o[1]), so $(if ($one) { 'is' } else { 'are' }) not in its Users Enabled.")
     }
     , $notes.ToArray()
+}
+
+function Get-ReportNoteRow {
+    <# The workbook's Notes sheet, row by row: each figure's definition, then this week's notes (Get-ReportNote). The copy
+       kept for the dashboard keeps these rows as they were written, so its Weekly report shows the same words. #>
+    param($Meta, [System.Data.DataTable] $Weeks)
+    $through = ([datetime] $Meta.DataThrough).ToString('M/d/yyyy', [Globalization.CultureInfo]::InvariantCulture)
+    $groupsDay = if ($Meta.GroupsCounted -is [DBNull]) { 'not counted this week' } else { 'counted on ' + ([datetime] $Meta.GroupsCounted).ToString('M/d/yyyy', [Globalization.CultureInfo]::InvariantCulture) }
+    $members = if (Test-GroupCountAll $Meta) { 'Every member, disabled accounts included,' } else { 'The members whose AD account is enabled' }
+    $countAll = Test-GroupCountAll $Meta
+    $whoCounted = if ($countAll) { 'This report counts everyone: Users Enabled every member of the groups, and Active Users everyone who used Copilot, including accounts since disabled and people who have left (the dashboard setting, or -IncludeDisabled). Actions taken and Security Alerts count all use.' }
+                  else { 'Users Enabled and Active Users count only accounts enabled today: accounts since disabled and people who have left are not among them. Actions taken and Security Alerts count all use, theirs included. To count everyone, set the dashboard (Admin > Alerts and digests) or run with -IncludeDisabled.' }
+    $activeText = if ($countAll) { 'Everyone who used Copilot in the week' } else { 'People whose AD account is enabled today who used Copilot in the week' }
+    $notes = @(
+        @('Week', "Saturday 00:00 to Friday 23:59:59.9999 in the reporting time zone ($($Meta.ReportingTimeZone)): the weeks the dashboard and Power BI model use."),
+        @('M365 Copilot', 'Use made with a Microsoft 365 Copilot license at the time of use.'),
+        @('Copilot Chat', 'Use made without a Copilot license (including use the license history could not place).'),
+        @('Who is counted', $whoCounted),
+        @('Users Enabled', "$members of each column's AD group (M365 Copilot: $(if ($g = Get-MetaText $Meta 'M365Group') { $g } else { 'CopilotLicenseGroup' }); Copilot Chat: $(if ($g = Get-MetaText $Meta 'ChatGroup') { $g } else { 'CopilotChatGroup' }); named on the dashboard, Admin > Directory quality, or in copilot-audit.settings.psd1), nested groups included, as the nightly AD load counted them on the last day it ran in the week ($groupsDay). Blank for a week before the groups were counted."),
+        @('Active Users', "$activeText, with a license (M365 Copilot) or without one (Copilot Chat). Someone licensed part-way through a week can be in both."),
+        @('Actions taken', 'Interactions: one for each Copilot audit record, a prompt and its answer. Not sessions.'),
+        @('Security Alerts', 'One per flag: jailbreak attempts, plus prompt injections in content Copilot read, plus resources a Purview policy blocked (an outcome other than None). An interaction with two flags counts two; a resource that only failed to load is not counted.'),
+        @('Data through', "$through. Data is complete when it reaches the Monday after the week: $([bool] $Meta.DataComplete)."),
+        @('Source', 'bi.usp_WeeklyCopilotReport in the Copilot database.')
+    )
+    foreach ($note in (Get-ReportNote $Meta $Weeks)) { $notes += , @('This week', $note) }
+    , $notes
 }
 
 function Format-StoryAttribution {
@@ -809,7 +1630,6 @@ function New-ReportWorkbook {
         $ws.Column(1).Width = 2
         $ws.Column(2).Width = 30
         for ($c = 3; $c -le 4; $c++) { $ws.Column($c).Width = 34 }
-        $through = ([datetime] $Meta.DataThrough).ToString('M/d/yyyy', [Globalization.CultureInfo]::InvariantCulture)
         $ws.Cells['B2'].Value = 'Copilot Chat and M365 Copilot: Adoption and Security'
         $ws.Cells['B2'].Style.Font.Size = 15
         $ws.Cells['B2'].Style.Font.Bold = $true
@@ -888,25 +1708,7 @@ function New-ReportWorkbook {
         }
 
         # ---- Notes -------------------------------------------------------------
-        $groupsDay = if ($Meta.GroupsCounted -is [DBNull]) { 'not counted this week' } else { 'counted on ' + ([datetime] $Meta.GroupsCounted).ToString('M/d/yyyy', [Globalization.CultureInfo]::InvariantCulture) }
-        $members = if (Test-GroupCountAll $Meta) { 'Every member, disabled accounts included,' } else { 'The members whose AD account is enabled' }
-        $countAll = Test-GroupCountAll $Meta
-        $whoCounted = if ($countAll) { 'This report counts everyone: Users Enabled every member of the groups, and Active Users everyone who used Copilot, including accounts since disabled and people who have left (the dashboard setting, or -IncludeDisabled). Actions taken and Security Alerts count all use.' }
-                      else { 'Users Enabled and Active Users count only accounts enabled today: accounts since disabled and people who have left are not among them. Actions taken and Security Alerts count all use, theirs included. To count everyone, set the dashboard (Admin > Alerts and digests) or run with -IncludeDisabled.' }
-        $activeText = if ($countAll) { 'Everyone who used Copilot in the week' } else { 'People whose AD account is enabled today who used Copilot in the week' }
-        $notes = @(
-            @('Week', "Saturday 00:00 to Friday 23:59:59.9999 in the reporting time zone ($($Meta.ReportingTimeZone)): the weeks the dashboard and Power BI model use."),
-            @('M365 Copilot', 'Use made with a Microsoft 365 Copilot license at the time of use.'),
-            @('Copilot Chat', 'Use made without a Copilot license (including use the license history could not place).'),
-            @('Who is counted', $whoCounted),
-            @('Users Enabled', "$members of each column's AD group (M365 Copilot: $(if ($g = Get-MetaText $Meta 'M365Group') { $g } else { 'CopilotLicenseGroup' }); Copilot Chat: $(if ($g = Get-MetaText $Meta 'ChatGroup') { $g } else { 'CopilotChatGroup' }); named on the dashboard, Admin > Directory quality, or in copilot-audit.settings.psd1), nested groups included, as the nightly AD load counted them on the last day it ran in the week ($groupsDay). Blank for a week before the groups were counted."),
-            @('Active Users', "$activeText, with a license (M365 Copilot) or without one (Copilot Chat). Someone licensed part-way through a week can be in both."),
-            @('Actions taken', 'Interactions: one for each Copilot audit record, a prompt and its answer. Not sessions.'),
-            @('Security Alerts', 'One per flag: jailbreak attempts, plus prompt injections in content Copilot read, plus resources a Purview policy blocked (an outcome other than None). An interaction with two flags counts two; a resource that only failed to load is not counted.'),
-            @('Data through', "$through. Data is complete when it reaches the Monday after the week: $([bool] $Meta.DataComplete)."),
-            @('Source', 'bi.usp_WeeklyCopilotReport in the Copilot database.')
-        )
-        foreach ($note in (Get-ReportNote $Meta $Weeks)) { $notes += , @('This week', $note) }
+        $notes = Get-ReportNoteRow $Meta $Weeks
         $wn.Column(1).Width = 18; $wn.Column(2).Width = 110
         $wn.Cells['A1'].Value = 'How the figures are counted'
         $wn.Cells['A1'].Style.Font.Bold = $true; $wn.Cells['A1'].Style.Font.Size = 13
@@ -1048,7 +1850,7 @@ public static class CopilotWeeklyReportTls
 
 function Send-ReportMail {
     param([hashtable] $Mail, [string] $Subject, [string] $Html, [string] $Text,
-          [hashtable] $ImageFiles, [string] $Workbook, [string[]] $ToList, [string[]] $CcList, [string[]] $BccList)
+          [hashtable] $ImageFiles, [string] $Workbook, [string[]] $ToList, [string[]] $CcList, [string[]] $BccList, [string] $Run)
     $msg = New-Object System.Net.Mail.MailMessage
     $disposables = New-Object System.Collections.Generic.List[IDisposable]
     try {
@@ -1061,6 +1863,8 @@ function Send-ReportMail {
         $msg.Subject = $Subject
         $msg.SubjectEncoding = [Text.Encoding]::UTF8
         $msg.HeadersEncoding = [Text.Encoding]::UTF8
+        # Which run sent it (scheduled, manual, test, resend): how -ImportKept -Email tells the scheduled email from the rest.
+        if ($Run) { $msg.Headers.Add('X-Copilot-Weekly-Run', $Run) }
 
         $plain = [System.Net.Mail.AlternateView]::CreateAlternateViewFromString($Text, [Text.Encoding]::UTF8, 'text/plain')
         $htmlView = [System.Net.Mail.AlternateView]::CreateAlternateViewFromString($Html, [Text.Encoding]::UTF8, 'text/html')
@@ -1108,6 +1912,32 @@ $script:LogPath = Join-Path $logDir 'weekly-report.log'
 
 $conn = Open-ReportConnection -Setting $setting
 try {
+    # ---- the weeks emailed before copies were kept: from what their sends left, then stop ---
+    if ($ImportKept) {
+        $kept = Join-Path $script:Root 'reports'
+        $mails = @($Email | Where-Object { $_ } | ForEach-Object { (Resolve-Path -LiteralPath $_).ProviderPath })
+        $paths = @(if ($Workbook) { $Workbook | ForEach-Object { (Resolve-Path -LiteralPath $_).ProviderPath } }
+                   elseif ($mails.Count) { }
+                   elseif (Test-Path -LiteralPath $kept) {
+                       Get-ChildItem -LiteralPath $kept -Directory | Where-Object { $_.Name -match '^\d{4}-\d{2}-\d{2}$' } | Sort-Object Name |
+                           Where-Object { (Test-Path -LiteralPath (Join-Path $_.FullName "Copilot weekly report $($_.Name).xlsx")) -or
+                                          (Test-Path -LiteralPath (Join-Path $_.FullName "Copilot weekly report $($_.Name).html")) } |
+                           ForEach-Object { $_.FullName }
+                   })
+        if (-not $paths.Count -and -not $mails.Count) { Write-ReportLog "No copy of an emailed week in $(if ($Workbook) { 'the files named' } else { $kept }): nothing to keep." }
+        else {
+            $zone = [TimeZoneInfo]::FindSystemTimeZoneById([string] (Invoke-ReportQuery $conn 'SELECT audit.ReportingTimeZone() AS Zone;').Tables[0].Rows[0].Zone)
+            $due = {
+                param([datetime] $w)
+                $offset = (([int] [DayOfWeek] $setting.SendDay - [int] [DayOfWeek]::Friday) + 7) % 7
+                if ($offset -eq 0) { $offset = 7 }
+                [TimeZoneInfo]::ConvertTimeToUtc([datetime]::SpecifyKind($w.AddDays($offset).Add([TimeSpan]::Parse($setting.SendTime)), 'Unspecified'), $zone)
+            }
+            [void] (Import-KeptReport -Connection $conn -Paths $paths -Emails $mails -LogPath $script:LogPath -DueUtc $due)
+        }
+        exit 0
+    }
+
     # ---- which week, and is it due --------------------------------------------
     $zoneId = [string] (Invoke-ReportQuery $conn 'SELECT audit.ReportingTimeZone() AS Zone;').Tables[0].Rows[0].Zone
     $tz = [TimeZoneInfo]::FindSystemTimeZoneById($zoneId)
@@ -1144,6 +1974,12 @@ try {
         }
     }
 
+    # The send of record is the week's first send recorded as Sent (the scheduled one). A -Force run of a week already
+    # sent is a resend, and a -To run a test: both go, and neither changes that send, its files or its kept copy.
+    if (-not $Preview -and -not $record) { $record = Get-SendRecord -Connection $conn -Week $week }
+    $alreadySent = [bool] ($record -and [string] $record.Status -eq 'Sent')
+    $runKind = if ($Preview) { 'preview' } elseif ($To) { 'test' } elseif ($alreadySent) { 'resend' } elseif ($Scheduled) { 'scheduled' } else { 'manual' }
+
     # ---- the figures -----------------------------------------------------------
     # The people rows follow the dashboard's setting unless -IncludeDisabled asks for everyone, for this run only.
     $peopleCount = if ($IncludeDisabled) { 'All' } else { $null }
@@ -1173,6 +2009,11 @@ try {
     $stamp = $week.ToString('yyyy-MM-dd')
     if ($Preview) {
         $outDir = if ($OutputFolder) { $OutputFolder } else { Join-Path $script:Root (Join-Path 'reports' 'preview') }
+    }
+    elseif ($To -or $alreadySent -or -not $Scheduled) {
+        # reports\<week>\ holds the scheduled send's files alone: a test (-To), a resend (-Force) or any other run by hand
+        # writes its own folder beside them, never over them.
+        $outDir = Join-Path $script:Root (Join-Path 'reports' (Join-Path $stamp ("$runKind-" + (Get-Date).ToString('yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture))))
     }
     else {
         $outDir = Join-Path $script:Root (Join-Path 'reports' $stamp)
@@ -1248,23 +2089,47 @@ try {
     try {
         $mail = Get-DashboardMail $conn
         Send-ReportMail -Mail $mail -Subject $subject -Html $html -Text $text -ImageFiles $cidFiles -Workbook $workbook `
-            -ToList $toList -CcList $ccList -BccList $bccList
+            -ToList $toList -CcList $ccList -BccList $bccList -Run $runKind
     }
     catch {
         $err = $_.Exception
         while ($err.InnerException) { $err = $err.InnerException }
         Write-ReportLog "Week ending ${stamp}: the email was not sent: $($err.Message)" 'ERROR'
-        if ($keepRecord) { Set-SendRecord -Connection $conn -Week $week -Status 'Failed' -Recipients $who -DataComplete $complete -Detail $err.Message }
+        if ($keepRecord) {
+            Set-SendRecord -Connection $conn -Week $week -Status 'Failed' -Recipients $who -DataComplete $complete -Detail $err.Message `
+                -GroupCount $(if (Test-GroupCountAll $meta) { 'All' } else { 'Enabled' }) -Scheduled ([bool] $Scheduled) -Resend:$alreadySent
+        }
         exit 1
     }
     $note = if ($warnings.Count) { 'Sent before the data was complete.' } else { $null }
-    if ($keepRecord) { Set-SendRecord -Connection $conn -Week $week -Status 'Sent' -Recipients $who -DataComplete $complete -Detail $note }
+    if ($keepRecord) {
+        Set-SendRecord -Connection $conn -Week $week -Status 'Sent' -Recipients $who -DataComplete $complete -Detail $note `
+            -GroupCount $(if (Test-GroupCountAll $meta) { 'All' } else { 'Enabled' }) -Scheduled ([bool] $Scheduled) -Resend:$alreadySent
+    }
+    # What was sent, kept for the dashboard's Weekly report: by the scheduled send alone, after it is marked sent, never
+    # in its place (a copy that cannot be kept leaves the week sent, and the dashboard works it out again from the data).
+    # A test, a resend or a run by hand never keeps one or replaces it.
+    if (Test-SnapshotWanted -Preview ([bool] $Preview) -To $To -Sent ($keepRecord -and -not $alreadySent) -Scheduled ([bool] $Scheduled)) {
+        try {
+            $kept = Save-ReportSnapshot -Connection $conn -Week $week -Data $ds -GroupCount $(if (Test-GroupCountAll $meta) { 'All' } else { 'Enabled' }) -Weeks ([int] $setting.Weeks) `
+                -Line (Get-ReportLine $meta $table) -Notes (Get-ReportNoteRow $meta $weeks) -Warnings $warnings.ToArray() -Stories $stories `
+                -HasCharts ([bool] $images.Count) -HasWorkbook ([bool] $workbook) -KeepExisting
+            if (-not $kept) { Write-ReportLog 'The figures sent were not kept for the dashboard: audit.WeeklyReportSnapshot is not in the database (run Install-CopilotAudit.ps1 -Dashboard from the current release), or a copy of this week is already kept.' 'WARN' }
+        }
+        catch { Write-ReportLog "The figures sent were not kept for the dashboard, which works the week out again from the data instead: $($_.Exception.Message)" 'WARN' }
+        # And the email itself, as it went, with its charts in it.
+        try { [void] (Save-ReportEmail -Connection $conn -Week $week -Html (ConvertTo-InlineEmail -Html $html -Images $cidFiles) -KeepExisting) }
+        catch { Write-ReportLog "The email sent was not kept for the dashboard: $($_.Exception.Message)" 'WARN' }
+    }
     if ($keepRecord -and $stories.Count) {
         try { Complete-ReportStory -Connection $conn -Stories $stories -Week $week }
         catch { Write-ReportLog "The stories quoted were not marked sent; untick them on the dashboard so they are not sent again: $($_.Exception.Message)" 'WARN' }
     }
     if (-not $setting.KeepCopies -and -not $To) { Remove-Item -LiteralPath $outDir -Recurse -Force -ErrorAction SilentlyContinue }
-    Write-ReportLog "Week ending ${stamp}: sent to $who."
+    # Only the week's send of record is logged as "sent to": -ImportKept finds the scheduled send by that line.
+    if ($runKind -eq 'test') { Write-ReportLog "Week ending ${stamp}: test sent to $who (-To; not recorded, nothing kept)." }
+    elseif ($runKind -eq 'resend') { Write-ReportLog "Week ending ${stamp}: sent again to $who (-Force; the week's send of record and its kept copy stay as they were)." }
+    else { Write-ReportLog "Week ending ${stamp}: sent to $who." }
 }
 catch {
     Write-ReportLog "The weekly report failed: $($_.Exception.Message)" 'ERROR'

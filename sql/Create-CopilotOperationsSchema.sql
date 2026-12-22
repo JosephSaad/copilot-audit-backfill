@@ -1175,6 +1175,7 @@ GRANT INSERT, UPDATE, DELETE ON dash.EventMarker TO CopilotInsightsApp;
 GRANT INSERT, UPDATE, DELETE ON dash.Extract TO CopilotInsightsApp;
 GRANT INSERT, UPDATE, DELETE ON dash.QueryCacheShared TO CopilotInsightsApp;   -- the web servers' shared report cache
 GRANT INSERT, UPDATE, DELETE ON dash.WebNode TO CopilotInsightsApp;            -- each web server reports its version
+IF OBJECT_ID(N'dash.OrgDelegation', N'U') IS NOT NULL GRANT INSERT, UPDATE ON dash.OrgDelegation TO CopilotInsightsApp;   -- a view of a leader's organization given, renewed or ended; never deleted
 GRANT UPDATE ON dash.CacheGeneration TO CopilotInsightsApp;                      -- a change counted for every web server
 GRANT INSERT ON dash.AuditLog TO CopilotInsightsApp;
 GRANT INSERT ON dash.NotificationLog TO CopilotInsightsApp;
@@ -1203,7 +1204,10 @@ DECLARE t CURSOR LOCAL FAST_FORWARD FOR
                              /* 3.1.3: the weekly report's AD groups, shown on Admin > Alerts and digests. */
                              (N'ReportGroupDay'),
                              /* 3.5.0: the gateway's tokens and the limits read at their sources. */
-                             (N'GatewayTokenDay'), (N'SpendLimitSource')) AS v (name)
+                             (N'GatewayTokenDay'), (N'SpendLimitSource'),
+                             /* The Weekly report page: each week's send, the figures and the email as emailed, and the group members
+                               the weekly procedure reads in its dynamic SQL (which no ownership chain covers). */
+                             (N'WeeklyReportSend'), (N'WeeklyReportSnapshot'), (N'WeeklyReportEmail'), (N'ReportGroupMember')) AS v (name)
     WHERE OBJECT_ID(N'audit.' + name, N'U') IS NOT NULL;
 OPEN t;
 FETCH NEXT FROM t INTO @t;
@@ -1217,6 +1221,9 @@ CLOSE t;
 DEALLOCATE t;
 IF OBJECT_ID(N'audit.ReportingTimeZone', N'FN') IS NOT NULL
     GRANT EXECUTE ON audit.ReportingTimeZone TO CopilotInsightsApp;
+/* The Weekly report page works out a week the email did not store with the procedure the email runs. */
+IF OBJECT_ID(N'bi.usp_WeeklyCopilotReport', N'P') IS NOT NULL
+    GRANT EXECUTE ON bi.usp_WeeklyCopilotReport TO CopilotInsightsApp;
 /* Administrators keep the AI resources' line of business, environment and owner. */
 IF OBJECT_ID(N'audit.AIAppResource', N'U') IS NOT NULL
     GRANT INSERT, UPDATE ON audit.AIAppResource TO CopilotInsightsApp;

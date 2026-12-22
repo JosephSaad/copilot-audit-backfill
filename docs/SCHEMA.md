@@ -2,7 +2,7 @@
 
 Every table and view copilot-audit-backfill 2.3.0 creates in SQL Server, column by column, and the script behind each. Generated from the metadata of copies of the lab's Copilot and license-event databases upgraded by the 2.3.0 installer (27 September 2026), with the notes the scripts' DDL carries. Types are SQL Server's; **no** under Null means NOT NULL.
 
-167 tables (plus 2 left over from 1.x), 40 views, 1984 columns, from 22 scripts.
+169 tables (plus 2 left over from 1.x), 40 views, 2004 columns, from 22 scripts.
 
 **Compatibility.** From 2.6.3, a release adds to this schema and takes nothing away. No table, view, procedure, column, parameter or grant to a role is dropped or renamed; a column keeps its type or widens it; a view keeps its columns in their places, with new ones after them; and a new column or parameter never has to be given. A report or query written against one release runs against the next, and installing over a database in use loses nothing. Every build is checked against the last release's schema, and by installing over 2.6.2 and over the last release ([tools/dev/README.md](../tools/dev/README.md#schema-compatibility)). What replaces something is added beside it, and the old one is marked as replaced here.
 
@@ -20,12 +20,12 @@ Every table and view copilot-audit-backfill 2.3.0 creates in SQL Server, column 
 - [CSV import](#csv-import): [`audit.CopilotCsvImport`](#auditcopilotcsvimport), [`audit.CopilotCsvFile`](#auditcopilotcsvfile), [`audit.CopilotCsvReject`](#auditcopilotcsvreject), [`audit.CopilotCsvStage`](#auditcopilotcsvstage)
 - [AI usage outside Microsoft 365 Copilot (2.6.2), and Fabric and the Power Platform (2.6.6)](#ai-usage-outside-microsoft-365-copilot-262-and-fabric-and-the-power-platform-266): [`audit.GitHubCopilotSeat`](#auditgithubcopilotseat), [`audit.GitHubCopilotDay`](#auditgithubcopilotday), [`audit.GitHubCopilotUserDay`](#auditgithubcopilotuserday), [`audit.GitHubCopilotCost`](#auditgithubcopilotcost), [`audit.GitHubIdentity`](#auditgithubidentity), [`audit.GitHubCopilotPolicy`](#auditgithubcopilotpolicy), [`audit.FoundryDeployment`](#auditfoundrydeployment), [`audit.FoundryUsageDay`](#auditfoundryusageday), [`audit.FoundryCostDay`](#auditfoundrycostday), [`audit.FoundryAccount`](#auditfoundryaccount), [`audit.FoundryContentFilter`](#auditfoundrycontentfilter), [`audit.FoundryModelCatalog`](#auditfoundrymodelcatalog), [`audit.FoundryAccountSeen`](#auditfoundryaccountseen), [`audit.AiCostDay`](#auditaicostday), [`audit.AiBudget`](#auditaibudget), [`audit.AiCostForecastDay`](#auditaicostforecastday), [`audit.GatewayTokenDay`](#auditgatewaytokenday), [`audit.SpendLimitSource`](#auditspendlimitsource), [`audit.ExternalUsageRun`](#auditexternalusagerun), [`audit.FabricCapacityDay`](#auditfabriccapacityday), [`audit.FabricWorkloadDay`](#auditfabricworkloadday), [`audit.PowerAutomateFlow`](#auditpowerautomateflow), [`audit.PowerPlatformUserActivity`](#auditpowerplatformuseractivity), [`audit.PowerPlatformCapacityDay`](#auditpowerplatformcapacityday), [`audit.PowerPlatformCreditDay`](#auditpowerplatformcreditday)
 - [AI apps, Power BI and Power Apps (2.6.9)](#ai-apps-power-bi-and-power-apps-269): [`audit.AIAppUserDay`](#auditaiappuserday), [`audit.AIAppResource`](#auditaiappresource), [`audit.AIAppCall`](#auditaiappcall), [`audit.PlatformActivity`](#auditplatformactivity), [`audit.ActivityUserDay`](#auditactivityuserday), [`audit.DlpDay`](#auditdlpday), [`audit.DlpMatch`](#auditdlpmatch)
-- [The weekly report (3.1.2)](#the-weekly-report-312): [`audit.WeeklyReportSend`](#auditweeklyreportsend)
+- [The weekly report (3.1.2)](#the-weekly-report-312): [`audit.WeeklyReportSend`](#auditweeklyreportsend), [`audit.WeeklyReportSnapshot`](#auditweeklyreportsnapshot)
 - [License events (license-event database)](#license-events-license-event-database): [`audit.LicenseEvent`](#auditlicenseevent), [`audit.LicenseEventChunk`](#auditlicenseeventchunk), [`audit.LicenseEventProperty`](#auditlicenseeventproperty), [`audit.vLicenseChange`](#auditvlicensechange), [`audit.LicenseSkuChange`](#auditlicenseskuchange), [`audit.LicenseSkuChangeRun`](#auditlicenseskuchangerun), [`audit.vLicenseSkuChangeFromRecords`](#auditvlicenseskuchangefromrecords), [`audit.vLicenseSkuChange`](#auditvlicenseskuchange), [`audit.AgentEvent`](#auditagentevent), [`audit.vLicenseLifecycle`](#auditvlicenselifecycle)
 - [bi: dimensions](#bi-dimensions): [`bi.DimDate`](#bidimdate), [`bi.DimUser`](#bidimuser), [`bi.DimApp`](#bidimapp), [`bi.DimAgent`](#bidimagent), [`bi.DimModel`](#bidimmodel), [`bi.DimSku`](#bidimsku), [`bi.DimLicenseStatus`](#bidimlicensestatus), [`bi.DimLicenseType`](#bidimlicensetype), [`bi.DimSensitivityLabel`](#bidimsensitivitylabel), [`bi.DimFileType`](#bidimfiletype), [`bi.DimResourceType`](#bidimresourcetype), [`bi.DimResourceAction`](#bidimresourceaction), [`bi.DimSite`](#bidimsite)
 - [bi: facts and refresh log](#bi-facts-and-refresh-log): [`bi.FactInteraction`](#bifactinteraction), [`bi.FactSession`](#bifactsession), [`bi.FactLicenseChange`](#bifactlicensechange), [`bi.FactLicensedDay`](#bifactlicensedday), [`bi.FactAccessedResource`](#bifactaccessedresource), [`bi.FactAgentEvent`](#bifactagentevent), [`bi.RebuildInProgress`](#birebuildinprogress), [`bi.RefreshRun`](#birefreshrun)
 - [bi: views Power BI imports](#bi-views-power-bi-imports): [`bi.Interactions`](#biinteractions), [`bi.Sessions`](#bisessions), [`bi.LicenseChanges`](#bilicensechanges), [`bi.LicensedDays`](#bilicenseddays), [`bi.Calendar`](#bicalendar), [`bi.Users`](#biusers), [`bi.Apps`](#biapps), [`bi.Agents`](#biagents), [`bi.Models`](#bimodels), [`bi.Skus`](#biskus), [`bi.LicenseStatuses`](#bilicensestatuses), [`bi.AccessedResources`](#biaccessedresources), [`bi.LicenseTypes`](#bilicensetypes), [`bi.SensitivityLabels`](#bisensitivitylabels), [`bi.ResourceTypes`](#biresourcetypes), [`bi.FileTypes`](#bifiletypes), [`bi.ResourceActions`](#biresourceactions), [`bi.Sites`](#bisites), [`bi.AgentEvents`](#biagentevents), [`bi.OrgSecurity`](#biorgsecurity), [`bi.ValueNames`](#bivaluenames), [`bi.LicensePool`](#bilicensepool), [`bi.DepartmentWeek`](#bidepartmentweek), [`bi.UseCases`](#biusecases), [`bi.JobFamilies`](#bijobfamilies), [`bi.EventMarkers`](#bieventmarkers)
-- [dash: the Copilot Insights dashboard](#dash-the-copilot-insights-dashboard): [`dash.Setting`](#dashsetting), [`dash.CostPrice`](#dashcostprice), [`dash.CostSuite`](#dashcostsuite), [`dash.SkuName`](#dashskuname), [`dash.CopilotSuiteOnly`](#dashcopilotsuiteonly), [`dash.CopilotSuiteHolder`](#dashcopilotsuiteholder), [`dash.WorkbenchDirectory`](#dashworkbenchdirectory), [`dash.RoleGrant`](#dashrolegrant), [`dash.AccessProfile`](#dashaccessprofile), [`dash.AccessProfileRole`](#dashaccessprofilerole), [`dash.ProfileGrant`](#dashprofilegrant), [`dash.RoleConversion`](#dashroleconversion), [`dash.AgentAlias`](#dashagentalias), [`dash.SensitivityLabel`](#dashsensitivitylabel), [`dash.AuditLog`](#dashauditlog), [`dash.Person`](#dashperson), [`dash.OrgClosure`](#dashorgclosure), [`dash.PersonHistory`](#dashpersonhistory), [`dash.DirectoryDay`](#dashdirectoryday), [`dash.DirectoryChange`](#dashdirectorychange), [`dash.UserDay`](#dashuserday), [`dash.FlaggedInteraction`](#dashflaggedinteraction), [`dash.FlaggedItem`](#dashflaggeditem), [`dash.ResourceDay`](#dashresourceday), [`dash.AgentUse`](#dashagentuse), [`dash.UserWeek`](#dashuserweek), [`dash.UserPeriod`](#dashuserperiod), [`dash.AdoptionDay`](#dashadoptionday), [`dash.UserActivity`](#dashuseractivity), [`dash.UserItemDay`](#dashuseritemday), [`dash.UserItemWeek`](#dashuseritemweek), [`dash.UserItemPeriod`](#dashuseritemperiod), [`dash.SitePerson`](#dashsiteperson), [`dash.HeldDay`](#dashheldday), [`dash.CreditUseDay`](#dashcredituseday), [`dash.CreditUsePeriod`](#dashcredituseperiod), [`dash.ReadMix`](#dashreadmix), [`dash.ReadMixPeriod`](#dashreadmixperiod), [`dash.ResourceItem`](#dashresourceitem), [`dash.ResourcePeriod`](#dashresourceperiod), [`dash.SiteReader`](#dashsitereader), [`dash.SessionSpan`](#dashsessionspan), [`dash.SuccessStory`](#dashsuccessstory), [`dash.SuccessStorySend`](#dashsuccessstorysend), [`dash.ReportSubscription`](#dashreportsubscription), [`dash.ReportSubscriptionSend`](#dashreportsubscriptionsend), [`dash.RefreshRun`](#dashrefreshrun), [`dash.AgentInventory`](#dashagentinventory), [`dash.AgentSharingMonth`](#dashagentsharingmonth), [`dash.AgentChildLink`](#dashagentchildlink), [`dash.AgentInventoryRun`](#dashagentinventoryrun), [`dash.Agent`](#dashagent), [`dash.AgentTracker`](#dashagenttracker), [`dash.AgentTrackerAgent`](#dashagenttrackeragent), [`dash.AgentTrackerControl`](#dashagenttrackercontrol), [`dash.AgentReuseAsset`](#dashagentreuseasset), [`dash.AgentTrackerLoad`](#dashagenttrackerload), [`dash.AgentTrackerColumn`](#dashagenttrackercolumn), [`dash.AgentTrackerControlColumn`](#dashagenttrackercontrolcolumn)
+- [dash: the Copilot Insights dashboard](#dash-the-copilot-insights-dashboard): [`dash.Setting`](#dashsetting), [`dash.CostPrice`](#dashcostprice), [`dash.CostSuite`](#dashcostsuite), [`dash.SkuName`](#dashskuname), [`dash.CopilotSuiteOnly`](#dashcopilotsuiteonly), [`dash.CopilotSuiteHolder`](#dashcopilotsuiteholder), [`dash.WorkbenchDirectory`](#dashworkbenchdirectory), [`dash.RoleGrant`](#dashrolegrant), [`dash.AccessProfile`](#dashaccessprofile), [`dash.AccessProfileRole`](#dashaccessprofilerole), [`dash.ProfileGrant`](#dashprofilegrant), [`dash.RoleConversion`](#dashroleconversion), [`dash.AgentAlias`](#dashagentalias), [`dash.SensitivityLabel`](#dashsensitivitylabel), [`dash.AuditLog`](#dashauditlog), [`dash.Person`](#dashperson), [`dash.OrgClosure`](#dashorgclosure), [`dash.PersonHistory`](#dashpersonhistory), [`dash.DirectoryDay`](#dashdirectoryday), [`dash.DirectoryChange`](#dashdirectorychange), [`dash.UserDay`](#dashuserday), [`dash.FlaggedInteraction`](#dashflaggedinteraction), [`dash.FlaggedItem`](#dashflaggeditem), [`dash.ResourceDay`](#dashresourceday), [`dash.AgentUse`](#dashagentuse), [`dash.UserWeek`](#dashuserweek), [`dash.UserPeriod`](#dashuserperiod), [`dash.AdoptionDay`](#dashadoptionday), [`dash.UserActivity`](#dashuseractivity), [`dash.UserItemDay`](#dashuseritemday), [`dash.UserItemWeek`](#dashuseritemweek), [`dash.UserItemPeriod`](#dashuseritemperiod), [`dash.SitePerson`](#dashsiteperson), [`dash.HeldDay`](#dashheldday), [`dash.CreditUseDay`](#dashcredituseday), [`dash.CreditUsePeriod`](#dashcredituseperiod), [`dash.ReadMix`](#dashreadmix), [`dash.ReadMixPeriod`](#dashreadmixperiod), [`dash.ResourceItem`](#dashresourceitem), [`dash.ResourcePeriod`](#dashresourceperiod), [`dash.SiteReader`](#dashsitereader), [`dash.SessionSpan`](#dashsessionspan), [`dash.SuccessStory`](#dashsuccessstory), [`dash.SuccessStorySend`](#dashsuccessstorysend), [`dash.ReportSubscription`](#dashreportsubscription), [`dash.ReportSubscriptionSend`](#dashreportsubscriptionsend), [`dash.RefreshRun`](#dashrefreshrun), [`dash.AgentInventory`](#dashagentinventory), [`dash.AgentSharingMonth`](#dashagentsharingmonth), [`dash.AgentChildLink`](#dashagentchildlink), [`dash.AgentInventoryRun`](#dashagentinventoryrun), [`dash.Agent`](#dashagent), [`dash.AgentTracker`](#dashagenttracker), [`dash.AgentTrackerAgent`](#dashagenttrackeragent), [`dash.AgentTrackerControl`](#dashagenttrackercontrol), [`dash.AgentReuseAsset`](#dashagentreuseasset), [`dash.AgentTrackerLoad`](#dashagenttrackerload), [`dash.AgentTrackerColumn`](#dashagenttrackercolumn), [`dash.AgentTrackerControlColumn`](#dashagenttrackercontrolcolumn), [`dash.OrgDelegation`](#dashorgdelegation)
 - [dash: operations (2.3.0)](#dash-operations-230): [`dash.Secret`](#dashsecret), [`dash.Subscription`](#dashsubscription), [`dash.NotificationLog`](#dashnotificationlog), [`dash.AlertState`](#dashalertstate), [`dash.Target`](#dashtarget), [`dash.TimeSaving`](#dashtimesaving), [`dash.TrainingAttendance`](#dashtrainingattendance), [`dash.ValueName`](#dashvaluename), [`dash.FlagCase`](#dashflagcase), [`dash.DigestPreference`](#dashdigestpreference), [`dash.DigestSend`](#dashdigestsend), [`dash.LicenseAction`](#dashlicenseaction), [`dash.LicenseContract`](#dashlicensecontract), [`dash.SavedView`](#dashsavedview), [`dash.NonHumanException`](#dashnonhumanexception), [`dash.Reservation`](#dashreservation), [`dash.ReservationRate`](#dashreservationrate), [`dash.TechnologyAllocation`](#dashtechnologyallocation), [`dash.ReservationSnapshot`](#dashreservationsnapshot), [`dash.CreditRoute`](#dashcreditroute), [`dash.CreditChargeSnapshot`](#dashcreditchargesnapshot), [`dash.CreditCommitment`](#dashcreditcommitment), [`dash.TokenRoute`](#dashtokenroute), [`dash.SpendLimit`](#dashspendlimit), [`dash.SpendLimitSnapshot`](#dashspendlimitsnapshot), [`dash.AgentPolicyRule`](#dashagentpolicyrule), [`dash.AgentAction`](#dashagentaction), [`dash.JobFamilyRule`](#dashjobfamilyrule), [`dash.UseCaseRule`](#dashusecaserule), [`dash.EventMarker`](#dasheventmarker), [`dash.Extract`](#dashextract), [`dash.SavingLedger`](#dashsavingledger), [`dash.GitHubIdentityMap`](#dashgithubidentitymap), [`dash.WebNode`](#dashwebnode)
 - [Left over from 1.x](#left-over-from-1x)
 
@@ -199,6 +199,7 @@ The Governance Workbench (3.0.0) keeps its data in a database of its own, `Copil
 | `aud` | The audit trail |
 | `rpt` | Reporting views; `rpt.vSeatReservationCurrent` gives today's Copilot seats by line of business (reserved, assigned, over, unused, the last certified chargeback) for Power BI and Grafana |
 
+- **Who held a seat, day by day** (3.9.19): `intg.SeatHolderSpan` keeps each span of days a person held a Copilot seat in a line of business (FundingOwnerId, MemberObjectId, FirstDay, LastDay, UserPrincipalName; key on the first three, an index by sign-in), and `intg.SeatHolderSpanDay` the days a seat read ran. Every seat read writes them (`070-seats.sql`); *Seat holder details* reads them to decide whom a line's seat admins may open.
 - **Its database roles:** `app_web` for the dashboard's account, `app_worker` for the worker's, `gov_reader` for reporting and audit export (read only). None is a database owner.
 
 **Roles for the Workbench in this database.** The role check on `dash.RoleGrant` and `dash.AccessProfileRole` (`sql/Create-CopilotDashboardSchema.sql`) takes three more roles from 3.0.0: `Governance`, `GovernanceOperator` and `GovernanceAuditor`, the Workbench's page roles. Run on an existing database, the script widens the check; nothing already granted changes.
@@ -2120,10 +2121,60 @@ What tools/Send-CopilotWeeklyReport.ps1 keeps. Its figures come from `bi.usp_Wee
 | 7 | `Recipients` | nvarchar(4000) | yes |  | To, Cc and Bcc, separated by semicolons |
 | 8 | `DataComplete` | bit | yes |  | the data reached the Monday after the week when it was sent |
 | 9 | `Detail` | nvarchar(4000) | yes |  | the mail server's error, or a note |
+| 10 | `GroupCount` | varchar(8) | yes |  | Enabled \| All: how the send counted the people rows (All with -IncludeDisabled); the dashboard works out a week with no copy the same way |
+| 11 | `Scheduled` | bit | yes |  | 1: the scheduled task's run (-Scheduled); 0: a run by hand; NULL: sent before 3.9.19 |
+| 12 | `ResentUtc` | datetime2(0) | yes |  | the last -Force resend; a resend never changes the other columns |
 
 Indexes and constraints:
 
 - `PK_WeeklyReportSend`: primary key, clustered (WeekEnding)
+
+### audit.WeeklyReportSnapshot
+
+*Table.* One row per week the weekly Copilot report was emailed: the figures and the email's words exactly as they were sent, so the dashboard's Weekly report shows a past week as it was emailed. Written right after the scheduled send (-Scheduled) is recorded as Sent, never over a row; never by -Preview, a send with -To, a -Force resend or another run by hand. A week emailed before 3.9.19 is taken from the workbook its send kept (Send-CopilotWeeklyReport.ps1 -ImportKept, Source Workbook), never over a row. A week without a row is worked out again from today's data, and the page says so.
+
+**Script** `Create-WeeklyReport.sql` · **In** Copilot database
+
+| # | Column | Type | Null | Default / key | Notes |
+|--:|---|---|---|---|---|
+| 1 | `WeekEnding` | date | **no** | **PK** | the Friday the week ends on |
+| 2 | `GroupCount` | varchar(8) | **no** |  | Enabled \| All: who the two people rows counted |
+| 3 | `Weeks` | int | **no** |  | the weeks in the charts, the reported week included |
+| 4 | `WeekJson` | nvarchar(max) | **no** |  | `bi.usp_WeeklyCopilotReport`'s first result set (the week), a JSON array of one object |
+| 5 | `TableJson` | nvarchar(max) | **no** |  | its second (the table), one object per row |
+| 6 | `WeeksJson` | nvarchar(max) | **no** |  | its third (the weeks), oldest first |
+| 7 | `StoredUtc` | datetime2(0) | **no** | `sysutcdatetime` | when the copy was stored |
+| 8 | `LineText` | nvarchar(1000) | yes |  | the line under the email's table, as sent |
+| 9 | `NotesJson` | nvarchar(max) | yes |  | the workbook's Notes rows, a JSON array of {Label, Text} |
+| 10 | `WarningsJson` | nvarchar(max) | yes |  | the notices above the table, a JSON array of text |
+| 11 | `StoriesJson` | nvarchar(max) | yes |  | the success stories quoted, a JSON array of {Quote, Who, Detail}; NULL: not known |
+| 12 | `Source` | varchar(16) | yes |  | Sent: kept by the send; Workbook: taken from its kept workbook (-ImportKept) |
+| 13 | `HasCharts` | bit | yes |  | whether the email carried its two charts; NULL: not known |
+| 14 | `HasWorkbook` | bit | yes |  | whether the email carried its workbook; NULL: not known |
+
+Indexes and constraints:
+
+- `PK_WeeklyReportSnapshot`: primary key, clustered (WeekEnding)
+- `CK_WeeklyReportSnapshot_WeekJson`, `CK_WeeklyReportSnapshot_TableJson`, `CK_WeeklyReportSnapshot_WeeksJson`: each holds valid JSON
+- `CK_WeeklyReportSnapshot_NotesJson`, `CK_WeeklyReportSnapshot_WarningsJson`, `CK_WeeklyReportSnapshot_StoriesJson`: each NULL or valid JSON
+
+### audit.WeeklyReportEmail
+
+*Table.* One row per week the weekly Copilot report was emailed: the email itself, its HTML as it went with its two charts in it as data: addresses, which the dashboard's Weekly report shows in a locked frame when the week's figures cannot be read back. Written by the scheduled send right after the snapshot, never over a row; for a week sent before 3.9.19, by -ImportKept from the scheduled send's files in `reports\<week>\` (Source Kept) or from the email saved from a mailbox (-Email, Source Mailbox).
+
+**Script** `Create-WeeklyReport.sql` · **In** Copilot database
+
+| # | Column | Type | Null | Default / key | Notes |
+|--:|---|---|---|---|---|
+| 1 | `WeekEnding` | date | **no** | **PK** | the Friday the week ends on |
+| 2 | `EmailHtml` | nvarchar(max) | **no** |  | the email's HTML, its images in it |
+| 3 | `Source` | varchar(16) | **no** |  | Sent \| Kept \| Mailbox |
+| 4 | `FileUtc` | datetime2(0) | yes |  | when the kept file was written (Kept) |
+| 5 | `StoredUtc` | datetime2(0) | **no** | `sysutcdatetime` | when the copy was stored |
+
+Indexes and constraints:
+
+- `PK_WeeklyReportEmail`: primary key, clustered (WeekEnding)
 
 ## License events (license-event database)
 
@@ -4567,6 +4618,39 @@ Indexes and constraints:
 Indexes and constraints:
 
 - `PK_DashAgentTrackerControlColumn`: primary key, clustered (ColumnName)
+
+### dash.OrgDelegation
+
+*Table.* A leader's organization shared with someone else (3.9.19): one row for each view given, by the leader to one of their own people or by an administrator to anyone. While a view is in force, its holder sees *My people's usage*, *My people's agents* and *Person details* for the leader's organization, and nothing else. Rows are never deleted: an ended view keeps its row as history.
+
+**Script** `Create-CopilotDashboardSchema.sql` · **In** Copilot database
+
+| # | Column | Type | Null | Default / key | Notes |
+|--:|---|---|---|---|---|
+| 1 | `DelegationId` | int | **no** | **PK** identity | the view's number, in the audit log |
+| 2 | `LeaderUpn` | nvarchar(256) | **no** |  | whose organization is shown |
+| 3 | `DelegateUpn` | nvarchar(256) | **no** |  | who may see it |
+| 4 | `GivenByUpn` | nvarchar(256) | **no** |  | who gave it: the leader, or the administrator |
+| 5 | `GivenAs` | varchar(10) | **no** |  | Leader \| Admin |
+| 6 | `LeaderSignIn` | nvarchar(256) | yes |  | the account the leader gave it from (null for an administrator's view) |
+| 7 | `Reason` | nvarchar(400) | yes |  | the administrator's reason, required for an administrator's view; the leader sees it |
+| 8 | `GivenUtc` | datetime2(0) | **no** | `sysutcdatetime` |  |
+| 9 | `EndsUtc` | datetime2(0) | **no** |  | at most 90 days after it was given or last renewed |
+| 10 | `RenewedUtc` | datetime2(0) | yes |  |  |
+| 11 | `RenewedByUpn` | nvarchar(256) | yes |  |  |
+| 12 | `EndedUtc` | datetime2(0) | yes |  | set when the leader or an administrator ends it |
+| 13 | `EndedByUpn` | nvarchar(256) | yes |  |  |
+
+Indexes and constraints:
+
+- `PK_DashOrgDelegation`: primary key, clustered (DelegationId)
+- `IX_DashOrgDelegation_Delegate`: nonclustered (DelegateUpn, LeaderUpn) INCLUDE (GivenAs, EndsUtc, EndedUtc)
+- `IX_DashOrgDelegation_Leader`: nonclustered (LeaderUpn) INCLUDE (DelegateUpn, GivenAs, EndsUtc, EndedUtc)
+- `CK_DashOrgDelegation_GivenAs`: Leader or Admin
+- `CK_DashOrgDelegation_Ends`: ends after it was given, and at most 90 days after it was given or renewed
+- `CK_DashOrgDelegation_Reason`: an administrator's view has a reason
+
+`CopilotInsightsApp` may insert and update here (no delete).
 
 ## dash: operations (2.3.0)
 

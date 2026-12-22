@@ -22,7 +22,7 @@ public sealed partial class ReservationHoldersModel(PageServices s, ReservationD
     static readonly Dictionary<string, string> Sorts = new()
     {
         ["name"] = "u.DisplayName, u.UserPrincipalName", ["upn"] = "u.UserPrincipalName", ["dept"] = "u.Department, u.DisplayName",
-        ["manager"] = "u.ManagerName, u.DisplayName", ["since"] = "u.LicensedSinceUtc, u.DisplayName", ["recent"] = "x.LastKey DESC, u.DisplayName",
+        ["manager"] = "u.ManagerName, u.DisplayName", ["since"] = SinceOrder("u.LicensedSinceUtc", "u.DisplayName"), ["recent"] = "x.LastKey DESC, u.DisplayName",
     };
     static readonly Dictionary<string, string> SortLabels = new() { ["name"] = "Name", ["dept"] = "Department", ["manager"] = "Manager", ["since"] = "Licensed longest" };
 
@@ -90,7 +90,7 @@ WHERE ld.DateKey = @k AND NOT EXISTS (SELECT 1 FROM dash.CopilotSuiteOnly AS so 
 
         var t = new Table
         {
-            Headers = ["Name", "Sign-in", "Department", "Manager", "Licensed since", "Last used", "Technology-funded"],
+            Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Manager", "Licensed since", "Last used", "Technology-funded"],
             EmptyText = "Nobody holds the add-on here today.",
             Server = new(pg, Request, ["name", "upn", "dept", "manager", "since", "recent", null]),
         };

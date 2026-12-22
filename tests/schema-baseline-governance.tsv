@@ -1,4 +1,4 @@
-# release 3.9.18
+# release 3.9.19
 # The shape of the Governance Workbench's database (its own, beside the Copilot one) as this release installs it.
 # The next release must stay compatible with it; tests/SchemaCompatibility.ps1 has the rules and the columns.
 # Written by tools/dev/schema/Update-SchemaBaseline.ps1. Do not edit it by hand.
@@ -797,6 +797,14 @@ C	governance	intg.SeatHolder	U	6	UsageLocation	varchar(10)	1
 C	governance	intg.SeatHolder	U	7	UserPrincipalName	nvarchar(256)	1	
 C	governance	intg.SeatHolder	U	8	StateUpdatedUtc	datetime2(7)	1	
 C	governance	intg.SeatHolder	U	9	LastSeenRunId	bigint	0	
+C	governance	intg.SeatHolderSpan	U	1	FundingOwnerId	int	0	
+C	governance	intg.SeatHolderSpan	U	2	MemberObjectId	uniqueidentifier	0	
+C	governance	intg.SeatHolderSpan	U	3	FirstDay	date	0	
+C	governance	intg.SeatHolderSpan	U	4	LastDay	date	0	
+C	governance	intg.SeatHolderSpan	U	5	UserPrincipalName	nvarchar(256)	1	
+C	governance	intg.SeatHolderSpanDay	U	1	Day	date	0	
+C	governance	intg.SeatHolderSpanDay	U	2	Reads	int	0	D
+C	governance	intg.SeatHolderSpanDay	U	3	UpdatedUtc	datetime2(7)	0	D
 C	governance	intg.SeatSkuReading	U	1	SeatSkuReadingId	bigint	0	I
 C	governance	intg.SeatSkuReading	U	2	SyncRunId	bigint	0	
 C	governance	intg.SeatSkuReading	U	3	SkuId	uniqueidentifier	0	
@@ -1525,6 +1533,8 @@ O	governance	intg.RegistryRow	U
 O	governance	intg.SeatDay	U
 O	governance	intg.SeatGroupReading	U
 O	governance	intg.SeatHolder	U
+O	governance	intg.SeatHolderSpan	U
+O	governance	intg.SeatHolderSpanDay	U
 O	governance	intg.SeatSkuReading	U
 O	governance	intg.SyncRun	U
 O	governance	ntf.Delivery	U

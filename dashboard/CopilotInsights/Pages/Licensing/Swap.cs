@@ -109,7 +109,7 @@ ORDER BY COALESCE(g.Unit, t.Unit), COALESCE(g.N, t.N);", Ctx.Args(new { k30 }), 
 
         var t = new Table
         {
-            Headers = [within switch { "division" => "Division", "any" => "Scope", _ => "Department" },
+            Tips = SinceTips, Headers = [within switch { "division" => "Division", "any" => "Scope", _ => "Department" },
                        "Take from", "Sign-in", "Licensed since", "Days used, last 30 days", "Last used",
                        "Give to", "Sign-in", "Manager", "Days on free Copilot Chat, last 30 days", "Interactions"],
             Numeric = new HashSet<int> { 4, 9, 10 },

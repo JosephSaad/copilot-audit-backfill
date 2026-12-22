@@ -93,6 +93,8 @@ it.
   person has held their seat: the earlier of the day the seat read first saw it and the date of its license state
   in Microsoft 365, the date the reclaim rule goes by. A seat held from before the Workbench's first seat read shows
   that read's day (or an earlier license state date), not the day it was first assigned. It sorts, and is in the CSV.
+  The Copilot Studio people lists, Duplicate review and the Detailed audit with its Exception and New hire reports
+  show the same column, with the same meaning, read for the people on the page shown.
 - **Your seat reports:** Exception report and Detailed audit list the people in your LOB's tracking group who
   should not be, and the people in another LOB's group who may belong in yours. New hire report lists your new
   hires and the new hires elsewhere who report up to your LOB's leader. Duplicate review lists the people in two or

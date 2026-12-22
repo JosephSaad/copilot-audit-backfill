@@ -352,6 +352,13 @@ BEGIN
     ALTER TABLE dash.RoleGrant ADD CONSTRAINT CK_DashRoleGrant_Role CHECK (Role IN
         ('Admin', 'Organization', 'Adoption', 'Licensing', 'Security', 'Compliance', 'Agents', 'Enablement', 'Governance', 'GovernanceOperator', 'GovernanceAuditor', 'Restricted', 'Sections', 'Preview', 'Stories', 'Platforms', 'AdhocReporting'));
 END;
+/* Then WeeklyReport, the Weekly report section: the weekly Copilot email's figures, company-wide, no names. Widened only. */
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_DashRoleGrant_Role' AND parent_object_id = OBJECT_ID(N'dash.RoleGrant') AND definition NOT LIKE N'%''WeeklyReport''%')
+BEGIN
+    ALTER TABLE dash.RoleGrant DROP CONSTRAINT CK_DashRoleGrant_Role;
+    ALTER TABLE dash.RoleGrant ADD CONSTRAINT CK_DashRoleGrant_Role CHECK (Role IN
+        ('Admin', 'Organization', 'Adoption', 'Licensing', 'Security', 'Compliance', 'Agents', 'Enablement', 'Governance', 'GovernanceOperator', 'GovernanceAuditor', 'Restricted', 'Sections', 'Preview', 'Stories', 'Platforms', 'AdhocReporting', 'WeeklyReport'));
+END;
 
 /* With sign-in through Entra ID, a grant to an Entra group names it as entra:<object ID>, with the ID kept in a column
    of its own and the group's name as it was when granted, for the lists. NULL on every grant to a UPN or to DOMAIN\name. */
@@ -421,6 +428,13 @@ BEGIN
     ALTER TABLE dash.AccessProfileRole DROP CONSTRAINT CK_DashAccessProfileRole_Role;
     ALTER TABLE dash.AccessProfileRole ADD CONSTRAINT CK_DashAccessProfileRole_Role CHECK (Role IN
         ('Admin', 'Organization', 'Adoption', 'Licensing', 'Security', 'Compliance', 'Agents', 'Enablement', 'Governance', 'GovernanceOperator', 'GovernanceAuditor', 'Restricted', 'Sections', 'Preview', 'Stories', 'Platforms', 'AdhocReporting'));
+END;
+/* And WeeklyReport. Widened only. */
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_DashAccessProfileRole_Role' AND parent_object_id = OBJECT_ID(N'dash.AccessProfileRole') AND definition NOT LIKE N'%''WeeklyReport''%')
+BEGIN
+    ALTER TABLE dash.AccessProfileRole DROP CONSTRAINT CK_DashAccessProfileRole_Role;
+    ALTER TABLE dash.AccessProfileRole ADD CONSTRAINT CK_DashAccessProfileRole_Role CHECK (Role IN
+        ('Admin', 'Organization', 'Adoption', 'Licensing', 'Security', 'Compliance', 'Agents', 'Enablement', 'Governance', 'GovernanceOperator', 'GovernanceAuditor', 'Restricted', 'Sections', 'Preview', 'Stories', 'Platforms', 'AdhocReporting', 'WeeklyReport'));
 END;
 /* A profile's Sections row names its sections and whether the named lists show, as a Sections grant does. */
 IF COL_LENGTH(N'dash.AccessProfileRole', N'Sections') IS NULL ALTER TABLE dash.AccessProfileRole ADD Sections NVARCHAR(1000) NULL;
@@ -1454,6 +1468,36 @@ IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'SubscriptionEarliest')
 IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'SubscriptionWaitUntil')
     INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
     VALUES (N'SubscriptionWaitUntil', N'12:00', N'When the night''s refresh has not ended by a subscription''s time, it waits for it until this time (HH:mm), then goes with a note giving the newest data''s date.', N'install');
+
+/* ---- Views of a leader's organization ---------------------------------------------------------------------------------
+   A leader lets one of their own people see their organization on Leadership's My people's usage, My people's agents and
+   Person details, as they see it there (GivenAs Leader); an administrator gives the same view of any leader's organization
+   to anyone, with a reason (GivenAs Admin). Pages only: never by email, never the leader's other sections, never passed on.
+   Every view ends at most 90 days after it is given or last renewed (EndsUtc); ending one early sets EndedUtc. Rows are
+   never deleted: the table is the history, and every grant, renewal, end and page viewed is in dash.AuditLog too.
+     LeaderSignIn  the account the leader gave it from, so a grant made to that account counts for the leader, as a
+                   report subscription keeps its SignInName (null for an administrator's view). */
+IF OBJECT_ID(N'dash.OrgDelegation', N'U') IS NULL
+    CREATE TABLE dash.OrgDelegation
+    (
+        DelegationId  INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_DashOrgDelegation PRIMARY KEY,
+        LeaderUpn     NVARCHAR(256)   NOT NULL,   -- whose organization is shown
+        DelegateUpn   NVARCHAR(256)   NOT NULL,   -- who may see it
+        GivenByUpn    NVARCHAR(256)   NOT NULL,   -- who gave it: the leader, or the administrator
+        GivenAs       VARCHAR(10)     NOT NULL CONSTRAINT CK_DashOrgDelegation_GivenAs CHECK (GivenAs IN ('Leader', 'Admin')),
+        LeaderSignIn  NVARCHAR(256)   NULL,
+        Reason        NVARCHAR(400)   NULL,       -- an administrator's reason (required for Admin)
+        GivenUtc      DATETIME2(0)    NOT NULL CONSTRAINT DF_DashOrgDelegation_Given DEFAULT (SYSUTCDATETIME()),
+        EndsUtc       DATETIME2(0)    NOT NULL,
+        RenewedUtc    DATETIME2(0)    NULL,
+        RenewedByUpn  NVARCHAR(256)   NULL,
+        EndedUtc      DATETIME2(0)    NULL,
+        EndedByUpn    NVARCHAR(256)   NULL,
+        CONSTRAINT CK_DashOrgDelegation_Ends CHECK (EndsUtc > GivenUtc AND EndsUtc <= DATEADD(DAY, 90, ISNULL(RenewedUtc, GivenUtc))),
+        CONSTRAINT CK_DashOrgDelegation_Reason CHECK (GivenAs <> 'Admin' OR (Reason IS NOT NULL AND LEN(Reason) > 0)),
+        INDEX IX_DashOrgDelegation_Delegate NONCLUSTERED (DelegateUpn, LeaderUpn) INCLUDE (GivenAs, EndsUtc, EndedUtc),
+        INDEX IX_DashOrgDelegation_Leader NONCLUSTERED (LeaderUpn) INCLUDE (DelegateUpn, GivenAs, EndsUtc, EndedUtc)
+    );
 
 /*
     Copilot Studio personal (developer) environments: who has one, from the list the platform team keeps (a SharePoint

@@ -27,7 +27,7 @@ An email every Tuesday morning with one table and two charts, and an Excel workb
 
 So actions taken can include use by people who are not in Active Users. Set to count everyone (below), the two people rows count them too, and the line under the table says so.
 
-**Counting everyone, disabled accounts included,** is one switch for both people rows: Admin › Alerts and digests › *Weekly Copilot report*, *Users Enabled and Active Users count*: *Accounts enabled today only* (the default) or *Everyone, disabled accounts and leavers included*. With everyone, Users Enabled counts every member of the groups and Active Users everyone who used Copilot in the week. The panel also shows each group's latest count: all members, enabled and disabled. The nightly load keeps both counts, so the setting changes every week of the next report, the trend's included. Actions taken and Security Alerts count every interaction either way. For one run only, `Send-CopilotWeeklyReport.ps1 -IncludeDisabled` counts everyone (with `-Preview` to look first), and `bi.usp_WeeklyCopilotReport @GroupCount = 'Enabled'` or `'All'` does the same in SQL; the setting is `WeeklyReportGroupCount` in `dash.Setting`.
+**Counting everyone, disabled accounts included,** is one switch for both people rows: Admin › Alerts and digests › *Weekly Copilot report*, *Users Enabled and Active Users count*: *Accounts enabled today only* (the default) or *Everyone, disabled accounts and leavers included*. With everyone, Users Enabled counts every member of the groups and Active Users everyone who used Copilot in the week. The panel also shows each group's latest count: all members, enabled and disabled. The nightly load keeps both counts, so the setting changes every week of the next report, the trend's included. Actions taken and Security Alerts count every interaction either way. For one run only, `Send-CopilotWeeklyReport.ps1 -IncludeDisabled` (or its other name, `-IncludeDisabledUsers`) counts everyone (with `-Preview` to look first), and `bi.usp_WeeklyCopilotReport @GroupCount = 'Enabled'` or `'All'` does the same in SQL; the setting is `WeeklyReportGroupCount` in `dash.Setting`.
 
 **Users Enabled comes from two AD groups**, named on the dashboard (Admin › Directory quality › *Where users and groups are read from*, with the users' AD domain), or in `copilot-audit.settings.psd1` (never in code); the dashboard's wins where both are set:
 
@@ -67,12 +67,14 @@ Each night the AD load (`tools\Export-UsersWithHierarchy-ToSql.ps1`) reads both 
 
 **The figures come from the Copilot database and AD**, not the Microsoft 365 admin center, so they differ from its reports, which count activity their own way.
 
+**The dashboard shows the same email** (3.9.19): its *Weekly report* section shows any week as this email shows it, with the same table, line, notice, charts, notes and workbook cells, from the copy each send keeps (below). A week emailed before 3.9.19 has no copy until it is taken from its kept workbook (*Upgrading to 3.9.19*); until then, and for a week never sent, the page works the week out from today's data and says it may differ from the email.
+
 ## When it sends
 
 The task runs every hour. Each run checks whether the last complete week is due: on or after Tuesday 08:00 in the reporting time zone (`SendDay`, `SendTime`) and not yet sent. When it is:
 
 1. **It waits for the data.** Purview can deliver a record hours after the event, and the nightly run reloads the last 48 hours. The week is taken as complete once the data reaches the Monday after it. Until then the run waits, for up to `MaxWaitHours` (24) after the send time; after that it sends, with one line at the top saying the last days may be low.
-2. **It sends once.** Each week sent is recorded in `audit.WeeklyReportSend`. A week already sent is not sent again.
+2. **It sends once.** Each week sent is recorded in `audit.WeeklyReportSend`. A week already sent is not sent again. Right after the send is recorded, the figures it was made from (the procedure's three result sets, the weeks in the charts and who the people rows counted) are kept in `audit.WeeklyReportSnapshot`, so the dashboard's **Weekly report** section shows that week as it was emailed (DASHBOARD.md). With them go the words the email said: the line under the table, the notice above it when the data was not complete, the workbook's *Notes* rows and the stories it quoted (from 3.9.19). A send by hand keeps them too, and `-Force` replaces them; a preview and a send with `-To` keep nothing. A copy that cannot be kept is a warning in the log, and the week stays sent.
 3. **It tries again on failure.** A send the relay refuses is recorded as *Failed* and tried on the next hourly run, up to `MaxAttempts` (8) times.
 4. **It catches up.** If the server was down on Tuesday, the first run after it comes back sends the week.
 5. **It reminded the curators** (3.1.6; not from 3.9.14, when success stories stopped being offered). The day before the send day, from the send time, one email a week goes to `StoriesReminderTo` (dashboard setting; empty: none) when success stories wait for review or none is ticked for the report.
@@ -83,7 +85,7 @@ The task runs every hour. Each run checks whether the last complete week is due:
 - **Windows PowerShell 5.1** (`powershell.exe`, part of Windows) with .NET Framework 4.x. The charts in the email are drawn with the .NET Framework's chart library, which PowerShell 7 does not have. The rest of the release keeps running in PowerShell 7.
 - **ImportExcel** in the release's `Modules` folder, as `tools\Save-CopilotAuditModules.ps1` puts it there (from 2.5.7). Without it the email goes without the workbook, and the log says so.
 - **Email set up in the dashboard** (Admin › Email, see DASHBOARD.md) and working: *Send a test* there succeeds. The job server must reach that server too (the web server sent the test). From 3.1.3 the report sends through that same server, with its port, security, user name and password, certificate check, From and Reply-To, read from the Copilot database (`dash.Setting`, and the password through `dash.usp_GetSecret`). Nothing about the mail server is in the report's settings or stored on the job server, and a change in Admin › Email applies to the next report. Two of the dashboard's choices cannot be used by the report, which says so: TLS from the first byte (*Implicit*, port 465), and Exchange Online with OAuth. Choose *StartTls* (port 587 or 25), or Exchange Online with a password. With *Auto* on another port, the report requires STARTTLS.
-- **The nightly task's account** (it already reads and writes the Copilot database). It needs, in the Copilot database, to execute `bi.usp_WeeklyCopilotReport` and to write `audit.WeeklyReportSend`; `db_owner`, which the installer gives it, covers both.
+- **The nightly task's account** (it already reads and writes the Copilot database). It needs, in the Copilot database, to execute `bi.usp_WeeklyCopilotReport` and to write `audit.WeeklyReportSend` and `audit.WeeklyReportSnapshot`; `db_owner`, which the installer gives it, covers them. The dashboard's account reads both tables and runs the procedure (`CopilotInsightsApp`, granted by `Install-CopilotAudit.ps1 -Dashboard`), for the Weekly report section.
 
 ## Installing it
 
@@ -146,6 +148,52 @@ FROM audit.WeeklyReportSend ORDER BY WeekEnding DESC;
 
 The log is `logs\weekly-report.log`; each sent week's email, charts and workbook are kept under `reports\<week ending>` (`KeepCopies`).
 
+## Upgrading to 3.9.19: the weeks already emailed
+
+Before 3.9.19 a send kept nothing for the dashboard, so the weeks already emailed have no copy, and the Weekly report would work them out from today's data. Each of those sends left its workbook under `reports\<week ending>\` on the job server (`KeepCopies`, on by default). Once, on the job server, after the release is installed and the new `Send-CopilotWeeklyReport.ps1` is in `tools\`, as the account that runs the task (or any account that may write the Copilot database):
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Send-CopilotWeeklyReport.ps1 -ImportKept
+```
+
+It sends nothing. Only the scheduled send's copy is the email of record: the Tuesday run of the task (`-Scheduled`), not a test with `-To`, a `-Force` resend or another run by hand that week, which before 3.9.19 wrote the same `reports\<week>\` folder again. For each week folder it finds the scheduled send in `logs\weekly-report.log` (the first `Week ending <week>: sent to <the recorded recipients>.` line, at or after the send time; without the log, the time `audit.WeeklyReportSend` recorded, for a week tried once), and takes the folder's files only when they were written in the 30 minutes before that send and not after. From those files it keeps the email itself (its `.html`, with the two chart images put in it) and, when the workbook is laid out as 3.9.15 and later write it, the figures and the words the page shows; a workbook from an earlier release keeps only the email, which the page shows as it went, in a frame. It reads how the week counted the people rows from their words, and records it. It never writes over a copy. It prints one line a week and a total, and writes them to `logs\weekly-report.log`.
+
+**Files intact** (no test or resend wrote the folder after the scheduled send):
+
+```
+2026-12-21 09:00:01 INFO  2026-12-04: kept as emailed, the figures and the email itself, from D:\CopilotAudit\reports\2026-12-04.
+2026-12-21 09:00:01 INFO  2026-12-11: kept as emailed, the figures and the email itself, from D:\CopilotAudit\reports\2026-12-11.
+2026-12-21 09:00:02 INFO  2026-12-18: kept as emailed, the figures and the email itself, from D:\CopilotAudit\reports\2026-12-18.
+2026-12-21 09:00:02 INFO  Kept 3 emailed weeks; 0 not.
+```
+
+A week sent by an earlier release reads `kept as emailed, the email itself (its workbook: its Summary sheet gives the week in an earlier layout, so its figures cannot be read back), from ...`.
+
+**Files written again by a test or a resend** that week:
+
+```
+2026-12-21 09:00:02 WARN  2026-12-18: not kept, its workbook was written at 2026-12-16 14:10:05 UTC, not by the scheduled send at 2026-12-15 14:07:31 UTC (from the log): a test with -To or a resend that week wrote it again; its email was written at ... The week stays worked out from today's data. To keep it, save the scheduled email from a mailbox that received it as an .eml file (the new Outlook and Outlook on the web save or download a message as .eml; the classic Outlook saves .msg, which is not read) and run -ImportKept -Email <file.eml>.
+```
+
+Then save that Tuesday email from a mailbox on its list as an `.eml` file, copy it to the job server, and:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Send-CopilotWeeklyReport.ps1 -ImportKept -Email 'C:\Temp\Copilot weekly report 2026-12-18.eml'
+```
+
+```
+2026-12-21 09:05:10 INFO  2026-12-18: kept as emailed, the email itself, from C:\Temp\Copilot weekly report 2026-12-18.eml.
+2026-12-21 09:05:10 INFO  Kept 1 emailed week; 0 not.
+```
+
+It reads the message with nothing but .NET (its HTML part, its charts by Content-ID put in it) and takes it only when its subject names the week, it is from the weekly report's sender (Admin › Email), it went to no one outside the recipients the scheduled send recorded, and its Date is the scheduled send's (from two minutes before its log line to that line). A test or a resend is refused: `Not kept from <file>: it went to <address>, whom the scheduled send did not address: a test.`, `... it says it was sent at <time>, not at the scheduled send at <time> (from the log): another send of that week.`, or, for a message from 3.9.19 on, `... it is a test send of that week (its X-Copilot-Weekly-Run header), not the scheduled one.` Anything else is refused too: `... its subject (<subject>) is not the weekly email's.`
+
+Other lines: `<week>: not kept, a copy of this week is already kept.` (run again: nothing changes); `<week>: not kept, no send of this week is recorded (<folder>).`; `<week>: not kept, its send was run by hand, not by the scheduled task (<folder>).`; `No copy of an emailed week in <folder>: nothing to keep.` (`KeepCopies` was off, or the folder is elsewhere). `-Workbook <file or folder>, ...` takes those instead of `reports\`. Then open a week on the dashboard: it says *As emailed on* its day and shows what was sent. A week with nothing kept stays worked out from today's data, and says it may differ from the email.
+
+The workbook holds the table, the line (Summary), every week of the charts (Weekly) and the notes (Notes), but not the email's charts, its notices or its look, so a week is kept with its email too, and a week whose workbook cannot be read back is kept as its email alone.
+
+**From 3.9.19 on**, only the scheduled send keeps the week's copy (its figures and the email itself) and writes `reports\<week>\`; it never writes over a copy. A test with `-To` writes `reports\<week>\test-<yyyyMMdd-HHmmss>\` and is not recorded; a `-Force` resend writes `reports\<week>\resend-<yyyyMMdd-HHmmss>\` and records only when it went again (`ResentUtc`), leaving the week's send, its recipients and its copy as they were; another run by hand writes `reports\<week>\manual-<yyyyMMdd-HHmmss>\` and is recorded as not the scheduled one; `-Preview` writes `reports\preview\`. Each send records how it counted the people rows (`GroupCount`: a send with `-IncludeDisabled` is `All`), and the dashboard works out a week with no copy the way the emails were last sent, whatever the setting says. Each email carries an `X-Copilot-Weekly-Run` header naming the run that sent it.
+
 ## Running it by hand
 
 | To | Run |
@@ -192,4 +240,5 @@ powershell.exe -NoProfile -File .\tools\Register-CopilotWeeklyReport.ps1 -Unregi
 ```sql
 DROP PROCEDURE IF EXISTS bi.usp_WeeklyCopilotReport;
 DROP TABLE IF EXISTS audit.WeeklyReportSend;
+DROP TABLE IF EXISTS audit.WeeklyReportSnapshot;
 ```

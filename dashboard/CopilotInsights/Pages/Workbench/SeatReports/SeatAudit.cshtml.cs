@@ -126,8 +126,11 @@ public class SeatAuditModel(SeatAudit audit, SeatQueries seats) : GovPage
 /// Detailed audit, Exception report (status=review) and New hire report (status=newhire): one row per seat holder and
 /// tracking group, 50 a page, searchable by name or sign-in, filtered by tracking group, with the whole list as CSV.
 /// </summary>
-public class SeatAuditDetailModel(SeatAudit audit) : GovPage
+public class SeatAuditDetailModel(SeatAudit audit, SeatQueries seats) : GovPage
 {
+    /// <summary>Since when each holder listed has held a Copilot seat (<see cref="SeatQueries.LicensedSinceAsync"/>), by member: the rows shown, or all of them when sorted by it.</summary>
+    public IReadOnlyDictionary<Guid, DateTime?> Since { get; private set; } = new Dictionary<Guid, DateTime?>();
+    public DateTime? SinceOf(SeatAuditRow r) => Since.GetValueOrDefault(r.MemberObjectId);
     public const int Size = 50;
     [BindProperty(SupportsGet = true, Name = "status")] public string? Status { get; set; }
     [BindProperty(SupportsGet = true, Name = "group")] public Guid? Group { get; set; }
@@ -201,6 +204,19 @@ public class SeatAuditDetailModel(SeatAudit audit) : GovPage
     /// <summary>Why a row is on a line of business's list (<see cref="SeatAuditAccess.Why"/>).</summary>
     public string? WhyHere(SeatAuditRow r) => SeatAuditAccess.Why(r, Lobs);
 
+    /// <summary>Where a name may lead: Person record where the viewer may open it, else Seat holder details where they manage the row's line.</summary>
+    public SeatPersonLinks.Choice Links { get; private set; } = SeatPersonLinks.Choice.None;
+
+    /// <summary>
+    /// The holder's Person record, else their Seat holder details where the viewer manages the line of the row's tracking
+    /// group, over the seat lists' usual weeks (the audit has none of its own); else null and the name stays text.
+    /// </summary>
+    public string? PersonHref(SeatAuditRow r)
+    {
+        var (from, to) = SeatUsage.Period(SeatStudio.Weeks(null), DateTime.UtcNow.Date);
+        return Links.Href(r.Upn, Links.Manages(r.FundingOwnerId), from, to);
+    }
+
     private async Task<List<SeatAuditRow>> LoadAsync()
     {
         StatusFromPath();
@@ -219,7 +235,9 @@ public class SeatAuditDetailModel(SeatAudit audit) : GovPage
                 .GroupBy(x => (Domain: x.AdDomain!, Type: x.AdEmployeeType ?? "(empty)"))
                 .Select(g => (g.Key.Domain, g.Key.Type, g.Count())).OrderByDescending(x => x.Item3).ToList();
         }
-        return ListSort.By(Filter(Outcome.Rows, Status, Group, Search, MissingView ? Why : null), Sort, Desc, Keys).ToList();
+        var kept = Filter(Outcome.Rows, Status, Group, Search, MissingView ? Why : null).ToList();
+        if (Sort == "since") Since = await seats.LicensedSinceAsync(kept.Select(r => r.MemberObjectId));
+        return ListSort.By(kept, Sort, Desc, new Dictionary<string, Func<SeatAuditRow, IComparable?>>(Keys) { ["since"] = r => SinceOf(r) }).ToList();
     }
 
     /// <summary>The headings the list sorts by (?sort=).</summary>
@@ -237,6 +255,8 @@ public class SeatAuditDetailModel(SeatAudit audit) : GovPage
         Total = all.Count;
         PageShown = Math.Clamp(PageNo, 1, Pages);
         Rows = all.Skip((PageShown - 1) * Size).Take(Size).ToList();
+        Links = await SeatPersonLinks.ForAsync(HttpContext, Principal, Log);
+        if (Sort != "since") Since = await seats.LicensedSinceAsync(Rows.Select(r => r.MemberObjectId));
         return Page();
     }
 
@@ -244,10 +264,11 @@ public class SeatAuditDetailModel(SeatAudit audit) : GovPage
     {
         if (!SeatAuditAccess.CanOpen(Principal)) return Forbid();
         var all = await LoadAsync();
+        if (Sort != "since") Since = await seats.LicensedSinceAsync(all.Select(r => r.MemberObjectId));
         var name = Status switch { "review" => "exception-report", "newhire" => "new-hire-report", _ => "detailed-audit" };
         return Csv(all.Select(r => new
         {
-            EmployeeName = r.Name, SignIn = r.Upn, CurrentTrackingGroup = r.GroupName, LineOfBusiness = r.LobName, ExpectedLeader = r.ExpectedLeaderName,
+            EmployeeName = r.Name, SignIn = r.Upn, LicensedSince = SinceOf(r)?.ToString("yyyy-MM-dd"), CurrentTrackingGroup = r.GroupName, LineOfBusiness = r.LobName, ExpectedLeader = r.ExpectedLeaderName,
             ExpectedLevel = r.ExpectedLevel is int l ? $"Level {l}" : null, ActualNameAtExpectedLevel = r.ActualAtLevelName, PrimaryAuditStatus = SeatAuditRules.Label(r.Status),
             PotentialCorrectTrackingGroup = r.PotentialGroup, PotentialCorrectLeader = r.PotentialLeaderName, HireDate = r.HireDate?.ToString("yyyy-MM-dd"), ManagerChain = r.Chain,
             WhyMissing = r.WhyKind is null ? null : SeatAuditWhy.Label(r.WhyKind), WhatAdSaid = r.AdKind is null ? null : SeatAuditWhy.Label(r.AdKind), WhatEntraIdSaid = r.EntraKind is null ? null : SeatAuditWhy.Label(r.EntraKind), AdDomain = r.AdDomain, AdEmployeeType = r.AdEmployeeType, AdSignIn = r.AdSignIn, Details = r.Why,
@@ -276,6 +297,9 @@ public class SeatMultipleGroupsModel(SeatQueries seats, CopilotInsights.Infrastr
     public int Pages => Math.Max(1, (Total + Size - 1) / Size);
     public int PageShown { get; private set; } = 1;
     public IReadOnlyDictionary<string, (string Name, string Upn)> Names { get; private set; } = new Dictionary<string, (string, string)>();
+    /// <summary>Since when each person listed has held a Copilot seat (<see cref="SeatQueries.LicensedSinceAsync"/>), by member: the rows shown, or all of them when sorted by it. Today's, on a certified month too.</summary>
+    public IReadOnlyDictionary<Guid, DateTime?> Since { get; private set; } = new Dictionary<Guid, DateTime?>();
+    public DateTime? SinceOf(SeatMultiGroupRow r) => Since.GetValueOrDefault(r.MemberObjectId);
 
     /// <summary>The headings the list sorts by (?sort=).</summary>
     public static readonly IReadOnlyDictionary<string, Func<SeatMultiGroupRow, IComparable?>> Keys = new Dictionary<string, Func<SeatMultiGroupRow, IComparable?>>
@@ -299,6 +323,19 @@ public class SeatMultipleGroupsModel(SeatQueries seats, CopilotInsights.Infrastr
     private SeatHolderRow AsHolder(SeatMultiGroupRow r) => new() { MemberObjectId = r.MemberObjectId, DisplayName = r.DisplayName, UserPrincipalName = r.UserPrincipalName };
     public string NameOf(SeatMultiGroupRow r) => Registry.SeatNames.NameOf(AsHolder(r), Names);
     public string UpnOf(SeatMultiGroupRow r) => Registry.SeatNames.UpnOf(AsHolder(r), Names);
+
+    /// <summary>Where a name may lead: Person record where the viewer may open it, else Seat holder details where they manage one of the person's lines.</summary>
+    public SeatPersonLinks.Choice Links { get; private set; } = SeatPersonLinks.Choice.None;
+
+    /// <summary>
+    /// The person's Person record, else their Seat holder details where they hold a seat and the viewer manages a line
+    /// of business whose tracking group lists them, over the seat lists' usual weeks; else null and the name stays text.
+    /// </summary>
+    public string? PersonHref(SeatMultiGroupRow r)
+    {
+        var (from, to) = SeatUsage.Period(SeatStudio.Weeks(null), DateTime.UtcNow.Date);
+        return Links.Href(UpnOf(r), r.HasSeat && (Links.Central || r.In(Links.Lines, [])), from, to);
+    }
 
     private async Task<List<SeatMultiGroupRow>> LoadAsync()
     {
@@ -336,7 +373,8 @@ public class SeatMultipleGroupsModel(SeatQueries seats, CopilotInsights.Infrastr
             "license" => all.Where(r => r.LicenseSourceCount > 1),
             _ => all,
         }).OrderBy(r => r.UserPrincipalName ?? "\uffff", StringComparer.OrdinalIgnoreCase);
-        var keys = new Dictionary<string, Func<SeatMultiGroupRow, IComparable?>>(Keys) { ["advice"] = r => AdviceOf(r)?.Text };
+        var keys = new Dictionary<string, Func<SeatMultiGroupRow, IComparable?>>(Keys) { ["advice"] = r => AdviceOf(r)?.Text, ["since"] = r => SinceOf(r) };
+        if (Sort == "since") Since = await seats.LicensedSinceAsync(all.Select(r => r.MemberObjectId));
         return ListSort.By(list, Sort, Desc, keys).ToList();
     }
 
@@ -348,6 +386,8 @@ public class SeatMultipleGroupsModel(SeatQueries seats, CopilotInsights.Infrastr
         PageShown = Math.Clamp(PageNo, 1, Pages);
         Rows = all.Skip((PageShown - 1) * Size).Take(Size).ToList();
         Names = await Registry.SeatNames.ForAsync(insights, Log, Rows.Select(AsHolder));
+        Links = await SeatPersonLinks.ForAsync(HttpContext, Principal, Log);
+        if (Sort != "since") Since = await seats.LicensedSinceAsync(Rows.Select(r => r.MemberObjectId));
         return Page();
     }
 
@@ -356,9 +396,10 @@ public class SeatMultipleGroupsModel(SeatQueries seats, CopilotInsights.Infrastr
         if (!SeatAuditAccess.CanOpen(Principal)) return Forbid();
         var all = await LoadAsync();
         Names = await Registry.SeatNames.ForAsync(insights, Log, all.Select(AsHolder));
+        if (Sort != "since") Since = await seats.LicensedSinceAsync(all.Select(r => r.MemberObjectId));
         return Csv(all.Select(r => new
         {
-            Name = NameOf(r), SignIn = UpnOf(r), HoldsSeat = r.HasSeat ? "yes" : "no", r.TrackingGroupCount, r.TrackingGroups, Recommendation = AdviceOf(r)?.Text, LicensedThrough = r.LicenseSourceCount, r.LicenseSources,
+            Name = NameOf(r), SignIn = UpnOf(r), HoldsSeat = r.HasSeat ? "yes" : "no", LicensedSince = SinceOf(r)?.ToString("yyyy-MM-dd"), r.TrackingGroupCount, r.TrackingGroups, Recommendation = AdviceOf(r)?.Text, LicensedThrough = r.LicenseSourceCount, r.LicenseSources,
         }), "multiple-groups");
     }
 }

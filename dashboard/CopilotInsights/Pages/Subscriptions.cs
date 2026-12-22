@@ -210,7 +210,10 @@ SELECT Status, COUNT(*) FROM dash.ReportSubscriptionSend WHERE ClaimedUtc >= DAT
         int? dow = frequency == Subscriptions.Weekly ? dayOfWeek : null;
         int? dom = frequency == Subscriptions.Monthly ? dayOfMonth : null;
         if (Subscriptions.Problem(days, frequency, dow, dom, at == TimeSpan.MinValue ? null : at, earliest) is { } problem) throw new ArgumentException(problem);
-        var asked = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(query ?? "").Select(kv => new KeyValuePair<string, string>(kv.Key, kv.Value.ToString()));
+        var asked = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(query ?? "").Select(kv => new KeyValuePair<string, string>(kv.Key, kv.Value.ToString())).ToList();
+        /* A view of someone else's organization shared with the person is for the pages only: never sent by email. */
+        if (asked.Any(kv => string.Equals(kv.Key, Delegation.Key, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(kv.Value) && !string.Equals(kv.Value.Trim(), me, StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException(Delegation.NotByEmailChange);
         string? kept;
         string reportPath, reportTitle;
         if (seat is not null)

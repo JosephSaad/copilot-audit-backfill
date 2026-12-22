@@ -16,6 +16,9 @@ public sealed partial class ReservationHoldersModel
     /// <summary>The seats no line of business's tracking group claims.</summary>
     public const string NoLob = "~nolob";
 
+    /// <summary>The Workbench's Licensed since, as its seat lists say it: the column's information icon here.</summary>
+    const string SeatSinceHelp = "Since when the person has held a Copilot seat: the earlier of the day the seat read first saw it and the date of the license state in Microsoft 365. Blank where the seat was read before the Workbench kept that day.";
+
     /// <summary>The most people drawn on the page; the export has them all.</summary>
     const int Shown = 1000;
 
@@ -70,11 +73,12 @@ public sealed partial class ReservationHoldersModel
         {
             var t = new Table
             {
-                Headers = ["Name", "Sign-in", "How assigned", "License state", "Last Copilot use", "Account"],
+                Tips = new Dictionary<string, string> { ["Licensed since"] = SeatSinceHelp },
+                Headers = ["Name", "Sign-in", "Licensed since", "How assigned", "License state", "Last Copilot use", "Account"],
                 EmptyText = "Nobody holds a Copilot seat here today.",
             };
             foreach (var p in rows)
-                t.Rows.Add([PersonCell(p.DisplayName ?? "(not in the Workbench's directory)", p.UserPrincipalName), p.UserPrincipalName, p.Direct ? "Directly" : "License group",
+                t.Rows.Add([PersonCell(p.DisplayName ?? "(not in the Workbench's directory)", p.UserPrincipalName), p.UserPrincipalName, p.LicensedSinceUtc?.Date, p.Direct ? "Directly" : "License group",
                     p.Error is null ? p.State : $"{p.State} ({p.Error})", p.LastActivityDate is { } a ? a.Date : "None reported", p.AccountEnabled ? "Enabled" : "Disabled"]);
             return t;
         }
@@ -85,9 +89,9 @@ public sealed partial class ReservationHoldersModel
         Panels.Add(new("People", new HtmlString(shown.Render().Value +
             (people.Count > Shown ? $"<p class=\"sub\">The first {Shown:#,0} of {people.Count:#,0} by name; the export has them all.</p>" : "") +
             (back is null ? "" : $"<p class=\"sub\">Every line of business's figures are on <a href=\"{E(back)}\">Leadership › Copilot reservations</a>.</p>")),
-            res == NoLob
+            (res == NoLob
                 ? "People holding the Copilot add-on who are in no line of business's tracking group: nobody is charged for them until they are."
-                : "The line of business's tracking group members who hold the Copilot add-on: the seats its assigned figure counts. Current operational state, not certified.",
+                : "The line of business's tracking group members who hold the Copilot add-on: the seats its assigned figure counts. Current operational state, not certified."),
             "full", CsvUrl()));
     }
 

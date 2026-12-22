@@ -380,7 +380,7 @@ public class Release390Tests
     public void What_a_Workbench_change_did_stays_in_view_where_the_page_was_left()
     {
         var css = Read("wwwroot", "workbench.css");
-        Assert.Matches(@"\.wb > \.alert-ok, \.wb > \.alert-bad \{ position: sticky; top: 8px;", css);
+        Assert.Matches(@"\.wb > \.alert-ok, \.wb > \.alert-bad \{ position: sticky; top: calc\(var\(--pin, 0px\) \+ 8px\);", css);
         /* A form or card with an id is a place the script keeps, as a panel is; and it opens under the message. */
         Assert.Contains("el.closest('section.panel[id], .wb form[id], .wb .card[id]')", Read("wwwroot", "site.js"));
         Assert.Contains(".wb form[id], .wb .card[id] { scroll-margin-top:", css);
@@ -427,7 +427,9 @@ public class Release390Tests
     {
         var none = CopilotInsights.Pages.Admin.SectionPicker.Boxes(new HashSet<string>());
         Assert.DoesNotContain("value=\"adhoc\"", none);
-        foreach (var s in Sections.All.Where(s => s.Key != Sections.Adhoc && !s.Workbench)) Assert.Contains($"value=\"{s.Key}\"", none);
+        /* Weekly report is given as its role too, the same way. */
+        Assert.DoesNotContain("value=\"weekly-report\"", none);
+        foreach (var s in Sections.All.Where(s => s.Key is not (Sections.Adhoc or Sections.WeeklyReport) && !s.Workbench)) Assert.Contains($"value=\"{s.Key}\"", none);
         var held = CopilotInsights.Pages.Admin.SectionPicker.Boxes(new HashSet<string> { Sections.Adhoc, Sections.People });
         Assert.Contains("value=\"adhoc\" checked", held);
         Assert.Contains("It is given as the role Ad hoc reporting, under Other roles", CopilotInsights.Pages.Admin.SectionPicker.Tip(Sections.Find(Sections.Adhoc)!));

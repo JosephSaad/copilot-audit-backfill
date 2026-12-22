@@ -135,6 +135,7 @@ public static class RelatedReports
         ["/leadership/person"] = ["/leadership/my-people", "/leadership/my-agents", "/leadership/usecases"],
         ["/adhoc/agent-usage"] = ["/adhoc/user-usage", "/agents/inventory", "/agents/sharing"],
         ["/adhoc/user-usage"] = ["/adhoc/agent-usage", "/leadership/compare", "/licensing/unused"],
+        [Nav.WeeklyReport] = ["/adoption", "/security", "/leadership"],
         ["/platforms/github/posture"] = ["/platforms/github", "/platforms/foundry/posture", "/platforms/github/seats"],
         ["/governance/ai-apps/resource"] = ["/governance/ai-apps", "/platforms/foundry/deployments", "/platforms/foundry/posture"],
         ["/governance/agent-policies"] = ["/agents/checks", "/agents/owners", "/security/agents"],

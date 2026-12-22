@@ -1334,7 +1334,7 @@ BEGIN
     INSERT INTO @sec VALUES (1, 'leadership', NULL), (2, 'adoption', 'Adoption'), (3, 'licensing', 'Licensing'), (4, 'security', 'Security'),
         (5, 'compliance', 'Compliance'), (6, 'agents', 'Agents'), (7, 'agent-onboarding', NULL), (8, 'enablement', 'Enablement'), (9, 'forecasting', 'Licensing'),
         (10, 'regions', NULL), (11, 'people', NULL), (12, 'app-owners', NULL), (13, 'governance', NULL), (14, 'platforms', 'Platforms'), (15, 'adhoc', 'AdhocReporting'),
-        (16, 'wb-ownership', NULL), (17, 'wb-registry', NULL);
+        (16, 'weekly-report', NULL), (17, 'wb-ownership', NULL), (18, 'wb-registry', NULL);
     DECLARE @old TABLE (Role VARCHAR(32) NOT NULL PRIMARY KEY);
     INSERT INTO @old VALUES ('Adoption'), ('Licensing'), ('Security'), ('Compliance'), ('Agents'), ('Enablement'), ('Platforms');
 

@@ -192,9 +192,10 @@ public class Release310Tests
         Assert.Contains("<h3>Sections they see</h3>", page);
         /* Every box carries its information icon, naming the reports behind it. */
         var boxes = SectionPicker.Boxes(new HashSet<string> { Sections.Leadership });
-        /* AI Insights' sections, all but the one given as its role, which has no box unless it is ticked already. The
-           Workbench's are in its own step. */
-        var insights = Sections.All.Count(s => !s.Workbench) - 1;
+        /* AI Insights' sections, all but the two given as their roles (Ad hoc reporting, Weekly report), which have no box
+           unless ticked already. The Workbench's are in its own step. */
+        var insights = Sections.All.Count(s => !s.Workbench) - 2;
+        Assert.Equal([Sections.Adhoc, Sections.WeeklyReport], Sections.Keys.Where(SectionPicker.GivenAsRole));
         Assert.Equal(insights, System.Text.RegularExpressions.Regex.Matches(boxes, "name=\"section\"").Count);
         Assert.Equal(insights, System.Text.RegularExpressions.Regex.Matches(boxes, "class=\"infob\"").Count);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(boxes, " checked"));

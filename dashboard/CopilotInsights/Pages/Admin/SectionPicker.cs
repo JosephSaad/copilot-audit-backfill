@@ -32,7 +32,7 @@ public static class SectionPicker
         return $"{s.Name} ({s.Who}): {string.Join(", ", Reports(s.Key))}." +
                (named.Count > 0 ? $" Lists that name people, shown with Named people ticked: {string.Join(", ", named)}." : " It has no list that names people.") +
                (Sections.BroughtBy(s.Key) is { Count: > 0 } brings ? $" Ticking it gives {Sections.Names(brings)} too, and saves both: its pages open the agents they list. {Sections.Names(brings)} alone does not open it." : "") +
-               (s.AlwaysWide ? $" {s.Name} always shows the whole company, whatever is chosen under it and whatever the person's level or team: every agent being onboarded. The choice applies to the other sections ticked." : "") +
+               (s.AlwaysWide ? $" {s.Name} always shows the whole company, whatever is chosen under it and whatever the person's level or team: {(s.Key == Sections.AgentOnboarding ? "every agent being onboarded" : "its figures are the whole company's")}. The choice applies to the other sections ticked." : "") +
                (GivenAsRole(s.Key) ? $" It is given as the role {s.Name}, under Other roles: this box is here only because it was ticked before." : "");
     }
 
@@ -54,7 +54,7 @@ public static class SectionPicker
     /// so the box alone would open a header with nothing under it, and the role is one tick that touches no other section.
     /// Its box is still shown where a grant or a profile already has it ticked, so a save keeps what is stored.
     /// </summary>
-    public static bool GivenAsRole(string key) => key == Sections.Adhoc;
+    public static bool GivenAsRole(string key) => key is Sections.Adhoc or Sections.WeeklyReport;
 
     static string Box(Sections.Section s, IReadOnlySet<string> ticked, bool seatsOnly)
     {
@@ -123,7 +123,7 @@ public static class SectionPicker
     /// <summary>The help under the steps: what ticking does, and what levels still decide.</summary>
     public const string Help =
         "Each section box is a header in the menu. Ticked, the header and its reports appear; not ticked, the header is gone and its reports are refused, whatever the person's level. " +
-        "Their own team is themselves and everyone under them in the directory; people at levels 1 and 2 always see the whole company in the sections they have. Whole company is for the sections ticked here: the roles Company-wide access and Ad hoc reporting widen every section the person has. " +
+        "Their own team is themselves and everyone under them in the directory; people at levels 1 and 2 always see the whole company in the sections they have. Whole company is for the sections ticked here: the roles Company-wide access and Ad hoc reporting widen every section the person has; the role Weekly report widens nothing. " +
         "Agent onboarding always shows the whole company, to everyone who has it: every agent being onboarded. " +
         "Named people adds the lists that name people (who has not started, unused licenses, flagged interactions, and in Leadership a manager's own people and their agents) in the ticked sections that have them; privacy mode and the minimum group size still apply.";
 }

@@ -446,8 +446,8 @@ public sealed partial class AccessModel(PageServices s) : AdminPage(s)
 
     public const string Address = "/admin/access", ProfilesAddress = "/admin/profiles";
 
-    /// <summary>The page's parts: who holds what, the profiles, the rules that apply to everyone, and one person's access worked out.</summary>
-    public static readonly IReadOnlyList<PageTab> Parts = [new("people", "People and groups"), new("profiles", "Profiles"), new("rules", "Rules"), new("check", "Check access")];
+    /// <summary>The page's parts: who holds what, the profiles, the rules that apply to everyone, one person's access worked out, and the views of leaders' organizations given to others.</summary>
+    public static readonly IReadOnlyList<PageTab> Parts = [new("people", "People and groups"), new("profiles", "Profiles"), new("rules", "Rules"), new("check", "Check access"), new("views", "Organization views")];
 
     /// <summary>The Admin page a part needs: Profiles its own, as when it was a page; the others Access.</summary>
     public static string RightOf(string tab) => tab == "profiles" ? ProfilesAddress : Address;
@@ -514,6 +514,7 @@ public sealed partial class AccessModel(PageServices s) : AdminPage(s)
         if (On("profiles")) await BuildProfilesAsync();
         if (On("rules")) await BuildRulesAsync();
         if (On("check")) await BuildCheckAsync();
+        if (On("views")) await BuildViewsAsync();
     }
 
     /* ---- Rules: what applies to everyone ---- */
@@ -838,6 +839,8 @@ ORDER BY c.Kind, c.Holder;", new { older = AccessRules.OlderRoles });
            granted. Admin is given, limited and removed by a full administrator only. */
         var offered = Roles.All.Where(r => r == Roles.Organization || r == Roles.AdhocReporting || r == Roles.Preview
             || (r == Roles.Stories && (SuccessStories.Offered || rows.Any(x => Is(x.Role, r))))).ToList();
+        /* Weekly report: a section given as its role, as Ad hoc reporting is, offered to everyone who grants roles. */
+        offered.Add(Roles.WeeklyReport);
         var other = "<fieldset class=\"roles\"><legend>Roles</legend>" + string.Concat(offered.Select(r => RoleBox(r, SectionPicker.WidensNote(r)))) + "</fieldset>";
         var previewRow = rows.FirstOrDefault(r => Is(r.Role, Roles.Preview));
         if (previewRow is not null && !string.IsNullOrEmpty(previewRow.Pages))
@@ -1305,6 +1308,7 @@ WHERE GrantId = @id;", new { sections, orgWide, named, why, by, id = before.Gran
         var editable = Roles.All.Where(r => r == Roles.Organization || r == Roles.AdhocReporting || r == Roles.Preview
             || (r == Roles.Stories && (SuccessStories.Offered || rows.Any(x => Is(x.Role, r)))) || (workbenchOn && Roles.IsWorkbench(r))
             || (AccessRules.IsOlder(r) && rows.Any(x => Is(x.Role, r))) || (r == Roles.Admin && Viewer.IsAdmin)).ToList();
+        editable.Add(Roles.WeeklyReport);
         /* Admin limited to the pages ticked; none, or all of them, is the whole role. */
         var pages = asked.Contains(Roles.Admin) ? AdminPages.Format(adminPage) : null;
         if (pages is not null && !_hasPages) throw new ArgumentException("limiting Admin to some pages needs the 2.6.4 schema: run Create-CopilotDashboardSchema.sql again.");

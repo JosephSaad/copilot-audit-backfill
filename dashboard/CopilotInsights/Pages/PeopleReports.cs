@@ -79,11 +79,12 @@ GROUP BY g.Domain;", Ctx.Args());
             {
                 ["most"] = "I DESC", ["name"] = "du.DisplayName", ["upn"] = "du.UserPrincipalName", ["org"] = Domain + ", du.DisplayName, du.UserPrincipalName",
                 ["signals"] = "a.F DESC, a.I DESC, du.UserPrincipalName", ["recent"] = "a.LastKey DESC, du.UserPrincipalName",
+                ["since"] = SinceOrder("du.LicensedSinceUtc", "du.DisplayName, du.UserPrincipalName"),
             }, "most");
-            var people = await Db.QueryAsync<(string Upn, string? Name, string Domain, long I, long F, DateTime? Last, int Total)>($@"
+            var people = await Db.QueryAsync<(string Upn, string? Name, string Domain, DateTime? Since, long I, long F, DateTime? Last, int Total)>($@"
 WITH a AS (SELECT pp.UserKey, CAST(pp.Interactions AS BIGINT) AS I, CAST(pp.Jailbreak AS BIGINT) + pp.PromptInjection + pp.BlockedResource AS F, pp.LastActiveKey AS LastKey
            FROM {Ctx.PerPerson()} AS pp)
-SELECT du.UserPrincipalName, du.DisplayName, {Domain}, a.I, a.F, dl.[Date], COUNT(*) OVER ()
+SELECT du.UserPrincipalName, du.DisplayName, {Domain}, du.LicensedSinceUtc, a.I, a.F, dl.[Date], COUNT(*) OVER ()
 FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")} JOIN a ON a.UserKey = du.UserKey AND a.I > 0
 LEFT JOIN bi.DimDate AS dl ON dl.DateKey = a.LastKey
 WHERE {guest} AND (@q IS NULL OR du.DisplayName LIKE @q OR du.UserPrincipalName LIKE @q)
@@ -91,10 +92,10 @@ WHERE {guest} AND (@q IS NULL OR du.DisplayName LIKE @q OR du.UserPrincipalName 
             pg.Total = people.FirstOrDefault().Total;
             var pt = new Table
             {
-                Headers = ["Name", "Sign-in", "Home organization", "Interactions", "Security signals", "Last used"], Numeric = new HashSet<int> { 3, 4 },
-                Server = new(pg, Request, ["name", "upn", "org", "most", "signals", "recent"], new HashSet<int> { 3, 4, 5 }),
+                Tips = SinceTips, Headers = ["Name", "Sign-in", "Home organization", "Licensed since", "Interactions", "Security signals", "Last used"], Numeric = new HashSet<int> { 4, 5 },
+                Server = new(pg, Request, ["name", "upn", "org", "since", "most", "signals", "recent"], new HashSet<int> { 4, 5, 6 }),
             };
-            foreach (var r in people) pt.Rows.Add([PersonCell(r.Name, r.Upn), r.Upn, r.Domain, r.I, r.F, r.Last]);
+            foreach (var r in people) pt.Rows.Add([PersonCell(r.Name, r.Upn), r.Upn, r.Domain, r.Since?.Date, r.I, r.F, r.Last]);
             CsvTable = pt;
             Panels.Add(new("Guests using Copilot", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["most"] = "Most use", ["name"] = "Name" }, Paging.PeopleHint).Value + pt.Render().Value),
                 "Every guest with an interaction in the period, accounts since disabled or removed included. Shown to the Security role only.", "full", CsvUrl()));
@@ -244,6 +245,17 @@ SELECT du.UserKey, du.UserPrincipalName, du.DisplayName, du.Department, du.JobTi
 {q.FromWhere};", Ctx.Args(q.Args))).FirstOrDefault();
             if (who is null) { Notice = await NotFoundAsync(upn); return; }
 
+            /* Who the person is, first: the record's few facts a reader looks for, then their use (the figures above, the
+               chart and the interactions), and the whole directory and license record folded at the foot. */
+            var lastUsed = (await Db.QueryAsync<DateTime?>(Ctx.Rollups
+                ? "SELECT dl.[Date] FROM dash.UserActivity AS ua JOIN bi.DimDate AS dl ON dl.DateKey = ua.LastActiveKey WHERE ua.UserKey = @key;"   // the last day of use, as the refresh keeps it
+                : "SELECT MAX(dl.[Date]) FROM dash.UserDay AS ud JOIN bi.DimDate AS dl ON dl.DateKey = ud.DateKey WHERE ud.UserKey = @key AND ud.Interactions > 0;",
+                new { key = who.UserKey })).FirstOrDefault();
+            Panels.Add(new("Summary", Summary(who, lastUsed),
+                "Who the person is, from the directory as the nightly load last read it, with their Copilot license and the last day they used Copilot. " +
+                "Every field the directory and the license tool hold of them, and the directory's history, are in Directory and license at the foot of the page.",
+                Panels.Count == 0 ? "full" : "half") { Id = "summary" });
+
             var d = new Table { Headers = ["Field", "Value"], Sortable = false };
             d.Rows.Add(["Name", who.DisplayName]); d.Rows.Add(["Sign-in", who.UserPrincipalName]); d.Rows.Add(["Department", who.Department]);
             d.Rows.Add(["Job title", who.JobTitle]); d.Rows.Add(["Manager", who.ManagerName is null ? null : PersonCell(who.ManagerName, who.ManagerUpn)]); d.Rows.Add(["Company", who.CompanyName]); d.Rows.Add(["Country", who.Country]);
@@ -252,8 +264,9 @@ SELECT du.UserKey, du.UserPrincipalName, du.DisplayName, du.Department, du.JobTi
             var lic = (await Db.QueryAsync<(string? Sku, string? Status, DateTime? Updated)>(
                 "SELECT SkuPartNumber, CapabilityStatus, UpdatedUtc FROM audit.CopilotLicense WHERE UserPrincipalName = @upn;", new { upn })).FirstOrDefault();
             if (lic.Updated is not null) { d.Rows.Add(["License (license tool)", $"{lic.Sku} {lic.Status}".Trim()]); d.Rows.Add(["License read", lic.Updated]); }
-            Panels.Add(new("Directory and license", d.Render(), null, "half"));
-            if (await DirectoryHistoryAsync(who.UserPrincipalName) is { } history) Panels.Add(history);
+            /* Drawn last, folded: a reader came for the person's use, and the record is there for whoever needs it. */
+            var record = d.Render();
+            var history = await DirectoryHistoryAsync(who.UserPrincipalName);
 
             /* The days covered: the period, or dates of the viewer's own where the page takes them, read as the list
                that gave them reads them: a blank date is open and a To before the From is the From, so every record
@@ -307,7 +320,7 @@ GROUP BY {bucketSql};", Keys());
             }
             long At(DateTime b, Func<(DateTime Bucket, long Interactions, long Sessions, int Days), long> f) => trend.Where(x => x.Bucket == b).Sum(f);
             var windows = string.Join(" · ", ReportContext.DayChoices.Select(n =>
-                $"<a href=\"{E(Ctx.Url(Request.Path, days: n, extra: "upn=" + Uri.EscapeDataString(who.UserPrincipalName)))}\"{(n == Ctx.Choice && own is null ? " class=\"on\"" : "")}>{E(ReportContext.ChoiceLabel(n))}</a>"));
+                $"<a href=\"{E(Ctx.Url(Request.Path, days: n, extra: "upn=" + Uri.EscapeDataString(who.UserPrincipalName) + ForQuery))}\"{(n == Ctx.Choice && own is null ? " class=\"on\"" : "")}>{E(ReportContext.ChoiceLabel(n))}</a>"));
             var ownNote = covered is null ? "" : OwnDates is (null, null)
                 ? "<p class=\"sub\">Showing all the data, every record to the latest loaded, as the list you came from did. Choose a period to leave it.</p>"
                 : $"<p class=\"sub\">Showing your own dates, {E(covered)}, in place of the period, as the list you came from did. Choose a period to leave them.</p>";
@@ -337,7 +350,7 @@ GROUP BY {bucketSql};", Keys());
                 sorts["record"] = "f.RecordId";
             }
             var pg = new Paging(Request, sorts, "new");
-            var recs = await Db.QueryAsync<Rec>($@"
+            const string RecFrom = @"
 SELECT f.CreatedUtc, COALESCE(vn.Name, a.App) AS App, CASE WHEN ag.AgentSource = N'(no agent)' THEN NULL ELSE ag.AgentName END AS Agent,
        f.AppKey, CASE WHEN ag.AgentSource = N'(no agent)' THEN NULL ELSE f.AgentKey END AS AgentKey, f.UsedWebSearch, f.JailbreakDetected, f.PromptInjectionDetected,
        f.HasBlockedResource, f.HasSensitivityLabel, f.AccessedResourceCount, f.RecordId, COUNT(*) OVER () AS TotalRows
@@ -345,9 +358,13 @@ FROM bi.FactInteraction AS f
 JOIN bi.DimApp AS a ON a.AppKey = f.AppKey
 LEFT JOIN dash.ValueName AS vn ON vn.ColumnId = 2 AND vn.Value = a.App   -- 2.7.1: the app's name
 JOIN dash.Agent AS ag ON ag.AgentKey = f.AgentKey
-WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1
-{pg.OrderAndPage()};", Keys(), timeout: 300);
-            pg.Total = recs.FirstOrDefault()?.TotalRows ?? 0;
+WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1";
+            var recs = await PageInTimeOrderAsync(RecFrom, pg, Keys);
+            if (recs is null)
+            {
+                recs = await Db.QueryAsync<Rec>($"{RecFrom}\n{pg.OrderAndPage()};", Keys(), timeout: 300);
+                pg.Total = recs.FirstOrDefault()?.TotalRows ?? 0;
+            }
             Kpis.Add(new(covered is null ? "Interactions in the period" : "Interactions in your dates", Num(pg.Total), "each one a prompt from this person and Copilot's answer"));
             if (ComplianceItems)
                 Kpis.Add(new("With a security signal", Num(recs.Count(r => r.JailbreakDetected || r.PromptInjectionDetected || r.HasBlockedResource)), pg.ForExport || pg.Total <= Paging.PageSize ? null : "on this page"));
@@ -373,6 +390,128 @@ WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1
             CsvTable = t;
             Panels.Add(new("Interactions", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["new"] = "Newest", ["old"] = "Oldest" }).Value + t.Render().Value),
                 "The download holds every interaction in the period, not only this page." + (ComplianceItems ? " Record ids find each one in Purview Audit and eDiscovery." : ""), "full", CsvUrl()));
+
+            Panels.Add(new("Directory and license", Folded(record, history),
+                "Every field the directory and the license tool hold of this person, as the nightly load last read them, and the directory's history of them where it is kept. Folded: select the line to open it.", "full"));
+        }
+
+        /// <summary>
+        /// A page of the person's interactions newest or oldest first (the default order, and its reverse), read without
+        /// the whole period's wide columns: the interactions table is a column store, so finding one person reads every
+        /// row group of the period, and the record id (its largest column by far) with the time is most of what is read.
+        /// So the person's count by day is read first, from the two narrowest columns; the page's days give a span of
+        /// time a day wider on each side than any time zone (a day's key is its local date); and only that span is read
+        /// whole, with what is newer (or older) than it counted from the time alone. The same rows, in the same order, as
+        /// the one query over the period. Null where it does not apply (another order, a download, past the last page) or
+        /// where the counts disagree, for the one query to answer.
+        /// </summary>
+        /// <summary>
+        /// The span of time (UTC) that holds a page of a person's interactions in time order, from their count by day
+        /// (day keys are local dates): from the start of the page's oldest day less a day, to the start of the day after
+        /// its newest day plus a day, wide enough for any time zone. Null where the days do not hold the page. Pure, for
+        /// the tests.
+        /// </summary>
+        public static (DateTime FromUtc, DateTime UntilUtc)? PageSpan(IEnumerable<(int DateKey, int N)> byDay, int skip, int want, bool newestFirst)
+        {
+            if (skip < 0 || want <= 0) return null;
+            int? first = null, last = null;
+            var seen = 0;
+            foreach (var d in newestFirst ? byDay.OrderByDescending(x => x.DateKey) : byDay.OrderBy(x => x.DateKey))
+            {
+                if (d.N <= 0) continue;
+                if (first is null && seen + d.N > skip) first = d.DateKey;
+                seen += d.N;
+                if (first is not null && seen >= skip + want) { last = d.DateKey; break; }
+            }
+            if (first is not { } f0 || last is not { } f1) return null;
+            static DateTime Day(int key) => new(key / 10000, key / 100 % 100, key % 100, 0, 0, 0, DateTimeKind.Unspecified);
+            return (Day(Math.Min(f0, f1)).AddDays(-1), Day(Math.Max(f0, f1)).AddDays(2));
+        }
+
+        async Task<List<Rec>?> PageInTimeOrderAsync(string recFrom, Paging pg, Func<Dapper.DynamicParameters> keys)
+        {
+            bool? newest = (pg.SortKey, pg.Reversed) switch { ("new", false) or ("old", true) => true, ("old", false) or ("new", true) => false, _ => null };
+            if (pg.ForExport || newest is not { } nf) return null;
+            var byDay = await Db.QueryAsync<(int DateKey, int N)>(@"
+SELECT f.DateKey, COUNT(*) FROM bi.FactInteraction AS f WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1 GROUP BY f.DateKey;", keys(), timeout: 300);
+            var total = byDay.Sum(d => d.N);
+            var off = (pg.Page - 1) * Paging.PageSize;
+            if (total == 0 || off >= total) return null;
+            var want = Math.Min(Paging.PageSize, total - off);
+            if (PageSpan(byDay, off, want, nf) is not { } span) return null;
+            var (from, until) = span;
+            var p = keys();
+            p.Add("fromUtc", from); p.Add("untilUtc", until);
+            var skip = (await Db.QueryAsync<int>($@"
+SELECT COUNT(*) FROM bi.FactInteraction AS f WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1 AND {(nf ? "f.CreatedUtc >= @untilUtc" : "f.CreatedUtc < @fromUtc")};", p, timeout: 300)).FirstOrDefault();
+            if (skip > off) return null;
+            p.Add("skip", off - skip);
+            var rows = await Db.QueryAsync<Rec>($@"{recFrom} AND f.CreatedUtc >= @fromUtc AND f.CreatedUtc < @untilUtc
+ORDER BY {pg.OrderBy} OFFSET @skip ROWS FETCH NEXT {Paging.PageSize} ROWS ONLY;", p, timeout: 300);
+            if (rows.Count != want) return null;
+            pg.Total = total;
+            return rows;
+        }
+
+        /// <summary>The help for each of the summary's fields, by its label.</summary>
+        static readonly (string Label, string Help)[] SummaryFields =
+        [
+            ("Name", "The person's name in the directory, with their sign-in under it."),
+            ("Department", "Their department in the directory, as the nightly load last read it."),
+            ("Manager", "Who they report to in the directory. Their name opens their own record, where you may open it."),
+            ("Job title", "Their job title in the directory."),
+            ("Licensed since", "Since when the person has held the Microsoft 365 Copilot license they hold today, from the license tool. Blank for someone with no Copilot license."),
+            ("Last used", "The last day they used Copilot, in every record the dashboard holds, whatever the period. Never: no Copilot use on record."),
+        ];
+
+        /// <summary>
+        /// Who the person is, at the top of their record: name and sign-in, department, manager, job title, licensed
+        /// since and last used, each with its help. The counts are the headline figures above it.
+        /// </summary>
+        HtmlString Summary(Who who, DateTime? lastUsed)
+        {
+            string Value(object? v) => v switch
+            {
+                null => "<span class=\"muted\">—</span>",
+                Link l => $"<a href=\"{E(l.Href)}\">{E(l.Text)}</a>",
+                DateTime t => E(t.ToString("yyyy-MM-dd")),
+                _ => E(v.ToString()),
+            };
+            var values = new object?[]
+            {
+                who.DisplayName ?? who.UserPrincipalName, who.Department,
+                who.ManagerName is null ? null : PersonCell(who.ManagerName, who.ManagerUpn), who.JobTitle,
+                who.LicensedSinceUtc?.Date, lastUsed?.Date is { } last ? last : "Never",
+            };
+            var sb = new System.Text.StringBuilder("<dl class=\"psum\">");
+            for (var i = 0; i < SummaryFields.Length; i++)
+            {
+                var (label, help) = SummaryFields[i];
+                sb.Append($"<div><dt>{InfoTip.After(label, help)}</dt><dd>{Value(values[i])}");
+                if (i == 0 && who.DisplayName is not null) sb.Append($"<span class=\"psub\">{E(who.UserPrincipalName)}</span>");
+                sb.Append("</dd></div>");
+            }
+            return new(sb.Append("</dl>").ToString());
+        }
+
+        /// <summary>
+        /// The directory and license record, and the directory's history under it with its own help, in one fold closed
+        /// to begin with, its line saying what is inside.
+        /// </summary>
+        static HtmlString Folded(IHtmlContent record, Panel? history)
+        {
+            static string Html(IHtmlContent h)
+            {
+                using var w = new StringWriter();
+                h.WriteTo(w, System.Text.Encodings.Web.HtmlEncoder.Default);
+                return w.ToString();
+            }
+            var inside = "Show every field held of them: name, sign-in, department, job title, manager, company, country, account, license" +
+                         (history is null ? "" : ", and the directory's history");
+            var sb = new System.Text.StringBuilder($"<details class=\"fold\"><summary>{E(inside)}</summary>{Html(record)}");
+            if (history is not null)
+                sb.Append($"<h3 class=\"fold-h\">{InfoTip.After(history.Title, history.Sub)}</h3>{Html(history.Body)}");
+            return new(sb.Append("</details>").ToString());
         }
     }
 }

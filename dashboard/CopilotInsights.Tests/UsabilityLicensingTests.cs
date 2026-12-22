@@ -38,12 +38,12 @@ public class UsabilityLicensingTests
     [InlineData("CreditUse.cs", "t.Rows.Add([PersonCell(p.Name, p.Upn), p.Upn, p.Department,")]
     [InlineData("Departures.cs", "t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), r.LeaveUtc.Date,")]
     [InlineData("DirectoryChanges.cs", "t.Rows.Add([r.Day, PersonCell(r.DisplayName, r.Upn), r.Upn, r.Department, KindLabel(r.Kind),")]
-    [InlineData("Overlap.cs", "t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, names.Name(r.CopilotSkus),")]
-    [InlineData("Suites.cs", "t.Rows.Add([PersonCell(r.Name, r.Upn), r.Upn, r.Department, r.Holder.Suite.Name,")]
+    [InlineData("Overlap.cs", "t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.LicensedSinceUtc?.Date, names.Name(r.CopilotSkus),")]
+    [InlineData("Suites.cs", "t.Rows.Add([PersonCell(r.Name, r.Upn), r.Upn, r.Department, r.Holder.CopilotSince?.Date, r.Holder.Suite.Name,")]
     [InlineData("ReservationHolders.cs", "t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn),")]
     [InlineData("ReservationHolders.Workbench.cs", "t.Rows.Add([PersonCell(p.DisplayName ?? \"(not in the Workbench's directory)\", p.UserPrincipalName), p.UserPrincipalName,")]
     [InlineData("NonPerson.cs", "object?[] cells = [PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.EmployeeType,")]
-    [InlineData("NonPerson.cs", "object?[] cells = [PersonCell(x.DisplayName, x.UserPrincipalName), x.UserPrincipalName, x.Reason, by, x.ConfirmedUtc];")]
+    [InlineData("NonPerson.cs", "object?[] cells = [PersonCell(x.DisplayName, x.UserPrincipalName), x.UserPrincipalName, x.LicensedSinceUtc?.Date, x.Reason, by, x.ConfirmedUtc];")]
     public void A_list_of_people_links_each_name_and_keeps_the_sign_in_as_text(string file, string row) =>
         Assert.Contains(row, Source(file));
 
@@ -53,7 +53,7 @@ public class UsabilityLicensingTests
     [InlineData("Licensing.cs", "du.ManagerName, du.ManagerUpn, du.CopilotSku", "[\"manager\"] = \"du.ManagerName, du.DisplayName\"")]
     [InlineData("Licensing.cs", "du.ManagerName, du.ManagerUpn, a.D AS ActiveDays", "[\"manager\"] = \"du.ManagerName, du.DisplayName\"")]
     [InlineData("PayAsYouGo.cs", "du.ManagerName, du.ManagerUpn, du.CopilotSku", "[\"manager\"] = \"x.ManagerName, x.DisplayName\"")]
-    [InlineData("Fading.cs", "du.ManagerName, du.ManagerUpn, a.PD", "[\"manager\"] = \"x.ManagerName, x.DisplayName\"")]
+    [InlineData("Fading.cs", "du.ManagerName, du.ManagerUpn, du.LicensedSinceUtc, a.PD", "[\"manager\"] = \"x.ManagerName, x.DisplayName\"")]
     [InlineData("Departures.cs", "du.ManagerName, du.ManagerUpn, du.LicensedSinceUtc", "[\"manager\"] = \"x.ManagerName, x.DisplayName\"")]
     [InlineData("Departures.cs", "x.ManagerName, x.ManagerUpn, x.LeaveUtc", "[\"manager\"] = \"x.ManagerName, x.DisplayName\"")]
     [InlineData("ReservationHolders.cs", "u.ManagerName, u.ManagerUpn, u.LicensedSinceUtc", "[\"manager\"] = \"u.ManagerName, u.DisplayName\"")]
@@ -88,7 +88,7 @@ public class UsabilityLicensingTests
         Assert.Contains("at.Rows.Add([AgentCell(a.Name, a.AgentKey), a.Source,", credit);
         Assert.DoesNotContain("Ctx.Url(\"/agents/detail\"", credit);   // the address is the helper's, with its access test
         var sizing = Source("Agent365.cs");
-        Assert.Contains("lt.Rows.Add([OwnerCell(o.Name, o.Upn), o.Upn, o.Department, o.Agents,", sizing);
+        Assert.Contains("lt.Rows.Add([OwnerCell(o.Name, o.Upn), o.Upn, o.Department, o.Since?.Date, o.Agents,", sizing);
         /* Named owners stay for the Licensing role, and never in privacy mode. */
         Assert.Contains("if (Viewer.Has(Roles.Licensing) && !PrivacyMode)", sizing);
     }

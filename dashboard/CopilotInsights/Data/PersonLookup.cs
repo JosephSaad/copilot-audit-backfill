@@ -18,6 +18,11 @@ public enum LookupKind
     /// whose role opens any manager's organization, so the box offers whom the page takes when typed in full.
     /// </summary>
     AnyManager,
+    /// <summary>
+    /// The people who report to the viewer, at any depth, in the directory as it stands today: for a leader choosing whom
+    /// to share their organization with, who can be only one of their own people. Never through a view shared with them.
+    /// </summary>
+    OwnPeople,
 }
 
 public sealed record PersonMatch(string Upn, string? Name, string? Department, int PeopleBelow);
@@ -83,6 +88,15 @@ SELECT TOP ({Most}) p.Upn, p.DisplayName AS Name, p.Department, p.PeopleBelow
 FROM dash.Person AS p {c.PersonScope("p.Upn")}
 WHERE p.PeopleBelow > 0 AND p.PeopleBelow + 1 >= @minGroup AND {string.Format(Named, "p.DisplayName", "p.Upn")}
 ORDER BY p.DisplayName, p.Upn;", args),
+            LookupKind.OwnPeople when c.Viewer.Upn is null => [],
+            /* The closure's key alone (the viewer, then each person under them; the viewer's own row is the one whose
+               person is the viewer), so a leader of the whole company is read in one range of the key with no lookups. */
+            LookupKind.OwnPeople => await db.QueryAsync<PersonMatch>($@"
+SELECT TOP ({Most}) p.Upn, p.DisplayName AS Name, p.Department, p.PeopleBelow
+FROM dash.OrgClosure AS oc
+JOIN dash.Person AS p ON p.Upn = oc.DescendantUpn
+WHERE oc.AncestorUpn = @me AND oc.DescendantUpn <> @me AND {string.Format(Named, "p.DisplayName", "p.Upn")}
+ORDER BY p.DisplayName, p.Upn;", c.Args(new { starts = e + "%", word = "% " + e + "%", me = c.Viewer.Upn })),
             LookupKind.AnyManager => await db.QueryAsync<PersonMatch>($@"
 SELECT TOP ({Most}) p.Upn, p.DisplayName AS Name, p.Department, p.PeopleBelow
 FROM dash.Person AS p

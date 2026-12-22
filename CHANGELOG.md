@@ -4,6 +4,140 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.19] - 2026-12-21
+
+A release for leaders and the people who help them: *My people's usage* says how each person uses Copilot, not just how
+much; a leader can let one of their people see their organization, and an administrator can let anyone; the weekly
+email is on a page of its own, with every week before it as it was emailed; a line of business's seat admins can open
+the people who hold its seats; and every list of people says since when each person has been licensed.
+
+**Install over 3.9.18.** Two database steps, both additive. On the job server, with the nightly task disabled, run
+`Install-CopilotAudit.ps1 -Dashboard` (the Copilot database: `dash.OrgDelegation`, `audit.WeeklyReportSnapshot`, the
+*Weekly report* role, the grants). Then run `070-seats.sql` on the Workbench database in SSMS, or
+`Deploy-Database.ps1` again (the seat spans). Copy `tools\Send-CopilotWeeklyReport.ps1` to the job server, so the
+weekly email keeps what it sends, and run it there once with `-ImportKept`
+(`powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Send-CopilotWeeklyReport.ps1 -ImportKept`): it sends
+nothing, and keeps each week already emailed from what its scheduled send left in `reports\<week>\` (the email itself,
+and the figures from a workbook laid out as 3.9.15 and later write it), so the Weekly report shows those weeks as they
+were emailed. Files a test or a resend wrote again that week are refused: save that week's scheduled email from a
+mailbox as .eml and run `-ImportKept -Email <file.eml>` (docs\WEEKLY-REPORT.md). It prints one line a week
+(`2026-12-04: kept as emailed, the figures and the email itself, from ...`) and a total (`Kept 3 emailed weeks; 0
+not.`); run again, it keeps nothing twice. Build and deploy the dashboard to every web server (docs\BUILD-FROM-SOURCE.md), or
+apply the change bundle with Split-ChangeBundle.ps1 and build; the Governance worker takes the seat spans from its
+next build. Then run `tools\Test-CopilotUpgrade.ps1`, and open Admin > Health > Web servers to see every web server on
+3.9.19. The site's start-up file and its project file are not in this release.
+
+### Added
+
+- **My people's usage says how each person uses Copilot.** New columns, each with an information icon that says what
+  it counts: *Licensed since*; *Weeks active* ("n of N" whole Saturday-to-Friday weeks with a day of use); *Active
+  days per week*, *Interactions per active day* and *Interactions per week*; interactions in *Outlook*, *Teams*,
+  *Word*, *Excel* and *PowerPoint*, grouped as the apps pages group them; *Agent interactions*, as the agents pages
+  count them; and *Heavy user* (the heavy-user rule on the last 30 days loaded). Ad hoc reporting's *User usage* has
+  the same columns, as it runs the same list.
+- **Trend: who is picking it up and who is dropping off.** Active days in the second half of the dates against the
+  first: *New* (none, then some), *Stopped* (some, then none), *Rising* (up 25% or more), *Falling* (down 25% or
+  more), *Steady* between. A filter shows one trend, *New or rising*, or *Falling or stopped*, and a sort puts new and
+  rising first.
+- **A week at a time in the download.** The CSV of My people's usage has a column for each whole week, the last 26 at
+  most, with the person's active days that week.
+- **My people's agents lists the agents your people use, not only those they made.** It has Ad hoc reporting's
+  *Agents* choice, with *Created, owned or used* as its default, so an agent built elsewhere that your people used is
+  listed with how many of them used it, how often and when last.
+- **A leader can share their organization with one of their own people.** *Who can see your organization*, a new panel
+  on My people's usage, shares the leader's view with someone inside their organization for 7 to 90 days. That person
+  then sees My people's usage, My people's agents and Person details as the leader sees them, and nothing else. The
+  leader sees every view of their organization, theirs and administrators', can renew or end their own, and can
+  download the list.
+- **An administrator can share any leader's organization with anyone.** Admin > Access > *Organization views* gives a
+  view with a required reason, which the leader sees, for at most 90 days. It lists every view, with search, sort and
+  download, and ends any of them.
+- **The pages say whose organization they show.** A shared view reads *Viewing <leader>'s organization*, with the three
+  pages and a way back to your own; someone with several views chooses among them on the start page and on the pages.
+- **The weekly report on a page: the Weekly report section, and a role of the same name.** The page shows the weekly
+  email's table, the line under it, its two charts and its notes, exactly as the email shows them, for any week you
+  choose (the week of the last email first). *Previous weeks* lists each week, whether it was emailed (Sent, Failed or Not sent) and
+  when. Downloads: the week as an Excel workbook with the email's Summary, Weekly and Notes sheets (no charts), and
+  CSVs. The role opens this section only; full administrators see it too. Grant it in Admin > Access or Access
+  profiles, or with `Invoke-CopilotMaintenance.ps1 -Task GrantRole -Role WeeklyReport`.
+- **A past week shows exactly what was emailed.** The weekly email now keeps what it sent, in
+  `audit.WeeklyReportSnapshot`, after a real send only (never `-Preview` or `-To`): the figures and its words (the line,
+  the notice, the notes, the stories quoted). `Send-CopilotWeeklyReport.ps1 -ImportKept` keeps the weeks emailed
+  before this release from the workbooks their sends left. A week with no copy is worked out from today's data, and
+  says in one line that it may differ from the email. The page draws the email's charts as the email does (its axes,
+  colors, legend order and a value on every point) and shows every count as the email does.
+- **Seat holder details: a line of business's seat admins open its people.** A new page, from a holder's name on the
+  seat pages, shows one holder's directory and license record, days active, use over time and each interaction with
+  its app, agent and web search, with a CSV, and none of Person record's compliance details. A line's business owner,
+  seat admins and a shared service's owner see only the days that person held a seat in their lines; the central seat
+  roles see the whole period for any holder. Everyone else is refused, in words that do not say whether the sign-in
+  exists.
+- **The Workbench keeps who held a seat, day by day.** Every seat read records spans of days per line of business in
+  `intg.SeatHolderSpan`, so Seat holder details knows who held a seat earlier in the period.
+- **Licensed since in every list of people.** The same meaning, help and date format everywhere: since when the person
+  has held the Microsoft 365 Copilot license they hold today, blank for someone without one. It sorts with blanks last
+  either way and is in each download. The Workbench's seat reports use the Workbench's own date, as its Seats list
+  does.
+- **The top bar stays at the top.** On a window wider than 900 px the bar stays put as the page scrolls; the list of
+  reports, a section's panel, pinned notices and jumps to a part of a page start below it. On a narrower window, and on
+  paper, it scrolls away as before.
+
+### Changed
+
+- **The weekly email: only the scheduled send is the week's email of record.** It alone keeps the week's copy and
+  writes `reports\<week>\`; a test (`-To`), a resend (`-Force`) or another run by hand writes its own
+  `test-`, `resend-` or `manual-<yyyyMMdd-HHmmss>` folder, and a resend never changes the week's recorded send. Each send
+  records how it counted the people rows and whether it was the scheduled one, and `-IncludeDisabledUsers` is another
+  name for `-IncludeDisabled`. The weekly email's chart numbers are drawn the same whatever the server's language.
+- **Person record reads from the top down.** The headline figures and who the person is (name, sign-in, department,
+  manager, job title, licensed since, last used) come first, then their use over time, then the interactions. The
+  whole directory and license record, with its history, is folded at the foot. Person details, built on it, has the
+  same layout.
+- **A holder's name on the seat pages leads to the best page you may open:** Person record where you may open it, else
+  Seat holder details where you manage the holder's line, else plain text. The seats proposed for reclaim, the seats
+  no line claims, Detailed audit and Duplicate review now link names too.
+- **The My people's usage email has Licensed since in place of Sessions,** to stay within seven columns. The My
+  people's agents email gains *Created or owned in your organization*, and, as the list's default changed, it now
+  holds agents your people only used.
+- **On a narrow screen a wide list keeps its first column in view** while the rest scrolls sideways.
+- **Faster at scale.** My people's usage at 210,000 people answers in about 2 s for any period (was 4 to 5.5 s), with
+  the same figures; its CSV is about a third faster. Person record and Person details read one page of interactions
+  at a time, not the person's whole period (a first visit 1.2 to 1.6 s, was up to 15 s). The weekly report's
+  procedure, which the email and the page both run, takes 1.2 to 1.7 s for 13 weeks (was 4 to 11 s) and returns
+  exactly the same figures.
+- **Charts make room for counts in the millions:** the axis labels are shown whole beside the axis.
+- **The audit log says whose organization a page showed.** A view, download or refusal through a shared view is logged
+  with the leader's organization and the view's number; every share, renewal and end is logged as a change.
+
+### Fixed
+
+- **Large lists no longer hold every row to count them.** My people's usage and User usage counted their rows with a
+  copy of the whole list (about 640,000 worktable pages for 210,000 people); the count now comes with the totals.
+
+### Known limits
+
+- **A shared view opens three pages only:** My people's usage, My people's agents and Person details. It does not
+  cover email subscriptions, name lookups or other sections, it cannot be passed on, and it ends at most 90 days
+  after it is given or renewed.
+- **A leader's own share follows the leader.** It stops when the person moves out of the leader's organization, when
+  the leader can no longer open their own lists, or when either account is disabled ("Not in force: account
+  disabled"); enabled again before its end date, it works again. An administrator's share does not depend on the
+  leader's lists.
+- **A leader who can no longer open My people's usage cannot see the administrators' views of their organization**
+  there; administrators still see and end them in Admin > Access > Organization views.
+- **Seat holder details counts past seats from the upgrade.** Until the first seat read after `070-seats.sql` has run,
+  a line's seat admins open only today's holders, for today. A span keeps the sign-in the person had at the time.
+- **The Weekly report's downloaded workbook has no charts.** They are on the page and in the email.
+- **Lists of people without a license have no Licensed since column:** Demand for licenses, Better with a license, the
+  rollout waves and the *Give to* side of the Swap list.
+- **Speed at 210,000 people and 160 million interactions,** first visit with the query cache off, on the lab server:
+  every page's median 0.42 s; My people's usage about 2 s for every period and 3 to 3.6 s for dates of your own over
+  about 500 days (up to 4.5 s while the server is busy); its CSV of 210,000 rows 4 to 8 s; Person details 1.2 to
+  1.6 s; a worked-out week of the Weekly report 1.5 to 2.8 s, a kept week 0.15 s. With the cache on, as the site
+  runs, a page seen before answers in well under a second.
+- **Not checked live:** Licensed since on the Workbench seat reports and Copilot Studio lists (the test databases had
+  no Workbench seats); Entra groups for a leader's share (no Graph in the lab).
+
 ## [3.9.18] - 2026-12-13
 
 A usability release: names in a list open their details, every report ends with the reports most often opened next,

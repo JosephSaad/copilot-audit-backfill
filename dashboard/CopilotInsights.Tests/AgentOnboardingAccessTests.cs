@@ -89,7 +89,9 @@ public class AgentOnboardingAccessTests
     public void A_page_of_a_section_not_granted_is_refused_by_the_page_itself()
     {
         var page = Source("dashboard", "CopilotInsights", "Pages", "InsightsPage.cs");
-        Assert.Contains("else if (!Nav.SectionOpen(Request.Path, Viewer, HiddenReports) && Nav.SectionOf(Request.Path) is { Key: not null } g)", page);
+        Assert.Contains("if (!shared && !Nav.SectionOpen(Request.Path, Viewer, HiddenReports) && Nav.SectionOf(Request.Path) is { Key: not null } g)", page);
+        /* Only a view of a leader's organization, checked on this request, passes it, on the three pages a view opens. */
+        Assert.Contains("Denied = ViewingFor is not null ? Refusal(true) :", page);
         Assert.Contains("Viewer = signedIn.ForSection(Nav.SectionFor(Request.Path, signedIn)?.Key);", page);
         /* The three pages say which section they are in, so the page's header and color follow it. */
         Assert.Contains("public override string Persona => \"Agent onboarding\";", Source("dashboard", "CopilotInsights", "Pages", "Agents", "Tracker.cs"));
@@ -195,8 +197,9 @@ public class AgentOnboardingAccessTests
     [Fact]
     public void It_is_the_only_section_that_is_always_the_whole_organization()
     {
-        Assert.Equal([Sections.AgentOnboarding], Sections.All.Where(s => s.AlwaysWide).Select(s => s.Key));
-        foreach (var k in Sections.Keys) Assert.Equal(k == Sections.AgentOnboarding, Sections.AlwaysWholeOrganization(k));
+        /* And Weekly report, the weekly email's company-wide totals, which its own role gives (Release3919WeeklyReportTests). */
+        Assert.Equal([Sections.AgentOnboarding, Sections.WeeklyReport], Sections.All.Where(s => s.AlwaysWide).Select(s => s.Key));
+        foreach (var k in Sections.Keys) Assert.Equal(k is Sections.AgentOnboarding or Sections.WeeklyReport, Sections.AlwaysWholeOrganization(k));
         Assert.False(Sections.AlwaysWholeOrganization(null));
         Assert.False(Sections.AlwaysWholeOrganization("nothing"));
     }
@@ -212,7 +215,8 @@ public class AgentOnboardingAccessTests
                 {
                     var a = AccessRules.Resolve([Section(k, wide, named)]);
                     Assert.Equal([k], a.Sections);
-                    Assert.Equal(wide ? [k] : [], a.OrgWideSections);
+                    /* Weekly report is the whole company's however it is given, as Agent onboarding is. */
+                    Assert.Equal(wide || k == Sections.WeeklyReport ? [k] : [], a.OrgWideSections);
                     Assert.Equal(named ? [k] : [], a.NamedSections);
                     var roles = new List<string> { Roles.Sections };
                     if (named && Sections.Find(k)!.NamedRole is { } need) roles.Add(need);

@@ -35,7 +35,7 @@ public class UsabilityLeadershipTests
 
     [Theory]
     [InlineData("Adoption/Adoption.cs", "du.ManagerName, du.ManagerUpn, du.LicensedSinceUtc")]
-    [InlineData("Enablement/Enablement.cs", "du.ManagerName, du.ManagerUpn, p.Segment")]
+    [InlineData("Enablement/Enablement.cs", "du.ManagerName, du.ManagerUpn, du.LicensedSinceUtc, p.Segment")]
     [InlineData("Forecasting/Actions.cs", "du.ManagerName, du.ManagerUpn, ISNULL(a.D, 0) AS Days")]
     [InlineData("Forecasting/Planning.cs", "du.ManagerName, du.ManagerUpn, du.JobTitle")]
     public void A_manager_opens_their_own_record_by_the_sign_in_the_list_now_reads(string file, string select)
@@ -92,7 +92,7 @@ public class UsabilityLeadershipTests
     {
         var mine = Source("Pages", "Leadership", "MyPeople.cs");
         Assert.Contains("protected override object? PersonCell(string? name, string? upn) =>", mine);
-        Assert.Contains("new Link(name ?? upn, Ctx.Url(PersonDetailsModel.PagePath, extra: \"upn=\" + Uri.EscapeDataString(upn) + OwnDatesQuery));", mine);
+        Assert.Contains("new Link(name ?? upn, Ctx.Url(PersonDetailsModel.PagePath, extra: \"upn=\" + Uri.EscapeDataString(upn) + OwnDatesQuery + ForQuery));", mine);
         /* The list it is built on calls its own cell, which My people's usage overrides: not the shared one. */
         Assert.Contains("protected new virtual object? PersonCell(string? name, string? upn) =>", Source("Pages", "Adhoc", "UserUsage.cs"));
     }

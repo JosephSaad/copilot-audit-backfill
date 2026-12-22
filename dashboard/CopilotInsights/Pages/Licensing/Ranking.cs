@@ -33,6 +33,7 @@ public sealed class RankingModel(PageServices s) : InsightsPage(s)
         ["freeuse"] = "x.F DESC, x.DisplayName, x.UserPrincipalName", ["premiumuse"] = "x.P DESC, x.DisplayName, x.UserPrincipalName",
         ["share"] = "x.P * 1.0 / x.I DESC, x.DisplayName, x.UserPrincipalName", ["days"] = "x.Days DESC, x.DisplayName, x.UserPrincipalName",
         ["pdays"] = "x.PremiumDays DESC, x.DisplayName, x.UserPrincipalName",
+        ["since"] = SinceOrder("x.LicensedSinceUtc", "x.DisplayName, x.UserPrincipalName"),
     };
 
     sealed class Row
@@ -44,6 +45,7 @@ public sealed class RankingModel(PageServices s) : InsightsPage(s)
         public string UserPrincipalName { get; set; } = "";
         public string? Department { get; set; }
         public bool Licensed { get; set; }
+        public DateTime? LicensedSinceUtc { get; set; }
         public long I { get; set; }
         public long F { get; set; }
         public long P { get; set; }
@@ -69,7 +71,7 @@ WITH u AS (SELECT p.UserKey, CAST(p.Interactions AS BIGINT) AS I, CAST(p.Premium
            FROM {Ctx.PerPerson()} AS p {Ctx.Scope("p.UserKey")}
            WHERE p.Interactions > 0),
 r AS (SELECT u.*, u.I - u.P AS F FROM u),
-x AS (SELECT r.*, du.DisplayName, du.UserPrincipalName, du.Department,
+x AS (SELECT r.*, du.DisplayName, du.UserPrincipalName, du.Department, du.LicensedSinceUtc,
              CAST(CASE WHEN ld.UserKey IS NULL THEN 0 ELSE 1 END AS BIT) AS Licensed,
              RANK() OVER (ORDER BY r.I DESC) AS RankGeneral, RANK() OVER (ORDER BY r.F DESC) AS RankFree, RANK() OVER (ORDER BY r.P DESC) AS RankPremium
       FROM r JOIN bi.DimUser AS du ON du.UserKey = r.UserKey AND du.AccountEnabled = 1
@@ -97,17 +99,17 @@ FROM {Ctx.PerPerson()} AS p {Ctx.Scope("p.UserKey")} {ReportContext.EnabledJoin(
             $"<a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: $"by={by}&license={l.Item1}"))}\"{(l.Item1 == license ? " class=\"on\"" : "")}>{l.Item2}</a>"));
         var t = new Table
         {
-            Headers = ["Rank: general", "Rank: free", "Rank: premium", "Name", "Sign-in", "Department", "Has a license", "Interactions", "Free interactions", "Premium interactions", "Premium share", "Days used", "Days with Premium use"],
-            Numeric = new HashSet<int> { 0, 1, 2, 7, 8, 9, 10, 11, 12 },
+            Tips = SinceTips, Headers = ["Rank: general", "Rank: free", "Rank: premium", "Name", "Sign-in", "Department", "Has a license", "Licensed since", "Interactions", "Free interactions", "Premium interactions", "Premium share", "Days used", "Days with Premium use"],
+            Numeric = new HashSet<int> { 0, 1, 2, 8, 9, 10, 11, 12, 13 },
             EmptyText = "Nobody here used Copilot in the period.",
             /* The chosen ranking's column sorts by "rank", the other two by their own rank; Licensed: Yes first. */
             Server = new(pg, Request, [by == "general" ? "rank" : "general", by == "free" ? "rank" : "free", by == "premium" ? "rank" : "premium",
-                                       "name", "upn", "dept", "licensed", "use", "freeuse", "premiumuse", "share", "days", "pdays"],
-                         new HashSet<int> { 6, 7, 8, 9, 10, 11, 12 }),
+                                       "name", "upn", "dept", "licensed", "since", "use", "freeuse", "premiumuse", "share", "days", "pdays"],
+                         new HashSet<int> { 6, 8, 9, 10, 11, 12, 13 }),
         };
         foreach (var r in rows)
             t.Rows.Add([r.RankGeneral, r.RankFree, r.RankPremium, PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.Licensed ? "Yes" : "No",
-                        r.I, r.F, r.P, Pct(Ratio(r.P, r.I)), r.Days, r.PremiumDays]);
+                        r.LicensedSinceUtc?.Date, r.I, r.F, r.P, Pct(Ratio(r.P, r.I)), r.Days, r.PremiumDays]);
         CsvTable = t;
         Panels.Add(new("Ranking", new HtmlString($"<p class=\"sub\">Rank by: {tabs}</p><p class=\"sub\">Show: {lic}</p>" +
             pg.Controls(Request, new Dictionary<string, string> { ["rank"] = "Rank", ["name"] = "Name" }, Paging.PeopleHint).Value + t.Render().Value),
