@@ -72,7 +72,7 @@ Each night the AD load (`tools\Export-UsersWithHierarchy-ToSql.ps1`) reads both 
 The task runs every hour. Each run checks whether the last complete week is due: on or after Tuesday 08:00 in the reporting time zone (`SendDay`, `SendTime`) and not yet sent. When it is:
 
 1. **It waits for the data.** Purview can deliver a record hours after the event, and the nightly run reloads the last 48 hours. The week is taken as complete once the data reaches the Monday after it. Until then the run waits, for up to `MaxWaitHours` (24) after the send time; after that it sends, with one line at the top saying the last days may be low.
-2. **It sends once.** Each week sent is recorded in `audit.WeeklyReportSend`. A week already sent is not sent again.
+2. **It sends once.** Each week sent is recorded in `audit.WeeklyReportSend`. A week already sent is not sent again. Right after the send is recorded, the figures it was made from (the procedure's three result sets, the weeks in the charts and who the people rows counted) are kept in `audit.WeeklyReportSnapshot`, so the dashboard's **Weekly report** section shows that week as it was emailed (DASHBOARD.md). A send by hand keeps them too, and `-Force` replaces them; a preview and a send with `-To` keep nothing. A copy that cannot be kept is a warning in the log, and the week stays sent.
 3. **It tries again on failure.** A send the relay refuses is recorded as *Failed* and tried on the next hourly run, up to `MaxAttempts` (8) times.
 4. **It catches up.** If the server was down on Tuesday, the first run after it comes back sends the week.
 5. **It reminded the curators** (3.1.6; not from 3.9.14, when success stories stopped being offered). The day before the send day, from the send time, one email a week goes to `StoriesReminderTo` (dashboard setting; empty: none) when success stories wait for review or none is ticked for the report.
@@ -83,7 +83,7 @@ The task runs every hour. Each run checks whether the last complete week is due:
 - **Windows PowerShell 5.1** (`powershell.exe`, part of Windows) with .NET Framework 4.x. The charts in the email are drawn with the .NET Framework's chart library, which PowerShell 7 does not have. The rest of the release keeps running in PowerShell 7.
 - **ImportExcel** in the release's `Modules` folder, as `tools\Save-CopilotAuditModules.ps1` puts it there (from 2.5.7). Without it the email goes without the workbook, and the log says so.
 - **Email set up in the dashboard** (Admin › Email, see DASHBOARD.md) and working: *Send a test* there succeeds. The job server must reach that server too (the web server sent the test). From 3.1.3 the report sends through that same server, with its port, security, user name and password, certificate check, From and Reply-To, read from the Copilot database (`dash.Setting`, and the password through `dash.usp_GetSecret`). Nothing about the mail server is in the report's settings or stored on the job server, and a change in Admin › Email applies to the next report. Two of the dashboard's choices cannot be used by the report, which says so: TLS from the first byte (*Implicit*, port 465), and Exchange Online with OAuth. Choose *StartTls* (port 587 or 25), or Exchange Online with a password. With *Auto* on another port, the report requires STARTTLS.
-- **The nightly task's account** (it already reads and writes the Copilot database). It needs, in the Copilot database, to execute `bi.usp_WeeklyCopilotReport` and to write `audit.WeeklyReportSend`; `db_owner`, which the installer gives it, covers both.
+- **The nightly task's account** (it already reads and writes the Copilot database). It needs, in the Copilot database, to execute `bi.usp_WeeklyCopilotReport` and to write `audit.WeeklyReportSend` and `audit.WeeklyReportSnapshot`; `db_owner`, which the installer gives it, covers them. The dashboard's account reads both tables and runs the procedure (`CopilotInsightsApp`, granted by `Install-CopilotAudit.ps1 -Dashboard`), for the Weekly report section.
 
 ## Installing it
 
@@ -192,4 +192,5 @@ powershell.exe -NoProfile -File .\tools\Register-CopilotWeeklyReport.ps1 -Unregi
 ```sql
 DROP PROCEDURE IF EXISTS bi.usp_WeeklyCopilotReport;
 DROP TABLE IF EXISTS audit.WeeklyReportSend;
+DROP TABLE IF EXISTS audit.WeeklyReportSnapshot;
 ```

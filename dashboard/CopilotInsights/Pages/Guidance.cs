@@ -136,6 +136,7 @@ public static class Guidance
         ["/leadership/person"] = new("See how one of your own people uses Copilot: when, in which apps and with which agents.", "Offer help or training where use is low; ask a frequent user to share what works."),
         ["/adhoc/agent-usage"] = new("See which agents a group built and which they rely on, with owners and use.", "Ask owners of agents nobody uses whether to retire them; share the most used ones."),
         ["/adhoc/user-usage"] = new("See who in a group uses Copilot, how much, and who holds a license but has not used it.", "Offer training to licensed people with no use; reclaim licenses that stay unused."),
+        [Nav.WeeklyReport] = new("See the weekly Copilot email's figures for any week, as they were emailed, and whether each week went.", "Choose a week; download it for Excel; ask an administrator about a week that failed or was not sent."),
         ["/platforms/github/posture"] = new("See each organization's Copilot settings beside GitHub's recommendation.", "Block suggestions matching public code, and settle settings that differ between organizations."),
         ["/governance/ai-apps/resource"] = new("See which apps call one AI resource, how often they fail, and what it costs.", "Ask the owner of an app that fails often, or calls with no person's identity, what changed."),
         ["/governance/agent-policies"] = new("Keep the agents owned, used and certified, by rules checked every night.", "Decide each proposal; turn on actions in Microsoft 365 only once the agent actions app is set up."),

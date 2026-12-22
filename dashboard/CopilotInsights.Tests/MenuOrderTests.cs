@@ -17,7 +17,7 @@ public class MenuOrderTests
 {
     static readonly string[] Reports =
         ["Adoption", "Agents", "AI apps and controls", "AI platforms", "App owners", "Compliance",
-         "Enablement", "Forecasting", "Leadership", "Licensing", "People", "Regions", "Security"];
+         "Enablement", "Forecasting", "Leadership", "Licensing", "People", "Regions", "Security", "Weekly report"];
 
     /// <summary>The report sections as the menu shows them: the reports, then Ad hoc reporting, then Agent onboarding.</summary>
     static readonly string[] ByName = [.. Reports, "Ad hoc reporting", "Agent onboarding"];
@@ -25,7 +25,7 @@ public class MenuOrderTests
     /// <summary>The sections as Nav.Groups declares them: the order that decides the section a shared page is reached through.</summary>
     static readonly string[] Declared =
         ["Leadership", "Adoption", "Licensing", "Security", "Compliance", "Agents", "Agent onboarding", "Enablement", "Forecasting", "Regions",
-         "People", "App owners", "AI apps and controls", "AI platforms", "Ad hoc reporting", "Admin"];
+         "People", "App owners", "AI apps and controls", "AI platforms", "Ad hoc reporting", "Weekly report", "Admin"];
 
     static GrantRow Role(string role, bool wide = false) => new("me@contoso.com", "User", role, null, wide, null);
 

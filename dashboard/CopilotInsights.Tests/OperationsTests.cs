@@ -384,8 +384,11 @@ public class PrivacyNavigationTests
         var pages = Pages.Nav.Groups.SelectMany(g => g.Pages).ToList();
         var sections = Pages.Nav.Groups.Select(g => g.Persona).ToHashSet(StringComparer.OrdinalIgnoreCase);
         /* Not the name of a section ("People" the report beside People the section), and no two alike but the one breach
-           report that Licensing, Security and Compliance each carry. */
-        Assert.DoesNotContain(pages, p => sections.Contains(p.Title));
+           report that Licensing, Security and Compliance each carry. A section of one page may name it after itself
+           (Weekly report): there is nothing beside it to mistake it for. */
+        Assert.DoesNotContain(Pages.Nav.Groups.SelectMany(g => g.Pages.Select(p => (g, p))),
+            x => sections.Contains(x.p.Title) && !(x.g.Pages.Count == 1 && x.g.Persona == x.p.Title));
+        Assert.Equal(["Weekly report"], Pages.Nav.Groups.SelectMany(g => g.Pages).Where(p => sections.Contains(p.Title)).Select(p => p.Title));
         var twice = pages.GroupBy(p => p.Title).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
         /* And AI apps beyond Copilot and a resource's detail, listed in Governance and in AI platforms (3.3.0), so a platform
            team's one grant opens them. */

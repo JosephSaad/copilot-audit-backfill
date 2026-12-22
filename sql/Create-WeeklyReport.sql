@@ -7,10 +7,12 @@
                                    tried): what Send-CopilotWeeklyReport.ps1
                                    uses to send each week once, and to catch
                                    up after a missed Tuesday.
+      audit.WeeklyReportSnapshot   the figures of each week as they were
+                                   emailed, for the dashboard's Weekly report.
       bi.usp_WeeklyCopilotReport   the figures for one Saturday-to-Friday week
                                    and the weeks before it.
 
-    Install-CopilotAudit.ps1 runs it (3.1.2). Re-runnable: the table is created
+    Install-CopilotAudit.ps1 runs it (3.1.2). Re-runnable: the tables are created
     only if missing, the procedure replaced.
 
     From 3.1.3 the report is the eight figures of a week (Saturday 00:00 to
@@ -97,6 +99,32 @@ IF OBJECT_ID(N'audit.WeeklyReportSend', N'U') IS NULL
         Recipients   NVARCHAR(4000) NULL,
         DataComplete BIT            NULL,
         Detail       NVARCHAR(4000) NULL
+    );
+GO
+
+/*
+    audit.WeeklyReportSnapshot: the figures of each week as they were emailed. Send-CopilotWeeklyReport.ps1 writes a
+    week's row right after a real send is recorded as Sent (a scheduled or normal send, or -Force; never -Preview, and
+    never a send with -To to other addresses), and a send with -Force replaces it. The dashboard's Weekly report shows
+    a week from this row when it has one, so a past week reads as it was emailed; a week without one is worked out
+    again from today's data by bi.usp_WeeklyCopilotReport, and the page says so.
+      GroupCount  'Enabled' or 'All', as the send counted the people rows.
+      Weeks       the weeks in the charts, the reported week included (the report's Weeks setting at the time).
+      WeekJson    the procedure's first result set (the week), a JSON array of one object.
+      TableJson   its second (the table), a JSON array, one object per row.
+      WeeksJson   its third (the weeks), a JSON array, oldest first.
+    Each object is named by the result set's own columns; dates are yyyy-MM-dd.
+*/
+IF OBJECT_ID(N'audit.WeeklyReportSnapshot', N'U') IS NULL
+    CREATE TABLE audit.WeeklyReportSnapshot
+    (
+        WeekEnding   DATE           NOT NULL CONSTRAINT PK_WeeklyReportSnapshot PRIMARY KEY,
+        GroupCount   VARCHAR(8)     NOT NULL,
+        Weeks        INT            NOT NULL,
+        WeekJson     NVARCHAR(MAX)  NOT NULL CONSTRAINT CK_WeeklyReportSnapshot_WeekJson CHECK (ISJSON(WeekJson) = 1),
+        TableJson    NVARCHAR(MAX)  NOT NULL CONSTRAINT CK_WeeklyReportSnapshot_TableJson CHECK (ISJSON(TableJson) = 1),
+        WeeksJson    NVARCHAR(MAX)  NOT NULL CONSTRAINT CK_WeeklyReportSnapshot_WeeksJson CHECK (ISJSON(WeeksJson) = 1),
+        StoredUtc    DATETIME2(0)   NOT NULL CONSTRAINT DF_WeeklyReportSnapshot_Stored DEFAULT (SYSUTCDATETIME())
     );
 GO
 

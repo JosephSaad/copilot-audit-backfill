@@ -24,6 +24,9 @@ public static class Nav
     /// </summary>
     public const string NonHuman = "/licensing/non-person";
 
+    /// <summary>The Weekly report's one page.</summary>
+    public const string WeeklyReport = "/weekly-report";
+
     /// <summary>The sections listing a page: one, or several for a page shared between them.</summary>
     public static IReadOnlyList<NavGroup> SectionsOf(string? path) =>
         path is null ? [] : [.. Groups.Where(g => g.Pages.Any(p => string.Equals(p.Path, path.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)))];
@@ -122,6 +125,11 @@ public static class Nav
         new("Ad hoc reporting", "Analysts answering one-off questions", [
             new("Agent usage", "/adhoc/agent-usage", Roles.AdhocReporting), new("User usage", "/adhoc/user-usage", Roles.AdhocReporting),
             new("Compare two teams", "/leadership/compare"), new("Person record", "/compliance/person", Roles.AdhocReporting, InPrivacy: true)], Roles.AdhocReporting, Sections.Adhoc),
+        /* Weekly report: the weekly Copilot email's figures for any week, as they were emailed. Company-wide totals with no
+           names, so privacy mode leaves it open as it leaves every page without a role. Its role opens it and nothing else;
+           full administrators have it too. */
+        new(Sections.WeeklyReportName, "Readers of the weekly Copilot email", [
+            new("Weekly report", "/weekly-report", WholeOrg: true)], Roles.WeeklyReport, Sections.WeeklyReport),
         new("Admin", "Dashboard administrators", [
             new("Health", "/admin/health", Admin: true), new("Access", "/admin/access", Admin: true), new("Access profiles", "/admin/profiles", Admin: true), new("Directory quality", "/admin/directory", Admin: true),
             new("Email", "/admin/email", Admin: true), new("Alerts and digests", "/admin/notifications", Admin: true),

@@ -105,11 +105,11 @@ FROM dash.AccessProfile AS p ORDER BY p.Name;");
         /* The Workbench's roles only where the Workbench is set up. */
         var workbenchOn = _workbenchOn;
         /* Sections are ticked in their own step. The roles offered are Organization, Ad hoc reporting (a section given as its
-           role, which always sees the whole organization), Admin,
+           role, which always sees the whole organization), Weekly report (a section given as its role, company-wide figures), Admin,
            and a persona role the profile gives already (granted before 3.1.0), so it can be kept or taken off. The
            Workbench's three central roles are in its own step, beside its section. */
         var offered = Roles.All.Where(r => r != Roles.Sections && (Viewer.IsAdmin || r != Roles.Admin) && !Roles.IsWorkbench(r)
-                                           && (!AccessRules.IsPersona(r) || r == Roles.Organization || r == Roles.AdhocReporting || current.Any(c => c.Role == r))
+                                           && (!AccessRules.IsPersona(r) || r == Roles.Organization || r == Roles.AdhocReporting || current.Any(c => c.Role == r) || r == Roles.WeeklyReport)
                                            && (r != Roles.Stories || SuccessStories.Offered || current.Any(c => c.Role == r))).ToList();
         var hasSections = await ProfileSectionsAsync();
         var sectionRow = current.FirstOrDefault(c => c.Role == Roles.Sections);
@@ -136,7 +136,7 @@ FROM dash.AccessProfile AS p ORDER BY p.Name;");
         {
             var have = current.FirstOrDefault(c => c.Role == r);
             return $"<label><input type=\"checkbox\" name=\"role\" value=\"{E(r)}\"{(have is not null ? " checked" : "")}/> {E(Roles.Title(r))}{SectionPicker.WidensNote(r)}{((HtmlString)InfoTip.Icon(Roles.Describe[r], Roles.Title(r))).Value}</label>" +
-                   (AccessRules.IsPersona(r) && r != Roles.Organization && r != Roles.AdhocReporting ? $"<label class=\"check sub\"><input type=\"checkbox\" name=\"wide\" value=\"{E(r)}\"{(have?.OrgWide == true ? " checked" : "")}/> whole company</label>" : "");
+                   (AccessRules.IsPersona(r) && r != Roles.Organization && r != Roles.AdhocReporting && r != Roles.WeeklyReport ? $"<label class=\"check sub\"><input type=\"checkbox\" name=\"wide\" value=\"{E(r)}\"{(have?.OrgWide == true ? " checked" : "")}/> whole company</label>" : "");
         })) + "</fieldset>");
         if (Viewer.IsAdmin)
         {

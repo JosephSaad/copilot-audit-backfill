@@ -143,6 +143,8 @@ public static partial class FieldTips
         ["/leadership/my-agents|to"] = "A last day of your own, included, in place of the period. With From empty, everything up to that day.",
         ["/leadership/my-people|usage"] = "Everyone in your organization, only the people who used Copilot between the dates, or only those who did not.",
         ["/leadership/my-people|license"] = "Whether the person holds a Microsoft 365 Copilot license on the latest day loaded.",
+        /* Weekly report: the week shown. */
+        ["/weekly-report|week"] = "The week to show, Saturday to Friday, named by its days: every week with Copilot use loaded, and every week the email was sent. Sent or failed says how its email went.",
         ["/adhoc/user-usage|usage"] = "Everyone in the scope, only the people who used Copilot between the dates, or only those who did not.",
         ["/adhoc/user-usage|license"] = "Whether the person holds a Microsoft 365 Copilot license on the latest day loaded.",
         ["/leadership/my-agents|type"] = "The kind of agent: Copilot Studio Lite (made in Microsoft 365 Copilot), Copilot Studio, Microsoft's own, or SharePoint.",

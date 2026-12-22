@@ -195,8 +195,9 @@ public class AgentOnboardingAccessTests
     [Fact]
     public void It_is_the_only_section_that_is_always_the_whole_organization()
     {
-        Assert.Equal([Sections.AgentOnboarding], Sections.All.Where(s => s.AlwaysWide).Select(s => s.Key));
-        foreach (var k in Sections.Keys) Assert.Equal(k == Sections.AgentOnboarding, Sections.AlwaysWholeOrganization(k));
+        /* And Weekly report, the weekly email's company-wide totals, which its own role gives (Release3919WeeklyReportTests). */
+        Assert.Equal([Sections.AgentOnboarding, Sections.WeeklyReport], Sections.All.Where(s => s.AlwaysWide).Select(s => s.Key));
+        foreach (var k in Sections.Keys) Assert.Equal(k is Sections.AgentOnboarding or Sections.WeeklyReport, Sections.AlwaysWholeOrganization(k));
         Assert.False(Sections.AlwaysWholeOrganization(null));
         Assert.False(Sections.AlwaysWholeOrganization("nothing"));
     }
@@ -212,7 +213,8 @@ public class AgentOnboardingAccessTests
                 {
                     var a = AccessRules.Resolve([Section(k, wide, named)]);
                     Assert.Equal([k], a.Sections);
-                    Assert.Equal(wide ? [k] : [], a.OrgWideSections);
+                    /* Weekly report is the whole company's however it is given, as Agent onboarding is. */
+                    Assert.Equal(wide || k == Sections.WeeklyReport ? [k] : [], a.OrgWideSections);
                     Assert.Equal(named ? [k] : [], a.NamedSections);
                     var roles = new List<string> { Roles.Sections };
                     if (named && Sections.Find(k)!.NamedRole is { } need) roles.Add(need);
