@@ -238,6 +238,7 @@ FROM (SELECT lic.UserKey AS L,
         {
             var hasActivity = await ops.HasAsync("audit.PowerPlatformUserActivity") && await db.ScalarAsync<int>("SELECT CASE WHEN EXISTS (SELECT 1 FROM audit.PowerPlatformUserActivity) THEN 1 ELSE 0 END;") == 1;
             var items = prices.Values.Where(p => p.Area is "Power Automate" or "Power Apps" or "Power BI" or "Copilot Studio").Select(p => p.Item).ToList();
+            var ppDay = hasActivity ? await db.ScalarAsync<DateTime?>(CostRules.PowerPlatformDaySql) ?? asOf : asOf;
             var hasFlows = await ops.HasAsync("audit.PowerAutomateFlow");
             var hasSuites = await ops.HasAsync("dash.CostSuite");
             /* A Power Automate Premium holder who owns a premium flow that ran in the 30 days uses the license, whatever the activity export says.
@@ -247,7 +248,7 @@ WITH flowowners AS ({(hasFlows ? "SELECT DISTINCT OwnerUpn FROM audit.PowerAutom
 known AS ({(hasActivity ? "SELECT DISTINCT Product FROM audit.PowerPlatformUserActivity" : "SELECT CAST(NULL AS VARCHAR(32)) AS Product WHERE 1 = 0")}),
 x AS (SELECT s.SkuPartNumber, s.Consumed, s.Enabled + s.Warning AS Bought, u.UserPrincipalName AS Upn,
              CASE WHEN u.UserPrincipalName IS NOT NULL AND k.Product IS NOT NULL AND tw.Suite IS NULL
-                       AND {(hasActivity ? $"(a.LastActiveUtc IS NULL OR {CostRules.UnusedSince("a.LastActiveUtc")})" : "1 = 0")}
+                       AND {(hasActivity ? $"((a.LastActiveUtc IS NULL AND ISNULL(a.ActiveDays30, 0) = 0) OR {CostRules.UnusedSince("a.LastActiveUtc")})" : "1 = 0")}
                        AND NOT (p.Product = 'Power Automate' AND fo.OwnerUpn IS NOT NULL) THEN 1 ELSE 0 END AS Idle,
              CASE WHEN k.Product IS NOT NULL THEN 1 ELSE 0 END AS Known,
              CASE WHEN tw.Suite IS NOT NULL THEN 1 ELSE 0 END AS Twice, tw.Suite AS TwiceIn
@@ -265,7 +266,7 @@ x AS (SELECT s.SkuPartNumber, s.Consumed, s.Enabled + s.Warning AS Bought, u.Use
       WHERE s.SkuPartNumber IN @items)
 SELECT SkuPartNumber, MAX(Consumed) AS Consumed, MAX(Bought) AS Bought, COUNT(Upn) AS Holders, SUM(Idle) AS Idle, MAX(Known) AS Known,
        SUM(Twice) AS Twice, CASE WHEN MIN(TwiceIn) = MAX(TwiceIn) THEN MIN(TwiceIn) ELSE MIN(TwiceIn) + N' and ' + MAX(TwiceIn) END AS TwiceIn
-FROM x GROUP BY SkuPartNumber;", new { items, idleDays, asOf });
+FROM x GROUP BY SkuPartNumber;", new { items, idleDays, asOf = ppDay });
             if (held.Count > 0) sources.Add("Power Platform licenses: Graph's license pool, priced from Admin's price list");
             if (held.Count > 0 && !hasActivity) missing.Add("Power Platform activity (who used Power BI, Power Apps and Power Automate): load it to find idle licenses");
         }

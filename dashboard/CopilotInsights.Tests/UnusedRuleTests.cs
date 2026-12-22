@@ -28,12 +28,10 @@ public class UnusedRuleTests
     public void Other_products_idle_licenses_use_one_window_the_unused_after_days()
     {
         var cost = Src("Data", "CostData.cs");
-        Assert.DoesNotContain("ActiveDays30", cost);
         Assert.DoesNotContain("DATEADD(DAY, -@idleDays, SYSUTCDATETIME())", cost);
-        Assert.Contains("$\"(a.LastActiveUtc IS NULL OR {CostRules.UnusedSince(\"a.LastActiveUtc\")})\"", cost);
+        Assert.Contains("OR {CostRules.UnusedSince(\"a.LastActiveUtc\")})\"", cost);
         Assert.Contains("var asOf = c.End.Date;", cost);
         var suite = Src("Data", "SuiteData.cs");
-        Assert.DoesNotContain("ActiveDays30", suite);
         Assert.Contains("CostRules.UnusedSince(\"LastActiveUtc\")", suite);
 
         var o = CostRules.IdleLicenses(CostAreas.PowerBi, "Power BI Pro", 1382, 172, 14, "USD", idleDays: 45)!;
@@ -68,5 +66,22 @@ public class UnusedRuleTests
     {
         var f = Src("Pages", "Forecasting", "Forecasting.cs");
         Assert.Contains("held on {nowWeek:d MMM}, the last whole week's end", f);
+    }
+    [Fact]
+    public void Every_unused_rule_counts_whole_days_back_from_its_own_data()
+    {
+        /* GitHub: the seat list's date and the 27 days before it, whatever hour the list was read. */
+        var seatDay = new DateTime(2026, 12, 20, 18, 30, 0);
+        Assert.False(PlatformRules.IsIdleSeat(new DateTime(2026, 11, 23, 1, 0, 0), null, seatDay, 28));
+        Assert.True(PlatformRules.IsIdleSeat(new DateTime(2026, 11, 22, 23, 0, 0), null, seatDay, 28));
+        Assert.Contains("DATEADD(DAY, 1 - @idleDays, CAST(CAST(@seatDay AS DATE) AS DATETIME2))", PlatformRules.IdleSeatSql);
+        Assert.Contains("DATEADD(DAY, 1 - @idleDays, CAST(@asOf AS DATETIME2))", CostRules.UnusedSince("x"));
+        /* Power Platform: counted back from its own export's day, and a row with recent active days is never idle. */
+        var cost = Src("Data", "CostData.cs");
+        Assert.Contains("(a.LastActiveUtc IS NULL AND ISNULL(a.ActiveDays30, 0) = 0)", cost);
+        Assert.Contains("new { items, idleDays, asOf = ppDay }", cost);
+        var suites = Src("Data", "SuiteData.cs");
+        Assert.Contains("var idleDays = c.InactiveDays;", suites);
+        Assert.Contains("asOf = ppDay", suites);
     }
 }

@@ -130,6 +130,12 @@ public static class CostRules
     public static string UnusedSince(string lastUseUtc) => $"{lastUseUtc} < DATEADD(DAY, 1 - @idleDays, CAST(@asOf AS DATETIME2))";
 
     /// <summary>
+    /// SQL: the last day of the Power Platform activity export (the day it was read), the @asOf its unused licenses are
+    /// counted back from: its own data's last day, not the Copilot data's, which can be days apart.
+    /// </summary>
+    public const string PowerPlatformDaySql = "SELECT CAST(MAX(LoadedUtc) AS DATE) FROM audit.PowerPlatformUserActivity;";
+
+    /// <summary>
     /// Licenses held by people who have not used the product in the unused-after days: take them back. Only where the
     /// product's activity was loaded, so a missing export never reads as nobody using it.
     /// </summary>

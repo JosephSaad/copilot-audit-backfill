@@ -549,7 +549,7 @@ WHERE {matches}
         {
             ["Person"] = $"The person's name in the directory. It opens {PersonOpens}.",
             ["Account"] = "Whether the account is enabled or disabled in the directory today; Not in the directory for someone who has left.",
-            ["Licensed at period end"] = $"Yes: on {span.To:d MMM yyyy}, the last day of the dates.",
+            ["Licensed at period end"] = $"Yes: held a Copilot license on {span.To:d MMM yyyy}, the last day of the dates, and the account is enabled today, as every license list counts holders (whether an account was enabled on a past day is not kept).",
             ["Licensed since"] = "As the license lists (Unused licenses; train or revoke) show it. Blank for someone not licensed at the period's end, or where the license data does not give the day.",
             ["Interactions"] = "Between the dates, in any app or agent.",
             ["Copilot Chat interactions"] = "Interactions in Copilot Chat's apps (those Apps puts in the Copilot Chat category).",

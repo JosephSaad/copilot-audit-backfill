@@ -27,7 +27,7 @@ public class AgentsSecurityWordsTests
         Assert.True(PlatformRules.IsIdleSeat(null, seatDay.AddDays(-40), seatDay, 28));
         Assert.False(PlatformRules.IsIdleSeat(null, seatDay.AddDays(-5), seatDay, 28));
 
-        Assert.Contains("DATEADD(DAY, -@idleDays, @seatDay)", PlatformRules.IdleSeatSql);
+        Assert.Contains("DATEADD(DAY, 1 - @idleDays, CAST(CAST(@seatDay AS DATE) AS DATETIME2))", PlatformRules.IdleSeatSql);
         Assert.Contains("MAX(sd.LoadedUtc) FROM audit.GitHubCopilotSeat", PlatformRules.SeatDaySql);
         Assert.DoesNotContain("SYSUTCDATETIME", PlatformRules.IdleSeatSql);
 
@@ -47,7 +47,7 @@ public class AgentsSecurityWordsTests
     public void Hold_both_Copilots_counts_both_products_over_the_unused_after_days_to_each_ones_last_day()
     {
         var github = Source("Pages", "Platforms", "GitHub.cs");
-        Assert.Contains("p.LastActivityUtc >= DATEADD(DAY, -@idleDays, @seatDay)", github);
+        Assert.Contains("p.LastActivityUtc >= DATEADD(DAY, 1 - @idleDays, CAST(CAST(@seatDay AS DATE) AS DATETIME2))", github);
         Assert.Contains("u.DateKey BETWEEN @kUsed AND @k1", github);
         Assert.Contains("kUsed = ReportContext.Key(Ctx.End.AddDays(1 - idleDays))", github);
     }

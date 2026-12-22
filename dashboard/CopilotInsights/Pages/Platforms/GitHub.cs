@@ -76,7 +76,7 @@ FROM audit.GitHubCopilotSeat AS s;", args)).Single();
 WITH people AS (SELECT DISTINCT who.Upn, s.LastActivityUtc FROM audit.GitHubCopilotSeat AS s {await PersonJoinAsync()} WHERE who.Upn IS NOT NULL),
 lic AS (SELECT du.UserPrincipalName, du.UserKey FROM bi.FactLicensedDay AS ld JOIN bi.DimUser AS du ON du.UserKey = ld.UserKey
         WHERE ld.DateKey = (SELECT MAX(DateKey) FROM bi.FactLicensedDay)),
-flagged AS (SELECT CASE WHEN p.LastActivityUtc >= DATEADD(DAY, -@idleDays, @seatDay)
+flagged AS (SELECT CASE WHEN p.LastActivityUtc >= DATEADD(DAY, 1 - @idleDays, CAST(CAST(@seatDay AS DATE) AS DATETIME2))
                          AND EXISTS (SELECT 1 FROM dash.UserDay AS u WHERE u.UserKey = lic.UserKey AND u.DateKey BETWEEN @kUsed AND @k1 AND u.Interactions > 0) THEN 1 ELSE 0 END AS UsingBoth
             FROM people AS p JOIN lic ON lic.UserPrincipalName = p.Upn)
 SELECT COUNT(*), ISNULL(SUM(UsingBoth), 0) FROM flagged;", Ctx.Args(new { idleDays, seatDay, kUsed = ReportContext.Key(Ctx.End.AddDays(1 - idleDays)) }))).Single();

@@ -60,12 +60,13 @@ public static class PlatformRules
     }
 
     /// <summary>
-    /// A GitHub Copilot seat with no activity in the <paramref name="idleDays"/> days (the unused-after days) before
-    /// <paramref name="seatDay"/>, the day the seat list was read, or never used since it was given that long before it:
-    /// as Costs and savings counts it. Counted from the data's last day, not from today, like every unused rule.
+    /// A GitHub Copilot seat with no activity on <paramref name="seatDay"/>'s date (the day the seat list was read) or the
+    /// <paramref name="idleDays"/> - 1 days before it (the unused-after days), or never used since it was given before
+    /// them: as Costs and savings counts it. Whole days counted back from the data's last day, not from today, the same
+    /// boundary as every unused rule (<see cref="CostRules.UnusedSince"/>).
     /// </summary>
     public static bool IsIdleSeat(DateTime? lastActivityUtc, DateTime? createdUtc, DateTime seatDay, int idleDays) =>
-        lastActivityUtc is null ? createdUtc is null || createdUtc < seatDay.AddDays(-idleDays) : lastActivityUtc < seatDay.AddDays(-idleDays);
+        lastActivityUtc is null ? createdUtc is null || createdUtc < seatDay.Date.AddDays(1 - idleDays) : lastActivityUtc < seatDay.Date.AddDays(1 - idleDays);
 
     /// <summary>The day the GitHub seat list was read: its rows are replaced whole at each load.</summary>
     public const string SeatDaySql = "(SELECT MAX(sd.LoadedUtc) FROM audit.GitHubCopilotSeat AS sd)";
@@ -75,7 +76,7 @@ public static class PlatformRules
     /// first: a subquery here could not sit inside the SUM that counts the seats). Every page and Costs and savings use it,
     /// so the overview's figure, the seat list and the saving count the same seats.
     /// </summary>
-    public const string IdleSeatSql = "((s.LastActivityUtc IS NULL AND (s.CreatedUtc IS NULL OR s.CreatedUtc < DATEADD(DAY, -@idleDays, @seatDay))) OR s.LastActivityUtc < DATEADD(DAY, -@idleDays, @seatDay))";
+    public const string IdleSeatSql = "((s.LastActivityUtc IS NULL AND (s.CreatedUtc IS NULL OR s.CreatedUtc < DATEADD(DAY, 1 - @idleDays, CAST(CAST(@seatDay AS DATE) AS DATETIME2)))) OR s.LastActivityUtc < DATEADD(DAY, 1 - @idleDays, CAST(CAST(@seatDay AS DATE) AS DATETIME2)))";
 
     /// <summary>The setting GitHub recommends for an enterprise, where there is one; null for a setting that is a choice.</summary>
     public static string? Recommended(string policy) => policy switch
