@@ -62,13 +62,6 @@ public sealed record GlossarySource(
     string Limits);
 
 /// <summary>
-/// A Glossary manager's wording of one field of an entry, in place of the product's (Admin › Glossary). Subject is
-/// Term, Metric or Source; Field is the entry's field by name (Short, More, Examples, Status, Calculation, ...), and
-/// Examples are one to a line. Which labels an entry is tied to, and how a metric is calculated, are never edited.
-/// </summary>
-public sealed record GlossaryEdit(string Subject, string Key, string Field, string Text);
-
-/// <summary>
 /// The glossary: every word a report uses, each with one meaning, so no two pages explain a word in two ways. It is
 /// read from docs/glossary.json, which the build embeds (Directory.Build.targets); the weekly email, the Power BI
 /// model and the printed glossary read the same file. Where the build had no file the glossary is empty and every
@@ -91,19 +84,11 @@ public static partial class Glossary
 
     static readonly Lazy<Catalog> Built = new(() => Parse(Embedded(), Embedded("Metrics.json"), Embedded("Sources.json")));
 
-    static volatile Catalog? _edited;
-
-    /// <summary>The glossary as the reports show it: the product's, with the Glossary managers' wording laid over it.</summary>
-    public static Catalog Current => _edited ?? Built.Value;
-
-    /// <summary>The glossary as the product ships it, before any Glossary manager's wording.</summary>
-    public static Catalog Product => Built.Value;
-
     /// <summary>
-    /// Lays these edits over the product's glossary, for every page from now on (the edits as stored, read again when
-    /// they change). An edit of an entry or a field that no longer exists is left out.
+    /// The glossary built into the dashboard. No one changes it from the dashboard: a definition changes in the
+    /// product, with the reports that use it, so the two cannot disagree. Readers and the CoE propose changes instead.
     /// </summary>
-    public static void Apply(IReadOnlyList<GlossaryEdit> edits) => _edited = edits.Count == 0 ? null : Product.With(edits);
+    public static Catalog Current => Built.Value;
 
     /// <summary>A file of the glossary as the build embedded it (the terms', by default), or null.</summary>
     public static string? Embedded(string name = "Glossary.json")
@@ -200,51 +185,6 @@ public static partial class Glossary
                 foreach (var w in t.Words)
                     _byWord.TryAdd(Normal(w), t);
         }
-
-        /// <summary>This glossary with the edits' wording in place of its own (see <see cref="GlossaryEdit"/>).</summary>
-        public Catalog With(IReadOnlyList<GlossaryEdit> edits)
-        {
-            string? Of(string subject, string key, string field) =>
-                edits.LastOrDefault(e => string.Equals(e.Subject, subject, StringComparison.OrdinalIgnoreCase) && string.Equals(e.Key, key, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(e.Field, field, StringComparison.OrdinalIgnoreCase))?.Text;
-            static IReadOnlyList<string> Lines(string s) => [.. s.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
-            var terms = Terms.Select(t => t with
-            {
-                Short = Of("Term", t.Key, "Short") ?? t.Short,
-                More = Of("Term", t.Key, "More") ?? t.More,
-                Examples = Of("Term", t.Key, "Examples") is { } x ? Lines(x) : t.Examples,
-                Proposed = Of("Term", t.Key, "Status") is { } s ? string.Equals(s, "proposed", StringComparison.OrdinalIgnoreCase) : t.Proposed,
-            }).ToList();
-            var metrics = Metrics.Select(m => m with
-            {
-                Short = Of("Metric", m.Key, "Short") ?? m.Short,
-                Calculation = Of("Metric", m.Key, "Calculation") ?? m.Calculation,
-                Counted = Of("Metric", m.Key, "Counted") ?? m.Counted,
-                Days = Of("Metric", m.Key, "Days") ?? m.Days,
-                Examples = Of("Metric", m.Key, "Examples") is { } x ? Lines(x) : m.Examples,
-                Proposed = Of("Metric", m.Key, "Status") is { } s ? string.Equals(s, "proposed", StringComparison.OrdinalIgnoreCase) : m.Proposed,
-            }).ToList();
-            var sources = Sources.Select(d => d with
-            {
-                Short = Of("Source", d.Key, "Short") ?? d.Short,
-                Captured = Of("Source", d.Key, "Captured") ?? d.Captured,
-                From = Of("Source", d.Key, "From") ?? d.From,
-                Refresh = Of("Source", d.Key, "Refresh") ?? d.Refresh,
-                History = Of("Source", d.Key, "History") ?? d.History,
-                Detail = Of("Source", d.Key, "Detail") ?? d.Detail,
-                Kept = Of("Source", d.Key, "Kept") ?? d.Kept,
-                Limits = Of("Source", d.Key, "Limits") ?? d.Limits,
-            }).ToList();
-            return new(Sections, terms, metrics, sources);
-        }
-
-        /// <summary>The fields a Glossary manager may word, by subject (see <see cref="GlossaryEdit"/>).</summary>
-        public static readonly IReadOnlyDictionary<string, string[]> Editable = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["Term"] = ["Short", "More", "Examples", "Status"],
-            ["Metric"] = ["Short", "Calculation", "Counted", "Days", "Examples", "Status"],
-            ["Source"] = ["Short", "Captured", "From", "Refresh", "History", "Detail", "Kept", "Limits"],
-        };
 
         /// <summary>The term of this key, or null.</summary>
         public Term? Get(string? key) => key is null ? null : _byKey.GetValueOrDefault(key);
