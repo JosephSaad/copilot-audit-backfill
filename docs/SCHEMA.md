@@ -20,7 +20,7 @@ Every table and view copilot-audit-backfill 2.3.0 creates in SQL Server, column 
 - [CSV import](#csv-import): [`audit.CopilotCsvImport`](#auditcopilotcsvimport), [`audit.CopilotCsvFile`](#auditcopilotcsvfile), [`audit.CopilotCsvReject`](#auditcopilotcsvreject), [`audit.CopilotCsvStage`](#auditcopilotcsvstage)
 - [AI usage outside Microsoft 365 Copilot (2.6.2), and Fabric and the Power Platform (2.6.6)](#ai-usage-outside-microsoft-365-copilot-262-and-fabric-and-the-power-platform-266): [`audit.GitHubCopilotSeat`](#auditgithubcopilotseat), [`audit.GitHubCopilotDay`](#auditgithubcopilotday), [`audit.GitHubCopilotUserDay`](#auditgithubcopilotuserday), [`audit.GitHubCopilotCost`](#auditgithubcopilotcost), [`audit.GitHubIdentity`](#auditgithubidentity), [`audit.GitHubCopilotPolicy`](#auditgithubcopilotpolicy), [`audit.FoundryDeployment`](#auditfoundrydeployment), [`audit.FoundryUsageDay`](#auditfoundryusageday), [`audit.FoundryCostDay`](#auditfoundrycostday), [`audit.FoundryAccount`](#auditfoundryaccount), [`audit.FoundryContentFilter`](#auditfoundrycontentfilter), [`audit.FoundryModelCatalog`](#auditfoundrymodelcatalog), [`audit.FoundryAccountSeen`](#auditfoundryaccountseen), [`audit.AiCostDay`](#auditaicostday), [`audit.AiBudget`](#auditaibudget), [`audit.AiCostForecastDay`](#auditaicostforecastday), [`audit.GatewayTokenDay`](#auditgatewaytokenday), [`audit.SpendLimitSource`](#auditspendlimitsource), [`audit.ExternalUsageRun`](#auditexternalusagerun), [`audit.FabricCapacityDay`](#auditfabriccapacityday), [`audit.FabricWorkloadDay`](#auditfabricworkloadday), [`audit.PowerAutomateFlow`](#auditpowerautomateflow), [`audit.PowerPlatformUserActivity`](#auditpowerplatformuseractivity), [`audit.PowerPlatformCapacityDay`](#auditpowerplatformcapacityday), [`audit.PowerPlatformCreditDay`](#auditpowerplatformcreditday)
 - [AI apps, Power BI and Power Apps (2.6.9)](#ai-apps-power-bi-and-power-apps-269): [`audit.AIAppUserDay`](#auditaiappuserday), [`audit.AIAppResource`](#auditaiappresource), [`audit.AIAppCall`](#auditaiappcall), [`audit.PlatformActivity`](#auditplatformactivity), [`audit.ActivityUserDay`](#auditactivityuserday), [`audit.DlpDay`](#auditdlpday), [`audit.DlpMatch`](#auditdlpmatch)
-- [The weekly report (3.1.2)](#the-weekly-report-312): [`audit.WeeklyReportSend`](#auditweeklyreportsend)
+- [The weekly report (3.1.2)](#the-weekly-report-312): [`audit.WeeklyReportSend`](#auditweeklyreportsend), [`audit.WeeklyReportSnapshot`](#auditweeklyreportsnapshot)
 - [License events (license-event database)](#license-events-license-event-database): [`audit.LicenseEvent`](#auditlicenseevent), [`audit.LicenseEventChunk`](#auditlicenseeventchunk), [`audit.LicenseEventProperty`](#auditlicenseeventproperty), [`audit.vLicenseChange`](#auditvlicensechange), [`audit.LicenseSkuChange`](#auditlicenseskuchange), [`audit.LicenseSkuChangeRun`](#auditlicenseskuchangerun), [`audit.vLicenseSkuChangeFromRecords`](#auditvlicenseskuchangefromrecords), [`audit.vLicenseSkuChange`](#auditvlicenseskuchange), [`audit.AgentEvent`](#auditagentevent), [`audit.vLicenseLifecycle`](#auditvlicenselifecycle)
 - [bi: dimensions](#bi-dimensions): [`bi.DimDate`](#bidimdate), [`bi.DimUser`](#bidimuser), [`bi.DimApp`](#bidimapp), [`bi.DimAgent`](#bidimagent), [`bi.DimModel`](#bidimmodel), [`bi.DimSku`](#bidimsku), [`bi.DimLicenseStatus`](#bidimlicensestatus), [`bi.DimLicenseType`](#bidimlicensetype), [`bi.DimSensitivityLabel`](#bidimsensitivitylabel), [`bi.DimFileType`](#bidimfiletype), [`bi.DimResourceType`](#bidimresourcetype), [`bi.DimResourceAction`](#bidimresourceaction), [`bi.DimSite`](#bidimsite)
 - [bi: facts and refresh log](#bi-facts-and-refresh-log): [`bi.FactInteraction`](#bifactinteraction), [`bi.FactSession`](#bifactsession), [`bi.FactLicenseChange`](#bifactlicensechange), [`bi.FactLicensedDay`](#bifactlicensedday), [`bi.FactAccessedResource`](#bifactaccessedresource), [`bi.FactAgentEvent`](#bifactagentevent), [`bi.RebuildInProgress`](#birebuildinprogress), [`bi.RefreshRun`](#birefreshrun)
@@ -2124,6 +2124,27 @@ What tools/Send-CopilotWeeklyReport.ps1 keeps. Its figures come from `bi.usp_Wee
 Indexes and constraints:
 
 - `PK_WeeklyReportSend`: primary key, clustered (WeekEnding)
+
+### audit.WeeklyReportSnapshot
+
+*Table.* One row per week the weekly Copilot report was emailed: the figures exactly as they were sent, so the dashboard's Weekly report shows a past week as it was emailed. Written right after a real send is recorded as Sent (a scheduled or normal send, or -Force, which replaces it); never by -Preview or a send with -To. A week without a row is worked out again from today's data, and the page says so.
+
+**Script** `Create-WeeklyReport.sql` · **In** Copilot database
+
+| # | Column | Type | Null | Default / key | Notes |
+|--:|---|---|---|---|---|
+| 1 | `WeekEnding` | date | **no** | **PK** | the Friday the week ends on |
+| 2 | `GroupCount` | varchar(8) | **no** |  | Enabled \| All: who the two people rows counted |
+| 3 | `Weeks` | int | **no** |  | the weeks in the charts, the reported week included |
+| 4 | `WeekJson` | nvarchar(max) | **no** |  | `bi.usp_WeeklyCopilotReport`'s first result set (the week), a JSON array of one object |
+| 5 | `TableJson` | nvarchar(max) | **no** |  | its second (the table), one object per row |
+| 6 | `WeeksJson` | nvarchar(max) | **no** |  | its third (the weeks), oldest first |
+| 7 | `StoredUtc` | datetime2(0) | **no** | `sysutcdatetime` | when the copy was stored |
+
+Indexes and constraints:
+
+- `PK_WeeklyReportSnapshot`: primary key, clustered (WeekEnding)
+- `CK_WeeklyReportSnapshot_WeekJson`, `CK_WeeklyReportSnapshot_TableJson`, `CK_WeeklyReportSnapshot_WeeksJson`: each holds valid JSON
 
 ## License events (license-event database)
 

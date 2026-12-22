@@ -11,7 +11,7 @@ public static class Sections
 {
     public const string Leadership = "leadership", Adoption = "adoption", Licensing = "licensing", Forecasting = "forecasting",
         Security = "security", Compliance = "compliance", Agents = "agents", AgentOnboarding = "agent-onboarding", Enablement = "enablement", Regions = "regions",
-        People = "people", AppOwners = "app-owners", Governance = "governance", Platforms = "platforms", Adhoc = "adhoc",
+        People = "people", AppOwners = "app-owners", Governance = "governance", Platforms = "platforms", Adhoc = "adhoc", WeeklyReport = "weekly-report",
         WorkbenchOwnership = "wb-ownership", WorkbenchRegistry = "wb-registry";
 
     /// <param name="Key">What a grant stores (dash.RoleGrant.Sections).</param>
@@ -20,7 +20,8 @@ public static class Sections
     /// <param name="NamedRole">The role its lists that name people need, which a grant with named people gives; null when it has none.</param>
     /// <param name="Workbench">One of the Governance Workbench's sections, offered only where the Workbench is set up.</param>
     /// <param name="AlwaysWide">It shows the whole organization to everyone who has it, whatever the grant says and whatever their level or team.</param>
-    public sealed record Section(string Key, string Name, string Who, string? NamedRole, bool Workbench = false, bool AlwaysWide = false);
+    /// <param name="Admins">Full administrators have it without a grant, as they have the Admin pages (<see cref="AccessRules.WithAdminSections"/>).</param>
+    public sealed record Section(string Key, string Name, string Who, string? NamedRole, bool Workbench = false, bool AlwaysWide = false, bool Admins = false);
 
     /// <summary>In the menu's order.</summary>
     public static readonly IReadOnlyList<Section> All =
@@ -40,6 +41,8 @@ public static class Sections
         new(Governance, "AI apps and controls", "Models, AI apps beyond Copilot and agent policies", null),
         new(Platforms, "AI platforms", "Teams running Foundry and GitHub Copilot", Roles.Platforms),
         new(Adhoc, AdhocName, "Analysts answering one-off questions", Roles.AdhocReporting),
+        /* The weekly Copilot email's figures, company-wide totals with no names: its own role opens it and nothing else. */
+        new(WeeklyReport, WeeklyReportName, "Readers of the weekly Copilot email", null, AlwaysWide: true, Admins: true),
         new(WorkbenchOwnership, "Ownership and approvals", "Requests, approvals and the workloads people own", null, true),
         new(WorkbenchRegistry, "Ownership registry", "Funding owners, workloads, seats and the service catalog", null, true),
     ];
@@ -55,6 +58,12 @@ public static class Sections
 
     /// <summary>The names of the two report sections the menu shows as parts of their own, after the other reports.</summary>
     public const string AdhocName = "Ad hoc reporting", AgentOnboardingName = "Agent onboarding";
+
+    /// <summary>The Weekly report section's name, which its role and its one page share.</summary>
+    public const string WeeklyReportName = "Weekly report";
+
+    /// <summary>A section full administrators have without a grant (<see cref="Section.Admins"/>).</summary>
+    public static bool ForAdmins(string? key) => Find(key)?.Admins == true;
 
     /// <summary>What the Workbench is called on the pages: one name for what it is used for.</summary>
     public static string WorkbenchName(bool seatsOnly) => seatsOnly ? SeatManagement : WholeWorkbench;
@@ -97,6 +106,7 @@ public static class Sections
         Roles.Enablement => [Enablement],
         Roles.Platforms => [Platforms],
         Roles.AdhocReporting => [Adhoc],
+        Roles.WeeklyReport => [WeeklyReport],
         _ => [],
     };
 
@@ -110,8 +120,8 @@ public static class Sections
     /// <summary>
     /// A section that is not limited by the organization's structure: whoever has it sees the whole organization on its
     /// pages, whether the grant says their own team or the whole organization, and whatever their level. Agent onboarding
-    /// is one: the tracker is the whole organization's agents being onboarded. Only its own pages: the Agents section it
-    /// brings keeps what the grant says.
+    /// is one: the tracker is the whole organization's agents being onboarded. Weekly report is another: its figures are
+    /// the whole company's. Only its own pages: the Agents section Agent onboarding brings keeps what the grant says.
     /// </summary>
     public static bool AlwaysWholeOrganization(string? key) => Find(key)?.AlwaysWide == true;
 

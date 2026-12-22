@@ -385,6 +385,78 @@ public static class Chart
     }
 
     /// <summary>
+    /// Two counts of people as lines on the left axis and a larger count as a shaded area on the right one, each axis
+    /// from zero and titled, the weeks titled under them: the weekly Copilot email's chart (users enabled, users active,
+    /// actions taken), drawn here rather than as a picture. A missing value leaves a gap in its line.
+    /// </summary>
+    public static HtmlString Combo(IReadOnlyList<string> x, IReadOnlyList<Series> lines, Series area, string aria,
+                                   string leftTitle, string rightTitle, string xTitle) =>
+        Svg(() => ComboAt(x, lines, area, aria, leftTitle, rightTitle, xTitle));
+
+    static HtmlString ComboAt(IReadOnlyList<string> x, IReadOnlyList<Series> lines, Series area, string aria,
+                              string leftTitle, string rightTitle, string xTitle)
+    {
+        var all = lines.Append(area).ToList();
+        if (x.Count == 0 || all.All(s => s.Values.All(v => v is null))) return new(Empty("No data for these weeks."));
+        var (top, step) = Nice(lines.SelectMany(s => s.Values).Where(v => v.HasValue).Select(v => v!.Value).DefaultIfEmpty(0).Max(), Fmt.Count);
+        var (top2, step2) = Nice(area.Values.Where(v => v.HasValue).Select(v => v!.Value).DefaultIfEmpty(0).Max(), Fmt.Count);
+        var right = (int)Math.Max(72, TextW(Format(top2, Fmt.Count)) + 34);
+        const int left = 66;
+        using var layout = new Layout(right, BottomFor(x, W - right - left) + 18, TopFor(x));
+        double X(int i) => x.Count == 1 ? (left + W - R) / 2.0 : left + i * (W - R - left) / (double)(x.Count - 1);
+        double Y(double v) => T + (H - T - B) * (1 - v / top);
+        double Y2(double v) => T + (H - T - B) * (1 - v / top2);
+        var sb = new StringBuilder($"<svg class=\"chart\" viewBox=\"0 0 {W} {H}\"{MaxWidth} role=\"img\" aria-label=\"{E(aria)}\">");
+        for (double v = 0; v <= top + step / 2; v += step)
+        {
+            sb.Append($"<line class=\"grid\" x1=\"{left}\" x2=\"{W - R}\" y1=\"{N(Y(v))}\" y2=\"{N(Y(v))}\"/>");
+            sb.Append($"<text class=\"tick\" x=\"{left - 8}\" y=\"{N(Y(v) + 4)}\" text-anchor=\"end\">{E(Format(v, Fmt.Count))}</text>");
+        }
+        for (double v = 0; v <= top2 + step2 / 2; v += step2)
+            sb.Append($"<text class=\"tick\" x=\"{W - R + 8}\" y=\"{N(Y2(v) + 4)}\" text-anchor=\"start\">{E(Format(v, Fmt.Count))}</text>");
+        var mid = (T + H - B) / 2.0;
+        sb.Append($"<text class=\"tick\" transform=\"translate(12 {N(mid)}) rotate(-90)\" text-anchor=\"middle\">{E(leftTitle)}</text>");
+        sb.Append($"<text class=\"tick\" transform=\"translate({W - 8} {N(mid)}) rotate(90)\" text-anchor=\"middle\">{E(rightTitle)}</text>");
+        sb.Append($"<text class=\"tick\" x=\"{N((left + W - R) / 2.0)}\" y=\"{H - 4}\" text-anchor=\"middle\">{E(xTitle)}</text>");
+        XLabels(sb, x, X);
+
+        /* The area first, under the lines: each run of weeks with a value, closed down to zero. */
+        var runs = new List<List<(int I, double V)>>();
+        for (var i = 0; i < x.Count; i++)
+        {
+            if (area.Values.ElementAtOrDefault(i) is not { } v) continue;
+            if (runs.Count == 0 || runs[^1][^1].I != i - 1) runs.Add([]);
+            runs[^1].Add((i, v));
+        }
+        foreach (var run in runs)
+        {
+            var edge = string.Join(" ", run.Select((p, j) => $"{(j == 0 ? "M" : "L")}{N(X(p.I))},{N(Y2(p.V))}"));
+            sb.Append($"<path class=\"band\" d=\"{edge} L{N(X(run[^1].I))},{N(Y2(0))} L{N(X(run[0].I))},{N(Y2(0))} Z\" style=\"fill:var(--s{area.Slot});opacity:0.3\"/>");
+            sb.Append($"<path class=\"line\" d=\"{edge}\" style=\"stroke:var(--s{area.Slot})\"/>");
+        }
+        foreach (var s in lines)
+        {
+            var pts = s.Values.Select((v, i) => (v, i)).Where(p => p.v.HasValue).ToList();
+            if (pts.Count == 0) continue;
+            /* A week without a value breaks the line rather than joining across it. */
+            var d = new StringBuilder();
+            for (var j = 0; j < pts.Count; j++)
+                d.Append(j == 0 || pts[j].i != pts[j - 1].i + 1 ? " M" : " L").Append($"{N(X(pts[j].i))},{N(Y(pts[j].v!.Value))}");
+            sb.Append($"<path class=\"line\" d=\"{d.ToString().Trim()}\" style=\"stroke:var(--s{s.Slot});stroke-width:2.5\"/>");
+            foreach (var (v, i) in pts)
+                sb.Append($"<circle class=\"end\" cx=\"{N(X(i))}\" cy=\"{N(Y(v!.Value))}\" r=\"3\" style=\"fill:var(--s{s.Slot})\"/>");
+        }
+        for (var i = 0; i < x.Count; i++)
+        {
+            var tip = x[i] + ": " + string.Join("; ", all.Select(s => $"{s.Name} {Format(s.Values.ElementAtOrDefault(i), Fmt.Count)}"));
+            var w = x.Count == 1 ? 60 : (W - R - left) / (double)(x.Count - 1);
+            sb.Append($"<rect class=\"hit\" x=\"{N(X(i) - w / 2)}\" y=\"{T}\" width=\"{N(w)}\" height=\"{H - T - B}\" data-tip=\"{E(tip)}\" data-x=\"{N(X(i))}\"/>");
+        }
+        sb.Append($"<line class=\"cross\" x1=\"0\" x2=\"0\" y1=\"{T}\" y2=\"{H - B}\"/></svg>");
+        return new(Legend(all).Value + sb);
+    }
+
+    /// <summary>
     /// History and its projection on one axis: each history series solid, its
     /// forecast dashed from the last actual point with a shaded 95% band, and a
     /// line where history ends. <paramref name="x"/> covers history then forecast.

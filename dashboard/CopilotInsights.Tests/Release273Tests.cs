@@ -128,6 +128,9 @@ public class Release273Tests
         var dir = Path.Combine(Root(), "dashboard", "CopilotInsights");
         var found = Directory.EnumerateFiles(dir, "*.*", SearchOption.AllDirectories)
             .Where(f => (f.EndsWith(".cs") || f.EndsWith(".cshtml") || f.EndsWith(".js")) && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+            /* But the weekly email's own words, which the Weekly report quotes as the email has them ("Admin > Directory
+               quality"); Release3919WeeklyReportTests holds them to the script's. */
+            .Where(f => Path.GetFileName(f) != "WeeklyEmail.cs")
             .SelectMany(f => File.ReadLines(f).Select((l, i) => (f, i, l)))
             .Where(x => rx.IsMatch(x.l))
             .Select(x => $"{Path.GetFileName(x.f)}:{x.i + 1}").ToList();

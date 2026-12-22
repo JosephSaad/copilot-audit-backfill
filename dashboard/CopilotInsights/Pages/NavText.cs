@@ -147,6 +147,7 @@ public static class NavText
         ["/platforms/github/posture"] = ("Each organization's GitHub Copilot settings beside the recommended ones.", null),
         ["/adhoc/agent-usage"] = ("Agents a manager's organization, a line of business or an AD group created, owns or used.", null),
         ["/adhoc/user-usage"] = ("Each person in an organization, line of business or AD group, and their Copilot use.", null),
+        [Nav.WeeklyReport] = ("The weekly Copilot email for any week: its table, two charts and notes, as emailed.", null),
         ["/governance/ai-apps/resource"] = ("One AI resource: the apps that call it, its failures, models, tokens and cost.", null),
 
         ["/admin/health"] = ("Is the data fresh and complete? Pipeline runs, the directory, and a manual refresh.", null),

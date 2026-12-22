@@ -23,6 +23,13 @@
     are in. A week already sent is not sent again; a failed send is tried again
     on the next run, up to MaxAttempts. Every send and failure is recorded in
     audit.WeeklyReportSend.
+    A week that is sent, scheduled or run by hand, also keeps the figures it
+    was made from in audit.WeeklyReportSnapshot (the three result sets as
+    JSON, with the number of weeks and who the people rows counted), right
+    after the send is recorded. The dashboard's Weekly report shows that copy,
+    so a week reads there as it was emailed. A preview, a send with -To and a
+    send that failed keep nothing. A copy that cannot be kept is a warning in
+    the log; the week stays sent and the dashboard works it out again.
     In their words (3.1.6): not sent while $script:StoriesOffered is off (as
     the dashboard's SuccessStories.Offered is): no story is quoted, the
     workbook has no Stories sheet and no curators' reminder goes. When on:
@@ -59,14 +66,16 @@
 
 .PARAMETER Preview
     Write the email (HTML), the charts and the workbook to -OutputFolder and
-    send nothing. Nothing is recorded.
+    send nothing. Nothing is recorded and no copy of the figures is kept.
 
 .PARAMETER To
     Send to these addresses instead of the settings' To, Cc and Bcc. For a test;
-    nothing is recorded, so the scheduled send still goes.
+    nothing is recorded and no copy of the figures is kept, so the scheduled
+    send still goes.
 
 .PARAMETER Force
-    Send even though the week was already sent. Recorded as a send.
+    Send even though the week was already sent. Recorded as a send, and the
+    figures it sent replace the copy the dashboard shows.
 
 .PARAMETER OutputFolder
     Where -Preview writes. Default: reports\preview under the scripts' folder.
@@ -219,6 +228,90 @@ WHEN NOT MATCHED THEN INSERT (WeekEnding, Status, Attempts, SentUtc, Recipients,
     if ($Detail -and $Detail.Length -gt 4000) { $Detail = $Detail.Substring(0, 4000) }
     if ($Recipients -and $Recipients.Length -gt 4000) { $Recipients = $Recipients.Substring(0, 4000) }
     [void] (Invoke-ReportQuery $Connection $sql @{ '@w' = $Week.Date; '@st' = $Status; '@r' = $Recipients; '@dc' = $DataComplete; '@d' = $Detail })
+}
+
+# ===========================================================================
+# The copy kept of what was sent (audit.WeeklyReportSnapshot)
+# ===========================================================================
+
+function Test-SnapshotWanted {
+    <# Whether this run keeps a copy of the figures it emailed, for the dashboard's Weekly report: a send that went and is
+       recorded, scheduled or run by hand (with or without -Force), keeps one. A preview sends nothing, a send with -To is
+       a test that is not recorded, and a send that failed sent nothing: none of them keeps one. #>
+    param([bool] $Preview, [string[]] $To, [bool] $Sent)
+    $Sent -and -not $Preview -and -not @($To | Where-Object { $_ }).Count
+}
+
+function ConvertTo-JsonText {
+    <# Text as a JSON string, ASCII only: quotes, backslashes, control characters and anything past ASCII as \uXXXX. #>
+    param([string] $Text)
+    $sb = New-Object System.Text.StringBuilder
+    [void] $sb.Append('"')
+    foreach ($ch in $Text.ToCharArray()) {
+        $n = [int] $ch
+        if ($n -eq 34) { [void] $sb.Append('\"') }
+        elseif ($n -eq 92) { [void] $sb.Append('\\') }
+        elseif ($n -lt 32 -or $n -gt 126) { [void] $sb.Append(('\u{0:x4}' -f $n)) }
+        else { [void] $sb.Append($ch) }
+    }
+    [void] $sb.Append('"')
+    $sb.ToString()
+}
+
+function ConvertTo-JsonValue {
+    <# One value of a result set as JSON: NULL as null, a bit as true or false, a date as yyyy-MM-dd (with its time when it
+       has one), a number as the invariant culture writes it, anything else as text. #>
+    param($Value)
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    if ($null -eq $Value -or $Value -is [DBNull]) { return 'null' }
+    if ($Value -is [bool]) { if ($Value) { return 'true' } else { return 'false' } }
+    if ($Value -is [datetime]) {
+        if ($Value.TimeOfDay.Ticks -eq 0) { return '"' + $Value.ToString('yyyy-MM-dd', $inv) + '"' }
+        return '"' + $Value.ToString('yyyy-MM-ddTHH:mm:ss.fffffff', $inv) + '"'
+    }
+    if ($Value -is [double] -or $Value -is [single]) {
+        if ([double]::IsNaN([double] $Value) -or [double]::IsInfinity([double] $Value)) { return 'null' }
+        return ([double] $Value).ToString('R', $inv)
+    }
+    if ($Value -is [byte] -or $Value -is [int16] -or $Value -is [int32] -or $Value -is [int64] -or $Value -is [decimal]) {
+        return ([IFormattable] $Value).ToString($null, $inv)
+    }
+    ConvertTo-JsonText ([string] $Value)
+}
+
+function ConvertTo-ReportJson {
+    <# A result set as a JSON array of objects named by its columns, as audit.WeeklyReportSnapshot keeps it. Written here
+       rather than with ConvertTo-Json, which in Windows PowerShell 5.1 writes a DataRow's own properties and dates as
+       \/Date(...)\/. #>
+    param([System.Data.DataTable] $Table)
+    $rows = New-Object System.Collections.Generic.List[string]
+    foreach ($r in $Table.Rows) {
+        $fields = New-Object System.Collections.Generic.List[string]
+        foreach ($c in $Table.Columns) { $fields.Add((ConvertTo-JsonText $c.ColumnName) + ':' + (ConvertTo-JsonValue $r[$c.ColumnName])) }
+        $rows.Add('{' + ($fields -join ',') + '}')
+    }
+    '[' + ($rows -join ',') + ']'
+}
+
+function Save-ReportSnapshot {
+    <# Keeps the three result sets the email was made from, for the week, in audit.WeeklyReportSnapshot, so the dashboard's
+       Weekly report shows the week as it was emailed rather than as today's data has it. Sending the week again replaces
+       the copy. Returns $false, and stores nothing, on a database without the table (before the release that added it). #>
+    param($Connection, [datetime] $Week, [System.Data.DataSet] $Data, [string] $GroupCount, [int] $Weeks)
+    $has = Invoke-ReportQuery $Connection "SELECT CASE WHEN OBJECT_ID(N'audit.WeeklyReportSnapshot', N'U') IS NULL THEN 0 ELSE 1 END AS Has;"
+    if ([int] $has.Tables[0].Rows[0].Has -eq 0) { return $false }
+    $sql = @'
+MERGE audit.WeeklyReportSnapshot AS t
+USING (SELECT @w AS WeekEnding) AS s ON t.WeekEnding = s.WeekEnding
+WHEN MATCHED THEN UPDATE SET
+    GroupCount = @g, Weeks = @n, WeekJson = @wk, TableJson = @tb, WeeksJson = @ks, StoredUtc = SYSUTCDATETIME()
+WHEN NOT MATCHED THEN INSERT (WeekEnding, GroupCount, Weeks, WeekJson, TableJson, WeeksJson)
+    VALUES (@w, @g, @n, @wk, @tb, @ks);
+'@
+    [void] (Invoke-ReportQuery $Connection $sql @{
+        '@w' = $Week.Date; '@g' = $GroupCount; '@n' = $Weeks
+        '@wk' = (ConvertTo-ReportJson $Data.Tables[0]); '@tb' = (ConvertTo-ReportJson $Data.Tables[1]); '@ks' = (ConvertTo-ReportJson $Data.Tables[2]) })
+    $true
 }
 
 # ===========================================================================
@@ -1259,6 +1352,15 @@ try {
     }
     $note = if ($warnings.Count) { 'Sent before the data was complete.' } else { $null }
     if ($keepRecord) { Set-SendRecord -Connection $conn -Week $week -Status 'Sent' -Recipients $who -DataComplete $complete -Detail $note }
+    # What was sent, kept for the dashboard's Weekly report. After the send is marked sent, never in its place: a copy
+    # that cannot be kept leaves the week sent, and the dashboard works it out again from the data.
+    if (Test-SnapshotWanted -Preview ([bool] $Preview) -To $To -Sent $keepRecord) {
+        try {
+            $kept = Save-ReportSnapshot -Connection $conn -Week $week -Data $ds -GroupCount $(if (Test-GroupCountAll $meta) { 'All' } else { 'Enabled' }) -Weeks ([int] $setting.Weeks)
+            if (-not $kept) { Write-ReportLog 'The figures sent were not kept for the dashboard: audit.WeeklyReportSnapshot is not in the database. Run Install-CopilotAudit.ps1 -Dashboard from the current release.' 'WARN' }
+        }
+        catch { Write-ReportLog "The figures sent were not kept for the dashboard, which works the week out again from the data instead: $($_.Exception.Message)" 'WARN' }
+    }
     if ($keepRecord -and $stories.Count) {
         try { Complete-ReportStory -Connection $conn -Stories $stories -Week $week }
         catch { Write-ReportLog "The stories quoted were not marked sent; untick them on the dashboard so they are not sent again: $($_.Exception.Message)" 'WARN' }

@@ -40,7 +40,13 @@ public static class Roles
     /// </summary>
     public const string AdhocReporting = "AdhocReporting";
 
-    public static readonly string[] All = [Admin, Organization, Adoption, Licensing, Security, Compliance, Agents, Enablement, Governance, GovernanceOperator, GovernanceAuditor, Sections, Preview, Stories, Platforms, AdhocReporting];
+    /// <summary>
+    /// Weekly report: its own menu section, the weekly Copilot email's figures for any week, company-wide totals with no
+    /// names. It opens that section and nothing else: no other section, and no wider view anywhere else.
+    /// </summary>
+    public const string WeeklyReport = "WeeklyReport";
+
+    public static readonly string[] All = [Admin, Organization, Adoption, Licensing, Security, Compliance, Agents, Enablement, Governance, GovernanceOperator, GovernanceAuditor, Sections, Preview, Stories, Platforms, AdhocReporting, WeeklyReport];
 
     public static bool IsWorkbench(string role) => Workbench.Contains(role, StringComparer.OrdinalIgnoreCase);
 
@@ -61,6 +67,7 @@ public static class Roles
         GovernanceOperator => "Seat management operator",
         GovernanceAuditor => "Seat management auditor",
         AdhocReporting => "Ad hoc reporting",
+        WeeklyReport => "Weekly report",
         Organization => "Company-wide access (all sections)",
         _ => role,
     };
@@ -90,6 +97,7 @@ public static class Roles
         [Stories] = (CopilotInsights.Data.SuccessStories.Offered ? "" : "No longer offered: success stories are not shown, and this role opens nothing; untick it to remove it. Was: ") + "Curates the success stories: sees every story entered, edits, approves or declines them, and ticks the ones the weekly report quotes. Shows no usage data.",
         [Platforms] = "The AI platforms section, and in it the named holders of GitHub Copilot seats, idle seats and seats held by people who have left.",
         [AdhocReporting] = "The Ad hoc reporting section: Agent usage, User usage, Compare two teams and Person record, for any manager's organization, line of business or group, with dates of their choosing and CSV exports. Like Company-wide access, it also shows the whole company in every other section this person has.",
+        [WeeklyReport] = "The Weekly report section: the weekly Copilot email's table, charts and notes for any week, as they were emailed, with each week's send and an Excel download. Company-wide totals, no names. It opens no other section and widens nothing else this person has. Administrators see it without it.",
     };
 }
 
@@ -251,11 +259,30 @@ public static class AccessRules
             else if (!string.Equals(g.Role, "Restricted", StringComparison.OrdinalIgnoreCase)) a.Roles.Add(g.Role);
             var own = Sections.OfRole(Roles.All.FirstOrDefault(r => string.Equals(r, g.Role, StringComparison.OrdinalIgnoreCase)));
             a.Sections.UnionWith(own);
+            /* A section that always shows the whole organization does so given by its role too (Weekly report). */
+            a.OrgWideSections.UnionWith(own.Where(Sections.AlwaysWholeOrganization));
             if (g.OrgWide && IsPersona(g.Role))
             {
                 a.OrgWideRoles.Add(g.Role);
                 a.OrgWideSections.UnionWith(own);
             }
+        }
+        return a;
+    }
+
+    /// <summary>
+    /// What a full administrator has on top of their grants: the sections administrators have without one (Weekly report:
+    /// the weekly email's company-wide figures), each across the whole organization where it always shows it. A limited
+    /// administrator (some Admin pages only) does not hold the Admin role and gets none. Changes <paramref name="a"/> and
+    /// returns it. Pure, for the tests.
+    /// </summary>
+    public static GrantedAccess WithAdminSections(GrantedAccess a)
+    {
+        if (!a.Roles.Contains(Roles.Admin)) return a;
+        foreach (var s in Sections.All.Where(s => s.Admins))
+        {
+            a.Sections.Add(s.Key);
+            if (s.AlwaysWide) a.OrgWideSections.Add(s.Key);
         }
         return a;
     }
@@ -438,6 +465,8 @@ public sealed class ViewerService(
 
     async Task<Viewer> BuildAsync(string signInName, string? upn, GrantedAccess access, string signedInWith)
     {
+        /* After the Admin role from the configuration is added: the sections every full administrator has. */
+        access = AccessRules.WithAdminSections(access);
         var roles = access.Roles;
         var paths = access.Paths;
         PersonRow? p = null;
