@@ -114,7 +114,7 @@ WHERE Product = 'Copilot Studio' AND [Day] > DATEADD(DAY, -30, (SELECT D FROM la
                 var billedMonth = CostRules.Monthly(billedNow.Credits, billedNow.Days);
                 /* What was billed first, and the estimate as the share of it traced to people. */
                 Kpis.Insert(0, new("Billed by the admin center", N(billedMonth), billedMonth > 0 ? $"credits a month, from the last 30 days loaded; the estimate below traces {total.Credits / billedMonth:P0} of it to people" : "credits a month, from the last 30 days loaded",
-                    Href: Open("/leadership/costs", extra: $"area={CostAreas.Slot(CostAreas.Studio)}"),
+                    Href: Open("/leadership/costs", extra: $"area={CostAreas.Slot(CostAreas.Studio)}"), Term: "copilot-credit", Metric: "credits-billed-admin-center",
                     Why: await WhyAsync("Copilot Studio's credits in the Power Platform admin center's consumption report, over the last 30 days loaded, as a month. Leadership › Costs and savings shows what they cost.")));
             }
         }

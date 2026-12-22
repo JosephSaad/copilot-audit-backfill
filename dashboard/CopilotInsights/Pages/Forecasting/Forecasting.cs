@@ -333,7 +333,7 @@ public sealed class OptimizeModel(PageServices s) : InsightsPage(s)
             "Where licenses sit unused and where people without one use Copilot most. The departments with the biggest gap either way come first.", Term: "unused-license"));
         var t = new Table
         {
-            Headers = ["Department", "People", "Licenses held", "On disabled accounts", "Licenses used, last 30 days", "Unused licenses", "Light users", "Heavy demand", "Suggested change in licenses", "Monthly effect"],
+            Headers = ["Department", "People", "Licenses held", "On disabled accounts", "Licenses used, last 30 days", "Unused licenses", "Licenses to train", "Heavy demand", "Suggested change in licenses", "Monthly effect"],
             Terms = new Dictionary<string, string> { ["Licenses used, last 30 days"] = "fixed-window", ["Heavy demand"] = "heavy-user-without-license", ["Monthly effect"] = "monthly-run-rate" },
             Numeric = new HashSet<int> { 1, 2, 3, 4, 5, 6, 7, 8, 9 },
         };
@@ -346,7 +346,7 @@ public sealed class OptimizeModel(PageServices s) : InsightsPage(s)
         CsvTable = t;
         Panels.Add(new("By department", t.Render(),
             "People, licenses held, licenses used, light users and heavy demand count accounts enabled today; On disabled accounts: licenses held by disabled or departed accounts, still paid for. " +
-            "Unused licenses: held at least the unused-after days (Admin › Targets and assumptions) by someone who has not used Copilot within them, the protected levels left out, as Licensing › Unused licenses lists them, so licenses on disabled accounts are among them. Light users: license holders who used it on 1 or 2 days in the last 30. " +
+            "Unused licenses: held at least the unused-after days (Admin › Targets and assumptions) by someone who has not used Copilot within them, the protected levels left out, as Licensing › Unused licenses lists them, so licenses on disabled accounts are among them. Licenses to train: license holders who used it on 1 or 2 days in the last 30. " +
             "Heavy demand: people without a license who used Copilot on the heavy-user days or more of the last 30 (set in Admin › Targets and assumptions, Heavy user; 6 as installed). Suggested change: heavy demand less unused licenses, within the department; negative is licenses to release." +
             (folded > 0 ? " " + FoldNote(folded, "department") : ""), "full", CsvUrl(), Term: "department"));
     }

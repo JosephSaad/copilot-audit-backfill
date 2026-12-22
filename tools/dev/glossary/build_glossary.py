@@ -135,7 +135,7 @@ def markdown(data, release=None, metrics=None, sources=None, process=None, retir
         if targeted:
             out += ['## Metrics with a target', '',
                     'The figures the dashboard already holds to a target: an adoption goal administrators set by a date, or a level a figure is judged '
-                    'against. The value is the one set when this document was written; the Glossary page shows the value now. There is no OKR editor: '
+                    'against. A setting shows its default here; the Glossary page shows each target as administrators set it today. There is no OKR editor: '
                     'full objectives and key results wait until the CoE defines its objectives.', '']
             for m in targeted:
                 out += [f'- **{m.get("ref", "")} {m["name"]}**: ' + target_line(m['target']).replace('*Target:* ', '')]
