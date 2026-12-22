@@ -460,6 +460,12 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 /* A figure with its arrow or unit stays on one line. */
 td.num, td span.status-ok, td span.status-bad { white-space: nowrap; }
 tr:hover td { background: var(--ground); }
+/* A wide list of people keeps each row's name in view as it scrolls sideways; on a phone the name column is kept
+   narrow (names wrap, whole words) so the figures beside it have the room. */
+table.keep-first th:first-child, table.keep-first td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: 1px 0 0 var(--rule); }
+table.keep-first tr:hover td:first-child { background: var(--ground); }
+@media (max-width: 640px) { table.keep-first th:first-child, table.keep-first td:first-child { min-width: 96px; max-width: 132px; white-space: normal; overflow-wrap: break-word; } }
+@media print { table.keep-first th:first-child, table.keep-first td:first-child { position: static; box-shadow: none; } }
 .flag { color: var(--crit); font-weight: 600; white-space: nowrap; }
 
 #tip { position: fixed; z-index: 10; pointer-events: none; background: var(--ink); color: var(--surface); padding: 5px 8px;

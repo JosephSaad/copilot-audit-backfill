@@ -76,6 +76,20 @@ public sealed class Table
     /// </summary>
     public TimeZoneInfo? Zone { get; init; }
 
+    /// <summary>
+    /// What a column counts, by its heading: shown behind an information icon beside the heading (after its sort link,
+    /// never inside it). A heading with none has no icon. The CSV has the headings alone.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? Tips { get; init; }
+
+    /// <summary>
+    /// A wide list of people: its first column (the name) stays in view while the table scrolls sideways, on a phone
+    /// above all, so each row's figures can still be told apart.
+    /// </summary>
+    public bool KeepFirstColumn { get; init; }
+
+    string Tip(int i) => Tips is { } tips && tips.TryGetValue(Headers[i], out var tip) ? ((HtmlString)InfoTip.Icon(tip, Header(i))).Value ?? "" : "";
+
     bool InZone(int i) => Zone is not null && i < Headers.Count && Headers[i].EndsWith("(UTC)", StringComparison.Ordinal);
     string Header(int i) => InZone(i) ? Headers[i][..^"(UTC)".Length] + $"({CopilotInsights.Data.Zones.Label(Zone!)})" : Headers[i];
     object? Shown(int i, object? v) => v is DateTime d && InZone(i) ? CopilotInsights.Data.Zones.FromUtc(d, Zone!) : v;
@@ -97,7 +111,8 @@ public sealed class Table
         /* A table sent whole (not paged on the server) with more than a page of rows shows a page at a time in the
            browser (site.js), as the server's lists do; a sort orders every row and starts again from the first page. */
         var paged = Server is null && Rows.Count - KeepLast > Paging.PageSize;
-        var sb = new StringBuilder($"<div class=\"table-wrap\"><table{(client ? " class=\"sortable\"" : "")}{(paged ? $" data-page-size=\"{Paging.PageSize}\"" : "")}><thead><tr>");
+        var classes = string.Join(" ", new[] { client ? "sortable" : null, KeepFirstColumn ? "keep-first" : null }.Where(c => c is not null));
+        var sb = new StringBuilder($"<div class=\"table-wrap\"><table{(classes.Length > 0 ? $" class=\"{classes}\"" : "")}{(paged ? $" data-page-size=\"{Paging.PageSize}\"" : "")}><thead><tr>");
         for (var i = 0; i < Headers.Count; i++)
         {
             /* scope: a screen reader reads each cell with its column's heading. */
@@ -106,12 +121,12 @@ public sealed class Table
             if (Server is { } sv && i < sv.Keys.Count && sv.Keys[i] is { } key && sv.Pager.Has(key))
             {
                 var aria = sv.Pager.AriaSort(key, sv.Descending?.Contains(i) ?? false);
-                sb.Append($"<th{cls}{(aria is null ? "" : $" aria-sort=\"{aria}\"")}><a class=\"sort\" href=\"{WebUtility.HtmlEncode(sv.Pager.SortLink(sv.Request, key))}\">{text}</a></th>");
+                sb.Append($"<th{cls}{(aria is null ? "" : $" aria-sort=\"{aria}\"")}><a class=\"sort\" href=\"{WebUtility.HtmlEncode(sv.Pager.SortLink(sv.Request, key))}\">{text}</a>{Tip(i)}</th>");
             }
             else if (client && ColumnSorts(i))
-                sb.Append($"<th{cls}><button type=\"button\" class=\"sort\">{text}</button></th>");
+                sb.Append($"<th{cls}><button type=\"button\" class=\"sort\">{text}</button>{Tip(i)}</th>");
             else
-                sb.Append($"<th{cls}>{text}</th>");
+                sb.Append($"<th{cls}>{text}{Tip(i)}</th>");
         }
         sb.Append("</tr></thead><tbody>");
         for (var n = 0; n < Rows.Count; n++)
