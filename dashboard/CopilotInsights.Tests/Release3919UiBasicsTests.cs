@@ -178,7 +178,7 @@ public class Release3919UiBasicsTests
         var html = ((Microsoft.AspNetCore.Html.HtmlString)CopilotInsights.Infrastructure.InfoTip.Column("Since when & why.", "Licensed since")).Value;
         Assert.Equal("<button type=\"button\" class=\"infob\" data-tip=\"Since when &amp; why.\" aria-label=\"About Licensed since\" aria-describedby=\"tip\">i</button>", html);
         Assert.DoesNotContain("print-note", html);
-        Assert.Contains("InfoTip.Column(tip, Header(i))", Source("Pages", "InsightsPage.cs"));
+        Assert.Contains("InfoTip.Column(text, Header(i), term?.Key)", Source("Pages", "InsightsPage.cs"));
         Assert.Contains("@media print { th .print-note { display: none !important; } }", Source("wwwroot", "site.css"));
     }
 
