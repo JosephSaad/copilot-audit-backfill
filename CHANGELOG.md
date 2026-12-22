@@ -35,7 +35,7 @@ and its project file are not in this release.
   searching; each entry links to the Glossary page.
 - **The Glossary page**, pinned to the top bar: five tabs, *Terms*, *Metrics*, *Data sources*, *Processes* and *What
   changed*, by section, with search. Typing a number (`M-210`, `metric 210`, `t 12`) finds its entry.
-- **Permanent reference numbers.** Terms T-001 to T-215, metrics M-001 to M-354, data sources D-01 to D-19. A number
+- **Permanent reference numbers.** Terms T-001 to T-215, metrics M-001 to M-360, data sources D-01 to D-19. A number
   is never reused; a new entry takes the next number above the highest ever used. They appear on the page, in the panel,
   in every CSV (*Ref*), in the Word document, in the Power BI measure descriptions and in the file for Claude.
 - **History on each entry.** "First published in 4.0.0", then each change: the release, what it said before, why, and
@@ -57,7 +57,7 @@ and its project file are not in this release.
   the Word document (`docs\REPORTING-DIRECTORY-PROCESS.md`).
 - **REPORTING-DIRECTORY.docx**, built with every release: 1 Definitions and terms, 2 Metrics and targets, 3 Data
   sources, 4 Processes, then What changed.
-- **A retention setting for readers' questions.** Admin > Privacy and retention > *Retention* > *Keep who sent a
+- **A retention setting for readers' questions.** Admin > Privacy and retention > *Data retention* > *Keep who sent a
   settled glossary question*: past the days set, an answered, rejected or done item keeps its text and answer but no
   longer names who sent it or the page it came from. 0, the default, keeps them.
 
@@ -127,6 +127,9 @@ and its project file are not in this release.
 - **Unused licenses said "today's licenses"** while counting the data's last day; the guide's description of My people's
   usage said "today" for the license it counts at the end of the dates.
 - **The figure-link check** still looked for Seats to renew.
+- **The leaderboard by country, division or office** named its highest and lowest cards by department; they name the
+  grouping shown. Admin > Privacy and retention's *Retention* panel is *Data retention*, so it is not read as people
+  coming back to Copilot.
 
 ### Known limits
 
