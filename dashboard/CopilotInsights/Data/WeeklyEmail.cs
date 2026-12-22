@@ -86,11 +86,65 @@ public static class WeeklyEmail
     /// <summary>The weeks in the charts when no send has said otherwise: the script's own default (Weeks = 13).</summary>
     public const int DefaultWeeks = 13;
 
-    public const string Title = "Copilot Chat and M365 Copilot: Adoption and Security";
-    public const string M365 = "M365 Copilot", Chat = "Copilot Chat";
-    public const string ChatChartTitle = "Copilot Chat Enabled vs. Active vs. Actions Taken";
-    public const string M365ChartTitle = "M365 Copilot Users Enabled vs. Active vs. Actions Taken";
-    public const string WeekAxis = "Week of (Saturday)", UsersAxis = "Users", ActionsAxis = "Actions taken";
+    /* The email's words now: each row and column a glossary term (docs\glossary.json), as the script's Get-ReportWord has them. */
+    public const string Title = "Copilot use and security";
+    public const string M365 = "With a license", Chat = "Without a license";
+    public const string ChatChartTitle = "Without a license: people given Copilot, active users, interactions";
+    public const string M365ChartTitle = "With a license: people given Copilot, active users, interactions";
+    public const string WeekAxis = "Week of (Saturday)", UsersAxis = "People", ActionsAxis = "Interactions";
+
+    /// <summary>The words of the email's link to what they mean, on the dashboard's Weekly report (Get-ReportWord's TermsLink).</summary>
+    public const string TermsLink = "What these words mean";
+
+    /// <summary>The glossary term of each of the table's rows, by SortOrder (1 to 4), and of its two columns.</summary>
+    public static readonly IReadOnlyList<string> RowTerms = ["people-given-copilot", "active-user", "interaction", "flag"];
+    public const string M365Term = "use-with-a-license", ChatTerm = "use-without-a-license";
+
+    /// <summary>
+    /// The words of one email: its heading, its two columns, its four rows by SortOrder, the Notes sheet's label for each
+    /// of those (where the table's information comes from), its charts and the workbook's Weekly sheet headings.
+    /// </summary>
+    public sealed record Wording(string Title, string M365, string Chat, IReadOnlyList<string> Metrics, IReadOnlyList<string> NoteLabels,
+                                 string ChatChartTitle, string M365ChartTitle, IReadOnlyList<string> ChatSeries, IReadOnlyList<string> M365Series,
+                                 string UsersAxis, string ActionsAxis, IReadOnlyList<string> WeeklyHeaders);
+
+    /// <summary>The email's words now (Get-ReportWord).</summary>
+    public static readonly Wording Now = new(Title, M365, Chat, ["People given Copilot", "Active users", "Interactions", "Security flags"],
+        ["People given Copilot", "Active users", "Interactions", "Security flags"], ChatChartTitle, M365ChartTitle,
+        ["People given Copilot (without a license)", "Active users (without a license)", "Interactions (without a license)"],
+        ["People given Copilot (with a license)", "Active users (with a license)", "Interactions (with a license)"], UsersAxis, ActionsAxis,
+        ["Week of", "Week start", "Week ending",
+         "People given Copilot with a license", "Active users with a license", "Interactions with a license", "Security flags with a license",
+         "People given Copilot without a license", "Active users without a license", "Interactions without a license", "Security flags without a license",
+         "People given Copilot with a license, from"]);
+
+    /// <summary>
+    /// The words the email used before it said the glossary's: a week kept when it was emailed in them is shown in them,
+    /// as it went (its table's first row is still "Number of Users Enabled").
+    /// </summary>
+    public static readonly Wording Before = new("Copilot Chat and M365 Copilot: Adoption and Security", "M365 Copilot", "Copilot Chat",
+        ["Number of Users Enabled", "Active Users", "Number of actions taken", "Security Alerts"], ["Users Enabled", "Active Users", "Actions taken", "Security Alerts"],
+        "Copilot Chat Enabled vs. Active vs. Actions Taken", "M365 Copilot Users Enabled vs. Active vs. Actions Taken",
+        ["Chat Users Enabled", "Chat Users Active", "Chat Actions Taken"], ["M365 Copilot Users Enabled", "M365 Copilot Users Active", "M365 Copilot Actions Taken"],
+        "Users", "Actions taken",
+        ["Week of", "Week start", "Week ending",
+         "M365 Copilot users enabled", "M365 Copilot active users", "M365 Copilot actions taken", "M365 Copilot security alerts",
+         "Copilot Chat users enabled", "Copilot Chat active users", "Copilot Chat actions taken", "Copilot Chat security alerts",
+         "M365 Copilot users enabled from"]);
+
+    /// <summary>
+    /// The words a week is shown in: those it was emailed in for a kept copy (the earlier words when its table says so),
+    /// else the email's words now. Pure, for the tests.
+    /// </summary>
+    public static Wording WordingOf(WeeklyFigures f) =>
+        f.Stored && f.Table.Any(r => r.SortOrder == 1 && string.Equals(r.Metric, Before.Metrics[0], StringComparison.Ordinal)) ? Before : Now;
+
+    /// <summary>
+    /// The table's rows named in the email's words now, by their order (Set-ReportMetricName): for a week worked out from
+    /// today's data, whatever names the database's procedure gives them. Pure, for the tests.
+    /// </summary>
+    public static IReadOnlyList<WeeklyMetric> Named(IEnumerable<WeeklyMetric> table) =>
+        [.. table.Select(r => new WeeklyMetric { SortOrder = r.SortOrder, Metric = r.SortOrder is >= 1 and <= 4 ? Now.Metrics[r.SortOrder - 1] : r.Metric, WeekM365 = r.WeekM365, WeekChat = r.WeekChat })];
 
     /// <summary>The line said above a week shown from today's data that was emailed before the report kept a copy of what it sent.</summary>
     public const string WorkedOutSent = "Worked out from today's data, so it may differ from the email sent for this week.";
@@ -157,10 +211,10 @@ public static class WeeklyEmail
 
     static string Day(DateTime d) => d.ToString("M/d/yyyy", Inv);
 
-    /// <summary>Whether Users Enabled and Active Users count everyone, disabled accounts included (Test-GroupCountAll).</summary>
+    /// <summary>Whether People given Copilot and Active users count everyone, disabled accounts included (Test-GroupCountAll).</summary>
     public static bool CountsAll(WeeklyMeta m) => string.Equals(m.GroupCount?.Trim(), "All", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Whether this week's M365 Copilot Users Enabled is the license holders (Test-M365Estimated).</summary>
+    /// <summary>Whether this week's People given Copilot with a license is the license holders (Test-M365Estimated).</summary>
     public static bool Estimated(WeeklyMeta m) => m.M365Estimated == true;
 
     /// <summary>The note above the table when the data had not reached the Monday after the week ($warnings).</summary>
@@ -171,61 +225,64 @@ public static class WeeklyEmail
     public static string Line(WeeklyMeta m, IReadOnlyList<WeeklyMetric> table)
     {
         var line = CountsAll(m) ? "Users include disabled accounts and people who have left." : "Users leave out disabled accounts.";
-        line += " Actions and alerts count all use in the week.";
+        line += " Interactions and flags count all use in the week.";
         var first = table.OrderBy(r => r.SortOrder).FirstOrDefault();
         var noM365 = first?.WeekM365 is null;
         var noChat = first?.WeekChat is null;
-        if (Estimated(m)) line += $" M365 Copilot users enabled is an estimate this week{(noChat ? ", and Copilot Chat's was not counted" : "")}.";
-        else if (noM365 && noChat) line += " Users enabled was not counted this week.";
-        else if (noM365 || noChat) line += $" {(noChat ? "Copilot Chat" : "M365 Copilot")} users enabled was not counted this week.";
+        if (Estimated(m)) line += $" People given Copilot with a license is an estimate this week{(noChat ? ", and without a license was not counted" : "")}.";
+        else if (noM365 && noChat) line += " People given Copilot was not counted this week.";
+        else if (noM365 || noChat) line += $" People given Copilot {(noChat ? "without" : "with")} a license was not counted this week.";
         return line;
     }
 
-    /// <summary>What is estimated or not counted this week, and who is active but not in their column's group (Get-ReportNote).</summary>
+    /// <summary>What is estimated or not counted this week, and who is active but not among the people given Copilot (Get-ReportNote).</summary>
     public static IReadOnlyList<string> WeekNotes(WeeklyMeta m, IReadOnlyList<WeeklyPoint> weeks)
     {
         var notes = new List<string>();
         var est = weeks.Count(w => w.M365Estimated);
         if (est > 0)
         {
-            var since = m.GroupsFirstCounted is { } f ? $" (the AD groups were first counted on {Day(f)})" : "";
-            notes.Add($"M365 Copilot Users Enabled is estimated for {est} of the weeks shown{since}, from the people holding a Microsoft 365 Copilot license on each week's last day. Copilot Chat Users Enabled has no such history and is blank for those weeks.");
+            var since = m.GroupsFirstCounted is { } f ? $" (the directory groups were first counted on {Day(f)})" : "";
+            notes.Add($"People given Copilot with a license is estimated for {est} of the weeks shown{since}, from the people holding a Copilot license on each week's last day. Without a license it has no such history and is blank for those weeks.");
         }
         if (m.GroupsCounted is null && !Estimated(m))
-            notes.Add("Users Enabled was not counted this week: the nightly AD load counts the two groups named on the dashboard (Admin > Directory quality) or in copilot-audit.settings.psd1, from the night they are set.");
-        foreach (var (n, group, column, isM365) in new[] { (m.M365OutsideGroup, "the Copilot license group", M365, true), (m.ChatOutsideGroup, "the Copilot Chat group", Chat, false) })
+            notes.Add("People given Copilot was not counted this week: the nightly directory load counts the two groups named on the dashboard (Admin > Directory quality) or in copilot-audit.settings.psd1, from the night they are set.");
+        foreach (var (n, group, column, isM365) in new[] { (m.M365OutsideGroup, "the Copilot license group", "with a license", true), (m.ChatOutsideGroup, "the Copilot Chat group", "without a license", false) })
         {
             if (n is not > 0) continue;
             if (isM365 && Estimated(m)) continue;
             var one = n == 1;
-            notes.Add($"{Count(n)} {(one ? "person" : "people")} in {column}'s Active Users {(one ? "was" : "were")} not found among the members of {group}, so {(one ? "is" : "are")} not in its Users Enabled.");
+            notes.Add($"{Count(n)} {(one ? "person" : "people")} active {column} {(one ? "was" : "were")} not found among the members of {group}, so {(one ? "is" : "are")} not among its people given Copilot.");
         }
         return notes;
     }
 
-    /// <summary>The workbook's Notes sheet, row by row: what each figure counts, then this week's notes (Get-ReportNoteRow).</summary>
+    /// <summary>
+    /// The workbook's Notes sheet, row by row: what each figure counts, which starts with its glossary term's meaning, then
+    /// this week's notes (Get-ReportNoteRow).
+    /// </summary>
     public static IReadOnlyList<(string Label, string Text)> Notes(WeeklyMeta m, IReadOnlyList<WeeklyPoint> weeks)
     {
         var all = CountsAll(m);
         var groupsDay = m.GroupsCounted is { } g ? "counted on " + Day(g) : "not counted this week";
-        var members = all ? "Every member, disabled accounts included," : "The members whose AD account is enabled";
+        var members = all ? "every member, disabled accounts included," : "the members whose directory account is enabled";
         var who = all
-            ? "This report counts everyone: Users Enabled every member of the groups, and Active Users everyone who used Copilot, including accounts since disabled and people who have left (the dashboard setting, or -IncludeDisabled). Actions taken and Security Alerts count all use."
-            : "Users Enabled and Active Users count only accounts enabled today: accounts since disabled and people who have left are not among them. Actions taken and Security Alerts count all use, theirs included. To count everyone, set the dashboard (Admin > Alerts and digests) or run with -IncludeDisabled.";
-        var active = all ? "Everyone who used Copilot in the week" : "People whose AD account is enabled today who used Copilot in the week";
+            ? "This report counts everyone: People given Copilot every member of the groups, and Active users everyone who used Copilot, including accounts since disabled and people who have left (the dashboard setting, or -IncludeDisabled). Interactions and Security flags count all use."
+            : "People given Copilot and Active users count only accounts enabled today: accounts since disabled and people who have left are not among them. Interactions and Security flags count all use, theirs included. To count everyone, set the dashboard (Admin > Alerts and digests) or run with -IncludeDisabled.";
+        var active = all ? "everyone who used Copilot in the week" : "the people whose directory account is enabled today who used Copilot in the week";
         var m365Group = string.IsNullOrWhiteSpace(m.M365Group) ? "CopilotLicenseGroup" : m.M365Group.Trim();
         var chatGroup = string.IsNullOrWhiteSpace(m.ChatGroup) ? "CopilotChatGroup" : m.ChatGroup.Trim();
         var through = m.DataThrough is { } d ? Day(d) : "";
         var rows = new List<(string, string)>
         {
             ("Week", $"Saturday 00:00 to Friday 23:59:59.9999 in the reporting time zone ({m.ReportingTimeZone}): the weeks the dashboard and Power BI model use."),
-            ("M365 Copilot", "Use made with a Microsoft 365 Copilot license at the time of use."),
-            ("Copilot Chat", "Use made without a Copilot license (including use the license history could not place)."),
+            ("With a license", "Use made by someone who held a Copilot license at the time of that use."),
+            ("Without a license", "Use made by someone who held no Copilot license at the time, including use the license records could not place."),
             ("Who is counted", who),
-            ("Users Enabled", $"{members} of each column's AD group (M365 Copilot: {m365Group}; Copilot Chat: {chatGroup}; named on the dashboard, Admin > Directory quality, or in copilot-audit.settings.psd1), nested groups included, as the nightly AD load counted them on the last day it ran in the week ({groupsDay}). Blank for a week before the groups were counted."),
-            ("Active Users", $"{active}, with a license (M365 Copilot) or without one (Copilot Chat). Someone licensed part-way through a week can be in both."),
-            ("Actions taken", "Interactions: one for each Copilot audit record, a prompt and its answer. Not sessions."),
-            ("Security Alerts", "One per flag: jailbreak attempts, plus prompt injections in content Copilot read, plus resources a Purview policy blocked (an outcome other than None). An interaction with two flags counts two; a resource that only failed to load is not counted."),
+            ("People given Copilot", $"The members of the directory group that gives Microsoft 365 Copilot, or Copilot Chat, counted on the week's last day. In this report: {members} of each column's group (With a license: {m365Group}; Without a license: {chatGroup}; named on the dashboard, Admin > Directory quality, or in copilot-audit.settings.psd1), nested groups included, as the nightly directory load counted them on the last day it ran in the week ({groupsDay}). Group members, not license holders. Blank for a week before the groups were counted."),
+            ("Active users", $"A person with at least one Copilot interaction in the period, whether or not they hold a license. In this report: {active}, with a license or without one. Someone licensed part-way through a week can be in both."),
+            ("Interactions", "One question or request to Copilot and its answer. It is the basic unit every usage figure counts. One for each Copilot audit record; not sessions."),
+            ("Security flags", "One security finding on an interaction: a jailbreak attempt, a prompt injection, or a blocked file. An interaction can carry more than one flag, and each counts; a file that only failed to load is not counted."),
             ("Data through", $"{through}. Data is complete when it reaches the Monday after the week: {(m.DataComplete ? "True" : "False")}."),
             ("Source", "bi.usp_WeeklyCopilotReport in the Copilot database."),
         };
@@ -233,16 +290,10 @@ public static class WeeklyEmail
         return rows;
     }
 
-    /// <summary>The Weekly sheet's headers, as the workbook writes them.</summary>
-    public static readonly IReadOnlyList<string> WeeklyHeaders =
-    [
-        "Week of", "Week start", "Week ending",
-        "M365 Copilot users enabled", "M365 Copilot active users", "M365 Copilot actions taken", "M365 Copilot security alerts",
-        "Copilot Chat users enabled", "Copilot Chat active users", "Copilot Chat actions taken", "Copilot Chat security alerts",
-        "M365 Copilot users enabled from",
-    ];
+    /// <summary>The Weekly sheet's headers, as the workbook writes them now.</summary>
+    public static IReadOnlyList<string> WeeklyHeaders => Now.WeeklyHeaders;
 
-    /// <summary>Where a week's M365 Copilot users enabled comes from, as the Weekly sheet's last column says.</summary>
+    /// <summary>Where a week's people given Copilot with a license comes from, as the Weekly sheet's last column says.</summary>
     public static string? EnabledFrom(WeeklyPoint w) => w.M365Enabled is null ? null : w.M365Estimated ? "Estimated from licenses" : "AD group";
 
     /* ---- The email's words for a week: kept with its copy, else written from its figures as the email writes them -- */

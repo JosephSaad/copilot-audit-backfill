@@ -79,9 +79,9 @@ public sealed class CreditChargebackModel(PageServices s, CreditChargeData data)
         var unrouted = v.Lines.Where(l => l.Path == CreditPaths.Unmapped).ToList();
         var lobCredits = lob.Sum(l => l.Credits);
         Kpis.Add(new("Copilot Credits", Num((long)Math.Round(v.Credits)), whole ? $"every environment, {v.Month:MMMM yyyy}" : "the lines of business led from inside your part",
-            Href: Open("/licensing/credit-use"),
+            Href: Open("/licensing/credit-use"), Term: "copilot-credit", Metric: "credit-chargeback-credits",
             Why: await WhyAsync($"Copilot Studio's credits in the Power Platform admin center's consumption report for {v.Month:MMMM yyyy}, loaded to {v.DataTo:d MMM yyyy}, prepaid and pay-as-you-go. AI Builder's credits are not Copilot Credits and are left out. Licensing › Credit use estimates who used them.")));
-        Kpis.Add(new($"Charged to lines of business ({cur})", M(v.Charge(lobCredits)), $"{C(lobCredits)} credits" + (v.Rate is { } r ? $" at {Rate(r, cur)}" : ""),
+        Kpis.Add(new($"Charged to credit groups ({cur})", M(v.Charge(lobCredits)), $"{C(lobCredits)} credits" + (v.Rate is { } r ? $" at {Rate(r, cur)}" : ""), Term: "credit-chargeback", Metric: "charged-to-credit-groups",
             Why: await WhyAsync($"The credits of every environment routed to a line of business (its Productivity, Business Application or sponsored Innovation path: {C(lobCredits)}) × the charge rate" +
                 (v.Rate is { } r2 ? $" ({Rate(r2, cur)} a credit)." : ", none set yet."), "CreditChargeRate")));
         if (whole)
@@ -93,7 +93,7 @@ public sealed class CreditChargebackModel(PageServices s, CreditChargeData data)
                 Why: await WhyAsync("The credits of environments the register has no route for on the day they were used. Nobody is charged for them: route each environment below, from the day it began.")));
             var paid = v.Lines.Sum(l => l.PaygCost ?? 0);
             var paidCur = v.Lines.Select(l => l.Currency).FirstOrDefault(c => !string.IsNullOrEmpty(c)) ?? cur;
-            Kpis.Add(new($"Billed pay-as-you-go ({paidCur})", CostRules.Money(Math.Round(paid), paidCur), $"{C(v.Lines.Sum(l => l.PaygCredits))} metered credits",
+            Kpis.Add(new($"Billed pay-as-you-go ({paidCur})", CostRules.Money(Math.Round(paid), paidCur), $"{C(v.Lines.Sum(l => l.PaygCredits))} metered credits", Term: "pay-as-you-go", Metric: "credits-billed-payg",
                 Why: await WhyAsync("What Microsoft billed for the metered credits, as the consumption report gives it: what is paid, beside what is charged back.")));
         }
 

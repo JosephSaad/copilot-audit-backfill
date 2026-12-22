@@ -180,8 +180,8 @@ public class Release3919WeeklyReportTests
         /* The email shows every count as it is, so the page does too: one person outside their group is "1 person". */
         var m = Meta(groups: new(2026, 11, 26), m365Outside: 1, chatOutside: 12);
         var notes = WeeklyEmail.WeekNotes(m, Weeks());
-        Assert.Equal("1 person in M365 Copilot's Active Users was not found among the members of the Copilot license group, so is not in its Users Enabled.", notes[0]);
-        Assert.Equal("12 people in Copilot Chat's Active Users were not found among the members of the Copilot Chat group, so are not in its Users Enabled.", notes[1]);
+        Assert.Equal("1 person active with a license was not found among the members of the Copilot license group, so is not among its people given Copilot.", notes[0]);
+        Assert.Equal("12 people active without a license were not found among the members of the Copilot Chat group, so are not among its people given Copilot.", notes[1]);
         Assert.Contains(("This week", notes[0]), WeeklyEmail.Notes(m, Weeks()));
         var table = Table();
         table[1].WeekChat = 4;
@@ -202,29 +202,43 @@ public class Release3919WeeklyReportTests
     /// </summary>
     static System.Text.Json.JsonElement Fixture() => System.Text.Json.JsonDocument.Parse(Repo("tests", "WeeklyEmail.fixture.json")).RootElement;
 
-    static WeeklyFigures FromFixture(System.Text.Json.JsonElement x, bool withWords)
+    /// <summary>
+    /// The fixture's week three ways: "worked out" from its result sets as the page works a week out today (no copy, the
+    /// rows named in the email's words); "kept now", kept by a send in the email's words now, with its words; "kept
+    /// before", kept by the send that went in the words the email used then (the fixture's own rows), with those words.
+    /// </summary>
+    static WeeklyFigures FromFixture(System.Text.Json.JsonElement x, string how)
     {
-        var e = x.GetProperty("Expected");
-        var words = withWords
-            ? WeeklyEmail.WordsFrom(e.GetProperty("Line").GetString(), e.GetProperty("Notes").GetRawText(), e.GetProperty("Warnings").GetRawText(), "[]", "Sent")
-            : null;
-        return WeeklyEmail.FromSnapshot(x.GetProperty("WeekJson").GetRawText(), x.GetProperty("TableJson").GetRawText(), x.GetProperty("WeeksJson").GetRawText(),
+        var e = x.GetProperty(how == "kept before" ? "ExpectedBefore" : "Expected");
+        var words = how == "worked out" ? null
+            : WeeklyEmail.WordsFrom(e.GetProperty("Line").GetString(), e.GetProperty("Notes").GetRawText(), e.GetProperty("Warnings").GetRawText(), "[]", "Sent");
+        var f = WeeklyEmail.FromSnapshot(x.GetProperty("WeekJson").GetRawText(), x.GetProperty("TableJson").GetRawText(), x.GetProperty("WeeksJson").GetRawText(),
             x.GetProperty("Weeks").GetInt32(), new DateTime(2026, 12, 7, 13, 0, 0), words);
+        return how switch
+        {
+            "worked out" => f with { Table = WeeklyEmail.Named(f.Table), StoredUtc = null },
+            "kept now" => f with { Table = WeeklyEmail.Named(f.Table) },
+            _ => f,
+        };
     }
 
     static string Plain(string html) => System.Net.WebUtility.HtmlDecode(Regex.Replace(
         Regex.Replace(html, "<button[^>]*>.*?</button>|<span class=\"print-only print-note\">.*?</span>", ""), "<[^>]+>", "")).Trim();
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void The_page_shows_what_the_email_showed_from_the_same_result_sets(bool kept)
+    [InlineData("worked out")]
+    [InlineData("kept now")]
+    [InlineData("kept before")]
+    public void The_page_shows_what_the_email_showed_from_the_same_result_sets(string how)
     {
-        /* Worked out (the words written from the figures) or kept (the words as the email said them): the same either way. */
+        /* Worked out (the words written from the figures) or kept (the words as the email said them): the same either way.
+           A week kept in the words the email used before is shown in those words, as it went: history is not rewritten. */
         var x = Fixture();
-        var e = x.GetProperty("Expected");
-        var f = FromFixture(x, kept);
-        Assert.Equal(WeeklyEmail.Title, e.GetProperty("Title").GetString());
+        var e = x.GetProperty(how == "kept before" ? "ExpectedBefore" : "Expected");
+        var f = FromFixture(x, how);
+        var words = WeeklyEmail.WordingOf(f);
+        Assert.Same(how == "kept before" ? WeeklyEmail.Before : WeeklyEmail.Now, words);
+        Assert.Equal(words.Title, e.GetProperty("Title").GetString());
         Assert.Equal(e.GetProperty("WeekOf").GetString(), "Week of " + f.Meta.WeekLabel);
         Assert.Equal(e.GetProperty("Warnings").EnumerateArray().Select(w => w.GetString()!), WeeklyEmail.WarningsOf(f));
         Assert.Equal(e.GetProperty("Line").GetString(), WeeklyEmail.LineOf(f));
@@ -259,14 +273,14 @@ public class Release3919WeeklyReportTests
             r0++;
         }
         /* The charts: each axis's top and step as the email works them out, every week labeled, the legend in the email's order, the last week's value bold. */
-        foreach (var (key, title, prefix, names) in new[] { ("Chat", WeeklyEmail.ChatChartTitle, "Chat", ("Chat Users Enabled", "Chat Users Active", "Chat Actions Taken")),
-                                                            ("M365", WeeklyEmail.M365ChartTitle, "M365", ("M365 Copilot Users Enabled", "M365 Copilot Users Active", "M365 Copilot Actions Taken")) })
+        foreach (var (key, title, prefix, names) in new[] { ("Chat", words.ChatChartTitle, "Chat", (words.ChatSeries[0], words.ChatSeries[1], words.ChatSeries[2])),
+                                                            ("M365", words.M365ChartTitle, "M365", (words.M365Series[0], words.M365Series[1], words.M365Series[2])) })
         {
             var c = e.GetProperty("Charts").GetProperty(key);
             double? D(long? v) => v is { } n ? n : null;
             Func<WeeklyPoint, long?> en = prefix == "Chat" ? w => w.ChatEnabled : w => w.M365Enabled, ac = prefix == "Chat" ? w => w.ChatActive : w => w.M365Active, at = prefix == "Chat" ? w => w.ChatActions : w => w.M365Actions;
             var svg = Chart.EmailCombo(f.Weeks.Select(w => w.WeekLabel).ToList(), new(names.Item1, f.Weeks.Select(w => D(en(w))).ToList(), 1), new(names.Item2, f.Weeks.Select(w => D(ac(w))).ToList(), 2),
-                new(names.Item3, f.Weeks.Select(w => D(at(w))).ToList(), 3), title, WeeklyEmail.UsersAxis, WeeklyEmail.ActionsAxis, WeeklyEmail.WeekAxis).Value!;
+                new(names.Item3, f.Weeks.Select(w => D(at(w))).ToList(), 3), title, words.UsersAxis, words.ActionsAxis, WeeklyEmail.WeekAxis).Value!;
             Assert.Equal(c.GetProperty("Title").GetString(), title);
             static List<string> Ticks(string svg, string cls) => Regex.Matches(svg, $"<text class=\"tick {cls}\"[^>]*>([^<]*)</text>").Select(m => System.Net.WebUtility.HtmlDecode(m.Groups[1].Value)).ToList();
             static string N0(double v) => v.ToString("#,##0", System.Globalization.CultureInfo.InvariantCulture);
@@ -329,10 +343,10 @@ public class Release3919WeeklyReportTests
 
     static List<WeeklyMetric> Table(long? m365Enabled = 2655, long? chatEnabled = 812) =>
     [
-        new() { SortOrder = 1, Metric = "Number of Users Enabled", WeekM365 = m365Enabled, WeekChat = chatEnabled },
-        new() { SortOrder = 2, Metric = "Active Users", WeekM365 = 1900, WeekChat = 199 },
-        new() { SortOrder = 3, Metric = "Number of actions taken", WeekM365 = 27905, WeekChat = 1623 },
-        new() { SortOrder = 4, Metric = "Security Alerts", WeekM365 = 50, WeekChat = 1 },
+        new() { SortOrder = 1, Metric = "People given Copilot", WeekM365 = m365Enabled, WeekChat = chatEnabled },
+        new() { SortOrder = 2, Metric = "Active users", WeekM365 = 1900, WeekChat = 199 },
+        new() { SortOrder = 3, Metric = "Interactions", WeekM365 = 27905, WeekChat = 1623 },
+        new() { SortOrder = 4, Metric = "Security flags", WeekM365 = 50, WeekChat = 1 },
     ];
 
     static List<WeeklyPoint> Weeks(int n = 3, bool estimated = false) =>
@@ -347,22 +361,23 @@ public class Release3919WeeklyReportTests
     [Fact]
     public void The_line_under_the_table_says_what_the_email_says()
     {
-        Assert.Equal("Users leave out disabled accounts. Actions and alerts count all use in the week.", WeeklyEmail.Line(Meta(), Table()));
-        Assert.Equal("Users include disabled accounts and people who have left. Actions and alerts count all use in the week.", WeeklyEmail.Line(Meta(all: true), Table()));
-        Assert.EndsWith(" M365 Copilot users enabled is an estimate this week, and Copilot Chat's was not counted.", WeeklyEmail.Line(Meta(estimated: true), Table(chatEnabled: null)));
-        Assert.EndsWith(" M365 Copilot users enabled is an estimate this week.", WeeklyEmail.Line(Meta(estimated: true), Table()));
-        Assert.EndsWith(" Users enabled was not counted this week.", WeeklyEmail.Line(Meta(), Table(null, null)));
-        Assert.EndsWith(" Copilot Chat users enabled was not counted this week.", WeeklyEmail.Line(Meta(), Table(chatEnabled: null)));
-        Assert.EndsWith(" M365 Copilot users enabled was not counted this week.", WeeklyEmail.Line(Meta(), Table(m365Enabled: null)));
+        Assert.Equal("Users leave out disabled accounts. Interactions and flags count all use in the week.", WeeklyEmail.Line(Meta(), Table()));
+        Assert.Equal("Users include disabled accounts and people who have left. Interactions and flags count all use in the week.", WeeklyEmail.Line(Meta(all: true), Table()));
+        Assert.EndsWith(" People given Copilot with a license is an estimate this week, and without a license was not counted.", WeeklyEmail.Line(Meta(estimated: true), Table(chatEnabled: null)));
+        Assert.EndsWith(" People given Copilot with a license is an estimate this week.", WeeklyEmail.Line(Meta(estimated: true), Table()));
+        Assert.EndsWith(" People given Copilot was not counted this week.", WeeklyEmail.Line(Meta(), Table(null, null)));
+        Assert.EndsWith(" People given Copilot without a license was not counted this week.", WeeklyEmail.Line(Meta(), Table(chatEnabled: null)));
+        Assert.EndsWith(" People given Copilot with a license was not counted this week.", WeeklyEmail.Line(Meta(), Table(m365Enabled: null)));
         Assert.Null(WeeklyEmail.Warning(Meta()));
         Assert.Equal("The data reaches 12/3/2026 so far, so the last days of the week may be low.", WeeklyEmail.Warning(Meta(complete: false)));
         /* Every piece is the script's, word for word. */
         var line = Body(Script(), "Get-ReportLine");
-        foreach (var piece in new[] { "'Users include disabled accounts and people who have left.'", "'Users leave out disabled accounts.'", "' Actions and alerts count all use in the week.'",
-                                      "\" M365 Copilot users enabled is an estimate this week", "', and Copilot Chat''s was not counted'", "' Users enabled was not counted this week.'", " users enabled was not counted this week.\"" })
+        foreach (var piece in new[] { "'Users include disabled accounts and people who have left.'", "'Users leave out disabled accounts.'", "' Interactions and flags count all use in the week.'",
+                                      "\" People given Copilot with a license is an estimate this week", "', and without a license was not counted'", "' People given Copilot was not counted this week.'",
+                                      "\" People given Copilot $(if ($noChat) { 'without' } else { 'with' }) a license was not counted this week.\"" })
             Assert.Contains(piece, line);
         Assert.Contains("$warnings.Add(\"The data reaches $through so far, so the last days of the week may be low.\")", Script());
-        Assert.Contains("Copilot Chat and M365 Copilot: Adoption and Security", Script());
+        Assert.Contains("Title = 'Copilot use and security'", Body(Script(), "Get-ReportWord"));
         Assert.Equal("2,655", WeeklyEmail.Count(2655));
         Assert.Equal("\u2013", WeeklyEmail.Count(null));
     }
@@ -371,35 +386,40 @@ public class Release3919WeeklyReportTests
     public void The_notes_are_the_workbooks_notes_word_for_word()
     {
         var notes = WeeklyEmail.Notes(Meta(groups: new(2026, 11, 26), m365Outside: 1, chatOutside: 12), Weeks(3, estimated: true));
-        Assert.Equal(["Week", "M365 Copilot", "Copilot Chat", "Who is counted", "Users Enabled", "Active Users", "Actions taken", "Security Alerts", "Data through", "Source", "This week", "This week", "This week"],
+        Assert.Equal(["Week", "With a license", "Without a license", "Who is counted", "People given Copilot", "Active users", "Interactions", "Security flags", "Data through", "Source", "This week", "This week", "This week"],
             notes.Select(n => n.Label));
         var script = Script();
         var book = Body(script, "Get-ReportNoteRow") + Body(script, "New-ReportWorkbook");
         /* The fixed sentences, as the script writes them. */
         foreach (var (label, text) in notes.Take(10))
         {
-            if (label is "Week" or "Users Enabled" or "Data through" or "Active Users") continue;   // these carry the week's own values
+            if (label is "Week" or "People given Copilot" or "Data through" or "Active users") continue;   // these carry the week's own values
             Assert.Contains($"'{text.Replace("'", "''")}'", book);
         }
         Assert.Contains("Saturday 00:00 to Friday 23:59:59.9999 in the reporting time zone (Eastern Standard Time): the weeks the dashboard and Power BI model use.", notes[0].Text);
-        Assert.StartsWith("The members whose AD account is enabled of each column's AD group (M365 Copilot: CopilotLicenseGroup; Copilot Chat: CopilotChatGroup; named on the dashboard, Admin > Directory quality,", notes[4].Text);
-        Assert.Contains("(counted on 11/26/2026). Blank for a week before the groups were counted.", notes[4].Text);
+        Assert.StartsWith("The members of the directory group that gives Microsoft 365 Copilot, or Copilot Chat, counted on the week's last day. In this report: the members whose directory account is enabled of each column's group (With a license: CopilotLicenseGroup; Without a license: CopilotChatGroup; named on the dashboard, Admin > Directory quality,", notes[4].Text);
+        Assert.Contains("(counted on 11/26/2026). Group members, not license holders. Blank for a week before the groups were counted.", notes[4].Text);
         Assert.Equal("12/3/2026. Data is complete when it reaches the Monday after the week: True.", notes[8].Text);
-        Assert.Equal("M365 Copilot Users Enabled is estimated for 1 of the weeks shown (the AD groups were first counted on 10/1/2026), from the people holding a Microsoft 365 Copilot license on each week's last day. Copilot Chat Users Enabled has no such history and is blank for those weeks.", notes[10].Text);
-        Assert.Equal("1 person in M365 Copilot's Active Users was not found among the members of the Copilot license group, so is not in its Users Enabled.", notes[11].Text);
-        Assert.Equal("12 people in Copilot Chat's Active Users were not found among the members of the Copilot Chat group, so are not in its Users Enabled.", notes[12].Text);
+        Assert.Equal("People given Copilot with a license is estimated for 1 of the weeks shown (the directory groups were first counted on 10/1/2026), from the people holding a Copilot license on each week's last day. Without a license it has no such history and is blank for those weeks.", notes[10].Text);
+        Assert.Equal("1 person active with a license was not found among the members of the Copilot license group, so is not among its people given Copilot.", notes[11].Text);
+        Assert.Equal("12 people active without a license were not found among the members of the Copilot Chat group, so are not among its people given Copilot.", notes[12].Text);
         var note = Body(script, "Get-ReportNote");
-        Assert.Contains("from the people holding a Microsoft 365 Copilot license on each week's last day. Copilot Chat Users Enabled has no such history and is blank for those weeks.", note);
-        Assert.Contains("'Users Enabled was not counted this week: the nightly AD load counts the two groups named on the dashboard (Admin > Directory quality) or in copilot-audit.settings.psd1, from the night they are set.'", note);
+        Assert.Contains("from the people holding a Copilot license on each week's last day. Without a license it has no such history and is blank for those weeks.", note);
+        Assert.Contains("'People given Copilot was not counted this week: the nightly directory load counts the two groups named on the dashboard (Admin > Directory quality) or in copilot-audit.settings.psd1, from the night they are set.'", note);
         Assert.Contains("not found among the members of $($o[1]), so", note);
-        /* The week's ungrouped note, and none estimated where the week's M365 Copilot figure is the license holders. */
-        Assert.Contains("Users Enabled was not counted this week: the nightly AD load", WeeklyEmail.WeekNotes(Meta(groups: null), Weeks()).Single());
+        /* The week's ungrouped note, and none estimated where the week's figure with a license is the license holders. */
+        Assert.Contains("People given Copilot was not counted this week: the nightly directory load", WeeklyEmail.WeekNotes(Meta(groups: null), Weeks()).Single());
         Assert.Empty(WeeklyEmail.WeekNotes(Meta(estimated: true, groups: null, m365Outside: 5), Weeks()));
-        /* The Weekly sheet's headers and the charts' names, as the workbook and the email have them. */
-        foreach (var h in WeeklyEmail.WeeklyHeaders) Assert.Contains($"'{h}'", book);
-        foreach (var t in new[] { WeeklyEmail.ChatChartTitle, WeeklyEmail.M365ChartTitle, "Chat Users Enabled", "Chat Users Active", "Chat Actions Taken", "M365 Copilot Users Enabled", "M365 Copilot Users Active", "M365 Copilot Actions Taken" })
-            Assert.Contains($"'{t}'", script);
-        foreach (var t in new[] { WeeklyEmail.WeekAxis, WeeklyEmail.UsersAxis, WeeklyEmail.ActionsAxis }) Assert.Contains($"'{t}'", Body(script, "New-WeeklyChartPng"));
+        /* The email's words, the Weekly sheet's headers and the charts' names, as the script's Get-ReportWord has them. */
+        var words = Body(script, "Get-ReportWord");
+        var now = WeeklyEmail.Now;
+        foreach (var t in new[] { now.Title, now.M365, now.Chat, now.ChatChartTitle, now.M365ChartTitle, now.UsersAxis, now.ActionsAxis, WeeklyEmail.TermsLink }
+                     .Concat(now.Metrics).Concat(now.ChatSeries).Concat(now.M365Series).Concat(now.WeeklyHeaders))
+            Assert.Contains($"'{t}'", words);
+        Assert.Contains("$heads = $words.WeeklyHeaders", book);
+        Assert.Contains("'" + WeeklyEmail.WeekAxis + "'", Body(script, "New-WeeklyChartPng"));
+        Assert.Contains("$area.AxisY.Title = (Get-ReportWord).PeopleAxis", Body(script, "New-WeeklyChartPng"));
+        Assert.Contains("$area.AxisY2.Title = (Get-ReportWord).InteractionsAxis", Body(script, "New-WeeklyChartPng"));
         Assert.Contains("'Estimated from licenses'", book);
         Assert.Contains("'AD group'", book);
         Assert.Contains("'How the figures are counted'", book);
@@ -665,8 +685,8 @@ public class Release3919WeeklyReportTests
         Assert.Equal(WeeklyEmail.Title, Cell(summary, "B2"));
         Assert.Equal("Week of 11/21 - 11/27/2026", Cell(summary, "B3"));
         Assert.Equal("Week of 11/21 - 11/27/2026", Cell(summary, "C5"));
-        Assert.Equal(("M365 Copilot", "Copilot Chat"), (Cell(summary, "C6"), Cell(summary, "D6")));
-        Assert.Equal(["Number of Users Enabled", "Active Users", "Number of actions taken", "Security Alerts"], new[] { "B7", "B8", "B9", "B10" }.Select(a => Cell(summary, a)));
+        Assert.Equal(("With a license", "Without a license"), (Cell(summary, "C6"), Cell(summary, "D6")));
+        Assert.Equal(["People given Copilot", "Active users", "Interactions", "Security flags"], new[] { "B7", "B8", "B9", "B10" }.Select(a => Cell(summary, a)));
         Assert.Equal(("2655", "812"), (Cell(summary, "C7"), Cell(summary, "D7")));
         Assert.Equal(WeeklyEmail.Line(f.Meta, f.Table) + " The Notes sheet says how each figure is counted.", Cell(summary, "B12"));
         Assert.Equal(["C5:D5", "B5:B6", "B12:D12"], summary.Descendants(Main + "mergeCell").Select(m => (string)m.Attribute("ref")!));
@@ -731,19 +751,20 @@ public class Release3919WeeklyReportTests
     [Fact]
     public void The_charts_have_users_on_the_left_and_actions_taken_on_the_right()
     {
-        var html = Chart.EmailCombo(["11/7", "11/14", "11/21"], new("Chat Users Enabled", [null, 820, 830], 1), new("Chat Users Active", [190, null, 199], 2),
-            new("Chat Actions Taken", [1500, 1597, 1623], 3), WeeklyEmail.ChatChartTitle, WeeklyEmail.UsersAxis, WeeklyEmail.ActionsAxis, WeeklyEmail.WeekAxis).Value!;
+        var s = WeeklyEmail.Now.ChatSeries;
+        var html = Chart.EmailCombo(["11/7", "11/14", "11/21"], new(s[0], [null, 820, 830], 1), new(s[1], [190, null, 199], 2),
+            new(s[2], [1500, 1597, 1623], 3), WeeklyEmail.ChatChartTitle, WeeklyEmail.UsersAxis, WeeklyEmail.ActionsAxis, WeeklyEmail.WeekAxis).Value!;
         Assert.Contains("<svg class=\"chart email-chart\"", html);
-        Assert.Contains(">Users</text>", html);
-        Assert.Contains(">Actions taken</text>", html);
+        Assert.Contains(">People</text>", html);
+        Assert.Contains(">Interactions</text>", html);
         Assert.Contains(">Week of (Saturday)</text>", html);
-        Assert.Contains("aria-label=\"Copilot Chat Enabled vs. Active vs. Actions Taken\"", html);
-        foreach (var n in new[] { "Chat Users Enabled", "Chat Users Active", "Chat Actions Taken" }) Assert.Contains(n, html);
+        Assert.Contains("aria-label=\"Without a license: people given Copilot, active users, interactions\"", html);
+        foreach (var n in s) Assert.Contains(n, html);
         /* A week without a value breaks its line rather than drawing across it. */
         var active = Regex.Match(html, "<path class=\"line\" data-s=\"2\" d=\"([^\"]+)\" style=\"stroke:#E8743B").Groups[1].Value;
         Assert.Equal(2, Regex.Matches(active, "M").Count);
         Assert.DoesNotContain("L", active);
-        Assert.Contains("data-tip=\"11/14: Chat Actions Taken 1,597; Chat Users Enabled 820; Chat Users Active \u2013\"", html);
+        Assert.Contains("data-tip=\"11/14: Interactions (without a license) 1,597; People given Copilot (without a license) 820; Active users (without a license) \u2013\"", html);
         /* No label where there is no value; the last week's labels bold and larger. */
         Assert.Equal(7, Regex.Matches(html, "class=\"plabel").Count);
         Assert.Contains("data-s=\"0\" x=", html);
