@@ -4,6 +4,62 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.1.0] - 2026-12-22
+
+Who answers for each definition, and what Copilot changed for the business. Every term, metric and data source in the
+Reporting Directory can now name its owner, and the wins teams report go on a SharePoint list that the nightly run reads
+into a new Leadership page, kept apart from usage.
+
+**Install over 4.0.0 (or 4.0.1).** The database changes: run `.\Install-CopilotAudit.ps1 -Dashboard` (or, building from
+source, the two schema scripts in SSMS as docs\BUILD-FROM-SOURCE.md says), then build and deploy the dashboard to every
+web server, or apply the change bundle with Split-ChangeBundle.ps1 and build. To read the wins list, add
+`BusinessWinsList` (and `BusinessWinsSiteUrl` if the list is not on the agent onboarding tracker's site) to
+`copilot-audit.settings.psd1`; the list's owner runs `tools\Add-BusinessWinColumns.ps1` once to add its columns. Then run
+`tools\Test-CopilotUpgrade.ps1`, and open Admin > Health > Web servers to see every web server on 4.1.0. The site's
+start-up file and its project file are not in this release.
+
+### Added
+
+- **Owners on the Reporting Directory.** The Glossary page has an *Owners* tab. A Glossary manager sets who answers for
+  the whole directory, a section, or one entry by its number: a team or a role, with an optional contact such as a
+  shared mailbox. An entry's own owner comes first, then its section's, then the whole directory's; each entry shows its
+  owner and where it was set, in Terms on this page too. *Every entry and its owner* lists those waiting for one first,
+  and downloads as CSV. Owners are kept in the database (`dash.DirectoryOwner`), so setting one needs no release; each
+  change is in the audit log.
+- **Leadership > Business wins** (`/leadership/wins`). The wins teams report Copilot gave them, read each night from a
+  SharePoint list the business keeps: *Validated business wins*, *Validated hours a year*, *Teams with a validated win*
+  and *Wins awaiting validation*, validated hours by team, wins by status, and the list with filters, a CSV and each
+  win's outcome, metrics and evidence. A win counts as validated only when the list says so and gives the date it was
+  validated. Amounts are hours (a year or once), counts or percents: no money amount is read. Claimed wins are shown
+  apart and never added into any usage, adoption or license figure. Organization-level access only; who submitted and
+  validated a win shows only to those who see names in Leadership, never in privacy mode. An agent's detail page says
+  how many wins name it.
+- **Admin > Business wins list.** Which list column each field is read from, by its display name, and which statuses
+  mean validated, under review and rejected; the last load says what it could not read.
+- **`tools\Import-BusinessWins.ps1`**, run by the nightly pipeline after the agent onboarding tracker when
+  `BusinessWinsList` is set; `-Path` loads the list's CSV export by hand. It refuses a load that drops more than
+  `BusinessWinsMaxDropPercent` (15) of the wins, like the tracker's read. **`tools\Add-BusinessWinColumns.ps1`** adds the
+  list's columns where they are missing; it only adds, and `-WhatIf` lists what it would add.
+- **The directory's new entries** (4.1.0): T-216 *Entry owner*; a new section, *Business value*, with T-217 *Business win*,
+  T-218 *Claimed win* and T-219 *Validated win*; metrics M-361 to M-364; and data source D-20 *Business wins list*. The
+  business-value entries are *Proposed* until the Center of Excellence agrees them.
+
+### Fixed
+
+- **Admin > Agent tracker could not save under the site's own database role.** The role had no right to change the
+  tracker's column and rule tables, so a save worked only where the site's account owned the database. The schema
+  script now grants it.
+
+### Known limits
+
+- The Word Reporting Directory is built from the product's files and does not list owners: download them from the
+  Owners tab.
+- The SharePoint read was tested with the list's CSV export and the import's own tests, not against a live SharePoint
+  list; the client's tracker site, app permissions and column names are untested.
+- A list loaded from its CSV export gives *Submitted by* as SharePoint's display name, not the sign-in; the nightly
+  SharePoint read gives the sign-in.
+- Not tested: the client's data and directory, IIS and Kerberos, a screen reader on the new pages.
+
 ## [4.0.1] - 2026-12-22
 
 Finding a person and reading their license. Every box that takes a person now finds them by a first name, a last name or

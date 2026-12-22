@@ -246,6 +246,20 @@
       "detail": "One page view, export or change by one person.",
       "kept": "730 days unless an administrator changes it.",
       "limits": "Says what was opened, not what was read on it."
+    },
+    {
+      "key": "business-wins",
+      "ref": "D-20",
+      "name": "Business wins list",
+      "short": "The wins teams report Copilot gave them, each claimed by the team and validated by the center of excellence.",
+      "captured": "Teams add a win to a SharePoint list the business keeps; the center of excellence sets its status and validation date there. The nightly run reads the list whole.",
+      "from": "A SharePoint list the business keeps, read only, or its CSV export",
+      "refresh": "Each night, after the agent onboarding tracker.",
+      "history": "Every win the list holds.",
+      "detail": "One win reported by one team.",
+      "kept": "As long as it is on the list: a win taken off the list is gone after the next nightly read.",
+      "limits": "Self-reported: the hours and counts are the team's own, checked by people, not measured. No money amount is read. It says nothing about how much Copilot was used.",
+      "since": "4.1.0"
     }
   ],
   "retired": []

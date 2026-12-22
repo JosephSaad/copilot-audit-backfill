@@ -287,6 +287,29 @@ Assert-That ($trOwn.Arguments.ClientId -eq 'own' -and $trOwn.Arguments.Certifica
 $trNone = @((Get-PipelineStep -Setting ($s + @{ AgentTrackerSiteUrl = 'https://contoso.sharepoint.com/sites/CoE' }) -Today $today -Root 'R:') | Where-Object Name -eq 'Agent onboarding tracker')
 $trNoAsset = @((Get-PipelineStep -Setting ($s + @{ AgentTrackerSiteUrl = 'https://x'; AgentTrackerList = 'L' }) -Today $today -Root 'R:') | Where-Object Name -eq 'Agent onboarding tracker')[0]
 Assert-That ($trNone.Count -eq 0 -and -not $trNoAsset.Arguments.ContainsKey('AssetList') -and -not $trNoAsset.Arguments.ContainsKey('MaxDropPercent')) 'none without the list; no reuse catalog or percentage unless the settings name them'
+# The business wins (a SharePoint list): an optional step right after the tracker where the settings name the list, on
+# the tracker's site and as the tracker's app (else the workbook's) unless the settings name its own.
+$bwS = $trS + @{ BusinessWinsList = 'Business Wins'; BusinessWinsMaxDropPercent = 10 }
+$bwSteps = Get-PipelineStep -Setting $bwS -Today $today -Root 'R:'
+$bwNames = @($bwSteps | ForEach-Object Name)
+$bwStep = @($bwSteps | Where-Object Name -eq 'Business wins')[0]
+Assert-That ($bwStep -and $bwStep.Optional -and $bwStep.Script -eq [System.IO.Path]::Combine('R:', 'tools/Import-BusinessWins.ps1') -and $bwStep.Arguments.List -eq 'Business Wins' -and
+             $bwStep.Arguments.SiteUrl -eq 'https://contoso.sharepoint.com/sites/CoE' -and $bwStep.Arguments.ClientId -eq 'w' -and $bwStep.Arguments.CertificateThumbprint -eq 'AB' -and
+             $bwStep.Arguments.TenantId -eq 't' -and $bwStep.Arguments.MaxDropPercent -eq 10 -and -not $bwStep.Arguments.ContainsKey('AssetList')) `
+    'the business wins are an optional step where the list is set, on the tracker''s site, as the workbook''s app, with their own delete guard setting'
+Assert-That ([array]::IndexOf($bwNames, 'Agent onboarding tracker') -ge 0 -and [array]::IndexOf($bwNames, 'Business wins') -eq [array]::IndexOf($bwNames, 'Agent onboarding tracker') + 1) `
+    "and the step comes right after the agent onboarding tracker ($($bwNames -join ' | '))"
+$bwTr = @((Get-PipelineStep -Setting ($bwS + @{ AgentTrackerClientId = 'tr'; AgentTrackerCertificateThumbprint = 'EF'; AgentTrackerTenantId = 'fabrikam.onmicrosoft.com' }) -Today $today -Root 'R:') | Where-Object Name -eq 'Business wins')[0]
+Assert-That ($bwTr.Arguments.ClientId -eq 'tr' -and $bwTr.Arguments.CertificateThumbprint -eq 'EF' -and $bwTr.Arguments.TenantId -eq 'fabrikam.onmicrosoft.com') 'the tracker''s own app, where the settings name one'
+$bwOwn = @((Get-PipelineStep -Setting ($bwS + @{ AgentTrackerClientId = 'tr'; AgentTrackerCertificateThumbprint = 'EF'; BusinessWinsSiteUrl = 'https://contoso.sharepoint.com/sites/Wins'
+                                                 BusinessWinsClientId = 'own'; BusinessWinsCertificateThumbprint = 'CD'; BusinessWinsTenantId = 'contoso.onmicrosoft.com' }) -Today $today -Root 'R:') | Where-Object Name -eq 'Business wins')[0]
+Assert-That ($bwOwn.Arguments.SiteUrl -eq 'https://contoso.sharepoint.com/sites/Wins' -and $bwOwn.Arguments.ClientId -eq 'own' -and $bwOwn.Arguments.CertificateThumbprint -eq 'CD' -and
+             $bwOwn.Arguments.TenantId -eq 'contoso.onmicrosoft.com') 'a site and an app of their own, where the settings name them'
+$bwNone = @((Get-PipelineStep -Setting $trS -Today $today -Root 'R:') | Where-Object Name -eq 'Business wins')
+$bwNoSite = @((Get-PipelineStep -Setting ($s + @{ BusinessWinsList = 'Business Wins' }) -Today $today -Root 'R:') | Where-Object Name -eq 'Business wins')
+$bwAlone = @((Get-PipelineStep -Setting ($s + @{ BusinessWinsList = 'Business Wins'; BusinessWinsSiteUrl = 'https://contoso.sharepoint.com/sites/Wins' }) -Today $today -Root 'R:') | Where-Object Name -eq 'Business wins')
+Assert-That ($bwNone.Count -eq 0 -and $bwNoSite.Count -eq 0 -and $bwAlone.Count -eq 1 -and $bwAlone[0].Arguments.SiteUrl -eq 'https://contoso.sharepoint.com/sites/Wins' -and
+             -not $bwAlone[0].Arguments.ContainsKey('MaxDropPercent')) 'none without the list, or with no site known; a site of their own needs no tracker; no percentage unless the settings set one'
 
 # Its rows: values as the list gives them, the review columns, a row with no name and no ID skipped.
 . (Join-Path $root 'tools' 'Import-AgentTracker.ps1')
@@ -368,6 +391,80 @@ $lkNone = @{}; foreach ($l in @(Get-AgentTrackerLink -Row $trConv.Rows -Inventor
 Assert-That ($lkDev[1].InventoryAgentId -eq 'agent-test-1' -and (& $linkText $lkDev[1]) -eq 'agent-dev-1:Id:0,agent-prod-1:Name:0,agent-test-1:NameOwner:1' -and
              $lkNone[1].InventoryAgentId -eq 'agent-dev-1' -and $lkNone[8].InventoryAgentId -eq 'agent-test-1') `
     'with production environments set, the copy in one of them counts, whatever the workbook says; with none of the copies there, an ID link first, then the owner''s, then the latest published'
+
+# The business wins: values as the list gives them, a status by the words, an amount only in hours, a count or a
+# percent, the metrics as the directory writes them, the agent by the first of its IDs the inventory has.
+. (Join-Path $root 'tools' 'Import-BusinessWins.ps1')
+$bwSql = [System.IO.File]::ReadAllText((Join-Path $root 'sql' 'Create-CopilotDashboardSchema.sql'))
+$bwDef = [regex]::Match($bwSql, '(?s)CREATE TABLE dash\.BusinessWin\s*\((.+?)\n    \);').Groups[1].Value
+$bwLen = @{}; foreach ($m in [regex]::Matches($bwDef, '(?m)^\s+(\w+)\s+NVARCHAR\((\d+)\)')) { if ($m.Groups[1].Value -ne 'InventoryAgentId') { $bwLen[$m.Groups[1].Value] = [int] $m.Groups[2].Value } }
+$bwDiff = @($bwLen.Keys | Where-Object { $script:WinTextLength[$_] -ne $bwLen[$_] }) + @($script:WinTextLength.Keys | Where-Object { -not $bwLen.ContainsKey($_) })
+$bwCols = @([regex]::Matches($bwDef, '(?m)^\s+(\w+)\s+(?:INT|NVARCHAR|VARCHAR|DECIMAL|DATE|DATETIME2)\b') | ForEach-Object { $_.Groups[1].Value })
+Assert-That ($bwLen.Count -eq 13 -and $bwDiff.Count -eq 0 -and ($bwCols -join ',') -eq ((@('ItemId') + $script:WinColumn) -join ',')) `
+    "the loader cuts each text to its column's length in dash.BusinessWin and writes its columns in order ($($bwLen.Count) text columns; differ: $($bwDiff -join ', '))"
+$bwSeed = [regex]::Match($bwSql, '(?s)INSERT INTO dash\.BusinessWinColumn.+?WHERE NOT EXISTS').Value
+$bwMap = [ordered]@{}; foreach ($m in [regex]::Matches($bwSeed, "\(\d+, '(\w+)', N'([^']+)'\)")) { $bwMap[$m.Groups[1].Value] = $m.Groups[2].Value }
+Assert-That ($bwMap.Count -eq 16 -and @($bwMap.Keys | Where-Object { -not $script:WinFieldColumn.Contains($_) }).Count -eq 0 -and @($script:WinFieldColumn.Keys | Where-Object { -not $bwMap.Contains($_) }).Count -eq 0) `
+    "every field dash.BusinessWinColumn seeds is one the loader reads, and the other way round ($($bwMap.Count))"
+$bwWord = @{ Validated = Split-BusinessWinWord 'Validated; Approved ;' 'x'; Review = Split-BusinessWinWord '' 'Under review;In review'; Rejected = Split-BusinessWinWord ' ; ' 'Rejected' }
+Assert-That ((@($bwWord.Validated) -join '|') -eq 'Validated|Approved' -and (@($bwWord.Review) -join '|') -eq 'Under review|In review' -and (@($bwWord.Rejected) -join '|') -eq 'Rejected') `
+    'the status words: a setting''s words, trimmed, else the installed default where the setting is empty'
+Assert-That ((ConvertTo-BusinessWinUnit ' Hours a Year ') -eq 'HoursYear' -and (ConvertTo-BusinessWinUnit 'hours/year') -eq 'HoursYear' -and (ConvertTo-BusinessWinUnit 'Annual  hours') -eq 'HoursYear' -and
+             (ConvertTo-BusinessWinUnit 'HOURS') -eq 'HoursOnce' -and (ConvertTo-BusinessWinUnit 'one-time hours') -eq 'HoursOnce' -and (ConvertTo-BusinessWinUnit 'Items') -eq 'Count' -and
+             (ConvertTo-BusinessWinUnit '%') -eq 'Percent' -and (ConvertTo-BusinessWinUnit 'Percentage') -eq 'Percent') 'a unit in any of its words, any case, spaces trimmed'
+Assert-That ($null -eq (ConvertTo-BusinessWinUnit 'USD') -and $null -eq (ConvertTo-BusinessWinUnit 'Dollars') -and $null -eq (ConvertTo-BusinessWinUnit '$') -and $null -eq (ConvertTo-BusinessWinUnit 'days') -and
+             $null -eq (ConvertTo-BusinessWinUnit '') -and $null -eq (Get-WinNumber '$5,000') -and $null -eq (Get-WinNumber '5000 EUR') -and (Get-WinNumber '1,200.5') -eq 1200.5 -and (Get-WinNumber '15%') -eq 15) `
+    'money is never a unit, and an amount with a currency sign is not a number'
+Assert-That ((Get-WinNumber '1,200') -eq 1200 -and (Get-WinNumber '12,500.5') -eq 12500.5 -and (Get-WinNumber ' 1 200 ') -eq 1200 -and
+             $null -eq (Get-WinNumber '12,5') -and $null -eq (Get-WinNumber '1,20') -and $null -eq (Get-WinNumber '1,2000') -and $null -eq (Get-WinNumber '0,75')) `
+    'a comma is a thousands separator only: a decimal comma is not read, rather than read ten or a hundred times too large'
+Assert-That ((Get-BusinessWinStatus 'approved' $true $bwWord) -eq 'Validated' -and (Get-BusinessWinStatus 'Approved' $false $bwWord) -eq 'Claimed' -and (Get-BusinessWinStatus ' in review ' $false $bwWord) -eq 'UnderReview' -and
+             (Get-BusinessWinStatus 'Rejected' $true $bwWord) -eq 'Rejected' -and (Get-BusinessWinStatus 'Submitted' $true $bwWord) -eq 'Claimed' -and (Get-BusinessWinStatus '' $true $bwWord) -eq 'Claimed') `
+    'a status by the words: validated only with a validation date, else claimed; under review, rejected; any other word or none is claimed'
+$bwRefs = (ConvertTo-BusinessWinMetricRef 'M-210, M210; m 1 and M-0045, team 5, MM-7, M-3x') -join '|'
+Assert-That ($bwRefs -eq 'M-210|M-001|M-045' -and (ConvertTo-BusinessWinMetricRef '').Count -eq 0) `
+    "metric numbers written M-210, M210 or m 1 are read as the directory writes them, once each; other text is not a metric ($bwRefs)"
+$bwColMap = [ordered]@{}; foreach ($k in $bwMap.Keys) { $bwColMap[$k] = $bwMap[$k] }; $bwColMap['CopilotApp'] = 'App Not On The List'
+$dana = [pscustomobject]@{ Email = 'Dana.Smith@Contoso.com'; LookupValue = 'Dana Smith' }
+$bwItems = @(
+    @{ ID = 1; Title = ' Faster invoice approvals '; 'Use Case' = ('u' * 500); Team = 'Finance'; 'Agent ID' = 'agent-gone; AGENT-INV-1, agent-inv-2'; Amount = '1,200'; Unit = 'Hours a year'
+       Status = 'Approved'; 'Validated By' = $dana; 'Validated On' = [datetime] '2026-11-02'; Metrics = 'M-001; m210, M-999'; 'Created By' = 'Riley.Chen@Contoso.com'
+       Evidence = [pscustomobject]@{ Url = 'https://contoso.sharepoint.com/sites/CoE/report.aspx'; Description = 'Report' }; Created = [datetime]::new(2026, 10, 1, 8, 0, 0, [DateTimeKind]::Utc) },
+    @{ ID = 2; Title = 'Contract reviews'; Amount = '$25,000'; Unit = 'Count'; Status = 'Validated' },
+    @{ ID = 3; Title = 'Fewer escalations'; Amount = '12'; Unit = 'USD'; Status = 'Under review'; 'Agent ID' = 'agent-unknown' },
+    @{ ID = 4; Title = 'Faster close'; Amount = '40'; Status = ' rejected ' },
+    @{ ID = 5; Title = 'Quality checks'; Amount = '15%'; Unit = 'Percent'; Status = 'Validated'; 'Validated On' = 'not a date'; Metrics = 'see M-500' },
+    @{ ID = 6; Title = 'Onboarding'; Unit = 'Hours once'; Status = '' },
+    @{ ID = 7; Title = '  ' },
+    @{ ID = 1; Title = 'The same item again' },
+    @{ Title = 'No item ID' })
+$bwConv = ConvertTo-BusinessWinRow -Item $bwItems -ColumnMap $bwColMap -Word $bwWord -InventoryAgentId @('agent-inv-1', 'agent-inv-2') -KnownMetric @('M-001', 'M-210', 'M-500')
+$bwR = @{}; foreach ($r in $bwConv.Rows) { $bwR[$r.ItemId] = $r }
+Assert-That ($bwConv.Rows.Count -eq 6 -and $bwConv.Skipped -eq 3 -and -not $bwR.ContainsKey(7)) "a row with no title, one with no item ID and an item ID seen before are skipped and counted ($($bwConv.Rows.Count) rows, $($bwConv.Skipped) skipped)"
+Assert-That ($bwR[1].Title -eq 'Faster invoice approvals' -and $bwR[1].UseCase.Length -eq 400 -and $bwR[1].ValidatedBy -eq 'dana.smith@contoso.com' -and $bwR[1].SubmittedBy -eq 'riley.chen@contoso.com' -and
+             $bwR[1].Evidence -eq 'https://contoso.sharepoint.com/sites/CoE/report.aspx' -and $null -eq $bwR[1].CopilotApp -and $bwR[1].ItemCreatedUtc -eq [datetime]::new(2026, 10, 1, 8, 0, 0, [DateTimeKind]::Utc)) `
+    'a person is their e-mail, lowercased; a link its address; a long text is cut to its column; a mapped column the list does not have stays empty'
+Assert-That ($bwR[1].Unit -eq 'HoursYear' -and $bwR[1].Amount -eq 1200 -and $bwR[1].UnitText -eq 'Hours a year' -and $null -eq $bwR[2].Amount -and $bwR[2].Unit -eq 'Count' -and
+             $null -eq $bwR[3].Amount -and $null -eq $bwR[3].Unit -and $bwR[3].UnitText -eq 'USD' -and $null -eq $bwR[4].Amount -and $null -eq $bwR[4].Unit -and
+             $bwR[5].Amount -eq 15 -and $bwR[5].Unit -eq 'Percent' -and $bwR[6].Unit -eq 'HoursOnce' -and $null -eq $bwR[6].Amount -and $bwConv.UnitsNotRead -eq 3) `
+    "an amount is kept only as a number in hours, a count or a percent: money, a currency unit or no unit is not read, and counted ($($bwConv.UnitsNotRead))"
+Assert-That ($bwR[1].Status -eq 'Validated' -and $bwR[2].Status -eq 'Claimed' -and $bwR[3].Status -eq 'UnderReview' -and $bwR[4].Status -eq 'Rejected' -and $bwR[5].Status -eq 'Claimed' -and $null -eq $bwR[5].ValidatedDate -and
+             $bwR[6].Status -eq 'Claimed' -and $bwR[1].ListStatus -eq 'Approved' -and $bwConv.ValidatedNoDate -eq 2) `
+    "validated with a validation date; called validated with none (or one that is not a date) is claimed, and counted ($($bwConv.ValidatedNoDate))"
+Assert-That ($bwR[1].MetricRefs -eq 'M-001; M-210; M-999' -and $bwR[5].MetricRefs -eq 'M-500' -and $bwConv.UnknownMetrics -eq 'M-999' -and
+             $null -eq (ConvertTo-BusinessWinRow -Item @($bwItems[0]) -ColumnMap $bwColMap -Word $bwWord -InventoryAgentId @() -KnownMetric $null).UnknownMetrics) `
+    "the metrics as the directory writes them, those it does not have kept and named on the load; with no directory, none is called unknown ($($bwConv.UnknownMetrics))"
+Assert-That ($bwR[1].InventoryAgentId -eq 'agent-inv-1' -and $bwR[1].AgentIdText -eq 'agent-gone; AGENT-INV-1, agent-inv-2' -and $null -eq $bwR[3].InventoryAgentId -and
+             $bwConv.AgentsMatched -eq 1 -and $bwConv.AgentsUnmatched -eq 1) `
+    "the agent is the first of the row's IDs the inventory has, as the inventory writes it; a row with IDs the inventory does not have is unmatched ($($bwConv.AgentsMatched) matched, $($bwConv.AgentsUnmatched) unmatched)"
+$bwSetup = [pscustomobject]@{ ColumnMap = $bwColMap }
+$bwMissing = @(Get-BusinessWinMissingColumn -Setup $bwSetup -Columns @('ID', 'Title', 'Team', 'Amount') -ListName 'L')
+$bwNoTitle = try { [void] (Get-BusinessWinMissingColumn -Setup $bwSetup -Columns @('ID', 'Name') -ListName 'The list L'); '' } catch { "$_" }
+Assert-That ($bwMissing -contains 'App Not On The List' -and $bwMissing -contains 'Status' -and $bwMissing -notcontains 'Title' -and $bwNoTitle -like "*no column 'Title'*Its columns: ID, Name.") `
+    "a mapped column the list does not have is recorded, not an error; only the title is required ($bwNoTitle)"
+$bwMetrics = Read-BusinessWinMetric -Path (Join-Path $root 'docs' 'metrics.json')
+Assert-That (@($bwMetrics).Count -gt 100 -and $bwMetrics -contains 'M-001' -and $null -eq (Read-BusinessWinMetric -Path (Join-Path $tmp 'no-metrics.json'))) `
+    "the known metrics are the directory's refs ($(@($bwMetrics).Count)); with no directory beside the scripts, nothing is checked"
 $dn = Get-PipelineStep -Setting ($s + @{ DepartmentAttribute = @('extensionAttribute8', 'department') }) -Today $today -Root 'R:'
 Assert-That ((@($dn[0].Arguments.DepartmentAttribute) -join ',') -eq 'extensionAttribute8,department') 'DepartmentAttribute in the settings reaches the directory step, in order'
 $dn1 = Get-PipelineStep -Setting ($s + @{ DepartmentAttribute = 'extensionAttribute8' }) -Today $today -Root 'R:'
@@ -830,7 +927,8 @@ finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyCon
 . (Join-Path $root 'tools' 'Add-AgentTrackerColumns.ps1')
 $tcAll = @(Get-AgentTrackerColumnDefinition)
 $tcSql = Get-Content -LiteralPath (Join-Path $root 'sql' 'Create-CopilotDashboardSchema.sql') -Raw
-$tcDefault = @([regex]::Matches($tcSql, "\(\d+, '\w+', N'([^']+)'\)") | ForEach-Object { $_.Groups[1].Value })
+$tcSeed = [regex]::Match($tcSql, '(?s)INSERT INTO dash\.AgentTrackerColumn.+?WHERE NOT EXISTS').Value
+$tcDefault = @([regex]::Matches($tcSeed, "\(\d+, '\w+', N'([^']+)'\)") | ForEach-Object { $_.Groups[1].Value })
 Assert-That ($tcAll.Count -eq 23 -and @(Get-AgentTrackerColumnDefinition -Priority 1).Count -eq 4 -and @(Get-AgentTrackerColumnDefinition -Priority 2).Count -eq 13) `
     "Add-AgentTrackerColumns defines 23 columns: 4 at priority 1, 13 up to priority 2 ($($tcAll.Count))"
 Assert-That ($tcDefault.Count -eq 34 -and @($tcAll.DisplayName | Where-Object { $_ -notin $tcDefault }).Count -eq 0) `
@@ -858,6 +956,40 @@ Assert-That (@($tcPlan | Where-Object Action -eq 'Add').Count -eq 22 -and ($tcPl
     'a column the list already has by display name is left alone, whatever its case, and an internal name in use gets a number'
 $tcSource = Get-Content -LiteralPath (Join-Path $root 'tools' 'Add-AgentTrackerColumns.ps1') -Raw
 Assert-That ($tcSource -match 'SupportsShouldProcess' -and $tcSource -match 'Add-PnPFieldFromXml -List \$List -FieldXml' -and $tcSource -notmatch 'Remove-PnP|Set-PnPField|Set-PnPList|Set-PnPView') `
+    'the script only adds columns, each behind -WhatIf: it removes and changes nothing on the list'
+
+# The script that adds the business wins' columns to their SharePoint list: what it would add, without a list.
+. (Join-Path $root 'tools' 'Add-BusinessWinColumns.ps1')
+$wcAll = @(Get-BusinessWinColumnDefinition)
+$wcSeed = [regex]::Match($tcSql, '(?s)INSERT INTO dash\.BusinessWinColumn.+?WHERE NOT EXISTS').Value
+$wcDefault = @([regex]::Matches($wcSeed, "\(\d+, '\w+', N'([^']+)'\)") | ForEach-Object { $_.Groups[1].Value })
+$wcWant = @($wcDefault | Where-Object { $_ -notin 'Title', 'Created By' })
+Assert-That ($wcDefault.Count -eq 16 -and $wcAll.Count -eq 14 -and @($wcAll.DisplayName | Where-Object { $_ -notin $wcWant }).Count -eq 0 -and @($wcWant | Where-Object { $_ -notin $wcAll.DisplayName }).Count -eq 0) `
+    "Add-BusinessWinColumns defines a column for every display name dash.BusinessWinColumn seeds but Title and Created By, which every list has ($($wcAll.Count) of $($wcDefault.Count))"
+$wcBad = @($wcAll | Where-Object { try { $null = [xml] $_.Xml; $false } catch { $true } })
+Assert-That ($wcBad.Count -eq 0 -and @($wcAll.InternalName | Sort-Object -Unique).Count -eq $wcAll.Count -and @($wcAll | Where-Object { $_.InternalName -notmatch '^[A-Za-z][A-Za-z0-9]*$' }).Count -eq 0) `
+    'each column''s definition is well-formed XML, with an internal name of letters and digits used once'
+$wcX = @{}; foreach ($c in $wcAll) { $wcX[$c.DisplayName] = ([xml] $c.Xml).Field }
+Assert-That ($wcX['Amount'].Type -eq 'Number' -and $wcX['Evidence'].Type -eq 'URL' -and $wcX['Validated By'].Type -eq 'User' -and $wcX['Validated By'].UserSelectionMode -eq 'PeopleOnly' -and
+             $wcX['Outcome'].Type -eq 'Note' -and $wcX['Outcome'].RichText -eq 'FALSE' -and $wcX['Achieved'].Format -eq 'DateOnly' -and $wcX['Validated On'].Format -eq 'DateOnly' -and
+             @($wcAll | Where-Object Type -eq 'Currency').Count -eq 0) `
+    'an amount is a number (no currency column), evidence a link, the validator a person, the outcome plain text, the dates days'
+. (Join-Path $root 'tools' 'Import-BusinessWins.ps1')
+$wcUnits = @($wcX['Unit'].CHOICES.CHOICE)
+$wcStatus = @($wcX['Status'].CHOICES.CHOICE)
+$wcStatusWord = @{ Validated = Split-BusinessWinWord '' $script:WinStatusDefault.Validated; Review = Split-BusinessWinWord '' $script:WinStatusDefault.Review; Rejected = Split-BusinessWinWord '' $script:WinStatusDefault.Rejected }
+Assert-That ((@($wcUnits | ForEach-Object { ConvertTo-BusinessWinUnit $_ }) -join ',') -eq 'HoursYear,HoursOnce,Count,Percent' -and $wcX['Unit'].FillInChoice -eq 'FALSE' -and
+             (@($wcStatus | ForEach-Object { Get-BusinessWinStatus $_ $true $wcStatusWord }) -join ',') -eq 'Claimed,UnderReview,Validated,Rejected' -and $wcX['Status'].Default -eq 'Claimed') `
+    'each Unit choice is a unit the nightly read knows, and each Status choice reads as its status with the installed words; a new win is Claimed'
+Assert-That ((@($wcX['Value Type'].CHOICES.CHOICE) -join ',') -eq 'Time,Quality,Risk,Revenue,Cost' -and $wcX['Value Type'].FillInChoice -eq 'TRUE' -and
+             @((Get-BusinessWinColumnDefinition -ValueTypeChoice 'Time & effort', ' ' | Where-Object DisplayName -eq 'Value Type').Xml | ForEach-Object { ([xml] $_).Field.CHOICES.CHOICE }).Count -eq 1) `
+    'Value Type takes the choices given, escaped, blanks left out, and lets people type another'
+$wcPlan = @(Get-BusinessWinColumnPlan -Definition $wcAll -ExistingTitle 'Title', 'team', 'Created By' -ExistingInternalName 'Title', 'Status', 'Author')
+Assert-That (@($wcPlan | Where-Object Action -eq 'Add').Count -eq 13 -and ($wcPlan | Where-Object DisplayName -eq 'Team').Action -eq 'Already there' -and
+             ($wcPlan | Where-Object DisplayName -eq 'Status').InternalName -eq 'Status2' -and ($wcPlan | Where-Object DisplayName -eq 'Status').Xml -match 'Name="Status2" StaticName="Status2"') `
+    'a column the list already has by display name is left alone, whatever its case, and an internal name in use gets a number'
+$wcSource = Get-Content -LiteralPath (Join-Path $root 'tools' 'Add-BusinessWinColumns.ps1') -Raw
+Assert-That ($wcSource -match 'SupportsShouldProcess' -and $wcSource -match 'Add-PnPFieldFromXml -List \$List -FieldXml' -and $wcSource -notmatch 'Remove-PnP|Set-PnPField|Set-PnPList|Set-PnPView') `
     'the script only adds columns, each behind -WhatIf: it removes and changes nothing on the list'
 
 Write-Host ''

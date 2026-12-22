@@ -178,7 +178,7 @@ public class ReportingDirectoryTests
     public void The_Glossary_page_has_Processes_and_What_changed_and_finds_a_number_from_any_tab()
     {
         var page = Repo("dashboard", "CopilotInsights", "Pages", "GlossaryPage.cs");
-        Assert.Contains("new(\"processes\", \"Processes\"), new(\"changes\", \"What changed\")", page);
+        Assert.Contains("new(\"processes\", \"Processes\"), new(\"owners\", \"Owners\"), new(\"changes\", \"What changed\")", page);
         Assert.Contains("Glossary.RefAsked(q) is not null", page);
         Assert.Contains("\"Metrics with a target\"", page);
         /* One text for the tab and section 4 of the Word document. */

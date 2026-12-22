@@ -1,6 +1,8 @@
 using System.Text;
+using CopilotInsights.Data;
 using CopilotInsights.Infrastructure;
 using Microsoft.AspNetCore.Html;
+using Microsoft.AspNetCore.Mvc;
 
 namespace CopilotInsights.Pages;
 
@@ -25,9 +27,9 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
     public override bool UsesFilters => false;
     public override bool OpenToAdmins => true;
     protected override bool AdmitsOwnWay => true;
-    public override string Intro => "What each word on the reports means, how each figure is calculated, and where the data comes from, in a line or two with an example. Every entry has a number that never changes (T-012, M-210, D-03). A report's information icons show its own; this page finds any, prints or downloads a section, and says how definitions are kept and what changed.";
+    public override string Intro => "What each word on the reports means, how each figure is calculated, and where the data comes from, in a line or two with an example. Every entry has a number that never changes (T-012, M-210, D-03), and an owner: the team or role that answers for it. A report's information icons show its own; this page finds any, prints or downloads a section, and says how definitions are kept and what changed.";
 
-    public override IReadOnlyList<PageTab> Tabs => [new("terms", "Terms"), new("metrics", "Metrics"), new("sources", "Data sources"), new("processes", "Processes"), new("changes", "What changed")];
+    public override IReadOnlyList<PageTab> Tabs => [new("terms", "Terms"), new("metrics", "Metrics"), new("sources", "Data sources"), new("processes", "Processes"), new("owners", "Owners"), new("changes", "What changed")];
 
     /// <summary>The guide the Processes tab shows: docs/REPORTING-DIRECTORY-PROCESS.md, also section 4 of the Word Reporting Directory.</summary>
     public const string ProcessFile = "REPORTING-DIRECTORY-PROCESS.md";
@@ -56,6 +58,11 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
             WhatChanged(g);
             return;
         }
+        if (tab == "owners")
+        {
+            await OwnersAsync(g);
+            return;
+        }
         await ReadFeedbackAsync();
         var metricsTab = tab == "metrics";
         if (metricsTab) await ReadTargetsAsync(g);
@@ -67,7 +74,7 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
                 "Type the name of a data source, or an entry's number such as D-03 or M-210."));
             if (numbered) ByNumber(g, q, tab);
             var shown = q.Length == 0 || numbered ? g.Sources : g.Sources.Where(d => d.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || d.Short.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
-            Panels.Add(new("Data sources", new HtmlString(shown.Count == 0 ? "<p>No data source has that word.</p>" : Sources(g, shown, k => Under("Source", k)) + Tools("part=sources")),
+            Panels.Add(new("Data sources", new HtmlString(shown.Count == 0 ? "<p>No data source has that word.</p>" : Sources(g, shown, k => Under("Source", k), OwnerOf) + Tools("part=sources")),
                 "Where the figures come from: how each source is captured, from which system, how fresh it is and how far back it goes."));
             return;
         }
@@ -82,8 +89,8 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
             }
             _title = "Glossary: " + sec.Name;
             var body = metricsTab
-                ? Metrics(g, g.MetricsIn(sec.Key).ToList(), k => Under("Metric", k), TargetOf) + Tools("part=metrics&amp;section=" + Uri.EscapeDataString(sec.Key))
-                : Terms(g, g.In(sec.Key).ToList(), Under) + Tools("section=" + Uri.EscapeDataString(sec.Key));
+                ? Metrics(g, g.MetricsIn(sec.Key).ToList(), k => Under("Metric", k), TargetOf, OwnerOf) + Tools("part=metrics&amp;section=" + Uri.EscapeDataString(sec.Key))
+                : Terms(g, g.In(sec.Key).ToList(), Under, OwnerOf) + Tools("section=" + Uri.EscapeDataString(sec.Key));
             Panels.Add(new(sec.Name, new HtmlString(Crumb(sec.Name, tab) + body), sec.What));
             YourFeedback(g, sec.Key);
             return;
@@ -98,12 +105,12 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
             {
                 var found = g.Metrics.Where(m => m.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || m.Short.Contains(q, StringComparison.OrdinalIgnoreCase)
                     || m.Words.Any(w => w.Contains(q, StringComparison.OrdinalIgnoreCase))).Take(12).ToList();
-                Panels.Add(new("Metrics found", new HtmlString(found.Count == 0 ? "<p>No metric has that word. Try a shorter one, or open a section below.</p>" : Metrics(g, found, k => Under("Metric", k), TargetOf))));
+                Panels.Add(new("Metrics found", new HtmlString(found.Count == 0 ? "<p>No metric has that word. Try a shorter one, or open a section below.</p>" : Metrics(g, found, k => Under("Metric", k), TargetOf, OwnerOf))));
             }
             else
             {
                 var found = g.Search(q);
-                Panels.Add(new("Terms found", new HtmlString(found.Count == 0 ? "<p>No term has that word. Try a shorter one, or open a section below.</p>" : Terms(g, found, Under))));
+                Panels.Add(new("Terms found", new HtmlString(found.Count == 0 ? "<p>No term has that word. Try a shorter one, or open a section below.</p>" : Terms(g, found, Under, OwnerOf))));
             }
         }
         YourFeedback(g, null);
@@ -138,6 +145,7 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
         {
             using (QueryCache.Off())
             {
+                _owners = await DirectoryOwners.ReadAsync(Db);
                 _votes = await GlossaryFeedback.VotesOfAsync(Db, upn);
                 _mine = await GlossaryFeedback.MineAsync(Db, upn);
                 /* A Glossary manager is told what waits on the Glossary review. */
@@ -340,9 +348,9 @@ SELECT (SELECT COUNT(*) FROM dash.GlossaryFeedback WHERE Status = 'New'), (SELEC
         var terms = hits.Where(h => h.Kind == "term").Select(h => g.Get(h.Key)!).ToList();
         var metrics = hits.Where(h => h.Kind == "metric").Select(h => g.Metric(h.Key)!).ToList();
         var sources = hits.Where(h => h.Kind == "source").Select(h => g.Source(h.Key)!).ToList();
-        if (terms.Count > 0) sb.Append(Terms(g, terms, Under));
-        if (metrics.Count > 0) sb.Append(Metrics(g, metrics, k => Under("Metric", k), TargetOf));
-        if (sources.Count > 0) sb.Append(Sources(g, sources, k => Under("Source", k)));
+        if (terms.Count > 0) sb.Append(Terms(g, terms, Under, OwnerOf));
+        if (metrics.Count > 0) sb.Append(Metrics(g, metrics, k => Under("Metric", k), TargetOf, OwnerOf));
+        if (sources.Count > 0) sb.Append(Sources(g, sources, k => Under("Source", k), OwnerOf));
         foreach (var r in g.RetiredByRef(q))
             sb.Append($"<p><b>{E(r.Ref)} {E(r.Name)}</b> was retired in {E(r.Release)}: {E(r.Why.TrimEnd('.'))}. Its number is never given to another entry.</p>");
         if (sb.Length == 0) sb.Append($"<p>No entry has the number {E(q)}. Terms are numbered T-001 to {E(g.Terms.Select(t => t.Ref).Max() ?? "T-001")}, metrics M-001 to {E(g.Metrics.Select(m => m.Ref).Max() ?? "M-001")}, data sources D-01 to {E(g.Sources.Select(d => d.Ref).Max() ?? "D-01")}.</p>");
@@ -412,6 +420,179 @@ SELECT (SELECT COUNT(*) FROM dash.GlossaryFeedback WHERE Status = 'New'), (SELEC
         Panels.Add(new($"Release {Glossary.FirstRelease}", new HtmlString($"<p>The first published version: every entry not changed since is as it was then.</p>"), null) { Id = "release-first" });
     }
 
+    /* ---- Owners: who answers for each entry (dash.DirectoryOwner) ------------------------------------------------ */
+
+    DirectoryOwners _owners = DirectoryOwners.Empty;
+
+    /// <summary>An entry's owner line, as the entries show it: empty when nobody owns it.</summary>
+    string OwnerOf(string reference, string? section) => _owners.Line(Glossary.Current, reference, section);
+
+    /// <summary>Every entry of the directory: its number, name, kind, section and where it opens.</summary>
+    static IEnumerable<(string Ref, string Name, string Kind, string? Section, string Href)> Entries(Glossary.Catalog g) =>
+        g.Terms.Select(t => (t.Ref, t.Name, "Term", (string?)t.Section, GlossaryFeedback.TermHref(t)))
+            .Concat(g.Metrics.Select(m => (m.Ref, m.Name, "Metric", (string?)m.Section, GlossaryFeedback.MetricHref(m))))
+            .Concat(g.Sources.Select(d => (d.Ref, d.Name, "Data source", (string?)null, GlossaryFeedback.SourceHref(d))));
+
+    /// <summary>
+    /// Owners: who answers for each entry, set for the whole directory, a section, or one entry. Everyone sees who owns
+    /// what; a Glossary manager sets and removes owners here. Setting an owner changes no definition.
+    /// </summary>
+    async Task OwnersAsync(Glossary.Catalog g)
+    {
+        _title = "Glossary: owners";
+        ShowDone();
+        var installed = false;
+        if (!Warming && !ForEmail)
+        {
+            try
+            {
+                using (QueryCache.Off())
+                {
+                    installed = await Db.ScalarAsync<int?>("SELECT OBJECT_ID(N'dash.DirectoryOwner', N'U');") is not null;
+                    if (installed) _owners = await DirectoryOwners.ReadAsync(Db);
+                }
+            }
+            catch (Microsoft.Data.SqlClient.SqlException ex)
+            {
+                HttpContext.RequestServices.GetRequiredService<ILogger<GlossaryModel>>().LogWarning(ex, "The directory's owners could not be read.");
+            }
+        }
+        if (!installed)
+        {
+            Panels.Add(new("Owners", new HtmlString($"<p>{E(await NotSetUpAsync("Owners cannot be shown or set yet", "4.1.0", "dash.DirectoryOwner"))}</p>")));
+            return;
+        }
+        var manager = Viewer.ManagesGlossary;
+        var entries = Entries(g).ToList();
+        var owned = entries.Select(e => (Entry: e, Owner: _owners.Of(e.Ref, e.Section))).ToList();
+        var none = owned.Count(x => x.Owner is null);
+        Kpis.Add(new("Entries with an owner", $"{owned.Count - none:#,0} of {owned.Count:#,0}", "terms, metrics and data sources", Term: "directory-owner", Metric: Glossary.None));
+        Kpis.Add(new("Entries waiting for an owner", Num(none), none == 0 ? "every entry has one" : "listed below, first", none > 0 ? "warn" : null, Term: "directory-owner", Metric: Glossary.None));
+
+        string SectionName(string? key) => key is null ? "" : g.Sections.FirstOrDefault(s => string.Equals(s.Key, key, StringComparison.OrdinalIgnoreCase))?.Name ?? key;
+        object? AppliesTo(DirectoryOwner o) => o.Scope switch
+        {
+            DirectoryOwners.ScopeDirectory => "The whole directory",
+            DirectoryOwners.ScopeSection => "Section: " + SectionName(o.KeyName),
+            _ => entries.FirstOrDefault(e => string.Equals(e.Ref, o.KeyName, StringComparison.OrdinalIgnoreCase)) is { Ref.Length: > 0 } e ? new Link($"{e.Ref} {e.Name}", e.Href) : o.KeyName,
+        };
+
+        /* Who answers for what, as set. */
+        string[] headers = manager ? ["Applies to", "Owner", "Contact", "Changed by", "Changed (UTC)", ""] : ["Applies to", "Owner", "Contact", "Changed by", "Changed (UTC)"];
+        var set = new Table
+        {
+            Zone = Zone, Headers = headers, Sortable = false, EmptyText = "No owner is set yet." + (manager ? " Set the whole directory's first, then a section's or an entry's where another team answers for it." : ""),
+            Tips = new Dictionary<string, string>
+            {
+                ["Applies to"] = "The whole directory, one section (its terms and metrics), or one entry. An entry's own owner comes first, then its section's, then the whole directory's.",
+                ["Contact"] = "Where to reach the owner: a shared mailbox or a channel.",
+                ["Changed by"] = "The Glossary manager who set it. Hidden while privacy mode is on.",
+            },
+            Terms = new Dictionary<string, string> { ["Applies to"] = Glossary.None, ["Owner"] = "directory-owner", ["Contact"] = Glossary.None, ["Changed by"] = Glossary.None, ["Changed (UTC)"] = Glossary.None },
+        };
+        foreach (var o in _owners.All)
+        {
+            object?[] row = [AppliesTo(o), o.Owner, o.Contact, PrivacyMode ? null : o.UpdatedBy, o.UpdatedUtc];
+            if (manager)
+                row = [.. row, new HtmlString(InlineForm("removeowner", Hidden("scope", o.Scope) + Hidden("key", o.KeyName) + RemoveBox("Remove the owner of " + (AppliesTo(o) is Link l ? l.Text : AppliesTo(o)))))];
+            set.Rows.Add(row);
+        }
+        Panels.Add(new("Who answers for each entry", set.Render(),
+            "The team or role that answers for an entry's wording and keeps it current: readers' questions about it go to them. Kept by team or role, not by person, so the directory still holds when people change jobs.")
+            { Id = "owners" });
+
+        if (manager)
+        {
+            var scopes = new List<(string Value, string Label)> { (DirectoryOwners.Whole, "The whole directory") };
+            scopes.AddRange(g.Sections.Select(s => ("section:" + s.Key, "Section: " + s.Name)));
+            scopes.Add(("entry", "One entry: give its number"));
+            Panels.Add(new("Set an owner", new HtmlString(Form("owner",
+                Select("scope", "Applies to", scopes, DirectoryOwners.Whole, tipBeside: true) +
+                Input("entry", "Entry's number", null, 10, tipBeside: true) +
+                Input("owner", "Owner (a team or a role)", null, 30, tipBeside: true) +
+                Input("contact", "Contact", null, 30, tipBeside: true) +
+                Button("Save the owner"))),
+                "Setting an owner again for the same entry, section or the whole directory changes it. The change is recorded in the dashboard's audit log. It changes no definition: definitions change only in a release.")
+                { Id = "set-owner" });
+        }
+
+        /* Every entry and its owner, those waiting for one first: the list a Glossary manager works through, and the CSV. */
+        var all = new Table
+        {
+            Headers = ["Number", "Entry", "Kind", "Section", "Owner", "Set for"],
+            Tips = new Dictionary<string, string>
+            {
+                ["Number"] = "The entry's permanent number: T for a term, M for a metric, D for a data source.",
+                ["Kind"] = "Term (what a word means), Metric (how a figure is worked out) or Data source (where the data comes from).",
+                ["Section"] = "The glossary section the entry is in. Data sources have none.",
+                ["Set for"] = "Where the owner was set: this entry, its section, or the whole directory. Empty: waiting for an owner.",
+            },
+            Terms = new Dictionary<string, string> { ["Number"] = Glossary.None, ["Entry"] = Glossary.None, ["Kind"] = Glossary.None, ["Section"] = Glossary.None, ["Owner"] = "directory-owner", ["Set for"] = Glossary.None },
+        };
+        foreach (var (e, o) in owned.OrderBy(x => x.Owner is null ? 0 : 1).ThenBy(x => x.Entry.Ref, StringComparer.Ordinal))
+            all.Rows.Add([e.Ref, new Link(e.Name, e.Href), e.Kind, SectionName(e.Section), o is { } x ? x.Owner.Owner : "Waiting for an owner",
+                o is { } y ? y.From switch { DirectoryOwners.ScopeEntry => "This entry", DirectoryOwners.ScopeSection => "Its section", _ => "The whole directory" } : null]);
+        CsvTable = all;
+        Panels.Add(new("Every entry and its owner", all.Render(),
+            "Every term, metric and data source with the team or role that answers for it. Those waiting for an owner come first.", Csv: CsvUrl()) { Id = "every-entry" });
+    }
+
+    /// <summary>What a form's "Applies to" and "Entry's number" name: the scope, the key the table keeps, and the words for it.</summary>
+    static (string Scope, string Key, string What) OwnerTarget(Glossary.Catalog g, string? scope, string? entry)
+    {
+        scope = scope?.Trim() ?? "";
+        if (scope == DirectoryOwners.Whole) return (DirectoryOwners.ScopeDirectory, DirectoryOwners.Whole, "The whole directory");
+        if (scope.StartsWith("section:", StringComparison.Ordinal))
+            return g.Sections.FirstOrDefault(s => string.Equals(s.Key, scope["section:".Length..], StringComparison.OrdinalIgnoreCase)) is { } sec
+                ? (DirectoryOwners.ScopeSection, sec.Key, $"The {sec.Name} section")
+                : throw new ArgumentException("choose one of the sections offered.");
+        if (scope != "entry") throw new ArgumentException("choose what the owner applies to: the whole directory, a section, or one entry.");
+        var q = entry?.Trim() ?? "";
+        if (q.Length == 0) throw new ArgumentException("give the entry's number, such as T-012, M-210 or D-03.");
+        if (q.Length > MaxQuestion || Glossary.RefAsked(q) is not { Kind: not null }) throw new ArgumentException("give the entry's number with its letter: T-012 for a term, M-210 for a metric, D-03 for a data source.");
+        var hit = g.ByRef(q).FirstOrDefault();
+        var found = hit.Kind switch
+        {
+            "term" => g.Get(hit.Key) is { } t ? (t.Ref, t.Name) : default,
+            "metric" => g.Metric(hit.Key) is { } m ? (m.Ref, m.Name) : default,
+            "source" => g.Source(hit.Key) is { } d ? (d.Ref, d.Name) : default,
+            _ => default((string Ref, string Name)),
+        };
+        if (found.Ref is null) throw new ArgumentException($"no entry has the number {q}. A retired entry keeps its number but has no owner.");
+        return (DirectoryOwners.ScopeEntry, found.Ref, $"{found.Ref} {found.Name}");
+    }
+
+    /// <summary>Sets or changes an owner: only a Glossary manager (or a full administrator), audited with what it was before.</summary>
+    public Task<IActionResult> OnPostOwnerAsync(string? scope, string? entry, string? owner, string? contact) => RoleChangeAsync(null, async () =>
+    {
+        if (!Viewer.ManagesGlossary) throw new ArgumentException("only a Glossary manager sets owners.");
+        var (s, key, what) = OwnerTarget(Glossary.Current, scope, entry);
+        var o = DirectoryOwners.CleanOwner(owner);
+        var c = DirectoryOwners.CleanContact(contact);
+        var by = AuditLog.Fit(Viewer.Upn ?? Viewer.WindowsName, 256);
+        var was = (await Db.QueryAsync<(string Owner, string? Contact)>("SELECT Owner, Contact FROM dash.DirectoryOwner WHERE Scope = @s AND KeyName = @key;", new { s, key })).FirstOrDefault();
+        if (was.Owner is not null && was.Owner == o && was.Contact == c) return $"Nothing changed: {what} already has that owner.";
+        if (was.Owner is null)
+            await Db.ExecuteAsync("INSERT INTO dash.DirectoryOwner (Scope, KeyName, Owner, Contact, UpdatedBy) VALUES (@s, @key, @o, @c, @by);", new { s, key, o, c, by });
+        else
+            await Db.ExecuteAsync("UPDATE dash.DirectoryOwner SET Owner = @o, Contact = @c, UpdatedBy = @by, UpdatedUtc = SYSUTCDATETIME() WHERE Scope = @s AND KeyName = @key;", new { s, key, o, c, by });
+        var contactText = c is null ? "" : $" (contact {c})";
+        return was.Owner is null ? $"{what}: owner set to {o}{contactText}." : $"{what}: owner changed from {was.Owner}{(was.Contact is null ? "" : $" (contact {was.Contact})")} to {o}{contactText}.";
+    });
+
+    /// <summary>Removes an owner: the entries it covered fall back to their section's, or the whole directory's.</summary>
+    public Task<IActionResult> OnPostRemoveOwnerAsync(string? scope, string? key) => RoleChangeAsync(null, async () =>
+    {
+        if (!Viewer.ManagesGlossary) throw new ArgumentException("only a Glossary manager removes owners.");
+        if (scope is not (DirectoryOwners.ScopeDirectory or DirectoryOwners.ScopeSection or DirectoryOwners.ScopeEntry) || string.IsNullOrWhiteSpace(key))
+            throw new ArgumentException("choose an owner to remove.");
+        var was = (await Db.QueryAsync<string>("SELECT Owner FROM dash.DirectoryOwner WHERE Scope = @scope AND KeyName = @key;", new { scope, key })).FirstOrDefault();
+        if (was is null) throw new ArgumentException("that owner is no longer set.");
+        await Db.ExecuteAsync("DELETE FROM dash.DirectoryOwner WHERE Scope = @scope AND KeyName = @key;", new { scope, key });
+        var what = scope == DirectoryOwners.ScopeDirectory ? "the whole directory" : scope == DirectoryOwners.ScopeSection ? $"the section {key}" : key;
+        return $"Removed {was} as the owner of {what}. Its entries now show their section's or the whole directory's owner, where one is set.";
+    });
+
     static string Crumb(string under, string tab) =>
         $"<p class=\"hcrumb\"><a href=\"{Address}{(tab == "terms" ? "" : "?tab=" + tab)}\">Glossary</a> › {E(under)}</p>";
 
@@ -427,7 +608,7 @@ SELECT (SELECT COUNT(*) FROM dash.GlossaryFeedback WHERE Status = 'New'), (SELEC
         "<button type=\"submit\" class=\"btn\">Find</button></form>";
 
     /// <summary>Metrics as the directory shows them: what each shows, how it is calculated, who, which days, which data.</summary>
-    internal static string Metrics(Glossary.Catalog g, IReadOnlyList<Metric> metrics, Func<string, string>? under = null, Func<Metric, string?>? target = null)
+    internal static string Metrics(Glossary.Catalog g, IReadOnlyList<Metric> metrics, Func<string, string>? under = null, Func<Metric, string?>? target = null, Func<string, string?, string>? owner = null)
     {
         var sb = new StringBuilder("<dl class=\"gterms\">");
         foreach (var m in metrics)
@@ -444,6 +625,7 @@ SELECT (SELECT COUNT(*) FROM dash.GlossaryFeedback WHERE Status = 'New'), (SELEC
             if (src.Count > 0) sb.Append("<p class=\"gnot\">Data from " + string.Join(", ", src.Select(x => $"<a href=\"{Address}?tab=sources#source-{E(x!.Key)}\">{E(x.Name)}</a>")) + ".</p>");
             var terms = m.Terms.Select(k => g.Get(k)).Where(x => x is not null).ToList();
             if (terms.Count > 0) sb.Append("<p class=\"gnot\">Terms: " + string.Join(", ", terms.Select(x => $"<a href=\"{Address}/{E(x!.Section)}#term-{E(x.Key)}\">{E(x.Name)}</a>")) + ".</p>");
+            if (owner is not null) sb.Append(owner(m.Ref, m.Section));
             sb.Append(History(m.Since, m.Changes));
             if (under is not null) sb.Append(under(m.Key));
             sb.Append("</dd>");
@@ -452,7 +634,7 @@ SELECT (SELECT COUNT(*) FROM dash.GlossaryFeedback WHERE Status = 'New'), (SELEC
     }
 
     /// <summary>The data sources: how each is captured, from where, how fresh, how far back, and the metrics built from it.</summary>
-    internal static string Sources(Glossary.Catalog g, IReadOnlyList<GlossarySource> sources, Func<string, string>? under = null)
+    internal static string Sources(Glossary.Catalog g, IReadOnlyList<GlossarySource> sources, Func<string, string>? under = null, Func<string, string?, string>? owner = null)
     {
         var sb = new StringBuilder("<dl class=\"gterms\">");
         foreach (var d in sources)
@@ -469,6 +651,7 @@ SELECT (SELECT COUNT(*) FROM dash.GlossaryFeedback WHERE Status = 'New'), (SELEC
             if (used.Count > 0)
                 sb.Append($"<details class=\"gused\"><summary>{used.Count:#,0} metrics use it</summary><p>" + string.Join(", ", used.Select(m =>
                     $"<a href=\"{Address}/{E(m.Section)}?tab=metrics#metric-{E(m.Key)}\">{E(m.Name)}</a>")) + "</p></details>");
+            if (owner is not null) sb.Append(owner(d.Ref, null));
             sb.Append(History(d.Since, d.Changes));
             if (under is not null) sb.Append(under(d.Key));
             sb.Append("</dd>");
@@ -482,7 +665,7 @@ SELECT (SELECT COUNT(*) FROM dash.GlossaryFeedback WHERE Status = 'New'), (SELEC
     }
 
     /// <summary>Terms as the glossary shows them everywhere: the name, the meaning, then the longer text and examples.</summary>
-    internal static string Terms(Glossary.Catalog g, IReadOnlyList<Term> terms, Func<Term, string>? under = null)
+    internal static string Terms(Glossary.Catalog g, IReadOnlyList<Term> terms, Func<Term, string>? under = null, Func<string, string?, string>? owner = null)
     {
         var sb = new StringBuilder("<dl class=\"gterms\">");
         foreach (var t in terms)
@@ -495,6 +678,7 @@ SELECT (SELECT COUNT(*) FROM dash.GlossaryFeedback WHERE Status = 'New'), (SELEC
             if (not.Count > 0)
                 sb.Append("<p class=\"gnot\">Not the same as " + string.Join(", ", not.Select(n => $"<a href=\"{Address}/{E(n!.Section)}#term-{E(n.Key)}\">{E(n.Name)}</a>")) + ".</p>");
             if (t.AlsoCalled.Count > 0) sb.Append($"<p class=\"galso\">Reports do not call it {E(string.Join(" or ", t.AlsoCalled.Select(a => "\"" + a + "\"")))}.</p>");
+            if (owner is not null) sb.Append(owner(t.Ref, t.Section));
             sb.Append(History(t.Since, t.Changes));
             if (under is not null) sb.Append(under(t));
             sb.Append("</dd>");

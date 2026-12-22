@@ -2,11 +2,11 @@
 # few before it that a server may have skipped) put in each place. Rewritten at each release; a test keeps Version in
 # step with the changelog, and checks that every file and text named here is in the source.
 @{
-    Version = '4.0.1'
+    Version = '4.1.0'
 
     # In the Copilot database. Tables and views by name; a column as schema.table.column; a procedure with a text its
     # definition must hold, which says the procedure is this release's and not an older one left in place.
-    Tables     = @('dash.GlossaryFeedback', 'dash.GlossaryRating', 'dash.GlossaryProposal', 'dash.OrgDelegation', 'audit.WeeklyReportSnapshot', 'audit.WeeklyReportEmail', 'dash.PersonHistory', 'dash.DirectoryDay', 'dash.AgentSharingMonth', 'dash.WebNode')
+    Tables     = @('dash.DirectoryOwner', 'dash.BusinessWin', 'dash.BusinessWinLoad', 'dash.BusinessWinColumn', 'dash.GlossaryFeedback', 'dash.GlossaryRating', 'dash.GlossaryProposal', 'dash.OrgDelegation', 'audit.WeeklyReportSnapshot', 'audit.WeeklyReportEmail', 'dash.PersonHistory', 'dash.DirectoryDay', 'dash.AgentSharingMonth', 'dash.WebNode')
     Views      = @('dash.vGovernedGrant', 'dash.vGovernedProfile', 'dash.DirectoryChange')
     Columns    = @('dash.AgentInventory.IsSharedWithAnyone', 'dash.Agent.IsSharedWithAnyone', 'audit.WeeklyReportSnapshot.LineText', 'audit.WeeklyReportSnapshot.StoriesJson')
     Procedures = @(
@@ -16,7 +16,16 @@
 
     # In the source folder: pages, scripts and guides, each with a text only this release has in it.
     Files = @(
-        @{ Path = 'CHANGELOG.md'; Contains = '## [4.0.1]' }
+        @{ Path = 'CHANGELOG.md'; Contains = '## [4.1.0]' }
+        @{ Path = 'dashboard\CopilotInsights\Data\DirectoryOwners.cs'; Contains = 'set for the whole directory' }
+        @{ Path = 'dashboard\CopilotInsights\Data\BusinessWins.cs'; Contains = 'ValidatedHoursAYear' }
+        @{ Path = 'dashboard\CopilotInsights\Pages\Leadership\BusinessWins.cs'; Contains = 'class BusinessWinsModel' }
+        @{ Path = 'dashboard\CopilotInsights\Pages\Admin\BusinessWins.cs'; Contains = 'class BusinessWinsAdminModel' }
+        @{ Path = 'tools\Import-BusinessWins.ps1'; Contains = 'BusinessWinValidatedWords' }
+        @{ Path = 'tools\Add-BusinessWinColumns.ps1'; Contains = 'Validated On' }
+        @{ Path = 'sql\Create-CopilotDashboardSchema.sql'; Contains = 'CREATE TABLE dash.BusinessWin' }
+        @{ Path = 'sql\Create-CopilotDashboardSchema.sql'; Contains = 'CREATE TABLE dash.DirectoryOwner' }
+        @{ Path = 'docs\sources.json'; Contains = '"ref": "D-20"' }
         @{ Path = 'dashboard\CopilotInsights\Data\PersonLookup.cs'; Contains = 'ud.Mail LIKE @starts' }
         @{ Path = 'dashboard\CopilotInsights\Data\LicensedSince.cs'; Contains = 'start date not known' }
         @{ Path = 'dashboard\CopilotInsights\wwwroot\site.js'; Contains = 'lookup-item' }
@@ -55,5 +64,5 @@
     Guides = 21
 
     # In the built dashboard (CopilotInsights.dll): a text only this release's pages have.
-    DashboardText = 'Find a person by last name or email'
+    DashboardText = 'Business wins from your SharePoint list'
 }

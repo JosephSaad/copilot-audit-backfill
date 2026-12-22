@@ -747,7 +747,12 @@
             .then(function (r) { return r.ok ? r.json() : null; })
             .catch(function () { return null; });
         })
-        .then(function (m) { votes = (m && m.ratings) || {}; done(); })
+        .then(function (m) {
+          votes = (m && m.ratings) || {};
+          owners = {};
+          ((m && m.owners) || []).forEach(function (o) { owners[o.scope + ':' + String(o.key).toUpperCase()] = o; });
+          done();
+        })
         .catch(function () { list.textContent = 'The glossary could not be read. The information icons still show each term.'; });
     }
     // ---- What the reader tells the glossary's owner -------------------------------------------------------------
@@ -757,6 +762,24 @@
     var post = panel.getAttribute('data-post') || panel.getAttribute('data-src');
     var tokenBox = panel.querySelector('input[name="__RequestVerificationToken"]');
     var votes = {};
+    // The directory's owners as set, by scope and key ("Entry:M-210", "Section:LICENSES", "Directory:*").
+    var owners = {};
+    // An entry's owner: its own, else its section's, else the whole directory's; the line says where it was set.
+    function ownerLine(d, t) {
+      var o = owners['Entry:' + String(t.ref || '').toUpperCase()], from = 'set for this entry';
+      if (!o && t.section) {
+        o = owners['Section:' + String(t.section).toUpperCase()];
+        var sec = ((data && data.sections) || []).filter(function (x) { return x.key === t.section; })[0];
+        from = 'set for the ' + (sec ? sec.name : 'its') + ' section';
+      }
+      if (!o) { o = owners['Directory:*']; from = 'set for the whole directory'; }
+      if (!o) return;
+      var p = el('p', 'tline gowner');
+      p.appendChild(el('span', 'texl', 'Owner: '));
+      p.appendChild(document.createTextNode(o.owner + (o.contact ? ' \u00b7 ' + o.contact : '') + ' '));
+      p.appendChild(el('span', 'muted', '(' + from + ')'));
+      d.appendChild(p);
+    }
     var RATINGS = [['Useful', 'Useful'], ['NotUseful', 'Not useful'], ['Vague', 'Vague']];
     var KINDS = [['Question', 'A question'], ['Definition', 'A better definition'], ['Explanation', 'More explanation'], ['Example', 'An example']];
     var NOT_SENT = 'It was not sent. Try again in a minute.';
@@ -968,6 +991,7 @@
         links(d, 'Data from:', t.sources, 'source');
       }
       if (t.proposed) d.appendChild(el('p', 'tnote', 'Proposed: this is today\'s rule, waiting for the business owner\'s decision.'));
+      ownerLine(d, t);
       history(d, t);
       d.appendChild(feedback(t, kind === 'term' ? 'Term' : kind === 'metric' ? 'Metric' : 'Source'));
       return d;

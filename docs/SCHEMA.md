@@ -25,7 +25,7 @@ Every table and view copilot-audit-backfill 2.3.0 creates in SQL Server, column 
 - [bi: dimensions](#bi-dimensions): [`bi.DimDate`](#bidimdate), [`bi.DimUser`](#bidimuser), [`bi.DimApp`](#bidimapp), [`bi.DimAgent`](#bidimagent), [`bi.DimModel`](#bidimmodel), [`bi.DimSku`](#bidimsku), [`bi.DimLicenseStatus`](#bidimlicensestatus), [`bi.DimLicenseType`](#bidimlicensetype), [`bi.DimSensitivityLabel`](#bidimsensitivitylabel), [`bi.DimFileType`](#bidimfiletype), [`bi.DimResourceType`](#bidimresourcetype), [`bi.DimResourceAction`](#bidimresourceaction), [`bi.DimSite`](#bidimsite)
 - [bi: facts and refresh log](#bi-facts-and-refresh-log): [`bi.FactInteraction`](#bifactinteraction), [`bi.FactSession`](#bifactsession), [`bi.FactLicenseChange`](#bifactlicensechange), [`bi.FactLicensedDay`](#bifactlicensedday), [`bi.FactAccessedResource`](#bifactaccessedresource), [`bi.FactAgentEvent`](#bifactagentevent), [`bi.RebuildInProgress`](#birebuildinprogress), [`bi.RefreshRun`](#birefreshrun)
 - [bi: views Power BI imports](#bi-views-power-bi-imports): [`bi.Interactions`](#biinteractions), [`bi.Sessions`](#bisessions), [`bi.LicenseChanges`](#bilicensechanges), [`bi.LicensedDays`](#bilicenseddays), [`bi.Calendar`](#bicalendar), [`bi.Users`](#biusers), [`bi.Apps`](#biapps), [`bi.Agents`](#biagents), [`bi.Models`](#bimodels), [`bi.Skus`](#biskus), [`bi.LicenseStatuses`](#bilicensestatuses), [`bi.AccessedResources`](#biaccessedresources), [`bi.LicenseTypes`](#bilicensetypes), [`bi.SensitivityLabels`](#bisensitivitylabels), [`bi.ResourceTypes`](#biresourcetypes), [`bi.FileTypes`](#bifiletypes), [`bi.ResourceActions`](#biresourceactions), [`bi.Sites`](#bisites), [`bi.AgentEvents`](#biagentevents), [`bi.OrgSecurity`](#biorgsecurity), [`bi.ValueNames`](#bivaluenames), [`bi.LicensePool`](#bilicensepool), [`bi.DepartmentWeek`](#bidepartmentweek), [`bi.UseCases`](#biusecases), [`bi.JobFamilies`](#bijobfamilies), [`bi.EventMarkers`](#bieventmarkers)
-- [dash: the Copilot Insights dashboard](#dash-the-copilot-insights-dashboard): [`dash.Setting`](#dashsetting), [`dash.CostPrice`](#dashcostprice), [`dash.CostSuite`](#dashcostsuite), [`dash.SkuName`](#dashskuname), [`dash.CopilotSuiteOnly`](#dashcopilotsuiteonly), [`dash.CopilotSuiteHolder`](#dashcopilotsuiteholder), [`dash.WorkbenchDirectory`](#dashworkbenchdirectory), [`dash.RoleGrant`](#dashrolegrant), [`dash.AccessProfile`](#dashaccessprofile), [`dash.AccessProfileRole`](#dashaccessprofilerole), [`dash.ProfileGrant`](#dashprofilegrant), [`dash.RoleConversion`](#dashroleconversion), [`dash.AgentAlias`](#dashagentalias), [`dash.SensitivityLabel`](#dashsensitivitylabel), [`dash.AuditLog`](#dashauditlog), [`dash.Person`](#dashperson), [`dash.OrgClosure`](#dashorgclosure), [`dash.PersonHistory`](#dashpersonhistory), [`dash.DirectoryDay`](#dashdirectoryday), [`dash.DirectoryChange`](#dashdirectorychange), [`dash.UserDay`](#dashuserday), [`dash.FlaggedInteraction`](#dashflaggedinteraction), [`dash.FlaggedItem`](#dashflaggeditem), [`dash.ResourceDay`](#dashresourceday), [`dash.AgentUse`](#dashagentuse), [`dash.UserWeek`](#dashuserweek), [`dash.UserPeriod`](#dashuserperiod), [`dash.AdoptionDay`](#dashadoptionday), [`dash.UserActivity`](#dashuseractivity), [`dash.UserItemDay`](#dashuseritemday), [`dash.UserItemWeek`](#dashuseritemweek), [`dash.UserItemPeriod`](#dashuseritemperiod), [`dash.SitePerson`](#dashsiteperson), [`dash.HeldDay`](#dashheldday), [`dash.CreditUseDay`](#dashcredituseday), [`dash.CreditUsePeriod`](#dashcredituseperiod), [`dash.ReadMix`](#dashreadmix), [`dash.ReadMixPeriod`](#dashreadmixperiod), [`dash.ResourceItem`](#dashresourceitem), [`dash.ResourcePeriod`](#dashresourceperiod), [`dash.SiteReader`](#dashsitereader), [`dash.SessionSpan`](#dashsessionspan), [`dash.SuccessStory`](#dashsuccessstory), [`dash.SuccessStorySend`](#dashsuccessstorysend), [`dash.ReportSubscription`](#dashreportsubscription), [`dash.ReportSubscriptionSend`](#dashreportsubscriptionsend), [`dash.RefreshRun`](#dashrefreshrun), [`dash.AgentInventory`](#dashagentinventory), [`dash.AgentSharingMonth`](#dashagentsharingmonth), [`dash.AgentChildLink`](#dashagentchildlink), [`dash.AgentInventoryRun`](#dashagentinventoryrun), [`dash.Agent`](#dashagent), [`dash.AgentTracker`](#dashagenttracker), [`dash.AgentTrackerAgent`](#dashagenttrackeragent), [`dash.AgentTrackerControl`](#dashagenttrackercontrol), [`dash.AgentReuseAsset`](#dashagentreuseasset), [`dash.AgentTrackerLoad`](#dashagenttrackerload), [`dash.AgentTrackerColumn`](#dashagenttrackercolumn), [`dash.AgentTrackerControlColumn`](#dashagenttrackercontrolcolumn), [`dash.OrgDelegation`](#dashorgdelegation), [`dash.GlossaryFeedback`](#dashglossaryfeedback), [`dash.GlossaryRating`](#dashglossaryrating), [`dash.GlossaryProposal`](#dashglossaryproposal)
+- [dash: the Copilot Insights dashboard](#dash-the-copilot-insights-dashboard): [`dash.Setting`](#dashsetting), [`dash.CostPrice`](#dashcostprice), [`dash.CostSuite`](#dashcostsuite), [`dash.SkuName`](#dashskuname), [`dash.CopilotSuiteOnly`](#dashcopilotsuiteonly), [`dash.CopilotSuiteHolder`](#dashcopilotsuiteholder), [`dash.WorkbenchDirectory`](#dashworkbenchdirectory), [`dash.RoleGrant`](#dashrolegrant), [`dash.AccessProfile`](#dashaccessprofile), [`dash.AccessProfileRole`](#dashaccessprofilerole), [`dash.ProfileGrant`](#dashprofilegrant), [`dash.RoleConversion`](#dashroleconversion), [`dash.AgentAlias`](#dashagentalias), [`dash.SensitivityLabel`](#dashsensitivitylabel), [`dash.AuditLog`](#dashauditlog), [`dash.Person`](#dashperson), [`dash.OrgClosure`](#dashorgclosure), [`dash.PersonHistory`](#dashpersonhistory), [`dash.DirectoryDay`](#dashdirectoryday), [`dash.DirectoryChange`](#dashdirectorychange), [`dash.UserDay`](#dashuserday), [`dash.FlaggedInteraction`](#dashflaggedinteraction), [`dash.FlaggedItem`](#dashflaggeditem), [`dash.ResourceDay`](#dashresourceday), [`dash.AgentUse`](#dashagentuse), [`dash.UserWeek`](#dashuserweek), [`dash.UserPeriod`](#dashuserperiod), [`dash.AdoptionDay`](#dashadoptionday), [`dash.UserActivity`](#dashuseractivity), [`dash.UserItemDay`](#dashuseritemday), [`dash.UserItemWeek`](#dashuseritemweek), [`dash.UserItemPeriod`](#dashuseritemperiod), [`dash.SitePerson`](#dashsiteperson), [`dash.HeldDay`](#dashheldday), [`dash.CreditUseDay`](#dashcredituseday), [`dash.CreditUsePeriod`](#dashcredituseperiod), [`dash.ReadMix`](#dashreadmix), [`dash.ReadMixPeriod`](#dashreadmixperiod), [`dash.ResourceItem`](#dashresourceitem), [`dash.ResourcePeriod`](#dashresourceperiod), [`dash.SiteReader`](#dashsitereader), [`dash.SessionSpan`](#dashsessionspan), [`dash.SuccessStory`](#dashsuccessstory), [`dash.SuccessStorySend`](#dashsuccessstorysend), [`dash.ReportSubscription`](#dashreportsubscription), [`dash.ReportSubscriptionSend`](#dashreportsubscriptionsend), [`dash.RefreshRun`](#dashrefreshrun), [`dash.AgentInventory`](#dashagentinventory), [`dash.AgentSharingMonth`](#dashagentsharingmonth), [`dash.AgentChildLink`](#dashagentchildlink), [`dash.AgentInventoryRun`](#dashagentinventoryrun), [`dash.Agent`](#dashagent), [`dash.AgentTracker`](#dashagenttracker), [`dash.AgentTrackerAgent`](#dashagenttrackeragent), [`dash.AgentTrackerControl`](#dashagenttrackercontrol), [`dash.AgentReuseAsset`](#dashagentreuseasset), [`dash.AgentTrackerLoad`](#dashagenttrackerload), [`dash.AgentTrackerColumn`](#dashagenttrackercolumn), [`dash.AgentTrackerControlColumn`](#dashagenttrackercontrolcolumn), [`dash.OrgDelegation`](#dashorgdelegation), [`dash.GlossaryFeedback`](#dashglossaryfeedback), [`dash.GlossaryRating`](#dashglossaryrating), [`dash.GlossaryProposal`](#dashglossaryproposal), [`dash.DirectoryOwner`](#dashdirectoryowner), [`dash.BusinessWin`](#dashbusinesswin), [`dash.BusinessWinLoad`](#dashbusinesswinload), [`dash.BusinessWinColumn`](#dashbusinesswincolumn)
 - [dash: operations (2.3.0)](#dash-operations-230): [`dash.Secret`](#dashsecret), [`dash.Subscription`](#dashsubscription), [`dash.NotificationLog`](#dashnotificationlog), [`dash.AlertState`](#dashalertstate), [`dash.Target`](#dashtarget), [`dash.TimeSaving`](#dashtimesaving), [`dash.TrainingAttendance`](#dashtrainingattendance), [`dash.ValueName`](#dashvaluename), [`dash.FlagCase`](#dashflagcase), [`dash.DigestPreference`](#dashdigestpreference), [`dash.DigestSend`](#dashdigestsend), [`dash.LicenseAction`](#dashlicenseaction), [`dash.LicenseContract`](#dashlicensecontract), [`dash.SavedView`](#dashsavedview), [`dash.NonHumanException`](#dashnonhumanexception), [`dash.Reservation`](#dashreservation), [`dash.ReservationRate`](#dashreservationrate), [`dash.TechnologyAllocation`](#dashtechnologyallocation), [`dash.ReservationSnapshot`](#dashreservationsnapshot), [`dash.CreditRoute`](#dashcreditroute), [`dash.CreditChargeSnapshot`](#dashcreditchargesnapshot), [`dash.CreditCommitment`](#dashcreditcommitment), [`dash.TokenRoute`](#dashtokenroute), [`dash.SpendLimit`](#dashspendlimit), [`dash.SpendLimitSnapshot`](#dashspendlimitsnapshot), [`dash.AgentPolicyRule`](#dashagentpolicyrule), [`dash.AgentAction`](#dashagentaction), [`dash.JobFamilyRule`](#dashjobfamilyrule), [`dash.UseCaseRule`](#dashusecaserule), [`dash.EventMarker`](#dasheventmarker), [`dash.Extract`](#dashextract), [`dash.SavingLedger`](#dashsavingledger), [`dash.GitHubIdentityMap`](#dashgithubidentitymap), [`dash.WebNode`](#dashwebnode)
 - [Left over from 1.x](#left-over-from-1x)
 
@@ -4740,6 +4740,117 @@ Indexes and constraints:
 - `CK_DashGlossaryProposal_Subject`, `CK_DashGlossaryProposal_Field`, `CK_DashGlossaryProposal_Status`: the values above
 
 `CopilotInsightsApp` may insert and update here (no delete).
+
+### dash.DirectoryOwner
+
+*Table.* Who answers for the Reporting Directory's entries (4.1.0): a team or a role, set by a Glossary manager on the Glossary page's *Owners* tab for the whole directory, a section or one entry. An entry's own owner comes first, then its section's (terms and metrics), then the whole directory's. Kept here rather than in the product's files, so setting one needs no release and changes no definition.
+
+**Script** `Create-CopilotDashboardSchema.sql` · **In** Copilot database
+
+| # | Column | Type | Null | Default / key | Notes |
+|--:|---|---|---|---|---|
+| 1 | `Scope` | varchar(10) | **no** | **PK** | Directory \| Section \| Entry |
+| 2 | `KeyName` | nvarchar(80) | **no** | **PK** | `*` for the directory; a section's key; an entry's number (T-012, M-210, D-03) |
+| 3 | `Owner` | nvarchar(200) | **no** |  | the team or role |
+| 4 | `Contact` | nvarchar(256) | yes |  | a shared mailbox or a channel |
+| 5 | `UpdatedBy` | nvarchar(256) | yes |  | who set it |
+| 6 | `UpdatedUtc` | datetime2(0) | **no** | `sysutcdatetime` |  |
+
+Indexes and constraints:
+
+- `PK_DashDirectoryOwner`: primary key, clustered (Scope, KeyName)
+- `CK_DashDirectoryOwner_Scope`: the values above
+
+`CopilotInsightsApp` may insert, update and delete here.
+
+### dash.BusinessWin
+
+*Table.* The business wins list (4.1.0): what teams report Copilot changed for them, a win per row of a SharePoint list the business keeps, claimed by the team and validated by the center of excellence. Read each night by `tools\Import-BusinessWins.ps1`, or loaded from the list's CSV export; each load replaces the table whole. Leadership › Business wins reads it, and an agent's detail page counts the wins that name the agent. No usage, adoption or license figure reads it, and no money amount is kept.
+
+**Script** `Create-CopilotDashboardSchema.sql` · **In** Copilot database
+
+| # | Column | Type | Null | Default / key | Notes |
+|--:|---|---|---|---|---|
+| 1 | `ItemId` | int | **no** | **PK** | the list item's ID |
+| 2 | `Title` | nvarchar(400) | **no** |  | the win in a line |
+| 3 | `UseCase` | nvarchar(400) | yes |  |  |
+| 4 | `Team` | nvarchar(200) | yes |  | the team that had the win |
+| 5 | `AgentIdText` | nvarchar(400) | yes |  | the agent IDs as the list gives them |
+| 6 | `CopilotApp` | nvarchar(200) | yes |  |  |
+| 7 | `Outcome` | nvarchar(4000) | yes |  | what changed, in words |
+| 8 | `ValueType` | nvarchar(100) | yes |  | a kind of value (time, quality, risk), never an amount of money |
+| 9 | `Amount` | decimal(19,2) | yes |  | kept only with a unit below |
+| 10 | `UnitText` | nvarchar(100) | yes |  | the unit as the list gives it |
+| 11 | `Unit` | varchar(10) | yes |  | HoursYear \| HoursOnce \| Count \| Percent |
+| 12 | `AchievedDate` | date | yes |  |  |
+| 13 | `ListStatus` | nvarchar(100) | yes |  | the status as the list gives it |
+| 14 | `Status` | varchar(12) | **no** |  | Claimed \| UnderReview \| Validated \| Rejected, by the words Admin › Business wins list sets; validated only with a `ValidatedDate` |
+| 15 | `ValidatedBy` | nvarchar(256) | yes |  |  |
+| 16 | `ValidatedDate` | date | yes |  |  |
+| 17 | `Evidence` | nvarchar(2000) | yes |  | a link is opened only when it is http or https |
+| 18 | `MetricRefs` | nvarchar(400) | yes |  | the metrics it bears on (M-210; M-001) |
+| 19 | `SubmittedBy` | nvarchar(256) | yes |  |  |
+| 20 | `ItemCreatedUtc` | datetime2(0) | yes |  |  |
+| 21 | `ItemModifiedUtc` | datetime2(0) | yes |  |  |
+| 22 | `InventoryAgentId` | nvarchar(100) | yes |  | dash.AgentInventory's agent, where the list's ID is one it has |
+
+Indexes and constraints:
+
+- `PK_DashBusinessWin`: primary key, clustered (ItemId)
+- `IX_DashBusinessWin_Status`: nonclustered (Status) including (Team, Unit, Amount)
+- `IX_DashBusinessWin_Agent`: nonclustered (InventoryAgentId)
+- `CK_DashBusinessWin_Unit`, `CK_DashBusinessWin_Status`: the values above
+
+`CopilotInsightsApp` reads it only; the import writes it.
+
+### dash.BusinessWinLoad
+
+*Table.* One row for each load of the business wins list (4.1.0): when, from where, and what it could not read. Admin › Business wins list and Leadership › Business wins show the last.
+
+**Script** `Create-CopilotDashboardSchema.sql` · **In** Copilot database
+
+| # | Column | Type | Null | Default / key | Notes |
+|--:|---|---|---|---|---|
+| 1 | `LoadId` | int | **no** | **PK** identity |  |
+| 2 | `LoadedUtc` | datetime2(0) | **no** | `sysutcdatetime` |  |
+| 3 | `Source` | nvarchar(20) | **no** |  | SharePoint \| File |
+| 4 | `LoadedBy` | nvarchar(256) | yes |  |  |
+| 5 | `FileName` | nvarchar(260) | yes |  | the CSV loaded by hand |
+| 6 | `RowsRead` | int | **no** |  |  |
+| 7 | `RowsSkipped` | int | **no** |  | no item ID, or no title |
+| 8 | `Validated` | int | **no** |  |  |
+| 9 | `Claimed` | int | **no** |  | claimed or under review |
+| 10 | `Rejected` | int | **no** |  |  |
+| 11 | `ValidatedNoDate` | int | **no** |  | called validated with no validation date: counted as claimed |
+| 12 | `AgentsMatched` | int | **no** |  | wins whose agent ID the inventory has |
+| 13 | `AgentsUnmatched` | int | **no** |  | wins with an agent ID the inventory does not have |
+| 14 | `UnitsNotRead` | int | **no** |  | wins with an amount not read: another unit (money included), no unit, or not a number |
+| 15 | `UnknownMetrics` | nvarchar(2000) | yes |  | metric numbers the directory does not have |
+| 16 | `ColumnsMissing` | nvarchar(2000) | yes |  | the mapped columns the list does not have |
+
+Indexes and constraints:
+
+- `PK_DashBusinessWinLoad`: primary key, clustered (LoadId)
+
+### dash.BusinessWinColumn
+
+*Table.* Which list column each field of a business win is read from, by the column's display name (4.1.0), set on Admin › Business wins list. A field with no column name is not read; the win's title is needed. Installed with the names `tools\Add-BusinessWinColumns.ps1` gives the list.
+
+**Script** `Create-CopilotDashboardSchema.sql` · **In** Copilot database
+
+| # | Column | Type | Null | Default / key | Notes |
+|--:|---|---|---|---|---|
+| 1 | `Field` | varchar(40) | **no** | **PK** | Title, UseCase, Team, AgentId, CopilotApp, Outcome, ValueType, Amount, Unit, AchievedDate, Status, ValidatedBy, ValidatedDate, Evidence, MetricRefs, SubmittedBy |
+| 2 | `SortOrder` | int | **no** |  |  |
+| 3 | `ColumnName` | nvarchar(200) | yes |  | the list column's display name |
+| 4 | `UpdatedBy` | nvarchar(256) | yes |  |  |
+| 5 | `UpdatedUtc` | datetime2(0) | **no** | `sysutcdatetime` |  |
+
+Indexes and constraints:
+
+- `PK_DashBusinessWinColumn`: primary key, clustered (Field)
+
+`CopilotInsightsApp` may update here.
 
 ## dash: operations (2.3.0)
 

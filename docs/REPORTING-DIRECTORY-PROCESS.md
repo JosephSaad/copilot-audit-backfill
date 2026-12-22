@@ -28,7 +28,7 @@ which checks the reports against it. There is no edit button anywhere, and none 
 - Terms are numbered **T-001**, **T-002** and on; metrics **M-001** and on; data sources **D-01** and on.
 - A number is given once and never changed. It is never given to another entry, even after its entry is retired.
 - A new entry gets the next number above the highest ever used for its kind, retired numbers included. With terms up
-  to T-215 and T-216 retired, the next new term is T-217.
+  to T-219 and T-220 retired, the next new term is T-221.
 - The number is shown beside the name everywhere: on the Glossary page, in Terms on this page, in the CSV downloads, in
   the Word Reporting Directory and in the Power BI model's descriptions.
 - Typing a number finds its entry: `M-210`, `M210`, `m 210` or `metric 210` in the Glossary page's search (on any of its
@@ -111,6 +111,23 @@ which checks the reports against it. There is no edit button anywhere, and none 
 2. **The release** takes the entry out of its file and adds it to that file's retired list with its number, name,
    the release and why. Its number is never given again; searching for it says it was retired, when and why.
 3. The pages that used it are changed in the same release, so no report names a retired entry.
+
+## Who owns each entry
+
+Every term, metric and data source has an **owner**: the team or role that answers for its wording and keeps it
+current. Readers' questions about an entry go to its owner.
+
+1. A **Glossary manager** opens the Glossary page's **Owners** tab and, under **Set an owner**, chooses what the owner
+   applies to: the whole directory, one section (its terms and metrics), or one entry by its number.
+2. They give the owner as a team or a role, not a person, so the directory still holds when people change jobs, and
+   optionally a contact such as a shared mailbox. **Save the owner**. Saving again for the same entry, section or the
+   whole directory changes it; the × beside an owner removes it.
+3. An entry's own owner comes first, then its section's, then the whole directory's. Each entry shows its owner and
+   where it was set. **Every entry and its owner** lists the entries waiting for an owner first, and downloads as CSV.
+
+Owners are kept in the dashboard's database, not in the product's files, so setting one needs no release and changes
+no definition. Each change is recorded in the audit log. The Word Reporting Directory is built from the product's
+files, so it does not list owners: download them from the Owners tab.
 
 ## Targets
 

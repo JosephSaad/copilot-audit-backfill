@@ -49,6 +49,11 @@
       "key": "data",
       "name": "Data and settings",
       "what": "Where the figures come from, how fresh they are, and the settings behind them."
+    },
+    {
+      "key": "value",
+      "name": "Business value",
+      "what": "What teams report Copilot changed for them, and what the center of excellence validated."
     }
   ],
   "terms": [
@@ -4792,6 +4797,91 @@
       ],
       "notSameAs": [],
       "status": "agreed"
+    },
+    {
+      "key": "directory-owner",
+      "ref": "T-216",
+      "name": "Entry owner",
+      "section": "data",
+      "short": "The team or role that answers for an entry of the glossary, the metric directory or the data directory, and keeps its wording current.",
+      "more": "Set by a Glossary manager on the Glossary page's Owners tab: for one entry, a section, or the whole directory. An entry's own owner comes first, then its section's, then the whole directory's. Kept by team or role, not by person.",
+      "examples": [
+        "The Analytics team is set as the owner of the Licenses section, so it owns every license metric in it."
+      ],
+      "words": [
+        "Entry owner",
+        "Entries with an owner",
+        "Entries waiting for an owner"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "agent-owner"
+      ],
+      "status": "agreed",
+      "since": "4.1.0"
+    },
+    {
+      "key": "business-win",
+      "ref": "T-217",
+      "name": "Business win",
+      "section": "value",
+      "short": "Something Copilot changed for a team, as the team reports it on the business wins list: the use case, the outcome, and the hours or count it gave.",
+      "more": "Business wins are the business's own account of value. They are never added into usage, adoption or license figures.",
+      "examples": [
+        "Finance reports that month-end notes take 2 hours instead of 6: a business win of 4 hours a month."
+      ],
+      "words": [
+        "Business win",
+        "Business wins"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "validated-win"
+      ],
+      "status": "proposed",
+      "since": "4.1.0"
+    },
+    {
+      "key": "claimed-win",
+      "ref": "T-218",
+      "name": "Claimed win",
+      "section": "value",
+      "short": "A business win a team reported that the center of excellence has not validated yet, including one it is reviewing.",
+      "more": "A win the list calls validated but that has no validation date is counted as claimed until the date is added.",
+      "examples": [
+        "Sales added a win last week and the center of excellence has not looked at it yet: a claimed win."
+      ],
+      "words": [
+        "Claimed win",
+        "Claimed wins"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "validated-win"
+      ],
+      "status": "proposed",
+      "since": "4.1.0"
+    },
+    {
+      "key": "validated-win",
+      "ref": "T-219",
+      "name": "Validated win",
+      "section": "value",
+      "short": "A business win the center of excellence checked and accepted: the list says it is validated and gives the date it was validated.",
+      "more": "Only validated wins count in the validated figures. Who validated a win and when stays on the list.",
+      "examples": [
+        "Legal's contract summaries were checked against last quarter's hours and validated on 3 March: a validated win."
+      ],
+      "words": [
+        "Validated win",
+        "Validated wins"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "claimed-win"
+      ],
+      "status": "proposed",
+      "since": "4.1.0"
     }
   ],
   "retired": []

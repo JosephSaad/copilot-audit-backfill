@@ -68,7 +68,7 @@ public static class Nav
         new("Leadership", "Executives and department heads", [
             new("Daily brief", "/leadership/brief"), new("Overview", "/leadership"), new("What to act on", "/leadership/act"), new("Organization", "/leadership/org"), new("Group overview", "/group", ManyTenants: true),
             new("My people's usage", "/leadership/my-people", Named: true), new("My people's agents", "/leadership/my-agents", Named: true), new("Person details", "/leadership/person", Named: true),
-            new("Apps and agents", "/leadership/mix"), new("Use cases", "/leadership/usecases"), new("Value and time saved", "/leadership/value"), new("Costs and savings", "/leadership/costs", WholeOrg: true), new("AI spend across Azure", "/leadership/ai-spend", WholeOrg: true), new("Copilot reservations", "/leadership/reservations"), new("Credit chargeback", "/leadership/credit-chargeback"), new("Model tokens by business unit", "/leadership/model-tokens", WholeOrg: true),
+            new("Apps and agents", "/leadership/mix"), new("Use cases", "/leadership/usecases"), new("Value and time saved", "/leadership/value"), new("Business wins", "/leadership/wins", WholeOrg: true), new("Costs and savings", "/leadership/costs", WholeOrg: true), new("AI spend across Azure", "/leadership/ai-spend", WholeOrg: true), new("Copilot reservations", "/leadership/reservations"), new("Credit chargeback", "/leadership/credit-chargeback"), new("Model tokens by business unit", "/leadership/model-tokens", WholeOrg: true),
             new("Board pack", "/leadership/boardpack"), new("How figures are calculated", "/leadership/assumptions")], Key: Sections.Leadership),
         new("Adoption", "Copilot program leads", [
             new("Funnel and trend", "/adoption"), new("Usage by license", "/adoption/by-license", Roles.Adoption), new("Departments", "/adoption/departments"),
@@ -134,7 +134,7 @@ public static class Nav
             new("Health", "/admin/health", Admin: true), new("Access", "/admin/access", Admin: true), new("Access profiles", "/admin/profiles", Admin: true), new("Directory quality", "/admin/directory", Admin: true),
             new("Email", "/admin/email", Admin: true), new("Alerts and digests", "/admin/notifications", Admin: true),
             new("Targets and assumptions", "/admin/assumptions", Admin: true), new("Privacy and retention", "/admin/privacy", Admin: true),
-            new("Agent tracker", "/admin/agent-tracker", Admin: true),
+            new("Agent tracker", "/admin/agent-tracker", Admin: true), new("Business wins list", "/admin/business-wins", Admin: true),
             new("Reference data", "/admin/reference", Admin: true), new("Value names", "/admin/values", Admin: true),
             new("Classifications and events", "/admin/classifications", Admin: true), new("Reports shown", "/admin/reports", Admin: true), new("Scheduled extracts", "/admin/extracts", Admin: true),
             new("Training records", "/admin/training", Admin: true), new("Audit log", "/admin/audit", Admin: true)]),

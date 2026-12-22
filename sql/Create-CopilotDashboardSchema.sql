@@ -1828,3 +1828,132 @@ IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'AgentReuseApprovedStatu
 IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'AgentReuseAssetColumns')
     INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
     VALUES (N'AgentReuseAssetColumns', N'Name=Title;Category=Category;Status=Status', N'The reuse catalog''s columns, as Field=Column name, separated by semicolons.', N'install');
+
+/*
+    Who answers for each entry of the Reporting Directory (the glossary's terms, metrics and data sources): a team or
+    a role, set by a Glossary manager on the Glossary page's Owners tab. Owners are kept here, in the organization's
+    own database, never in the product's files. An entry's own owner comes first, then its section's (terms and
+    metrics), then the whole directory's.
+      Scope    Directory (KeyName '*'), Section (a section's key) or Entry (the entry's number: T-012, M-210, D-03)
+      Owner    the team or role
+      Contact  where to reach it: a shared mailbox or a channel (optional)
+    Setting an owner changes no definition: the definitions stay the product's.
+*/
+IF OBJECT_ID(N'dash.DirectoryOwner', N'U') IS NULL
+    CREATE TABLE dash.DirectoryOwner
+    (
+        Scope       VARCHAR(10)    NOT NULL CONSTRAINT CK_DashDirectoryOwner_Scope CHECK (Scope IN ('Directory', 'Section', 'Entry')),
+        KeyName     NVARCHAR(80)   NOT NULL,
+        Owner       NVARCHAR(200)  NOT NULL,
+        Contact     NVARCHAR(256)  NULL,
+        UpdatedBy   NVARCHAR(256)  NULL,
+        UpdatedUtc  DATETIME2(0)   NOT NULL CONSTRAINT DF_DashDirectoryOwner_Updated DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT PK_DashDirectoryOwner PRIMARY KEY (Scope, KeyName)
+    );
+
+/*
+    Business wins: the list the business keeps of what Copilot changed for a team (a SharePoint list, a win per row),
+    each claimed by the team and validated by the center of excellence. Read each night by tools\Import-BusinessWins.ps1
+    where the settings name the list (on the agent onboarding tracker's site unless they name another), or loaded from
+    the list's CSV export. Each load replaces the list whole; dash.BusinessWinLoad keeps every load. The list's columns
+    are found by the display names dash.BusinessWinColumn maps each field to (Admin > Business wins list).
+    Wins are the business's own account of value: no usage, adoption or license figure reads them.
+      Status       the list's status read by the words Admin > Business wins list sets: Validated, UnderReview, Rejected or
+                   Claimed (any other word). A win the list calls validated with no validation date is Claimed.
+      Unit         HoursYear (hours a year), HoursOnce (hours once), Count or Percent: the unit the list gives, where it
+                   is one of these; Amount is kept only then. No money amount is read.
+      InventoryAgentId  dash.AgentInventory's agent, where the list's agent ID is one the inventory has
+*/
+IF OBJECT_ID(N'dash.BusinessWin', N'U') IS NULL
+    CREATE TABLE dash.BusinessWin
+    (
+        ItemId            INT            NOT NULL CONSTRAINT PK_DashBusinessWin PRIMARY KEY,   -- the list item's ID
+        Title             NVARCHAR(400)  NOT NULL,
+        UseCase           NVARCHAR(400)  NULL,
+        Team              NVARCHAR(200)  NULL,
+        AgentIdText       NVARCHAR(400)  NULL,   -- the agent IDs as the list gives them
+        CopilotApp        NVARCHAR(200)  NULL,
+        Outcome           NVARCHAR(4000) NULL,
+        ValueType         NVARCHAR(100)  NULL,   -- Time, Quality, Risk, Revenue, Cost: a kind of value, never an amount of money
+        Amount            DECIMAL(19, 2) NULL,
+        UnitText          NVARCHAR(100)  NULL,   -- the unit as the list gives it
+        Unit              VARCHAR(10)    NULL CONSTRAINT CK_DashBusinessWin_Unit CHECK (Unit IN ('HoursYear', 'HoursOnce', 'Count', 'Percent')),
+        AchievedDate      DATE           NULL,
+        ListStatus        NVARCHAR(100)  NULL,   -- the status as the list gives it
+        Status            VARCHAR(12)    NOT NULL CONSTRAINT CK_DashBusinessWin_Status CHECK (Status IN ('Claimed', 'UnderReview', 'Validated', 'Rejected')),
+        ValidatedBy       NVARCHAR(256)  NULL,
+        ValidatedDate     DATE           NULL,
+        Evidence          NVARCHAR(2000) NULL,
+        MetricRefs        NVARCHAR(400)  NULL,   -- the metrics it bears on, as the metric directory writes them (M-210; M-001)
+        SubmittedBy       NVARCHAR(256)  NULL,
+        ItemCreatedUtc    DATETIME2(0)   NULL,
+        ItemModifiedUtc   DATETIME2(0)   NULL,
+        InventoryAgentId  NVARCHAR(100)  NULL,
+        INDEX IX_DashBusinessWin_Status (Status) INCLUDE (Team, Unit, Amount),
+        INDEX IX_DashBusinessWin_Agent (InventoryAgentId)
+    );
+
+IF OBJECT_ID(N'dash.BusinessWinLoad', N'U') IS NULL
+    CREATE TABLE dash.BusinessWinLoad
+    (
+        LoadId          INT IDENTITY(1, 1) NOT NULL CONSTRAINT PK_DashBusinessWinLoad PRIMARY KEY,
+        LoadedUtc       DATETIME2(0)   NOT NULL CONSTRAINT DF_DashBusinessWinLoad_Loaded DEFAULT (SYSUTCDATETIME()),
+        Source          NVARCHAR(20)   NOT NULL,   -- SharePoint (the nightly read) or File (the list's CSV export)
+        LoadedBy        NVARCHAR(256)  NULL,
+        FileName        NVARCHAR(260)  NULL,
+        RowsRead        INT            NOT NULL,
+        RowsSkipped     INT            NOT NULL,   -- no item ID, or no title
+        Validated       INT            NOT NULL,
+        Claimed         INT            NOT NULL,   -- claimed or under review
+        Rejected        INT            NOT NULL,
+        ValidatedNoDate INT            NOT NULL,   -- called validated on the list, with no validation date: counted as claimed
+        AgentsMatched   INT            NOT NULL,   -- wins whose agent ID the inventory has
+        AgentsUnmatched INT            NOT NULL,   -- wins with an agent ID the inventory does not have
+        UnitsNotRead    INT            NOT NULL,   -- wins with an amount not read: a unit that is not hours, a count or a percent (money included), no unit, or not a number
+        UnknownMetrics  NVARCHAR(2000) NULL,       -- metric numbers the metric directory does not have, separated by semicolons
+        ColumnsMissing  NVARCHAR(2000) NULL        -- the mapped columns the list does not have, separated by semicolons
+    );
+
+/* Which list column each field is read from, by the column's display name (Admin > Business wins list). A field with no
+   column name is not read. The fields are the columns of dash.BusinessWin; AgentId is its AgentIdText, Unit its UnitText
+   and Status its ListStatus. */
+IF OBJECT_ID(N'dash.BusinessWinColumn', N'U') IS NULL
+    CREATE TABLE dash.BusinessWinColumn
+    (
+        Field       VARCHAR(40)    NOT NULL CONSTRAINT PK_DashBusinessWinColumn PRIMARY KEY,
+        SortOrder   INT            NOT NULL,
+        ColumnName  NVARCHAR(200)  NULL,
+        UpdatedBy   NVARCHAR(256)  NULL,
+        UpdatedUtc  DATETIME2(0)   NOT NULL CONSTRAINT DF_DashBusinessWinColumn_Updated DEFAULT (SYSUTCDATETIME())
+    );
+INSERT INTO dash.BusinessWinColumn (Field, SortOrder, ColumnName, UpdatedBy)
+SELECT v.Field, v.SortOrder, v.ColumnName, N'install'
+FROM (VALUES
+           (1, 'Title', N'Title'),
+           (2, 'UseCase', N'Use Case'),
+           (3, 'Team', N'Team'),
+           (4, 'AgentId', N'Agent ID'),
+           (5, 'CopilotApp', N'Copilot App'),
+           (6, 'Outcome', N'Outcome'),
+           (7, 'ValueType', N'Value Type'),
+           (8, 'Amount', N'Amount'),
+           (9, 'Unit', N'Unit'),
+           (10, 'AchievedDate', N'Achieved'),
+           (11, 'Status', N'Status'),
+           (12, 'ValidatedBy', N'Validated By'),
+           (13, 'ValidatedDate', N'Validated On'),
+           (14, 'Evidence', N'Evidence'),
+           (15, 'MetricRefs', N'Metrics'),
+           (16, 'SubmittedBy', N'Created By')
+     ) AS v (SortOrder, Field, ColumnName)
+WHERE NOT EXISTS (SELECT 1 FROM dash.BusinessWinColumn AS c WHERE c.Field = v.Field);
+
+IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'BusinessWinValidatedWords')
+    INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
+    VALUES (N'BusinessWinValidatedWords', N'Validated;Approved;Confirmed', N'The list statuses that mean the center of excellence validated a business win, separated by semicolons. A win also needs a validation date to count as validated.', N'install');
+IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'BusinessWinReviewWords')
+    INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
+    VALUES (N'BusinessWinReviewWords', N'Under review;In review;Reviewing', N'The list statuses that mean a business win is being reviewed, separated by semicolons.', N'install');
+IF NOT EXISTS (SELECT 1 FROM dash.Setting WHERE Name = N'BusinessWinRejectedWords')
+    INSERT INTO dash.Setting (Name, Value, Description, UpdatedBy)
+    VALUES (N'BusinessWinRejectedWords', N'Rejected;Declined;Withdrawn', N'The list statuses that mean a business win was not accepted, separated by semicolons. Any other status counts as claimed.', N'install');

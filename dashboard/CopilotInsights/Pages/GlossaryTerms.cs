@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using CopilotInsights.Data;
 using CopilotInsights.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -117,18 +118,34 @@ public sealed class GlossaryTermsModel(Db db, ViewerService viewers, AuditLog au
         return Content(json, "application/json", Encoding.UTF8);
     }
 
-    /// <summary>The person's own votes, by subject and key ("Term:licensed"): never kept by the browser, since a vote changes them.</summary>
+    /// <summary>
+    /// The person's own votes, by subject and key ("Term:licensed"), and the directory's owners as set (the panel picks
+    /// an entry's own, then its section's, then the whole directory's): never kept by the browser, since either changes.
+    /// </summary>
     async Task<IActionResult> MineAsync()
     {
         Response.Headers.CacheControl = "no-store";
         var viewer = await viewers.GetAsync();
-        try { return new JsonResult(new { ratings = await GlossaryFeedback.VotesOfAsync(db, Who(viewer)) }); }
+        IReadOnlyDictionary<string, string> ratings;
+        try { ratings = await GlossaryFeedback.VotesOfAsync(db, Who(viewer)); }
         catch (Microsoft.Data.SqlClient.SqlException ex)
         {
             /* Before the table is installed, or a database that cannot be read: no votes shown, the entries still are. */
             log.LogWarning(ex, "The glossary votes could not be read.");
-            return new JsonResult(new { ratings = new Dictionary<string, string>() });
+            ratings = new Dictionary<string, string>();
         }
+        DirectoryOwners owners;
+        try { owners = await DirectoryOwners.ReadAsync(db); }
+        catch (Microsoft.Data.SqlClient.SqlException ex)
+        {
+            log.LogWarning(ex, "The directory's owners could not be read.");
+            owners = DirectoryOwners.Empty;
+        }
+        return new JsonResult(new
+        {
+            ratings,
+            owners = owners.All.Select(o => new { scope = o.Scope, key = o.KeyName, owner = o.Owner, contact = o.Contact }),
+        });
     }
 
     /// <summary>

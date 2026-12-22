@@ -241,9 +241,11 @@ WHERE f.AgentKey = @agent AND f.DateKey BETWEEN @k0 AND @k1 GROUP BY a.App, vn.N
             $"People who used it. Departments where fewer than {Ctx.MinGroupSize} people used it are combined.", "half"));
         Panels.Add(new("Where it is used", Chart.Bars(apps.OrderByDescending(a => a.N).Select(a => new Bar(a.App, a.N, Open("/apps/detail", $"app={a.AppKey}"))).ToList(), Fmt.Count, "Agent interactions by app"), "Interactions with this agent in each app in the period.", "half"));
 
-        if (await Workbook.HasAsync(Db)
-            && await Db.ScalarAsync<string?>("SELECT InventoryAgentId FROM dash.Agent WHERE AgentKey = @key;", new { key }) is { } bookId)
-            await AddWorkbookMetadataAsync(bookId);
+        if (await Db.ScalarAsync<string?>("SELECT InventoryAgentId FROM dash.Agent WHERE AgentKey = @key;", new { key }) is { } bookId)
+        {
+            if (await Workbook.HasAsync(Db)) await AddWorkbookMetadataAsync(bookId);
+            await AddBusinessWinsAsync(bookId);
+        }
 
         if (!Viewer.Has(Roles.Agents) || PrivacyMode) return;   // the named users are for the Agents role only, and never in privacy mode
         var pg = new Paging(Request, Sorts, "most");
@@ -262,6 +264,23 @@ WHERE du.AccountEnabled = 1   -- a ranking of people: enabled accounts only (3.1
         CsvTable = t;
         Panels.Add(new("People who used it", new HtmlString(pg.Controls(Request, SortLabels).Value + t.Render().Value),
             "Each person who used the agent in the period, enabled accounts only. A name opens the person's record for the period, where you may open Person record (the Compliance or Ad hoc reporting role).", "full", CsvUrl()));
+    }
+
+    /// <summary>
+    /// The business wins that name this agent, counted, with the way to them on Leadership › Business wins: for those
+    /// who may open that page. Wins stay the business's own account; nothing here adds them
+    /// to the agent's use.
+    /// </summary>
+    async Task AddBusinessWinsAsync(string inventoryAgentId)
+    {
+        if (Open(BusinessWins.Address, "agent=" + Uri.EscapeDataString(inventoryAgentId)) is not { } href
+            || await Db.ScalarAsync<int?>("SELECT OBJECT_ID(N'dash.BusinessWin', N'U');") is null) return;
+        var (all, validated) = (await Db.QueryAsync<(int All, int Validated)>(
+            "SELECT COUNT(*), ISNULL(SUM(CASE WHEN Status = 'Validated' THEN 1 ELSE 0 END), 0) FROM dash.BusinessWin WHERE InventoryAgentId = @id;", new { id = inventoryAgentId })).Single();
+        if (all == 0) return;
+        var text = $"{all:#,0} business {(all == 1 ? "win names" : "wins name")} this agent, {validated:#,0} validated.";
+        Panels.Add(new("Business wins", new HtmlString($"<p><a href=\"{E(href)}\">{E(text)}</a></p>"),
+            "The wins teams report on the business wins list that name this agent's ID. They are the business's own account, apart from the agent's use above.", "full", Term: "business-win"));
     }
 
     /// <summary>
