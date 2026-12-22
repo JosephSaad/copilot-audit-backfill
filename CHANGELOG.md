@@ -4,6 +4,44 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.1] - 2026-12-22
+
+Finding a person and reading their license. Every box that takes a person now finds them by a first name, a last name or
+an email address, and a person's record says plainly whether they hold a Copilot license today.
+
+**Install over 4.0.0 (or 3.9.19, or 3.9.18 with 4.0.0's steps).** No database step: build and deploy the dashboard to
+every web server (docs\BUILD-FROM-SOURCE.md), or apply the change bundle with Split-ChangeBundle.ps1 and build. Then run
+`tools\Test-CopilotUpgrade.ps1`, and open Admin > Health > Web servers to see every web server on 4.0.1. The site's
+start-up file and its project file are not in this release.
+
+### Added
+
+- **Find a person by their email address.** Every box that takes a person (Person record, Compare two teams, Admin >
+  Access, an agent's owner, a manager's digest, the leader views) matches the start of the email address from the
+  directory loaded from Active Directory, as well as the first name, the last name and the sign-in: *bill* finds William
+  Smith whose address is bill.smith@. The Workbench's *Search everyone in Active Directory* does the same.
+- **Each person offered shows their department and email address**, so it is clear why a name matched what was typed.
+
+### Changed
+
+- **Person record shows Copilot license, not Licensed since.** The field says *Licensed* with since when, *Not licensed*,
+  or *Not known* (the license tool has not read them yet), never a blank: a blank read as a license with no date. A
+  license held on a disabled account says so. The folded record adds *Copilot license today*, and its *Licensed since*
+  says why there is no date. The Workbench's page for a line's seat holder shows the same.
+
+### Fixed
+
+- **A last name found nothing.** The search matched last names, but the box used the browser's own suggestion list,
+  which kept only the names that begin with what was typed. The box now has its own list: arrow keys move through it,
+  Enter or a click chooses, Escape closes it. The group box in Admin keeps the browser's list.
+
+### Known limits
+
+- The email address comes from the directory loaded from Active Directory (`audit.UserDirectory`); where it is not
+  loaded, or the site's account may not read it, a person is found by name and sign-in only (Install-CopilotInsights.ps1
+  grants it when the table is there). An address matches from its start, not from a word inside it.
+- Not tested: the client's data and directory, a screen reader with the new list, IIS and Kerberos.
+
 ## [4.0.0] - 2026-12-22
 
 A release about words. Every figure, column, chart, weekly email row and Power BI measure now has one meaning, written

@@ -2,7 +2,7 @@
 # few before it that a server may have skipped) put in each place. Rewritten at each release; a test keeps Version in
 # step with the changelog, and checks that every file and text named here is in the source.
 @{
-    Version = '4.0.0'
+    Version = '4.0.1'
 
     # In the Copilot database. Tables and views by name; a column as schema.table.column; a procedure with a text its
     # definition must hold, which says the procedure is this release's and not an older one left in place.
@@ -16,7 +16,10 @@
 
     # In the source folder: pages, scripts and guides, each with a text only this release has in it.
     Files = @(
-        @{ Path = 'CHANGELOG.md'; Contains = '## [4.0.0]' }
+        @{ Path = 'CHANGELOG.md'; Contains = '## [4.0.1]' }
+        @{ Path = 'dashboard\CopilotInsights\Data\PersonLookup.cs'; Contains = 'ud.Mail LIKE @starts' }
+        @{ Path = 'dashboard\CopilotInsights\Data\LicensedSince.cs'; Contains = 'start date not known' }
+        @{ Path = 'dashboard\CopilotInsights\wwwroot\site.js'; Contains = 'lookup-item' }
         @{ Path = 'docs\glossary.json'; Contains = '"ref": "T-001"' }
         @{ Path = 'docs\metrics.json'; Contains = '"ref": "M-001"' }
         @{ Path = 'docs\sources.json'; Contains = '"ref": "D-01"' }
@@ -52,5 +55,5 @@
     Guides = 21
 
     # In the built dashboard (CopilotInsights.dll): a text only this release's pages have.
-    DashboardText = 'Every figure says how it is calculated'
+    DashboardText = 'Find a person by last name or email'
 }

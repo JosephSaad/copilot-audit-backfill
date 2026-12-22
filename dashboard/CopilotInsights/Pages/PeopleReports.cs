@@ -136,9 +136,9 @@ namespace CopilotInsights.Pages.Compliance
         protected virtual Panel? WhoseRecord(string? upn)
         {
             var form = $"<form class=\"admin\" method=\"get\" action=\"{E(Request.Path)}\"><input type=\"hidden\" name=\"d\" value=\"{Ctx.Choice}\"/>" +
-                       PersonBox("upn", "Person", upn, 36, "Type three letters of the person's first or last name and choose them from the names offered, or type their sign-in (name@domain). Only people with Copilot records, in the part of the organization you may see, are offered.") +
+                       PersonBox("upn", "Person", upn, 36, "Type three letters of the person's first or last name or email address and choose them from the names offered, or type their sign-in (name@domain). Only people with Copilot records, in the part of the organization you may see, are offered.") +
                        "<button class=\"btn\" type=\"submit\">Look up</button></form>";
-            return new("Whose record", new HtmlString(form), "Names are offered from three letters on, by first or last name. The period at the top of the page sets how far back the interactions go; choose All data for everything the dashboard holds.", "half");
+            return new("Whose record", new HtmlString(form), "Names are offered from three letters on, by first or last name or email address. The period at the top of the page sets how far back the interactions go; choose All data for everything the dashboard holds.", "half");
         }
 
         /// <summary>
@@ -180,6 +180,7 @@ namespace CopilotInsights.Pages.Compliance
             public string? DirectoryStatus { get; set; }
             public bool? AccountEnabled { get; set; }
             public DateTime? LicensedSinceUtc { get; set; }
+            public string? CopilotLicenseToday { get; set; }
             public DateTime FirstSeenUtc { get; set; }
         }
 
@@ -241,7 +242,7 @@ FROM dash.PersonHistory AS h WHERE h.Upn = @upn ORDER BY h.ValidFrom DESC;", new
             var query = WhoQuery(upn);
             var who = query is not { } q ? null : (await Db.QueryAsync<Who>($@"
 SELECT du.UserKey, du.UserPrincipalName, du.DisplayName, du.Department, du.JobTitle, du.ManagerName, du.ManagerUpn, du.CompanyName, du.Country, du.DirectoryStatus,
-       du.AccountEnabled, du.LicensedSinceUtc, du.FirstSeenUtc
+       du.AccountEnabled, du.LicensedSinceUtc, du.CopilotLicenseToday, du.FirstSeenUtc
 {q.FromWhere};", Ctx.Args(q.Args))).FirstOrDefault();
             if (who is null) { Notice = await NotFoundAsync(upn); return; }
 
@@ -260,7 +261,8 @@ SELECT du.UserKey, du.UserPrincipalName, du.DisplayName, du.Department, du.JobTi
             d.Rows.Add(["Name", who.DisplayName]); d.Rows.Add(["Sign-in", who.UserPrincipalName]); d.Rows.Add(["Department", who.Department]);
             d.Rows.Add(["Job title", who.JobTitle]); d.Rows.Add(["Manager", who.ManagerName is null ? null : PersonCell(who.ManagerName, who.ManagerUpn)]); d.Rows.Add(["Company", who.CompanyName]); d.Rows.Add(["Country", who.Country]);
             d.Rows.Add(["In the directory", who.DirectoryStatus]); d.Rows.Add(["Account enabled", who.AccountEnabled is null ? null : who.AccountEnabled.Value ? "Yes" : "No"]);
-            d.Rows.Add(["Licensed since", who.LicensedSinceUtc]); d.Rows.Add(["First seen in Copilot's records", who.FirstSeenUtc]);
+            d.Rows.Add(["Copilot license today", who.CopilotLicenseToday == "Unknown" ? "Not known" : who.CopilotLicenseToday]);
+            d.Rows.Add(["Licensed since", CopilotInsights.Data.LicensedSince.Cell(who.CopilotLicenseToday, who.LicensedSinceUtc)]); d.Rows.Add(["First seen in Copilot's records", who.FirstSeenUtc]);
             var lic = (await Db.QueryAsync<(string? Sku, string? Status, DateTime? Updated)>(
                 "SELECT SkuPartNumber, CapabilityStatus, UpdatedUtc FROM audit.CopilotLicense WHERE UserPrincipalName = @upn;", new { upn })).FirstOrDefault();
             if (lic.Updated is not null) { d.Rows.Add(["License (license tool)", $"{lic.Sku} {lic.Status}".Trim()]); d.Rows.Add(["License read", lic.Updated]); }
@@ -461,13 +463,13 @@ ORDER BY {pg.OrderBy} OFFSET @skip ROWS FETCH NEXT {Paging.PageSize} ROWS ONLY;"
             ("Department", "As the nightly load last read it."),
             ("Manager", "Their name opens their own record, where you may open it."),
             ("Job title", "Their job title in the directory."),
-            ("Licensed since", "From the license tool. Blank for someone with no Copilot license."),
+            (CopilotInsights.Data.LicensedSince.Field, CopilotInsights.Data.LicensedSince.Help),
             ("Last used", "In every record the dashboard holds, whatever the period. Never: no Copilot use on record."),
         ];
 
         /// <summary>
-        /// Who the person is, at the top of their record: name and sign-in, department, manager, job title, licensed
-        /// since and last used, each with its help. The counts are the headline figures above it.
+        /// Who the person is, at the top of their record: name and sign-in, department, manager, job title, their Copilot
+        /// license (Licensed since a day, Not licensed, or Not known) and last used, each with its help. The counts are the headline figures above it.
         /// </summary>
         HtmlString Summary(Who who, DateTime? lastUsed)
         {
@@ -476,13 +478,14 @@ ORDER BY {pg.OrderBy} OFFSET @skip ROWS FETCH NEXT {Paging.PageSize} ROWS ONLY;"
                 null => "<span class=\"muted\">—</span>",
                 Link l => $"<a href=\"{E(l.Href)}\">{E(l.Text)}</a>",
                 DateTime t => E(t.ToString("yyyy-MM-dd")),
+                HtmlString h => h.Value ?? "",
                 _ => E(v.ToString()),
             };
             var values = new object?[]
             {
                 who.DisplayName ?? who.UserPrincipalName, who.Department,
                 who.ManagerName is null ? null : PersonCell(who.ManagerName, who.ManagerUpn), who.JobTitle,
-                who.LicensedSinceUtc?.Date, lastUsed?.Date is { } last ? last : "Never",
+                CopilotInsights.Data.LicensedSince.Summary(who.CopilotLicenseToday, who.LicensedSinceUtc, who.AccountEnabled), lastUsed?.Date is { } last ? last : "Never",
             };
             var sb = new System.Text.StringBuilder("<dl class=\"psum\">");
             for (var i = 0; i < SummaryFields.Length; i++)

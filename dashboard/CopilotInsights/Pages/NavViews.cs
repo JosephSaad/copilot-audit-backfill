@@ -92,12 +92,12 @@ public static class WhatsNew
 
     public static readonly IReadOnlyList<Item> Items =
     [
+        new("Find a person by last name or email", "/compliance/person", null, "Type three letters of a first name, a last name or an email address in any box that takes a person; the list shows each person's department and address. Their record says plainly whether they hold a Copilot license today."),
         new("Every figure says how it is calculated", "/adoption", null, "Choose How it's calculated under a figure, or Terms on this page: each figure names its metric, with its number, its calculation and where its data comes from."),
         new("One meaning for every word", "/leadership", null, "Each word on the reports, the weekly email and Power BI has one definition, behind the (i) icons and on the Glossary page at the top; renamed labels are in the release notes."),
         new("Ask about a definition", "/licensing/unused", null, "Under every entry in Terms on this page: was it Useful, Not useful or Vague, and a question or a better wording for the Center of Excellence to review."),
         new("The weekly email in plain words", "/weekly-report", null, "Copilot use and security: People given Copilot, Active users, Interactions and Security flags; earlier weeks show as they were sent."),
         new("Find a report finds views", "/agents/inventory", "show=unshared", "Type \"not shared\", \"idle\" or \"revoke\" in Find a report: views inside a page are now listed under it, such as Agents not shared."),
-        new("Agent sharing by month", "/agents/sharing", null, "Who each agent was shared with in one month against another, and its use in each."),
     ];
 
     /// <summary>

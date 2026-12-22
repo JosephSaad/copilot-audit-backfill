@@ -87,11 +87,13 @@ public class Release3919UiBasicsTests
     public void The_summary_names_its_fields_each_with_help()
     {
         var src = Source("Pages", "PeopleReports.cs");
-        foreach (var label in new[] { "Name", "Department", "Manager", "Job title", "Licensed since", "Last used" })
+        foreach (var label in new[] { "Name", "Department", "Manager", "Job title", "Last used" })
             Assert.Matches("\\(\"" + Regex.Escape(label) + "\", \"[^\"]{20,}\"\\)", src);
+        /* The license field says Licensed, Not licensed or Not known, never a bare blank (LicensedSince.Summary). */
+        Assert.Contains("(CopilotInsights.Data.LicensedSince.Field, CopilotInsights.Data.LicensedSince.Help),", src);
         /* Each field carries its glossary term where its label is one, its own help after the term's meaning. */
         Assert.Contains("sb.Append($\"<div><dt>{InfoTip.After(label, Glossary.Tip(term, help), null, term?.Key)}</dt><dd>{Value(values[i])}\");", src);
-        Assert.Contains("who.LicensedSinceUtc?.Date, lastUsed?.Date is { } last ? last : \"Never\",", src);
+        Assert.Contains("CopilotInsights.Data.LicensedSince.Summary(who.CopilotLicenseToday, who.LicensedSinceUtc, who.AccountEnabled), lastUsed?.Date is { } last ? last : \"Never\",", src);
         /* The last day of use: one row of the refresh's summary, or the person's own days, never the interactions. */
         Assert.Contains("FROM dash.UserActivity AS ua JOIN bi.DimDate AS dl ON dl.DateKey = ua.LastActiveKey WHERE ua.UserKey = @key;", src);
         Assert.Contains("FROM dash.UserDay AS ud JOIN bi.DimDate AS dl ON dl.DateKey = ud.DateKey WHERE ud.UserKey = @key AND ud.Interactions > 0;", src);

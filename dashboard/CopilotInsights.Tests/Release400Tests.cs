@@ -17,14 +17,13 @@ public class Release400Tests
     [Fact]
     public void The_release_is_named_in_the_changelog_the_upgrade_check_and_whats_new()
     {
-        Assert.Equal("4.0.0", InsightsRelease.Version);
+        /* A later release names itself (its own tests pin the version); this one stays in the changelog, and the upgrade
+           check still looks for its tables, for a server that skipped it. */
         Assert.Contains("## [4.0.0]", Repo("CHANGELOG.md"));
         var check = Repo("tools", "upgrade-check.psd1");
-        Assert.Contains("Version = '4.0.0'", check);
-        Assert.Contains("DashboardText = 'Every figure says how it is calculated'", check);
         Assert.Contains("'dash.GlossaryFeedback'", check);
         Assert.Contains("@{ Name = 'dash.usp_ApplyRetention'; Contains = 'GlossaryFeedbackRetentionDays' }", check);
-        Assert.Equal("Every figure says how it is calculated", WhatsNew.Items[0].Title);
+        Assert.Contains(WhatsNew.Items, i => i.Title == "Every figure says how it is calculated");
         Assert.InRange(WhatsNew.Items.Count, 1, 6);
     }
 }
