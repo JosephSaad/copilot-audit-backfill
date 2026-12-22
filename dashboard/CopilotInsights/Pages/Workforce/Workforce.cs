@@ -22,10 +22,10 @@ public sealed class IndexModel(PageServices s, Metrics m) : InsightsPage(s)
         GroupRow? Find(IEnumerable<GroupRow> r, string n) => r.FirstOrDefault(x => x.Name == n);
         var mgr = Find(roles, "Managers"); var ic = Find(roles, "Individual contributors");
         /* Adoption only where the license holders reach the minimum group size, as the charts below rank it. */
-        if (mgr is not null) Kpis.Add(new("Managers' adoption", AdoptionAtMin(mgr.ActiveLicensed, mgr.Licensed), $"{mgr.Licensed:#,0} licensed managers", Term: "adoption"));
-        if (ic is not null) Kpis.Add(new("Individual contributors' adoption", AdoptionAtMin(ic.ActiveLicensed, ic.Licensed), $"{ic.Licensed:#,0} licensed", Term: "adoption"));
+        if (mgr is not null) Kpis.Add(new("Managers' adoption", AdoptionAtMin(mgr.ActiveLicensed, mgr.Licensed), $"{mgr.Licensed:#,0} licensed managers", Term: "adoption", Metric: "managers-adoption"));
+        if (ic is not null) Kpis.Add(new("Individual contributors' adoption", AdoptionAtMin(ic.ActiveLicensed, ic.Licensed), $"{ic.Licensed:#,0} licensed", Term: "adoption", Metric: "individual-contributors-adoption"));
         foreach (var t in types.Where(t => t.Name != "Smaller groups").OrderByDescending(t => t.People).Take(2))
-            Kpis.Add(new($"{t.Name}: adoption", AdoptionAtMin(t.ActiveLicensed, t.Licensed), $"{t.People:#,0} people, {Pct(Ratio(t.Licensed, t.People))} licensed", Term: "adoption"));
+            Kpis.Add(new($"{t.Name}: adoption", AdoptionAtMin(t.ActiveLicensed, t.Licensed), $"{t.People:#,0} people, {Pct(Ratio(t.Licensed, t.People))} licensed", Term: "adoption", Metric: "job-family-adoption"));
 
         Panels.Add(new("By employee type", Groups.AdoptionBars(types, "Adoption by employee type", Ctx.MinGroupSize), "Adoption of each employee type.", "half", Term: "employee-type"));
         Panels.Add(new("Managers and individual contributors", Groups.AdoptionBars(roles, "Adoption by role", Ctx.MinGroupSize),
@@ -89,9 +89,9 @@ GROUP BY m.Upn, m.DisplayName;", Ctx.Args());
         var withLic = teams.Where(t => t.Licensed > 0).ToList();
         double Rate(IEnumerable<TeamRow> r) { var l = r.Sum(x => x.Licensed); return l > 0 ? r.Sum(x => x.ActiveLicensed) / (double)l : 0; }
         var on = withLic.Where(t => t.ManagerActive).ToList(); var off = withLic.Where(t => !t.ManagerActive).ToList();
-        Kpis.Add(new("Adoption where the manager uses Copilot", Pct(Rate(on)), $"of licensed direct reports, across {on.Count:#,0} teams", Term: "adoption"));
-        Kpis.Add(new("Adoption where the manager does not", Pct(Rate(off)), $"of licensed direct reports, across {off.Count:#,0} teams", Term: "adoption"));
-        Kpis.Add(new("Managers using Copilot", Pct(Ratio(teams.Count(t => t.ManagerActive), teams.Count)), $"of {Count(teams.Count, "manager")} in {Here}", Href: Open("/workforce/managers"), Term: "share-active"));
+        Kpis.Add(new("Adoption where the manager uses Copilot", Pct(Rate(on)), $"of licensed direct reports, across {on.Count:#,0} teams", Term: "adoption", Metric: "adoption-manager-uses"));
+        Kpis.Add(new("Adoption where the manager does not", Pct(Rate(off)), $"of licensed direct reports, across {off.Count:#,0} teams", Term: "adoption", Metric: "adoption-manager-does-not"));
+        Kpis.Add(new("Managers using Copilot", Pct(Ratio(teams.Count(t => t.ManagerActive), teams.Count)), $"of {Count(teams.Count, "manager")} in {Here}", Href: Open("/workforce/managers"), Term: "share-active", Metric: "managers-using-copilot"));
 
         Panels.Add(new("Team adoption, by whether the manager uses Copilot",
             Chart.Bars([new Bar("Manager uses Copilot", Rate(on), Note: $"{on.Sum(t => t.ActiveLicensed):#,0} of {on.Sum(t => t.Licensed):#,0} licensed direct reports", Slot: 3),

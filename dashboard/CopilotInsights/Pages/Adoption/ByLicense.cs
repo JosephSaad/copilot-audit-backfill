@@ -233,11 +233,11 @@ SELECT (SELECT MAX(EndedUtc) FROM dash.RefreshRun), @latest;", Ctx.Args());
         /* KPIs: the people of the type, and how many used Copilot in the period. */
         var total = days.Sum(d => d.People);
         var active = days.Where(d => d.Days > 0).Sum(d => d.People);
-        Kpis.Add(new(lic switch { "licensed" => "Licensed people", "unlicensed" => "People without a license", _ => "People" }, Num(total), $"enabled accounts in {Here}"));
-        Kpis.Add(new("Share active", Pct(Ratio(active, total)), $"{active:#,0} used Copilot in the period"));
-        Kpis.Add(new("Share inactive", Pct(Ratio(total - active, total)), $"{total - active:#,0} did not use it"));
-        Kpis.Add(new("Active people", Num(active), $"of the {total:#,0} {who}"));
-        Kpis.Add(new("Inactive people", Num(total - active), $"of the {total:#,0} {who}", total - active > 0 && lic == "licensed" ? "warn" : null));
+        Kpis.Add(new(lic switch { "licensed" => "Licensed people", "unlicensed" => "People without a license", _ => "People" }, Num(total), $"enabled accounts in {Here}", Metric: "people-holding-license-type"));
+        Kpis.Add(new("Share active", Pct(Ratio(active, total)), $"{active:#,0} used Copilot in the period", Metric: "share-active-by-license"));
+        Kpis.Add(new("Share inactive", Pct(Ratio(total - active, total)), $"{total - active:#,0} did not use it", Metric: "share-inactive-by-license"));
+        Kpis.Add(new("Active people", Num(active), $"of the {total:#,0} {who}", Metric: "active-people-by-license"));
+        Kpis.Add(new("Inactive people", Num(total - active), $"of the {total:#,0} {who}", total - active > 0 && lic == "licensed" ? "warn" : null, Metric: "inactive-people-by-license"));
 
         /* Apps: each one's share of the interactions. */
         var byApp = apps.GroupBy(a => a.App).Select(g => (App: g.Key, N: g.Sum(x => x.N))).OrderByDescending(a => a.N).ToList();

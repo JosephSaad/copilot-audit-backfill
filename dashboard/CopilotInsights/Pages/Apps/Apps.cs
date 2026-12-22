@@ -50,7 +50,7 @@ GROUP BY u.Item, u.Bucket;", Ctx.Args());
         var people = await peopleTask;
         var buckets = Buckets();
         var axis = Labels();
-        Kpis.Add(new("Apps in use", Num(rows.Count), "in the period"));
+        Kpis.Add(new("Apps in use", Num(rows.Count), "in the period", Metric: "apps-in-use"));
         var widest = rows.OrderByDescending(r => r.People).FirstOrDefault();
         if (widest is not null) Kpis.Add(new("Widest reach", widest.App, $"used by {Pct(Ratio(widest.People, people))} of people using Copilot in the period"));
         var stickiest = rows.Where(r => r.People >= Ctx.MinGroupSize).OrderByDescending(r => r.Returning / (double)r.People).FirstOrDefault();
@@ -94,7 +94,7 @@ WHERE a.[Day] BETWEEN @d0 AND @d1 GROUP BY a.Product;", Ctx.Args());
             var totals = await totalsTask;
             var products = totals.OrderByDescending(x => x.People).Select(x => x.Product).ToList();
             if (totals.FirstOrDefault(x => x.Product == "Teams AI notes") is { People: > 0 } notes)
-                Kpis.Add(new("Teams meeting AI notes", Num(notes.People), $"people, {Pct(Ratio(notes.People, people))} of those using Copilot; {notes.Events:#,0} meeting AI events"));
+                Kpis.Add(new("Teams meeting AI notes", Num(notes.People), $"people, {Pct(Ratio(notes.People, people))} of those using Copilot; {notes.Events:#,0} meeting AI events", Metric: "teams-meeting-ai-notes"));
             Panels.Add(new("Teams meeting AI notes, Power BI and Power Apps",
                 Chart.Line(axis, products.Select((p, i) => new Series(p, buckets.Select(b => (double?)other.Where(x => x.Bucket == b.Key && x.Product == p).Sum(x => x.People)).ToList(), i + 1)).ToList(), Fmt.Count, "People using each, beside Copilot"),
                 $"People who used each in every {(Ctx.Daily ? "day" : "week")}, from the audit log's own records of them (the activity database): Teams meeting AI notes " +
@@ -158,9 +158,9 @@ SELECT ag.AgentName, COUNT_BIG(*), CASE WHEN MIN(ag.AgentKey) = MAX(ag.AgentKey)
 WHERE f.AppKey = @app AND f.DateKey BETWEEN @k0 AND @k1 AND ag.AgentSource <> N'(no agent)' GROUP BY ag.AgentName;", args));
         var buckets = Buckets();
         long n = tr.Sum(x => x.N);
-        Kpis.Add(new("People who used it", Num(people), "in this app"));
-        Kpis.Add(new("Interactions", Num(n), people > 0 ? $"{n / (double)people:0.0} per person who used it; includes use by accounts since disabled" : null));
-        Kpis.Add(new("Web searches", Pct(Ratio(tr.Sum(x => x.Web), n)), "of this app's interactions"));
+        Kpis.Add(new("People who used it", Num(people), "in this app", Metric: "app-people"));
+        Kpis.Add(new("Interactions", Num(n), people > 0 ? $"{n / (double)people:0.0} per person who used it; includes use by accounts since disabled" : null, Metric: "app-interactions"));
+        Kpis.Add(new("Web searches", Pct(Ratio(tr.Sum(x => x.Web), n)), "of this app's interactions", Metric: "app-web-search-share"));
         Panels.Add(new("People using Copilot in it", Chart.Line(Labels(), [new Series("People", buckets.Select(b => (double?)tr.Where(x => x.Bucket == b.Key).Sum(x => x.People)).ToList(), 1)], Fmt.Count, "People by period"), TrendNote, "half", Term: "active-user"));
 
         Panels.Add(new("What Copilot read in it", Chart.Bars(types.OrderByDescending(t => t.N).Take(10).Select(t => new Bar(t.Type, t.N)).ToList(), Fmt.Count, "Resources by type"), "The resources Copilot read to answer in this app in the period, by type: the ten most read.", "half"));

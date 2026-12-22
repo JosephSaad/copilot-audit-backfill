@@ -103,13 +103,13 @@ GROUP BY a.App, vn.Name;", Ctx.Args());
         var t = await tTask;
         var tr = await trTask;
 
-        Kpis.Add(new("Power users", Num(Seg("Power")), $"of {w} working days in the period", Href: Open("/enablement/people", extra: "seg=Power")));
+        Kpis.Add(new("Power users", Num(Seg("Power")), $"of {w} working days in the period", Href: Open("/enablement/people", extra: "seg=Power"), Metric: "power-users"));
         /* What is counted, not what it may mean: it said "the person replied to Copilot", but a session is a
            person's prompts less than an hour apart on one day, in any app, so two separate questions count too. */
-        Kpis.Add(new("Sessions with a follow-up", Pct(Ratio(t.MultiTurn, t.Sessions)), $"of {t.Sessions:#,0} sessions in the period"));
-        Kpis.Add(new("Prompts per session", t.Sessions > 0 ? (t.Prompts / (double)t.Sessions).ToString("0.0") : "—", $"{t.Prompts:#,0} prompts in {t.Sessions:#,0} sessions"));
+        Kpis.Add(new("Sessions with a follow-up", Pct(Ratio(t.MultiTurn, t.Sessions)), $"of {t.Sessions:#,0} sessions in the period", Metric: "sessions-with-a-follow-up"));
+        Kpis.Add(new("Prompts per session", t.Sessions > 0 ? (t.Prompts / (double)t.Sessions).ToString("0.0") : "—", $"{t.Prompts:#,0} prompts in {t.Sessions:#,0} sessions", Metric: "prompts-per-session"));
         var nudge = units.Where(x => x.Segment is "One-off" or Segments.NoUse).Sum(x => x.Open);
-        Kpis.Add(new(Segments.Nudge, Num(nudge), "the protected levels left out, as in the list", Href: Open("/enablement/people", extra: "seg=" + Uri.EscapeDataString(Segments.Nudge))));
+        Kpis.Add(new(Segments.Nudge, Num(nudge), "the protected levels left out, as in the list", Href: Open("/enablement/people", extra: "seg=" + Uri.EscapeDataString(Segments.Nudge)), Metric: "need-a-nudge-count"));
 
         Panels.Add(new("Engagement segments",
             Chart.Bars(Segments.Order.Select((name, i) => new Bar(name, Seg(name), Viewer.Has(Roles.Enablement) ? Ctx.Url("/enablement/people", extra: "seg=" + name) : null, Slot: Segments.Slots[i])).ToList(), Fmt.Count, "People by segment"),
@@ -211,7 +211,7 @@ WHERE (p.Segment = @seg OR (@seg = @nudge AND p.Segment IN (N'One-off', N'{Segme
         foreach (var r in rows)
             t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.JobTitle, r.ManagerName is null ? null : PersonCell(r.ManagerName, r.ManagerUpn), r.LicensedSinceUtc?.Date, r.D, r.I, Pct(Ratio(r.MT, r.S)), r.Last]);
         CsvTable = t;
-        Kpis.Add(new(seg, Num(pg.Total), $"people in this segment; segments count the days used out of the period's {w} working days", Term: seg == "Power" ? "power-user" : null));
+        Kpis.Add(new(seg, Num(pg.Total), $"people in this segment; segments count the days used out of the period's {w} working days", Term: seg == "Power" ? "power-user" : null, Metric: "people-in-engagement-level"));
         var tabs = string.Join(" · ", Segments.Order.Append(Segments.Nudge).Select(sg =>
             $"<a href=\"{System.Net.WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: "seg=" + Uri.EscapeDataString(sg)))}\"{(sg == seg ? " class=\"on\"" : "")}>{sg}</a>"));
         Panels.Add(new("People", new HtmlString($"<p class=\"sub\">Segment: {tabs}</p>" + (nudged ? await ProtectedNoteAsync() : "") + pg.Controls(Request, SortLabels).Value + t.Render().Value),

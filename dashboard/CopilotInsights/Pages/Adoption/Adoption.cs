@@ -50,12 +50,12 @@ SELECT {Ctx.BucketSql("d")}, COUNT(*) FROM f {ReportContext.EnabledJoin("f.UserK
 WHERE f.FirstKey BETWEEN @k0 AND @k1 GROUP BY {Ctx.BucketSql("d")};", Ctx.Args()));
 
         /* The same names as Leadership › Overview: the license is the Premium one, and its use in the period is Adoption. */
-        Kpis.Add(new("Copilot licenses held", Num(t.LicensedNow), LicensesAsOf(t)));
-        Kpis.Add(new("Have started", Pct(Ratio(started, t.LicensedNow)), $"{started:#,0} license holders"));
+        Kpis.Add(new("Copilot licenses held", Num(t.LicensedNow), LicensesAsOf(t), Metric: "copilot-licenses-held"));
+        Kpis.Add(new("Have started", Pct(Ratio(started, t.LicensedNow)), $"{started:#,0} license holders", Metric: "have-started"));
         /* The list's own count leads to it; the share above is its complement, so it did not appear there. */
-        Kpis.Add(new("Licensed, not started", Num(notStarted), null, notStarted > 0 ? "warn" : null, Href: Open("/adoption/not-started")));
-        Kpis.Add(new("Adoption", Pct(Ratio(t.ActiveLicensed, t.LicensedNow)), $"{t.ActiveLicensed:#,0} license holders used Copilot with it in the period"));
-        Kpis.Add(new("People who followed up", Pct(Ratio(t.MultiTurnUsers, t.Active)), $"of the {t.Active:#,0} people using Copilot in the period"));
+        Kpis.Add(new("Licensed, not started", Num(notStarted), null, notStarted > 0 ? "warn" : null, Href: Open("/adoption/not-started"), Metric: "licensed-not-started"));
+        Kpis.Add(new("Adoption", Pct(Ratio(t.ActiveLicensed, t.LicensedNow)), $"{t.ActiveLicensed:#,0} license holders used Copilot with it in the period", Metric: "adoption"));
+        Kpis.Add(new("People who followed up", Pct(Ratio(t.MultiTurnUsers, t.Active)), $"of the {t.Active:#,0} people using Copilot in the period", Metric: "people-who-followed-up"));
 
         var stages = new List<Bar>
         {
@@ -272,7 +272,7 @@ GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no department)');", Ctx.Args());
 
         /* The page had no headline: how many departments, and the two ends of adoption among those large enough to rank. */
         var ranked = shown.Where(r => r.Department != "Smaller departments" && r.Licensed >= Ctx.MinGroupSize).OrderByDescending(r => r.ActiveLicensed / (double)r.Licensed).ToList();
-        Kpis.Add(new("Departments", Num(rows.Count), $"in {Here}, from Active Directory"));
+        Kpis.Add(new("Departments", Num(rows.Count), $"in {Here}, from Active Directory", Metric: "departments"));
         /* A department's name opens this page on it, as choosing it below does. */
         string Only(Row r) => Ctx.Url(Request.Path, extra: "dept=" + Uri.EscapeDataString(r.Department));
         if (ranked.Count > 1)
@@ -377,7 +377,7 @@ SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.JobTitle, du.Mana
             t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.JobTitle, r.ManagerName is null ? null : PersonCell(r.ManagerName, r.ManagerUpn), r.LicensedSinceUtc?.Date,
                         r.LicensedSinceUtc is null ? null : (Ctx.End - r.LicensedSinceUtc.Value.Date).Days]);
         CsvTable = t;
-        Kpis.Add(new("Licensed, not started", Num(pg.Total), $"licensed on {Ctx.End:d MMM yyyy}"));
+        Kpis.Add(new("Licensed, not started", Num(pg.Total), $"licensed on {Ctx.End:d MMM yyyy}", Metric: "licensed-not-started"));
         Panels.Add(new("People", new HtmlString(await ProtectedNoteAsync() + pg.Controls(Request, SortLabels).Value + t.Render().Value), null, "full", CsvUrl()));
     }
 }

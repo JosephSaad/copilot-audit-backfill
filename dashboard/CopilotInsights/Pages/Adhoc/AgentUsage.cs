@@ -201,17 +201,17 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Creator LIKE @q OR En
         string Open(string extra) => Link(extra, "rel");
         if (OwnedOnly)
         {
-            Kpis.Add(new("Agents", Num(t0.Agents), inventory ? $"created or owned by {scope.Label}, as the agent workbook names them" : "no agent workbook is loaded", Href: Link(null, "s")));
-            Kpis.Add(new("Interactions", Num(t0.N), $"{Whose}, with these agents, {Scope.Dates}", Href: Link("s=n", "s"), Term: "agent-interaction"));
+            Kpis.Add(new("Agents", Num(t0.Agents), inventory ? $"created or owned by {scope.Label}, as the agent workbook names them" : "no agent workbook is loaded", Href: Link(null, "s"), Metric: "adhoc-agents"));
+            Kpis.Add(new("Interactions", Num(t0.N), $"{Whose}, with these agents, {Scope.Dates}", Href: Link("s=n", "s"), Term: "agent-interaction", Metric: "adhoc-agent-interactions"));
         }
         else
         {
-            Kpis.Add(new("Agents", Num(t0.Agents), $"created, owned or used by {scope.Label}", Href: Link(null, "rel", "s")));
-            Kpis.Add(new("Created or owned", Num(t0.Owned), inventory ? $"by someone in {Who}, as the agent workbook names them" : "no agent workbook is loaded", Href: Open("rel=owned")));
-            Kpis.Add(new("Used", Num(t0.Used), $"by someone in {Who}, {Scope.Dates}", Href: Open("rel=used"), Term: "agents-in-use"));
-            Kpis.Add(new("Created or owned, and used", Num(t0.Both), $"{Whose} own agents that it used", Href: Open("rel=both")));
-            Kpis.Add(new("Created or owned, not used", Num(t0.Owned - t0.Both), $"{Whose} own agents nobody in it used {Scope.Dates}", t0.Owned > t0.Both ? "warn" : null, Open("rel=idle"), Term: "agent-not-used"));
-            Kpis.Add(new("Interactions", Num(t0.N), $"{Whose}, with these agents, {Scope.Dates}", Href: Link("rel=used&s=n", "rel", "s"), Term: "agent-interaction"));
+            Kpis.Add(new("Agents", Num(t0.Agents), $"created, owned or used by {scope.Label}", Href: Link(null, "rel", "s"), Metric: "adhoc-agents"));
+            Kpis.Add(new("Created or owned", Num(t0.Owned), inventory ? $"by someone in {Who}, as the agent workbook names them" : "no agent workbook is loaded", Href: Open("rel=owned"), Metric: "adhoc-agents-owned"));
+            Kpis.Add(new("Used", Num(t0.Used), $"by someone in {Who}, {Scope.Dates}", Href: Open("rel=used"), Term: "agents-in-use", Metric: "adhoc-agents-used"));
+            Kpis.Add(new("Created or owned, and used", Num(t0.Both), $"{Whose} own agents that it used", Href: Open("rel=both"), Metric: "adhoc-agents-owned-used"));
+            Kpis.Add(new("Created or owned, not used", Num(t0.Owned - t0.Both), $"{Whose} own agents nobody in it used {Scope.Dates}", t0.Owned > t0.Both ? "warn" : null, Open("rel=idle"), Term: "agent-not-used", Metric: "adhoc-agents-owned-unused"));
+            Kpis.Add(new("Interactions", Num(t0.N), $"{Whose}, with these agents, {Scope.Dates}", Href: Link("rel=used&s=n", "rel", "s"), Term: "agent-interaction", Metric: "adhoc-agent-interactions"));
         }
 
         var owners = await NamesAsync(rows.SelectMany(r => new[] { r.Owner, r.Creator }));

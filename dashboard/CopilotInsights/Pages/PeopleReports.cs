@@ -56,14 +56,14 @@ SELECT g.Domain, COUNT(CASE WHEN g.En = 1 THEN 1 END) AS People, COUNT(CASE WHEN
 FROM g LEFT JOIN a ON a.UserKey = g.UserKey
 LEFT JOIN bi.FactLicensedDay AS ld ON ld.UserKey = g.UserKey AND ld.DateKey = @k1 AND g.En = 1   -- licensed guests: enabled ones, as Copilot on non-human accounts counts them
 GROUP BY g.Domain;", Ctx.Args());
-            Kpis.Add(new("Guests in Copilot's records", Num(rows.Sum(r => r.People)), "enabled today"));
-            Kpis.Add(new("Used Copilot in the period", Num(rows.Sum(r => r.Active)), $"enabled guests; {rows.Sum(r => r.Interactions):#,0} interactions by all guests", Term: "active-user"));
+            Kpis.Add(new("Guests in Copilot's records", Num(rows.Sum(r => r.People)), "enabled today", Metric: "guests-in-records"));
+            Kpis.Add(new("Used Copilot in the period", Num(rows.Sum(r => r.Active)), $"enabled guests; {rows.Sum(r => r.Interactions):#,0} interactions by all guests", Term: "active-user", Metric: "guests-used-copilot"));
             var licensed = rows.Sum(r => r.Licensed);
             var confirmed = rows.Sum(r => r.Confirmed);
             Kpis.Add(new("Holding a Copilot license", Num(licensed),
                 confirmed == 0 ? "enabled guest accounts holding one of your organization's licenses" : $"enabled guest accounts holding one of your organization's licenses; {confirmed:#,0} confirmed as a person by an administrator",
-                licensed > confirmed ? "warn" : null, Href: licensed > 0 ? Open(Nav.NonHuman, "why=guest") : null, Term: "licensed"));
-            Kpis.Add(new("Security flags", Num(rows.Sum(r => r.Flags)), "by all guests; an interaction can carry more than one", rows.Sum(r => r.Flags) > 0 ? "crit" : null));
+                licensed > confirmed ? "warn" : null, Href: licensed > 0 ? Open(Nav.NonHuman, "why=guest") : null, Term: "licensed", Metric: "guests-holding-license"));
+            Kpis.Add(new("Security flags", Num(rows.Sum(r => r.Flags)), "by all guests; an interaction can carry more than one", rows.Sum(r => r.Flags) > 0 ? "crit" : null, Metric: "guests-flagged"));
             if (rows.Count == 0) { Notice = $"No guest accounts are in Copilot's records for {Here}."; return; }
 
             var named = Viewer.Has(Roles.Security) && !PrivacyMode;
@@ -325,8 +325,8 @@ GROUP BY {bucketSql};", Keys());
                 ? "<p class=\"sub\">Showing all the data, every record to the latest loaded, as the list you came from did. Choose a period to leave it.</p>"
                 : $"<p class=\"sub\">Showing your own dates, {E(covered)}, in place of the period, as the list you came from did. Choose a period to leave them.</p>";
             var activeDays = trend.Sum(x => x.Days);
-            Kpis.Add(new("Days active", Num(activeDays), covered is null ? $"of {Ctx.Days:#,0} in the period" : OwnDates is (null, null) ? $"of {days:#,0} from their first use to the latest record" : $"of {days:#,0} in your dates, {covered}"));
-            Kpis.Add(new("Interactions per active day", activeDays > 0 ? $"{trend.Sum(x => x.Interactions) / (double)activeDays:#,0.0}" : "—", $"over {activeDays:#,0} active days", Term: "interaction"));
+            Kpis.Add(new("Days active", Num(activeDays), covered is null ? $"of {Ctx.Days:#,0} in the period" : OwnDates is (null, null) ? $"of {days:#,0} from their first use to the latest record" : $"of {days:#,0} in your dates, {covered}", Metric: "person-days-active"));
+            Kpis.Add(new("Interactions per active day", activeDays > 0 ? $"{trend.Sum(x => x.Interactions) / (double)activeDays:#,0.0}" : "—", $"over {activeDays:#,0} active days", Term: "interaction", Metric: "person-interactions-per-active-day"));
             Panels.Add(new("Use over time",
                 new HtmlString(ownNote + $"<p class=\"sub\">Show: {windows}</p>" + Sized(Chart.Columns(axis, [
                     new Series("Interactions", buckets.Select(b => (double?)At(b.Key, x => x.Interactions)).ToList(), 1),
@@ -365,9 +365,9 @@ WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1";
                 recs = await Db.QueryAsync<Rec>($"{RecFrom}\n{pg.OrderAndPage()};", Keys(), timeout: 300);
                 pg.Total = recs.FirstOrDefault()?.TotalRows ?? 0;
             }
-            Kpis.Add(new(covered is null ? "Interactions in the period" : "Interactions in your dates", Num(pg.Total), "by this person", Term: "interaction"));
+            Kpis.Add(new(covered is null ? "Interactions in the period" : "Interactions in your dates", Num(pg.Total), "by this person", Term: "interaction", Metric: "person-interactions"));
             if (ComplianceItems)
-                Kpis.Add(new("Flagged interactions", Num(recs.Count(r => r.JailbreakDetected || r.PromptInjectionDetected || r.HasBlockedResource)), pg.ForExport || pg.Total <= Paging.PageSize ? null : "on this page"));
+                Kpis.Add(new("Flagged interactions", Num(recs.Count(r => r.JailbreakDetected || r.PromptInjectionDetected || r.HasBlockedResource)), pg.ForExport || pg.Total <= Paging.PageSize ? null : "on this page", Metric: "person-flagged-interactions"));
             var t = ComplianceItems
                 ? new Table
                 {
@@ -551,11 +551,11 @@ LEFT JOIN bi.FactLicensedDay AS ld ON ld.UserKey = fam.UserKey AND ld.DateKey = 
 GROUP BY fam.Family;", Ctx.Args(), timeout: 300);
             var kept = Groups.Fold(this, rows, Ctx.MinGroupSize, out var folded);
             var unmatched = rows.FirstOrDefault(r => r.Name == "(no family)")?.People ?? 0;
-            Kpis.Add(new("Job families", Num(rows.Count(r => r.Name != "(no family)")), rules == 0 ? "no rules yet" : $"from {Count(rules, "rule")}"));
+            Kpis.Add(new("Job families", Num(rows.Count(r => r.Name != "(no family)")), rules == 0 ? "no rules yet" : $"from {Count(rules, "rule")}", Metric: "job-families"));
             /* Counted only when "(no family)" is a row of its own: folded into "Smaller groups", its count here
                was the one, two or three people the fold kept from view. */
             if (unmatched == 0 || kept.Any(r => r.Name == "(no family)"))
-                Kpis.Add(new("People without a family", Num(unmatched), rows.Sum(r => r.People) > 0 ? $"{Pct(Ratio(unmatched, rows.Sum(r => r.People)))} of people in {Here}" : null, unmatched > 0 && rules > 0 ? "warn" : null));
+                Kpis.Add(new("People without a family", Num(unmatched), rows.Sum(r => r.People) > 0 ? $"{Pct(Ratio(unmatched, rows.Sum(r => r.People)))} of people in {Here}" : null, unmatched > 0 && rules > 0 ? "warn" : null, Metric: "people-without-a-family"));
             if (rules == 0) Notice = "No job family rules yet: everyone is \"(no family)\". An administrator adds them in Admin › Classifications and events, with the titles that need one listed there.";
             Panels.Add(new("Adoption by job family", Groups.AdoptionBars(kept, "Adoption by job family", Ctx.MinGroupSize), "People are accounts enabled today.", "half", Term: "adoption"));
             var t = Groups.Table(kept, "Job family", Ctx.MinGroupSize);

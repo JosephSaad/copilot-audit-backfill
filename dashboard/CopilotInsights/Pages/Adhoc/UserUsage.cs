@@ -475,13 +475,13 @@ WHERE {matches}
         var t0 = totals.Single();
         pg.Total = t0.Matching;
         string Open(string extra) => Link(extra, "usage", "license", "trend");
-        Kpis.Add(new("People", Num(t0.People), scope.Label, Href: Link(null, "usage", "license", "trend", "s")));
-        Kpis.Add(new("Used Copilot", Num(t0.Used), $"{Pct(Ratio(t0.Used, t0.People))} of them, {Scope.Dates}", Href: Open("usage=used")));
-        Kpis.Add(new("Licensed, no use", Num(t0.LicensedNoUse), $"licensed on {licenseDay:d MMM yyyy}, no use {Scope.Dates}", t0.LicensedNoUse > 0 ? "warn" : null, Open("license=licensed&usage=none"), Term: "no-use-in-period"));
-        Kpis.Add(new("Licensed at period end", Num(t0.Licensed), $"on {licenseDay:d MMM yyyy}", Href: Open("license=licensed")));
-        Kpis.Add(new("No use", Num(t0.People - t0.Used), Scope.Dates, t0.People > t0.Used ? "warn" : null, Open("usage=none"), Term: "inactive-person"));
-        Kpis.Add(new("Interactions", Num(t0.Interactions), $"{t0.ChatInteractions:#,0} in Copilot Chat and {t0.PremiumInteractions:#,0} Premium interactions, which overlap", Href: Link("usage=used&s=n", "usage", "license", "trend", "s")));
-        Kpis.Add(new("Sessions", Num(t0.Sessions), Scope.Dates, Href: Link("usage=used&s=sessions", "usage", "license", "trend", "s")));
+        Kpis.Add(new("People", Num(t0.People), scope.Label, Href: Link(null, "usage", "license", "trend", "s"), Metric: "adhoc-people"));
+        Kpis.Add(new("Used Copilot", Num(t0.Used), $"{Pct(Ratio(t0.Used, t0.People))} of them, {Scope.Dates}", Href: Open("usage=used"), Metric: "adhoc-used-copilot"));
+        Kpis.Add(new("Licensed, no use", Num(t0.LicensedNoUse), $"licensed on {licenseDay:d MMM yyyy}, no use {Scope.Dates}", t0.LicensedNoUse > 0 ? "warn" : null, Open("license=licensed&usage=none"), Term: "no-use-in-period", Metric: "adhoc-licensed-no-use"));
+        Kpis.Add(new("Licensed at period end", Num(t0.Licensed), $"on {licenseDay:d MMM yyyy}", Href: Open("license=licensed"), Metric: "adhoc-licensed"));
+        Kpis.Add(new("No use", Num(t0.People - t0.Used), Scope.Dates, t0.People > t0.Used ? "warn" : null, Open("usage=none"), Term: "inactive-person", Metric: "adhoc-no-use"));
+        Kpis.Add(new("Interactions", Num(t0.Interactions), $"{t0.ChatInteractions:#,0} in Copilot Chat and {t0.PremiumInteractions:#,0} Premium interactions, which overlap", Href: Link("usage=used&s=n", "usage", "license", "trend", "s"), Metric: "adhoc-interactions"));
+        Kpis.Add(new("Sessions", Num(t0.Sessions), Scope.Dates, Href: Link("usage=used&s=sessions", "usage", "license", "trend", "s"), Metric: "adhoc-sessions"));
 
         string[] headers = ["Person", "Sign-in", "Department", "Manager", "Account", "Licensed at period end", "Licensed since", "Interactions", "Copilot Chat interactions", "Premium interactions",
             "Sessions", "Multi-turn sessions", "Active days", "Weeks active", "Active days per week", "Interactions per active day", "Interactions per week",
