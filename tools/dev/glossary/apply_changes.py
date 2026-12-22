@@ -46,8 +46,11 @@ def same(a, b):
 
 
 def history_row(c, field, was, release):
-    """The row an applied change adds to its entry's history."""
-    return {'release': release, 'field': field, 'was': was, 'why': c.get('why') or '', 'approvedBy': c.get('approvedBy') or '',
+    """The row an applied change adds to its entry's history. Who approved it is named by the change's number in the
+    dashboard's Glossary review, where the approval and its sign-in are kept and audited: the product's files carry no
+    person's sign-in."""
+    by = f"a Glossary manager (change {c['id']})" if c.get('id') is not None else 'a Glossary manager'
+    return {'release': release, 'field': field, 'was': was, 'why': c.get('why') or '', 'approvedBy': by,
             'approvedUtc': c.get('approvedUtc'), 'feedbackIds': list(c.get('feedbackIds') or [])}
 
 

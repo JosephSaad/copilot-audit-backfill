@@ -1554,8 +1554,7 @@
         "With data up to 3 December, the last 7 days are 27 November to 3 December."
       ],
       "words": [
-        "Last 7 days",
-        "This week"
+        "Last 7 days"
       ],
       "alsoCalled": [],
       "notSameAs": [
@@ -2280,7 +2279,7 @@
     {
       "key": "adoption-this-week",
       "ref": "T-100",
-      "name": "Adoption this week",
+      "name": "Adoption, last 7 days",
       "section": "licenses",
       "short": "Adoption counted over the last 7 days ending on the period's last day, as the Daily brief shows it.",
       "more": "Lower than Adoption over 30 days, since fewer people use Copilot in any one week.",
@@ -2288,7 +2287,7 @@
         "160 of 200 license holders used Copilot in the last 7 days: 80%."
       ],
       "words": [
-        "Adoption this week"
+        "Adoption, last 7 days"
       ],
       "alsoCalled": [],
       "notSameAs": [
@@ -3431,9 +3430,7 @@
       "words": [
         "Agent interactions",
         "Interactions through an agent",
-        "Through an agent",
-        "People using agents",
-        "People using agents"
+        "Through an agent"
       ],
       "alsoCalled": [],
       "notSameAs": [

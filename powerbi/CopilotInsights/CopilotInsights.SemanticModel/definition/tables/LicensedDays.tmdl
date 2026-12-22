@@ -11,7 +11,7 @@ table LicensedDays
 	/// T-077: Holds a Copilot license at the end of the period's last day, as Microsoft's license records show. Only accounts enabled in the directory are counted.
 	measure 'Licensed people' =
 			VAR EndDate = [Period end]
-			RETURN CALCULATE ( DISTINCTCOUNT ( LicensedDays[UserKey] ), Calendar[Date] = EndDate )
+			RETURN CALCULATE ( DISTINCTCOUNT ( LicensedDays[UserKey] ), Calendar[Date] = EndDate, KEEPFILTERS ( Users[AccountEnabled] = TRUE () ) )
 		formatString: #,0
 		lineageTag: f7b18ab3-e3dc-5c93-b133-1596596c4b7c
 
@@ -25,7 +25,7 @@ table LicensedDays
 	/// Here: people licensed at the period end with no Copilot interaction in the period.
 	measure 'Licensed people with no use in the period' =
 			VAR EndDate = [Period end]
-			VAR licensed = CALCULATETABLE ( VALUES ( LicensedDays[UserKey] ), Calendar[Date] = EndDate )
+			VAR licensed = CALCULATETABLE ( VALUES ( LicensedDays[UserKey] ), Calendar[Date] = EndDate, KEEPFILTERS ( Users[AccountEnabled] = TRUE () ) )
 			VAR active = VALUES ( Interactions[UserKey] )
 			RETURN COUNTROWS ( EXCEPT ( licensed, active ) )
 		formatString: #,0

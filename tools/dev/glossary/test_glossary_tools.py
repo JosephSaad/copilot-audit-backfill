@@ -36,9 +36,9 @@ class ApplyChanges(unittest.TestCase):
         self.assertEqual(r[0][1], 'applied')
         after = self.read()['session']
         self.assertEqual(after['short'], 'A new meaning.')
-        # The change is the entry's history: what it said before, why, who approved it, in which release.
+        # The change is the entry's history: what it said before, why, which approved change, in which release; never a sign-in.
         self.assertEqual(after['changes'], [{'release': '4.0.1', 'field': 'short', 'was': self.session['short'], 'why': 'Readers found it vague.',
-                                             'approvedBy': 'kim@contoso.com', 'approvedUtc': '2027-01-05T10:00:00Z', 'feedbackIds': [4, 9]}])
+                                             'approvedBy': 'a Glossary manager (change 1)', 'approvedUtc': '2027-01-05T10:00:00Z', 'feedbackIds': [4, 9]}])
         # Its number never changes.
         self.assertEqual(after['ref'], self.session['ref'])
         with open(os.path.join(self.docs, 'glossary.json'), 'rb') as f:

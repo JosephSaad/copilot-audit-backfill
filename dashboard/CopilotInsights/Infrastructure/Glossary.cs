@@ -134,7 +134,24 @@ public static partial class Glossary
         AllowTrailingCommas = true,
     };
 
-    static readonly Lazy<Catalog> Built = new(() => Parse(Embedded(), Embedded("Metrics.json"), Embedded("Sources.json")));
+    static readonly Lazy<Catalog> Built = new(Load);
+
+    /// <summary>
+    /// Why the built-in glossary could not be read, or null. A file that does not parse leaves the reports working with
+    /// no definitions, rather than failing every page; the tests keep the files sound, so this is a last guard.
+    /// </summary>
+    public static string? LoadError { get; private set; }
+
+    static Catalog Load()
+    {
+        try { return Parse(Embedded(), Embedded("Metrics.json"), Embedded("Sources.json")); }
+        catch (JsonException ex)
+        {
+            LoadError = ex.Message;
+            Console.Error.WriteLine("The built-in glossary could not be read; pages show no definitions: " + ex.Message);
+            return Parse(null);
+        }
+    }
 
     /// <summary>
     /// The glossary built into the dashboard. No one changes it from the dashboard: a definition changes in the

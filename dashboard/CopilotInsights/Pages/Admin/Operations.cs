@@ -1007,6 +1007,7 @@ public sealed class PrivacyModel(PageServices s) : AdminPage(s)
         Panels.Add(new("Retention", new HtmlString(Form("retention",
             Input("AuditLogRetentionDays", $"Keep the dashboard's audit log (days; 0 keeps it; at least {MinAuditLogDays})", V("AuditLogRetentionDays"), 6, "number") +
             Input("NotificationRetentionDays", "Keep the notification log (days; 0 keeps it)", V("NotificationRetentionDays"), 6, "number") +
+            Input("GlossaryFeedbackRetentionDays", "Keep who sent a settled glossary question (days; 0 keeps it)", V("GlossaryFeedbackRetentionDays") ?? "0", 6, "number") +
             Input("JsonRetentionDays", "Clear the stored JSON of records older than (days; 0 keeps it; at least 200)", V("JsonRetentionDays"), 6, "number") +
             Button("Save")) + Form("apply", Button("Apply retention now", "Delete what is past retention now?", quiet: true))),
             "Applied each night after a successful run. Clearing the JSON keeps every report working (the flattened table has the fields); it cannot be fetched again once Purview's own 180 days have passed, hence the 200-day floor. Defaults: audit log 730 days, notification log 365 days, JSON kept (0).", Term: Glossary.None));
@@ -1036,7 +1037,7 @@ public sealed class PrivacyModel(PageServices s) : AdminPage(s)
         : jsonDays is > 0 and < 200 ? "JSON retention is 0 (keep) or at least 200 days: past Purview's 180 days it cannot be fetched again."
         : null;
 
-    public Task<IActionResult> OnPostRetentionAsync(string? AuditLogRetentionDays, string? NotificationRetentionDays, string? JsonRetentionDays) => AdminChangeAsync(false, async () =>
+    public Task<IActionResult> OnPostRetentionAsync(string? AuditLogRetentionDays, string? NotificationRetentionDays, string? JsonRetentionDays, string? GlossaryFeedbackRetentionDays) => AdminChangeAsync(false, async () =>
     {
         var json = SettingWriter.Int(JsonRetentionDays, "JSON retention", 0, 36500);
         var audit = SettingWriter.Int(AuditLogRetentionDays, "Audit-log retention", 0, 36500);
@@ -1047,6 +1048,7 @@ public sealed class PrivacyModel(PageServices s) : AdminPage(s)
             ["AuditLogRetentionDays"] = audit.ToString(CultureInfo.InvariantCulture),
             ["NotificationRetentionDays"] = SettingWriter.Int(NotificationRetentionDays, "Notification-log retention", 0, 36500).ToString(CultureInfo.InvariantCulture),
             ["JsonRetentionDays"] = json.ToString(CultureInfo.InvariantCulture),
+            ["GlossaryFeedbackRetentionDays"] = SettingWriter.Int(GlossaryFeedbackRetentionDays ?? "0", "Glossary question retention", 0, 36500).ToString(CultureInfo.InvariantCulture),
         }, showValues: true));
     });
 

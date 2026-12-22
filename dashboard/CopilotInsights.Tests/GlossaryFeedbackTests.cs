@@ -121,7 +121,8 @@ public class GlossaryFeedbackTests
         Assert.Contains("public async Task<IActionResult> OnPostAskAsync(string? subject, string? key, string? kind, string? text, string? page)", terms);
         Assert.Contains("public async Task<IActionResult> OnPostRateAsync(string? subject, string? key, string? rating, string? page)", terms);
         Assert.Contains("GlossaryFeedback.SentLastDayAsync(db, upn) >= GlossaryFeedback.PerDay", terms);
-        Assert.Contains("await audit.WriteAsync(viewer, \"Change\", Address, null, $\"glossary feedback {id}", terms);
+        Assert.Contains("await audit.WriteAsync(viewer, id is null ? \"Denied\" : \"Change\", Address, null, id is null", terms);
+        Assert.Contains(": $\"glossary feedback {id} on {e.Subject} {e.Key}", terms);
         Assert.Contains("scope.Complete();", terms);
         Assert.Contains("Incident.Note(log, ex, \"It was not sent\")", terms);
         /* The terms stay one answer kept by the browser; the person's own votes are asked for apart, never kept. */

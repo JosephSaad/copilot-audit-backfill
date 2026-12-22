@@ -157,7 +157,7 @@ TABLES = {
             ("Active users", "DISTINCTCOUNT ( Interactions[UserKey] )", "#,0", ""),
             ("Active licensed people",
              "VAR EndDate = [Period end]\n"
-             "VAR HeldAtEnd = CALCULATETABLE ( VALUES ( LicensedDays[UserKey] ), Calendar[Date] = EndDate )\n"
+             "VAR HeldAtEnd = CALCULATETABLE ( VALUES ( LicensedDays[UserKey] ), Calendar[Date] = EndDate, KEEPFILTERS ( Users[AccountEnabled] = TRUE () ) )\n"
              "RETURN\n"
              '    CALCULATE ( [Active users], LicenseStatuses[LicenseStatus] = "Licensed",\n'
              "        KEEPFILTERS ( TREATAS ( HeldAtEnd, Interactions[UserKey] ) ) )", "#,0",
@@ -236,12 +236,12 @@ TABLES = {
              "Here: the last day the data covers in the filter, the same for every row and the total. Licensed people and Adoption % count licenses on it (the dashboard's rule)."),
             ("Licensed people",
              "VAR EndDate = [Period end]\n"
-             "RETURN CALCULATE ( DISTINCTCOUNT ( LicensedDays[UserKey] ), Calendar[Date] = EndDate )", "#,0", ""),
+             "RETURN CALCULATE ( DISTINCTCOUNT ( LicensedDays[UserKey] ), Calendar[Date] = EndDate, KEEPFILTERS ( Users[AccountEnabled] = TRUE () ) )", "#,0", ""),
             ("Adoption %", "DIVIDE ( [Active licensed people], [Licensed people] )", "0.0%",
              "Here: Active licensed people divided by Licensed people."),
             ("Licensed people with no use in the period",
              "VAR EndDate = [Period end]\n"
-             "VAR licensed = CALCULATETABLE ( VALUES ( LicensedDays[UserKey] ), Calendar[Date] = EndDate )\n"
+             "VAR licensed = CALCULATETABLE ( VALUES ( LicensedDays[UserKey] ), Calendar[Date] = EndDate, KEEPFILTERS ( Users[AccountEnabled] = TRUE () ) )\n"
              "VAR active = VALUES ( Interactions[UserKey] )\n"
              "RETURN COUNTROWS ( EXCEPT ( licensed, active ) )", "#,0",
              "Here: people licensed at the period end with no Copilot interaction in the period."),

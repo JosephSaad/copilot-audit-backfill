@@ -83,6 +83,7 @@ USING (VALUES
     ('AuditLogRetentionDays',   N'730',   N'Dashboard audit-log rows older than this are deleted each night; 0 keeps them.'),
     ('NotificationRetentionDays', N'365', N'Notification-log rows older than this are deleted each night; 0 keeps them.'),
     ('JsonRetentionDays',       N'0',     N'Clear the stored JSON of records older than this each night (the reports keep working); 0 keeps it. At least 200.'),
+    ('GlossaryFeedbackRetentionDays', N'0', N'Settled glossary questions and suggestions (answered, rejected or done) older than this lose who sent them and the page they came from each night; 0 keeps them.'),
     ('ApiEnabled',              N'1',     N'1 answers the read-only data API (/api/v1).')
 ) AS s (Name, Value, Description)
 ON t.Name = s.Name
@@ -968,7 +969,8 @@ BEGIN
     DECLARE @audit INT = TRY_CAST((SELECT Value FROM dash.Setting WHERE Name = ''AuditLogRetentionDays'') AS INT),
             @notes INT = TRY_CAST((SELECT Value FROM dash.Setting WHERE Name = ''NotificationRetentionDays'') AS INT),
             @json  INT = TRY_CAST((SELECT Value FROM dash.Setting WHERE Name = ''JsonRetentionDays'') AS INT),
-            @a INT = 0, @n INT = 0, @j NVARCHAR(200) = N''JSON kept'';
+            @gloss INT = TRY_CAST((SELECT Value FROM dash.Setting WHERE Name = ''GlossaryFeedbackRetentionDays'') AS INT),
+            @a INT = 0, @n INT = 0, @g INT = 0, @j NVARCHAR(200) = N''JSON kept'';
     /* The audit log is kept at least a year (0 keeps it): a stored 1-364 counts as 365 (2.4.12).
        Before, only the admin form held that floor, so a value set in SQL deleted it sooner. */
     IF @audit BETWEEN 1 AND 364 SET @audit = 365;
@@ -988,7 +990,17 @@ BEGIN
         EXEC audit.usp_PurgeCopilotAuditJson @RetainDays = @json, @WhatIf = 0;
         SET @j = CONCAT(N''JSON cleared past '', @json, N'' days'');
     END;
-    SELECT CONCAT(@a, N'' audit-log row(s) and '', @n, N'' notification row(s) past retention deleted; '', @j, N''.'');
+    /* A reader''s settled question or suggestion keeps its text, its answer and its status, but no longer who sent it or
+       from which page: the review page and the counts keep working, and nobody is tied to it past the days set. */
+    IF @gloss > 0 AND OBJECT_ID(N''dash.GlossaryFeedback'', N''U'') IS NOT NULL
+    BEGIN
+        UPDATE dash.GlossaryFeedback SET Upn = N''(removed)'', PagePath = NULL
+        WHERE Status IN (''Answered'', ''Rejected'', ''Done'') AND Upn <> N''(removed)''
+          AND COALESCE(ReviewedUtc, CreatedUtc) < DATEADD(DAY, -@gloss, SYSUTCDATETIME());
+        SET @g = @@ROWCOUNT;
+    END;
+    SELECT CONCAT(@a, N'' audit-log row(s) and '', @n, N'' notification row(s) past retention deleted; '', @j, N''.'',
+                  CASE WHEN @g > 0 THEN CONCAT(N'' '', @g, N'' settled glossary question(s) no longer name their sender.'') ELSE N'''' END);
 END;');
 
 /* ---- Several web servers: one report cache behind them all ------------------ */

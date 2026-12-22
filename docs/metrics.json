@@ -1173,9 +1173,9 @@
       "name": "Licensed (chosen people)",
       "section": "licenses",
       "short": "How many of the people chosen hold a Copilot license.",
-      "calculation": "Count of the chosen people holding a Copilot license on the latest license day.",
+      "calculation": "Count of the chosen people holding a Copilot license on the last day of the dates chosen, whose account is enabled today.",
       "counted": "the people chosen",
-      "days": "the latest license day",
+      "days": "the last day of the dates chosen",
       "sources": [
         "licenses",
         "microsoft-groups"
@@ -2117,7 +2117,7 @@
     {
       "key": "adoption-this-week",
       "ref": "M-084",
-      "name": "Adoption this week",
+      "name": "Adoption, last 7 days",
       "section": "licenses",
       "short": "Adoption counted over the last 7 days ending on the period's last day.",
       "calculation": "License holders who used Copilot with the license in the 7 days, divided by licenses held on the last day.",
@@ -2132,7 +2132,7 @@
         "adoption-this-week"
       ],
       "words": [
-        "Adoption this week"
+        "Adoption, last 7 days"
       ],
       "examples": [
         "160 of 200 holders used it this week: 80%."
@@ -2322,10 +2322,10 @@
       "ref": "M-092",
       "name": "Licenses held",
       "section": "licenses",
-      "short": "How many Copilot licenses enabled accounts hold now, with the share used in the last 30 days.",
-      "calculation": "Count of Copilot licenses held by enabled accounts on the latest license day; disabled accounts are shown beside it.",
+      "short": "How many Copilot licenses enabled accounts hold on the period's last day, with the share used in the last 30 days.",
+      "calculation": "Count of Copilot licenses held by enabled accounts on the period's last day (the data's last day unless other dates are chosen); disabled accounts are shown beside it.",
       "counted": "enabled accounts in the team shown",
-      "days": "the latest license day",
+      "days": "the period's last day",
       "sources": [
         "directory",
         "licenses"
@@ -7219,9 +7219,9 @@
       "name": "Active GitHub Copilot seats",
       "section": "platforms",
       "short": "GitHub Copilot seats used in the last 28 days.",
-      "calculation": "Count of seats with Copilot activity in the unused-after days to today.",
+      "calculation": "Count of seats with Copilot activity in the unused-after days to the day the seat list was read.",
       "counted": "GitHub Copilot seats",
-      "days": "the last 28 days to today",
+      "days": "the 28 days (the unused-after days) to the day the seat list was read",
       "sources": [
         "github"
       ],
@@ -7243,9 +7243,9 @@
       "name": "Idle seats",
       "section": "platforms",
       "short": "GitHub Copilot seats with no use in 28 days, or never used, with their monthly cost at list price.",
-      "calculation": "Count of seats with no activity in the unused-after days, or never since given that long ago.",
+      "calculation": "Count of seats with no activity in the unused-after days to the day the seat list was read, or never since given that long ago.",
       "counted": "GitHub Copilot seats",
-      "days": "the last 28 days to today",
+      "days": "the 28 days (the unused-after days) to the day the seat list was read",
       "sources": [
         "github"
       ],

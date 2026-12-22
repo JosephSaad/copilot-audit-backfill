@@ -151,13 +151,16 @@ public sealed class GlossaryTermsModel(Db db, ViewerService viewers, AuditLog au
                 await audit.WriteAsync(viewer, "Denied", Address, null, $"glossary question on {e.Subject} {e.Key} refused: {GlossaryFeedback.PerDay} sent in the last day");
                 return Answer(false, GlossaryFeedback.TooMany, e, page, status: 429);
             }
+            int? id;
             using (var scope = Scope())
             {
-                var id = await GlossaryFeedback.AddAsync(db, e, clean.Kind, clean.Text, from, upn);
-                await audit.WriteAsync(viewer, "Change", Address, null, $"glossary feedback {id} on {e.Subject} {e.Key}: {GlossaryFeedback.KindLabel(clean.Kind)}" + (from is null ? "" : $", from {from}"));
+                id = await GlossaryFeedback.AddAsync(db, e, clean.Kind, clean.Text, from, upn);
+                await audit.WriteAsync(viewer, id is null ? "Denied" : "Change", Address, null, id is null
+                    ? $"glossary question on {e.Subject} {e.Key} refused: {GlossaryFeedback.PerDay} sent in the last day"
+                    : $"glossary feedback {id} on {e.Subject} {e.Key}: {GlossaryFeedback.KindLabel(clean.Kind)}" + (from is null ? "" : $", from {from}"));
                 scope.Complete();
             }
-            return Answer(true, GlossaryFeedback.Sent, e, page);
+            return id is null ? Answer(false, GlossaryFeedback.TooMany, e, page, status: 429) : Answer(true, GlossaryFeedback.Sent, e, page);
         }
         catch (Exception ex) when (ex is not (OperationCanceledException or AuditLogUnavailableException))
         {
