@@ -257,8 +257,8 @@ WHERE (@status IS NULL OR f.Status = @status OR (@status = 'Open' AND f.Status I
         {
             var field = GlossaryFeedback.FieldFor(entry.Subject, r.Kind);
             var now = GlossaryFeedback.AsText(GlossaryFeedback.Now(Glossary.Current, entry.Subject, entry.Key, field));
-            /* Started at what the reader suggested: their definition or explanation in place of the text, their example after the others. */
-            var text = r.Kind switch { "Definition" or "Explanation" => r.Text, "Example" when field == "Examples" => (now + "\n" + r.Text).Trim(), _ => now };
+            /* Started at what the reader suggested: their definition in place of the text, their example after the others; else the text now, to add to. */
+            var text = r.Kind switch { "Definition" => r.Text, "Example" when field == "Examples" => (now + "\n" + r.Text).Trim(), _ => now };
             sb.Append(Fold("Propose a change", "propose", Hidden(PanelLinks.Field, "items") + ProposeBody(entry, field, text, r.FeedbackId.ToString(System.Globalization.CultureInfo.InvariantCulture))));
         }
         return sb.ToString();
