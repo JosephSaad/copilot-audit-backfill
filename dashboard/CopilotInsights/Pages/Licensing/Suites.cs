@@ -24,7 +24,7 @@ public sealed class SuitesModel(PageServices s, SuiteData suites) : InsightsPage
 
     static readonly Dictionary<string, string> Sorts = new()
     {
-        ["saving"] = "saving", ["name"] = "name", ["dept"] = "dept", ["suite"] = "suite", ["copilot"] = "copilot", ["move"] = "move", ["upn"] = "upn",
+        ["saving"] = "saving", ["name"] = "name", ["dept"] = "dept", ["suite"] = "suite", ["copilot"] = "copilot", ["move"] = "move", ["upn"] = "upn", ["since"] = "since",
     };
     static readonly Dictionary<string, string> SortLabels = new() { ["saving"] = "Largest saving first", ["name"] = "Name", ["dept"] = "Department", ["suite"] = "Suite" };
 
@@ -135,21 +135,24 @@ public sealed class SuitesModel(PageServices s, SuiteData suites) : InsightsPage
             "copilot" => shown.OrderByDescending(r => r.Holder.CopilotDays).ThenBy(r => r.Name ?? r.Upn),
             "move" => shown.OrderBy(r => r.Fit.Move).ThenBy(r => r.Name ?? r.Upn),
             "upn" => shown.OrderBy(r => r.Upn, StringComparer.OrdinalIgnoreCase),
+            /* Licensed longest first, and people with no Copilot license last. */
+            "since" => shown.OrderBy(r => r.Holder.CopilotSince is null).ThenBy(r => r.Holder.CopilotSince).ThenBy(r => r.Name ?? r.Upn),
             _ => copy == "addon" ? shown.OrderByDescending(CopyWorth).ThenBy(r => r.Name ?? r.Upn) : shown.OrderByDescending(r => r.Fit.Saving + r.Fit.AtStake).ThenBy(r => r.Name ?? r.Upn),
         }).ToList();
         if (!plain && pg.Reversed) ordered.Reverse();
+        if (pg.SortKey == "since" && pg.Reversed) ordered = [.. ordered.Where(r => r.Holder.CopilotSince is not null), .. ordered.Where(r => r.Holder.CopilotSince is null)];   // blanks last both ways
         pg.Total = ordered.Count;
         var page = pg.ForExport ? ordered : ordered.Skip((pg.Page - 1) * Paging.PageSize).Take(Paging.PageSize).ToList();
 
         var t = new Table
         {
-            Headers = ["Name", "Sign-in", "Department", "Suite", "Copilot days (30)", "Power BI", "Move", "To", $"A month ({cur})", "Confidence", "Why, and what to check"],
-            Numeric = new HashSet<int> { 4, 8 },
+            Headers = ["Name", "Sign-in", "Department", "Licensed since", "Suite", "Copilot days (30)", "Power BI", "Move", "To", $"A month ({cur})", "Confidence", "Why, and what to check"],
+            Numeric = new HashSet<int> { 5, 9 },
             EmptyText = move is null ? "Every holder's suite fits what the data shows of them." : "Nobody for this move.",
-            Server = new(pg, Request, ["name", "upn", "dept", "suite", "copilot", null, "move", null, "saving", null, null]),
+            Server = new(pg, Request, ["name", "upn", "dept", "since", "suite", "copilot", null, "move", null, "saving", null, null]),
         };
         foreach (var r in page)
-            t.Rows.Add([PersonCell(r.Name, r.Upn), r.Upn, r.Department, r.Holder.Suite.Name, r.Holder.CopilotDays,
+            t.Rows.Add([PersonCell(r.Name, r.Upn), r.Upn, r.Department, r.Holder.CopilotSince?.Date, r.Holder.Suite.Name, r.Holder.CopilotDays,
                 r.Holder.UsesPowerBi is null ? "Not loaded" : r.Holder.UsesPowerBi.Value ? "Used" : "Not used",
                 /* Listing the add-on copies: what dropping the copy saves, which is what the figure above sums. */
                 copy == "addon" ? "Remove the add-on" : SuiteRules.Label(r.Fit.Move), copy == "addon" ? "" : r.Fit.To,
@@ -161,7 +164,7 @@ public sealed class SuitesModel(PageServices s, SuiteData suites) : InsightsPage
         Panels.Add(new(copy == "addon" ? "People with an add-on their suite covers" : copy == "suite" ? $"People with a second suite{(suite is null ? "" : $" beside {suite}")}" : move is { } m ? $"People to {SuiteRules.Label(m).ToLowerInvariant()}{(suite is null ? "" : $" on {suite}")}" : suite is not null ? $"Every holder of {suite}" : "People whose suite could change",
             new HtmlString(all + pg.Controls(Request, SortLabels).Value + t.Render().Value),
             "Copilot days: days in the last 30 with use that needs the Copilot license, as Upgrade, train or revoke counts them. Power BI: any use in the last 30 days, from the Power Platform activity export. " +
-            "Protected levels (Admin › Access) are never offered a move, nor a copy to drop; a disabled account's licenses are reclaimed whatever its level. Agree each move with the person's manager, and with security and compliance for any move off E5.", "full", CsvUrl()));
+            "Protected levels (Admin › Access) are never offered a move, nor a copy to drop; a disabled account's licenses are reclaimed whatever its level. Agree each move with the person's manager, and with security and compliance for any move off E5. " + LicensedSinceHelp, "full", CsvUrl()));
     }
 
     static string Includes(Suite s) => string.Join(", ", new[] { s.HasCopilot ? "Microsoft 365 Copilot" : null, s.HasPowerBi ? "Power BI Pro" : null }.OfType<string>()) is { Length: > 0 } x ? x : "Neither Copilot nor Power BI Pro";

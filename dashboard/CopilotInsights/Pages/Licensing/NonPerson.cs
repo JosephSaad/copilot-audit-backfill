@@ -58,6 +58,7 @@ namespace CopilotInsights.Pages
         {
             public string UserPrincipalName { get; set; } = "";
             public string? DisplayName { get; set; }
+            public DateTime? LicensedSinceUtc { get; set; }
             public string Reason { get; set; } = "";
             public string ConfirmedBy { get; set; } = "";
             public DateTime ConfirmedUtc { get; set; }
@@ -96,7 +97,7 @@ SELECT COUNT(CASE WHEN Breach = 1 THEN 1 END), COUNT(CASE WHEN Breach = 1 AND Gu
        COUNT(CASE WHEN Breach = 1 AND NoChart = 1 THEN 1 END), COUNT(CASE WHEN Breach = 1 AND TypeMatch = 1 THEN 1 END),
        COUNT(CASE WHEN Breach = 1 AND GroupMatch = 1 THEN 1 END), COUNT(CASE WHEN Confirmed = 1 THEN 1 END) FROM #x;
 SELECT ISNULL(x.EmployeeType, N'(not set)'), COUNT(*) FROM #x AS x GROUP BY x.EmployeeType ORDER BY COUNT(*) DESC;
-SELECT x.UserPrincipalName, x.DisplayName, x.Reason, x.ConfirmedBy, x.ConfirmedUtc FROM #x AS x WHERE x.Confirmed = 1 ORDER BY x.ConfirmedUtc DESC;", args, async r =>
+SELECT x.UserPrincipalName, x.DisplayName, x.LicensedSinceUtc, x.Reason, x.ConfirmedBy, x.ConfirmedUtc FROM #x AS x WHERE x.Confirmed = 1 ORDER BY x.ConfirmedUtc DESC;", args, async r =>
                 ((await r.ReadAsync<Row>()).ToList(),
                  (await r.ReadAsync<(int Any, int Guest, int Name, int Chart, int Type, int Group, int Confirmed)>()).Single(),
                  (await r.ReadAsync<(string Type, int N)>()).ToList(),
@@ -146,7 +147,7 @@ SELECT x.UserPrincipalName, x.DisplayName, x.Reason, x.ConfirmedBy, x.ConfirmedU
             {
                 var ct = new Table
                 {
-                    Zone = Zone, Headers = admin ? ["Name", "Sign-in", "Why it is a person", "Confirmed by", "When (UTC)", ""] : ["Name", "Sign-in", "Why it is a person", "Confirmed by", "When (UTC)"],
+                    Zone = Zone, Headers = admin ? ["Name", "Sign-in", "Licensed since", "Why it is a person", "Confirmed by", "When (UTC)", ""] : ["Name", "Sign-in", "Licensed since", "Why it is a person", "Confirmed by", "When (UTC)"],
                     EmptyText = "No account confirmed as a person.",
                 };
                 /* Who confirmed it, by name where the directory knows them; a Windows name it does not know stays as recorded. */
@@ -154,13 +155,13 @@ SELECT x.UserPrincipalName, x.DisplayName, x.Reason, x.ConfirmedBy, x.ConfirmedU
                 foreach (var x in confirmed)
                 {
                     var by = names(x.ConfirmedBy) is { } who && !string.Equals(who, x.ConfirmedBy, StringComparison.OrdinalIgnoreCase) ? PersonCell(who, x.ConfirmedBy) : x.ConfirmedBy;
-                    object?[] cells = [PersonCell(x.DisplayName, x.UserPrincipalName), x.UserPrincipalName, x.Reason, by, x.ConfirmedUtc];
+                    object?[] cells = [PersonCell(x.DisplayName, x.UserPrincipalName), x.UserPrincipalName, x.LicensedSinceUtc?.Date, x.Reason, by, x.ConfirmedUtc];
                     ct.Rows.Add(admin ? [.. cells, new HtmlString(InlineForm("unconfirm", Hidden("upn", x.UserPrincipalName) +
                         Button("Flag it again", $"Flag {x.UserPrincipalName} again?", quiet: true)))] : cells);
                 }
                 Panels.Add(new("Confirmed as people", ct.Render(),
                     /* Full width: a guest's sign-in and the reason do not fit beside another table. */
-                    "Accounts a rule matched that an administrator confirmed are a person, with the reason. They are not breaches and raise no alert. Each change is in the audit log.", "full"));
+                    "Accounts a rule matched that an administrator confirmed are a person, with the reason. They are not breaches and raise no alert. Each change is in the audit log. " + LicensedSinceHelp, "full"));
             }
 
             var tt = new Table { Headers = ["Employee type", "License holders"], Numeric = new HashSet<int> { 1 } };

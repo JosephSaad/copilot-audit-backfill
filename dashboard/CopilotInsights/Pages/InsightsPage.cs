@@ -990,6 +990,18 @@ SELECT DB_NAME(), USER_NAME(), STRING_AGG(n, N'|') FROM (VALUES {names}) AS o(n)
     public const string PersonRecordPath = "/compliance/person";
 
     /// <summary>
+    /// What a list's Licensed since column holds, for the help of the panel it is in. Every list of people has the
+    /// column, read from bi.DimUser.LicensedSinceUtc beside the person's name.
+    /// </summary>
+    public const string LicensedSinceHelp = "Licensed since: since when the person has held the Microsoft 365 Copilot license they hold today, from the license tool; blank for someone without one.";
+
+    /// <summary>
+    /// The order of a list sorted by Licensed since, for the column given (du.LicensedSinceUtc): licensed longest first,
+    /// and people without a license last.
+    /// </summary>
+    public static string SinceOrder(string column, string then) => $"CASE WHEN {column} IS NULL THEN 1 ELSE 0 END {Paging.Kept}, {column}, {then}";
+
+    /// <summary>
     /// A person's name in a list, linked to their Person record where this viewer may open it (the Compliance or Ad hoc
     /// reporting role, as the menu says, and the page neither turned off nor in beta for them); otherwise the name as
     /// text, as it always is in the CSV. days and dates: the period, or a list's own dates ("&amp;from=...&amp;to=..."),

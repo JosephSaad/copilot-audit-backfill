@@ -33,6 +33,7 @@ public sealed class OverlapModel(PageServices s) : InsightsPage(s)
         public string? DisplayName { get; set; }
         public string UserPrincipalName { get; set; } = "";
         public string? Department { get; set; }
+        public DateTime? LicensedSinceUtc { get; set; }
         public string? CopilotSkus { get; set; }
         public string? Others { get; set; }
         public DateTime? LastUsed { get; set; }
@@ -43,6 +44,7 @@ public sealed class OverlapModel(PageServices s) : InsightsPage(s)
     {
         ["name"] = "x.DisplayName, x.UserPrincipalName", ["dept"] = "x.Department, x.DisplayName", ["idle"] = "x.LastKey, x.DisplayName",
         ["upn"] = "x.UserPrincipalName", ["copilot"] = "x.CopilotSkus, x.DisplayName", ["others"] = "x.Others, x.DisplayName",
+        ["since"] = SinceOrder("x.LicensedSinceUtc", "x.DisplayName, x.UserPrincipalName"),
     };
     static readonly Dictionary<string, string> SortLabels = new() { ["name"] = "Name", ["dept"] = "Department", ["idle"] = "Idle longest" };
 
@@ -72,7 +74,7 @@ WITH held AS (SELECT u.UserPrincipalName, s.SkuId, s.SkuPartNumber, s.IsCopilot,
 per AS (SELECT held.UserPrincipalName, SUM(CASE WHEN held.IsCopilot = 1 THEN 1 ELSE 0 END) AS Copilots,
                MAX(CASE WHEN held.Other = 1 THEN 1 ELSE 0 END) AS AnyOther
         FROM held GROUP BY held.UserPrincipalName),
-h AS (SELECT du.UserKey, du.DisplayName, du.UserPrincipalName, du.Department, per.Copilots
+h AS (SELECT du.UserKey, du.DisplayName, du.UserPrincipalName, du.Department, du.LicensedSinceUtc, per.Copilots
       FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")}
       JOIN per ON per.UserPrincipalName = du.UserPrincipalName
       WHERE per.Copilots >= 1 AND (per.Copilots > 1 OR per.AnyOther = 1)),
@@ -85,13 +87,13 @@ SELECT o.SkuId, o.SkuPartNumber, COUNT(*), MAX(ls.Enabled + ls.Warning), MAX(ls.
 FROM o JOIN audit.LicenseSku AS ls ON ls.SkuId = o.SkuId
 GROUP BY o.SkuId, o.SkuPartNumber ORDER BY COUNT(*) DESC;", args);
         var rowsTask = Db.QueryAsync<Row>($@"{cte},
-x AS (SELECT h.DisplayName, h.UserPrincipalName, h.Department,
+x AS (SELECT h.DisplayName, h.UserPrincipalName, h.Department, h.LicensedSinceUtc,
              (SELECT STRING_AGG(held.SkuPartNumber, N', ') FROM held WHERE held.UserPrincipalName = h.UserPrincipalName AND held.IsCopilot = 1) AS CopilotSkus,
              (SELECT STRING_AGG(held.SkuPartNumber, N', ') FROM held WHERE held.UserPrincipalName = h.UserPrincipalName AND held.Other = 1) AS Others,
              ({(Ctx.Rollups ? "SELECT ua.LastActiveKey FROM dash.UserActivity AS ua WHERE ua.UserKey = h.UserKey"   // the last day of use, as the refresh keeps it
                             : "SELECT MAX(ud.DateKey) FROM dash.UserDay AS ud WHERE ud.UserKey = h.UserKey AND ud.Interactions > 0")}) AS LastKey
       FROM h WHERE @sku IS NULL OR EXISTS (SELECT 1 FROM o WHERE o.UserKey = h.UserKey AND o.SkuId = @sku))
-SELECT x.DisplayName, x.UserPrincipalName, x.Department, x.CopilotSkus, x.Others, dl.[Date] AS LastUsed, COUNT(*) OVER () AS TotalRows
+SELECT x.DisplayName, x.UserPrincipalName, x.Department, x.LicensedSinceUtc, x.CopilotSkus, x.Others, dl.[Date] AS LastUsed, COUNT(*) OVER () AS TotalRows
 FROM x LEFT JOIN bi.DimDate AS dl ON dl.DateKey = x.LastKey
 WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.Department LIKE @q)
 {pg.OrderAndPage()};", args);
@@ -116,19 +118,19 @@ WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.D
 
         var t = new Table
         {
-            Headers = ["Name", "Sign-in", "Department", "Copilot license", "Also holds", "Last used Copilot"],
+            Headers = ["Name", "Sign-in", "Department", "Licensed since", "Copilot license", "Also holds", "Last used Copilot"],
             EmptyText = "Nobody holds the Copilot license with another Copilot-family license.",
             /* Last used: Idle longest, the oldest first. */
-            Server = new(pg, Request, ["name", "upn", "dept", "copilot", "others", "idle"]),
+            Server = new(pg, Request, ["name", "upn", "dept", "since", "copilot", "others", "idle"]),
         };
         foreach (var r in rows)
-            t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, names.Name(r.CopilotSkus), r.Others is null ? "a second Copilot license" : names.Name(r.Others), r.LastUsed is null ? "Never" : r.LastUsed.Value.Date]);
+            t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.LicensedSinceUtc?.Date, names.Name(r.CopilotSkus), r.Others is null ? "a second Copilot license" : names.Name(r.Others), r.LastUsed is null ? "Never" : r.LastUsed.Value.Date]);
         CsvTable = t;
         var all = sku is null ? "" : $"<p class=\"sub\"><a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path))}\">All licenses</a></p>";
         Panels.Add(new(sku is null ? "People" : $"People holding {names.Name(bySku.FirstOrDefault(b => b.SkuId == sku).Part)}",
             new HtmlString(all + pg.Controls(Request, SortLabels).Value + t.Render().Value),
             "From every license the license tool read for each person at its last run. Copilot-family: a license whose part number (SKU) contains COPILOT, or Copilot Studio's (VIRTUAL_AGENT, CCIBOTS). " +
             "Licenses that cost nothing a user are left out: the Copilot Studio user license (VIRTUAL_AGENT_USL), viral sign-ups and trials. " +
-            "Whether the Copilot license covers the other depends on what the person uses it for: check with them or their manager before removing it.", "full", CsvUrl()) { Id = "p-people" });
+            "Whether the Copilot license covers the other depends on what the person uses it for: check with them or their manager before removing it. " + LicensedSinceHelp, "full", CsvUrl()) { Id = "p-people" });
     }
 }

@@ -194,8 +194,10 @@ public class Release3917DirectoryTests
     {
         var src = Source("Pages", "PeopleReports.cs");
         var found = src.IndexOf("if (who is null) { Notice = await NotFoundAsync(upn); return; }", StringComparison.Ordinal);
-        var shown = src.IndexOf("if (await DirectoryHistoryAsync(who.UserPrincipalName) is { } history) Panels.Add(history);", StringComparison.Ordinal);
+        var shown = src.IndexOf("var history = await DirectoryHistoryAsync(who.UserPrincipalName);", StringComparison.Ordinal);
         Assert.True(found > 0 && shown > found);
+        /* Shown inside the folded Directory and license part, at the foot of the record. */
+        Assert.True(src.IndexOf("Folded(record, history)", shown, StringComparison.Ordinal) > shown);
         /* Called once, with the sign-in the record's own query returned, never the one typed. */
         Assert.Single(Regex.Matches(src, @"DirectoryHistoryAsync\(").Where(m => !src[..m.Index].EndsWith("async Task<Panel?> ", StringComparison.Ordinal)));
         Assert.DoesNotContain("DirectoryHistoryAsync(upn)", src.Replace("async Task<Panel?> DirectoryHistoryAsync(string upn)", ""));

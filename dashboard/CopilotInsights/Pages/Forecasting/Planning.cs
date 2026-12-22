@@ -141,6 +141,7 @@ public sealed class WavesModel(PageServices s, OpsData ops) : InsightsPage(s)
         ["rank"] = "c.[Rank]", ["name"] = "c.DisplayName", ["dept"] = "c.Department, c.[Rank]",
         ["upn"] = "c.UserPrincipalName", ["manager"] = "c.ManagerName, c.[Rank]", ["title"] = "c.JobTitle, c.[Rank]",
         ["days"] = "c.D DESC, c.[Rank]", ["inter"] = "c.I DESC, c.[Rank]", ["adoption"] = "c.DeptAdoption DESC, c.[Rank]",
+        ["since"] = SinceOrder("c.LicensedSinceUtc", "c.[Rank]"),
     };
 
     sealed class Row
@@ -153,6 +154,7 @@ public sealed class WavesModel(PageServices s, OpsData ops) : InsightsPage(s)
         public string? ManagerName { get; set; }
         public string? ManagerUpn { get; set; }
         public string? JobTitle { get; set; }
+        public DateTime? LicensedSinceUtc { get; set; }
         public int D { get; set; }
         public int I { get; set; }
         public double? DeptAdoption { get; set; }
@@ -177,7 +179,7 @@ dept AS (SELECT ISNULL(NULLIF(du.Department, N''), N'(no department)') AS Dept, 
          FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")} LEFT JOIN lic ON lic.UserKey = du.UserKey LEFT JOIN a ON a.UserKey = du.UserKey
          WHERE du.AccountEnabled = 1
          GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no department)')),
-c AS (SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, du.ManagerUpn, du.JobTitle, ISNULL(a.D, 0) AS D, ISNULL(a.I, 0) AS I,
+c AS (SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, du.ManagerUpn, du.JobTitle, du.LicensedSinceUtc, ISNULL(a.D, 0) AS D, ISNULL(a.I, 0) AS I,
              CASE WHEN dept.L >= @minGroup THEN 100.0 * dept.AL / dept.L END AS DeptAdoption,
              ROW_NUMBER() OVER (ORDER BY ISNULL(a.D, 0) DESC, CASE WHEN dept.L >= @minGroup THEN 1.0 * dept.AL / dept.L ELSE 0 END DESC, ISNULL(a.I, 0) DESC, du.UserPrincipalName) AS [Rank]
       FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")}
@@ -221,16 +223,17 @@ SELECT {select} FROM c {tail}";
 
         var t = new Table
         {
-            Headers = ["Order", "Wave", "Name", "Sign-in", "Department", "Manager", "Job title", "Days on Copilot Chat, last 30 days", "Interactions, last 30 days", "Department adoption"],
-            Numeric = new HashSet<int> { 0, 1, 7, 8, 9 }, EmptyText = "Everyone here has a license.",
+            Headers = ["Order", "Wave", "Name", "Sign-in", "Department", "Manager", "Job title", "Licensed since", "Days on Copilot Chat, last 30 days", "Interactions, last 30 days", "Department adoption"],
+            Numeric = new HashSet<int> { 0, 1, 8, 9, 10 }, EmptyText = "Everyone here has a license.",
             /* A wave follows from the order, so both sort by it. */
-            Server = new(pg, Request, ["rank", "rank", "name", "upn", "dept", "manager", "title", "days", "inter", "adoption"], new HashSet<int> { 7, 8, 9 }),
+            Server = new(pg, Request, ["rank", "rank", "name", "upn", "dept", "manager", "title", "since", "days", "inter", "adoption"], new HashSet<int> { 8, 9, 10 }),
         };
         foreach (var r in rows)
-            t.Rows.Add([r.Rank, r.Wave, PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.ManagerName is null ? null : PersonCell(r.ManagerName, r.ManagerUpn), r.JobTitle, r.D, r.I, r.DeptAdoption is null ? null : $"{r.DeptAdoption:0}%"]);
+            t.Rows.Add([r.Rank, r.Wave, PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.ManagerName is null ? null : PersonCell(r.ManagerName, r.ManagerUpn), r.JobTitle, r.LicensedSinceUtc?.Date, r.D, r.I, r.DeptAdoption is null ? null : $"{r.DeptAdoption:0}%"]);
         CsvTable = t;
         Panels.Add(new("People, in order", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["rank"] = "Order", ["name"] = "Name", ["dept"] = "Department" }).Value + t.Render().Value),
-            "Department adoption: of the department's licensed people, the share who used Copilot in the last 30 days (shown for departments of at least the minimum group size).", "full", CsvUrl()));
+            "Department adoption: of the department's licensed people, the share who used Copilot in the last 30 days (shown for departments of at least the minimum group size). " + LicensedSinceHelp +
+            " Here it is blank but for someone given a license after the period.", "full", CsvUrl()));
     }
 
     static string Extra(int size, string? dept, string? more) =>

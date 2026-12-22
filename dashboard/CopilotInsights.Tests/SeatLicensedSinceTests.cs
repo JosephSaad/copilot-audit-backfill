@@ -26,10 +26,10 @@ public class SeatLicensedSinceTests
         var reclaim = Source("governance", "src", "Governance.Application", "Integrations", "SeatSyncService.cs");
         var seats = Source("governance", "src", "Governance.Application", "Queries", "SeatQueries.cs");
         Assert.Contains(string.Format(Rule, "h"), reclaim);
-        /* The same rule, in both lists' queries, over the active Copilot add-on seats; unknown where any seat predates FirstSeenUtc. */
-        Assert.Equal(2, seats.Split(string.Format(Rule, "sh")).Length - 1);
-        Assert.Equal(2, seats.Split("WHEN COUNT(CASE WHEN sh.FirstSeenUtc IS NULL AND sh.StateUpdatedUtc IS NULL THEN 1 END) > 0 THEN NULL").Length - 1);
-        Assert.Equal(2, seats.Split("JOIN core.SeatSku ks ON ks.SkuId = sh.SkuId AND ks.Kind = 'COPILOT_ADDON' AND ks.IsActive = 1").Length - 1);
+        /* The same rule, in both lists' queries and in the lookup the seat reports use, over the active Copilot add-on seats; unknown where any seat predates FirstSeenUtc. */
+        Assert.Equal(3, seats.Split(string.Format(Rule, "sh")).Length - 1);
+        Assert.Equal(3, seats.Split("WHEN COUNT(CASE WHEN sh.FirstSeenUtc IS NULL AND sh.StateUpdatedUtc IS NULL THEN 1 END) > 0 THEN NULL").Length - 1);
+        Assert.Equal(3, seats.Split("JOIN core.SeatSku ks ON ks.SkuId = sh.SkuId AND ks.Kind = 'COPILOT_ADDON' AND ks.IsActive = 1").Length - 1);
         /* No seat, no date: a tracking group member without one shows blank. */
         Assert.Contains("CASE WHEN h.MemberObjectId IS NULL THEN NULL ELSE ls.LicensedSinceUtc END AS LicensedSinceUtc", seats);
         Assert.Contains("public DateTime? LicensedSinceUtc { get; init; }", seats);

@@ -30,6 +30,16 @@
   }
 }
 
+/* The top bar stays at the top of the window where the list of reports sits beside the page (above 900 px wide):
+   --top-bar is its height, measured by site.js as it wraps (what it is without script), and --pin is how far down the
+   window what sticks or jumps starts, so nothing the bar covers is hidden under it. On a narrower window the bar
+   scrolls away as the page does, and --pin is 0. On paper nothing is pinned. */
+:root { --top-bar: 64px; --pin: 0px; }
+@media screen and (min-width: 901px) {
+  :root { --pin: var(--top-bar); }
+  html { scroll-padding-top: var(--pin); }
+}
+
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--ground); color: var(--ink); font: 14px/1.5 var(--sans); }
 a { color: var(--accent); text-underline-offset: 2px; }
@@ -42,6 +52,7 @@ a.skip:focus { transform: none; }
 main:focus { outline: none; }
 header.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
   padding: 10px 20px; background: var(--surface); border-bottom: 1px solid var(--rule); }
+@media screen and (min-width: 901px) { header.top { position: sticky; top: 0; z-index: 8; } }
 .brand { font-weight: 700; font-size: 16px; color: var(--ink); text-decoration: none; letter-spacing: -0.01em; }
 .brand-wrap { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .tagline { font-size: 12px; color: var(--muted); }
@@ -71,7 +82,7 @@ details.pop > summary::-webkit-details-marker { display: none; }
 details.pop > summary:hover, details.pop[open] > summary { color: var(--accent); border-color: var(--accent); }
 details.pop > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 details.pop.here > summary { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-soft); font-weight: 600; }
-.popmenu { position: absolute; z-index: 12; right: 0; top: calc(100% + 6px); width: min(360px, calc(100vw - 24px)); max-height: calc(100vh - 80px); overflow: auto;
+.popmenu { position: absolute; z-index: 12; right: 0; top: calc(100% + 6px); width: min(360px, calc(100vw - 24px)); max-height: calc(100vh - var(--top-bar) - 28px); overflow: auto;
   background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 6px; box-shadow: 0 10px 30px rgba(0, 0, 0, .18);
   font-size: 13.5px; color: var(--ink); text-align: left; }
 .popmenu > a { display: grid; gap: 2px; padding: 7px 10px; border-radius: 6px; color: var(--ink); text-decoration: none; }
@@ -163,7 +174,7 @@ nav.side a.home { margin: 0 0 4px; border-left: 0; border-radius: 6px; padding-l
    when it is taller than the window. */
 @media (min-width: 901px) {
   .shell { background: linear-gradient(to right, var(--surface) 0 219px, var(--rule) 219px 220px, transparent 220px); }
-  nav.side { position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; overflow-anchor: none; border-right: 0; background: none; scrollbar-width: thin; }
+  nav.side { position: sticky; top: var(--pin); align-self: start; height: calc(100vh - var(--pin)); overflow-y: auto; overflow-anchor: none; border-right: 0; background: none; scrollbar-width: thin; }
 }
 nav.side .find { width: 100%; margin: 4px 0 6px; font: inherit; font-size: 13px; color: var(--ink); background: var(--ground);
   border: 1px solid var(--rule); border-radius: 6px; padding: 5px 9px; }
@@ -226,7 +237,7 @@ details.notice.whatsnew li { margin: 4px 0; }
 details.notice.whatsnew li span { color: var(--muted); }
 
 /* The panel of one section: beside the list, its reports under their headings, each with what it answers. */
-.gpanel { position: fixed; z-index: 9; left: 228px; top: 58px; width: min(760px, calc(100vw - 248px)); max-height: calc(100vh - 74px); overflow: auto;
+.gpanel { position: fixed; z-index: 9; left: 228px; top: calc(var(--pin) + 8px); width: min(760px, calc(100vw - 248px)); max-height: calc(100vh - var(--pin) - 16px); overflow: auto;
   background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 18px 18px; box-shadow: 0 10px 30px rgba(0, 0, 0, .18); }
 .gpanel .phead { display: grid; grid-template-columns: 1fr auto; align-items: start; margin-bottom: 4px; }
 .gpanel h2 { margin: 0; font-size: 16px; }
@@ -276,7 +287,7 @@ details.notice.access[open] .more { display: none; }
 /* A panel a save, a search or a page of a list came back to: a little air above it, and what the change did stays in
    view at the panel's top while the panel is scrolled through. */
 .panel { scroll-margin-top: 12px; }
-.panel > .notice { position: sticky; top: 8px; z-index: 3; margin: 6px 0 10px; max-width: none; border: 1px solid var(--accent); box-shadow: 0 2px 8px var(--edge); }
+.panel > .notice { position: sticky; top: calc(var(--pin) + 8px); z-index: 3; margin: 6px 0 10px; max-width: none; border: 1px solid var(--accent); box-shadow: 0 2px 8px var(--edge); }
 /* A long Admin page, a tab at a time: links, so they work without script. On a phone the row wraps to a second
    line, and the tab shown is marked. */
 nav.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 14px; border-bottom: 1px solid var(--rule); }
@@ -726,6 +737,18 @@ svg.donut .d-sub { text-anchor: middle; fill: var(--muted); font: 11px var(--san
 .facts .fl { font-size: 13px; color: var(--muted); }
 .facts b { text-align: right; font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .facts p { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--faint); }
+/* Person record: who the person is, at the top, each field with its label over it; long names and titles wrap. */
+.psum { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 18px; margin: 0; }
+.psum > div { min-width: 0; }
+.psum dt { font-size: 12.5px; color: var(--muted); }
+.psum dd { margin: 2px 0 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.psum .psub { display: block; font-size: 12.5px; font-weight: 400; color: var(--muted); }
+/* A part of a page folded to begin with: its line says what is inside, and opens it. Printed open. */
+details.fold > summary { cursor: pointer; color: var(--accent); font-weight: 600; width: fit-content; max-width: 100%; }
+details.fold > summary:hover { text-decoration: underline; }
+details.fold[open] > summary { margin-bottom: 8px; }
+.fold-h { margin: 18px 0 6px; font-size: 14px; }
+@media print { details.fold > summary { display: none; } details.fold > *:not(summary) { display: block; } details.fold::details-content { content-visibility: visible; } }
 .sub a.on { font-weight: 700; text-decoration: none; color: var(--ink); }
 /* Drill-down: each tile's way to its detail, an area's own view and the way back, a filter shown as such. */
 .cb-more { margin-top: 6px; font-size: 12px; font-weight: 600; text-decoration: none; }

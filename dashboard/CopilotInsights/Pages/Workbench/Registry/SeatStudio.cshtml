@@ -61,6 +61,7 @@ else
             <table class="stack">
                 <thead><tr>
                     <partial name="_Th" model='("person", "Person", "Name and sign-in name.")' />
+                    <partial name="_Th" model='("since", "Licensed since", "Since when the person has held a Copilot seat: the earlier of the day the seat read first saw it and the date of the license state in Microsoft 365. Blank where the seat was read before the Workbench kept that day.")' />
                     <partial name="_Th" model='("type", "Employee type", "As the directory writes it: for example employees and contractors.")' />
                     <partial name="_Th" model='("maker", "Provisioning", "A personal environment, and the Copilot Studio license and access groups the person is in.")' />
                     <partial name="_Th" model='("actions", "Building actions", "Creating, changing, publishing, sharing or deleting an agent or its parts, in the period.")' />
@@ -71,12 +72,13 @@ else
                     <partial name="_Th" model='("last", "Last activity", "The latest building action, or the week of the latest use of a Copilot Studio agent.")' />
                 </tr></thead>
                 <tbody>
-                @if (Model.PageRows.Count == 0) { <tr><td colspan="9" class="muted">Nobody in this list.</td></tr> }
+                @if (Model.PageRows.Count == 0) { <tr><td colspan="10" class="muted">Nobody in this list.</td></tr> }
                 @foreach (var r in Model.PageRows)
                 {
                     var last = r.LastBuild is DateTime lb && (r.LastUse is null || lb >= r.LastUse) ? "built " + Ui.Date(lb) : r.LastUse is DateTime lu ? "used, week to " + Ui.Date(lu) : "None";
                     <tr>
                         <td data-label="Person">@if (Model.RecordHref(r) is string rec) { <a href="@rec">@Model.NameOf(r)</a> } else { @Model.NameOf(r) }<div class="small muted">@Model.UpnOf(r)</div></td>
+                        <td data-label="Licensed since">@(r.Holder.LicensedSinceUtc is DateTime since ? Ui.Date(since) : "")</td>
                         <td data-label="Employee type">@r.EmployeeType</td>
                         <td data-label="Provisioning">@if (r.HasEnvironment) { <span class="pill pill-ok">Environment</span> } @if (r.InAd) { <span class="pill pill-ok">Both groups</span> } else if (r.InLicense) { <span class="pill pill-warn">License only</span> } else if (r.InAccess) { <span class="pill pill-warn">Access only</span> } else if (!r.HasEnvironment) { <span class="muted">None</span> }</td>
                         <td data-label="Building actions" class="num">@Ui.Num(r.Actions)</td>

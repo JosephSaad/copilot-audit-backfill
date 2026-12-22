@@ -380,7 +380,7 @@ public class Release390Tests
     public void What_a_Workbench_change_did_stays_in_view_where_the_page_was_left()
     {
         var css = Read("wwwroot", "workbench.css");
-        Assert.Matches(@"\.wb > \.alert-ok, \.wb > \.alert-bad \{ position: sticky; top: 8px;", css);
+        Assert.Matches(@"\.wb > \.alert-ok, \.wb > \.alert-bad \{ position: sticky; top: calc\(var\(--pin, 0px\) \+ 8px\);", css);
         /* A form or card with an id is a place the script keeps, as a panel is; and it opens under the message. */
         Assert.Contains("el.closest('section.panel[id], .wb form[id], .wb .card[id]')", Read("wwwroot", "site.js"));
         Assert.Contains(".wb form[id], .wb .card[id] { scroll-margin-top:", css);

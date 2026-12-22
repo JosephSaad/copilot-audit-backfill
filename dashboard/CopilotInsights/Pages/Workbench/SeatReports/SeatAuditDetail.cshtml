@@ -81,6 +81,7 @@
         <table class="stack">
             <thead><tr>
                 <partial name="_Th" model='("name", "Employee name", "The seat holder, with their sign-in.")' />
+                <partial name="_Th" model='("since", "Licensed since", "Since when the person has held a Copilot seat: the earlier of the day the seat read first saw it and the date of the license state in Microsoft 365. Blank where the seat was read before the Workbench kept that day.")' />
                 <partial name="_Th" model='("group", "Current tracking group", "The tracking group that counts their seat, and its line of business.")' />
                 <partial name="_Th" model='("leader", "Expected leader", "The leader the members of the group should report up to.")' />
                 <partial name="_Th" model='("level", "Expected level", "Where that leader sits: level 1 is the top of the organization, level 2 reports to the top.")' />
@@ -90,12 +91,13 @@
                 <partial name="_Th" model='("potentialleader", "Potential correct leader", "The expected leader of that group.")' />
             </tr></thead>
             <tbody>
-            @if (Model.Rows.Count == 0) { <tr><td colspan="8" class="muted">Nobody in this list.</td></tr> }
+            @if (Model.Rows.Count == 0) { <tr><td colspan="9" class="muted">Nobody in this list.</td></tr> }
             @foreach (var r in Model.Rows)
             {
                 var isReview = SeatAuditRules.IsReview(r.Status);
                 <tr>
                     <td data-label="Employee name">@if (Model.PersonHref(r) is string rec) { <a href="@rec">@r.Name</a> } else { @r.Name }<div class="small muted">@(r.Upn ?? r.MemberObjectId.ToString("D"))</div>@if (r.HireDate is DateTime h) { <div class="small muted">@SeatHireDates.Word(r.HireDateFrom) @Ui.Date(h)</div> }@if (r.AdDomain is not null) { <div class="small muted">AD: @r.AdDomain · @r.AdEmployeeType@(r.AdSignIn is null ? "" : " · signs in on premises as " + r.AdSignIn)</div> }</td>
+                    <td data-label="Licensed since">@(Model.SinceOf(r) is DateTime since ? Ui.Date(since) : "")</td>
                     <td data-label="Current tracking group">@r.GroupName@if (r.LobName is not null) { <div class="small muted">@r.LobName</div> }@if (Model.WhyHere(r) is { } here) { <div class="small"><span class="pill">@here</span></div> }</td>
                     <td data-label="Expected leader">@(r.ExpectedLeaderName ?? "")</td>
                     <td data-label="Expected level">@(r.ExpectedLevel is int l ? $"Level {l}" : "")</td>

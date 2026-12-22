@@ -154,6 +154,7 @@ public sealed class PeopleModel(PageServices s) : InsightsPage(s)
         ["dept"] = "du.Department, du.DisplayName", ["manager"] = "du.ManagerName, du.DisplayName",
         ["upn"] = "du.UserPrincipalName", ["title"] = "du.JobTitle, du.DisplayName, du.UserPrincipalName", ["inter"] = "p.I DESC, du.DisplayName, du.UserPrincipalName",
         ["mt"] = "CASE WHEN p.S > 0 THEN 1.0 * p.MT / p.S END DESC, du.DisplayName, du.UserPrincipalName", ["recent"] = "p.LastKey DESC, du.DisplayName, du.UserPrincipalName",
+        ["since"] = SinceOrder("du.LicensedSinceUtc", "du.DisplayName, du.UserPrincipalName"),
     };
     static readonly Dictionary<string, string> SortLabels = new()
     {
@@ -168,6 +169,7 @@ public sealed class PeopleModel(PageServices s) : InsightsPage(s)
         public string? JobTitle { get; set; }
         public string? ManagerName { get; set; }
         public string? ManagerUpn { get; set; }
+        public DateTime? LicensedSinceUtc { get; set; }
         public string Segment { get; set; } = "";
         public int D { get; set; }
         public int I { get; set; }
@@ -186,7 +188,7 @@ public sealed class PeopleModel(PageServices s) : InsightsPage(s)
         var pg = new Paging(Request, Sorts, seg is "Power" or "Regular" ? "days" : "dept");
         var rows = await Db.QueryAsync<Row>($@"
 WITH {Segments.People(Ctx)}
-SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.JobTitle, du.ManagerName, du.ManagerUpn, p.Segment, p.D, p.I, p.S, p.MT,
+SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.JobTitle, du.ManagerName, du.ManagerUpn, du.LicensedSinceUtc, p.Segment, p.D, p.I, p.S, p.MT,
        dl.[Date] AS Last, COUNT(*) OVER () AS TotalRows
 FROM pop AS p JOIN bi.DimUser AS du ON du.UserKey = p.UserKey
 LEFT JOIN bi.DimDate AS dl ON dl.DateKey = p.LastKey
@@ -197,17 +199,17 @@ WHERE (p.Segment = @seg OR (@seg = @nudge AND p.Segment IN (N'One-off', N'Not st
         pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
         var t = new Table
         {
-            Headers = ["Name", "Sign-in", "Department", "Job title", "Manager", "Days active", "Interactions", "Sessions with a follow-up", "Last used"],
-            Numeric = new HashSet<int> { 5, 6, 7 }, EmptyText = "Nobody in this segment.",
-            Server = new(pg, Request, ["name", "upn", "dept", "title", "manager", "days", "inter", "mt", "recent"], new HashSet<int> { 5, 6, 7, 8 }),
+            Headers = ["Name", "Sign-in", "Department", "Job title", "Manager", "Licensed since", "Days active", "Interactions", "Sessions with a follow-up", "Last used"],
+            Numeric = new HashSet<int> { 6, 7, 8 }, EmptyText = "Nobody in this segment.",
+            Server = new(pg, Request, ["name", "upn", "dept", "title", "manager", "since", "days", "inter", "mt", "recent"], new HashSet<int> { 6, 7, 8, 9 }),
         };
         foreach (var r in rows)
-            t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.JobTitle, r.ManagerName is null ? null : PersonCell(r.ManagerName, r.ManagerUpn), r.D, r.I, Pct(Ratio(r.MT, r.S)), r.Last]);
+            t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.JobTitle, r.ManagerName is null ? null : PersonCell(r.ManagerName, r.ManagerUpn), r.LicensedSinceUtc?.Date, r.D, r.I, Pct(Ratio(r.MT, r.S)), r.Last]);
         CsvTable = t;
         Kpis.Add(new(seg, Num(pg.Total), $"people in this segment; segments count the days used out of the period's {w} working days"));
         var tabs = string.Join(" · ", Segments.Order.Append(Segments.Nudge).Select(sg =>
             $"<a href=\"{System.Net.WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: "seg=" + Uri.EscapeDataString(sg)))}\"{(sg == seg ? " class=\"on\"" : "")}>{sg}</a>"));
         Panels.Add(new("People", new HtmlString($"<p class=\"sub\">Segment: {tabs}</p>" + (nudged ? await ProtectedNoteAsync() : "") + pg.Controls(Request, SortLabels).Value + t.Render().Value),
-            "Segments are defined on the Engagement page. Need a nudge: one-off and not started together, as Engagement counts them.", "full", CsvUrl()));
+            "Segments are defined on the Engagement page. Need a nudge: one-off and not started together, as Engagement counts them. " + LicensedSinceHelp, "full", CsvUrl()));
     }
 }

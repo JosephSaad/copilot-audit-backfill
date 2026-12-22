@@ -379,7 +379,7 @@ public class SeatStudioModel(SeatQueries seats, CopilotInsights.Infrastructure.D
     /// <summary>The headings the list sorts by (?sort=).</summary>
     public static readonly IReadOnlyDictionary<string, Func<SeatStudio.Row, IComparable?>> Keys = new Dictionary<string, Func<SeatStudio.Row, IComparable?>>
     {
-        ["person"] = r => r.Upn, ["type"] = r => r.EmployeeType, ["maker"] = r => (r.HasEnvironment ? 4 : 0) + (r.InLicense ? 2 : 0) + (r.InAccess ? 1 : 0), ["actions"] = r => r.Actions, ["bweeks"] = r => r.BuildWeeks,
+        ["person"] = r => r.Upn, ["since"] = r => r.Holder.LicensedSinceUtc, ["type"] = r => r.EmployeeType, ["maker"] = r => (r.HasEnvironment ? 4 : 0) + (r.InLicense ? 2 : 0) + (r.InAccess ? 1 : 0), ["actions"] = r => r.Actions, ["bweeks"] = r => r.BuildWeeks,
         ["created"] = r => r.Created, ["uses"] = r => r.Uses, ["uweeks"] = r => r.UseWeeks, ["agents"] = r => r.AgentsUsed, ["last"] = r => Max(r.LastBuild, r.LastUse),
     };
 
@@ -445,7 +445,7 @@ public class SeatStudioModel(SeatQueries seats, CopilotInsights.Infrastructure.D
         DirectoryNames = await SeatNames.ForAsync(insights, Log, list.Select(r => r.Holder));
         return Csv(list.Select(r => new
         {
-            DisplayName = NameOf(r), UserPrincipalName = UpnOf(r), r.EmployeeType, PeriodWeeks = Weeks,
+            DisplayName = NameOf(r), UserPrincipalName = UpnOf(r), LicensedSince = r.Holder.LicensedSinceUtc?.ToString("yyyy-MM-dd"), r.EmployeeType, PeriodWeeks = Weeks,
             StudioLicenseGroup = r.InLicense ? "yes" : "no", StudioAccessGroup = r.InAccess ? "yes" : "no", PersonalEnvironment = r.HasEnvironment ? "yes" : "no", Maker = r.Maker ? "yes" : "no",
             BuildingActions = r.Actions, WeeksBuilding = r.BuildWeeks, AgentsCreated = r.Created, AgentsPublished = r.Published,
             LastBuilding = r.LastBuild?.ToString("yyyy-MM-dd"),
