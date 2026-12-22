@@ -32,9 +32,13 @@ public sealed class GlossaryTermsModel(Db db, ViewerService viewers, AuditLog au
     /// <summary>The entry whose form the Glossary page opens after a vote, the kind it starts at, and words to keep.</summary>
     public const string AskKey = "glossary-ask";
 
-    static readonly Lazy<(string Json, string Tag)> Body = new(() =>
+    static (Glossary.Catalog Of, string Json, string Tag)? _body;
+
+    /// <summary>The terms as JSON, made again only when the glossary changes (a Glossary manager's edit).</summary>
+    static (string Json, string Tag) Body()
     {
         var g = Glossary.Current;
+        if (_body is { } b && ReferenceEquals(b.Of, g)) return (b.Json, b.Tag);
         var json = JsonSerializer.Serialize(new
         {
             sections = g.Sections.Select(s => new { key = s.Key, name = s.Name }),
@@ -50,16 +54,46 @@ public sealed class GlossaryTermsModel(Db db, ViewerService viewers, AuditLog au
                 notSameAs = t.NotSameAs.Select(k => g.Get(k)).Where(n => n is not null).Select(n => new { key = n!.Key, name = n.Name }),
                 proposed = t.Proposed,
             }),
+            metrics = g.Metrics.Select(m => new
+            {
+                key = m.Key,
+                name = m.Name,
+                section = m.Section,
+                @short = m.Short,
+                calculation = m.Calculation,
+                counted = m.Counted,
+                days = m.Days,
+                setting = m.Setting,
+                examples = m.Examples,
+                terms = m.Terms.Select(k => g.Get(k)).Where(n => n is not null).Select(n => new { key = n!.Key, name = n.Name }),
+                sources = m.Sources.Select(k => g.Source(k)).Where(n => n is not null).Select(n => new { key = n!.Key, name = n.Name }),
+                proposed = m.Proposed,
+            }),
+            sources = g.Sources.Select(d => new
+            {
+                key = d.Key,
+                name = d.Name,
+                @short = d.Short,
+                captured = d.Captured,
+                from = d.From,
+                refresh = d.Refresh,
+                history = d.History,
+                detail = d.Detail,
+                kept = d.Kept,
+                limits = d.Limits,
+            }),
         });
-        return (json, "\"" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)))[..16] + "\"");
-    });
+        var tag = "\"" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)))[..16] + "\"";
+        _body = (g, json, tag);
+        return (json, tag);
+    }
 
     public async Task<IActionResult> OnGetAsync(string? format, string? keys, string? section, string? mine)
     {
         if (string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase)) return Csv(keys, section);
         if (mine == "1") return await MineAsync();
-        var (json, tag) = Body.Value;
-        Response.Headers.CacheControl = "private, max-age=3600";
+        var (json, tag) = Body();
+        Response.Headers.CacheControl = "private, no-cache";
         Response.Headers.ETag = tag;
         if (Request.Headers.IfNoneMatch.ToString() == tag) return StatusCode(304);
         return Content(json, "application/json", Encoding.UTF8);
