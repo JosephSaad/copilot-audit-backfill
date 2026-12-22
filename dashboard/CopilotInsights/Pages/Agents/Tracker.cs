@@ -271,9 +271,9 @@ public sealed class RegistryModel(PageServices s) : TrackerPage(s)
         var onTracker = all.Count(l => l.OnTracker);
         var listedWhen = ListedWhen(Book.Rules);
         Notice = RulesNote(Book.Rules, Book.Rules.EnvironmentsNotFound(Book.Data.Inventory));
-        Kpis.Add(new(Ctx.Root is null ? "Agents in the registry" : "Your organization's agents in the registry", Num(all.Count), "on the tracker, or " + listedWhen, Href: Self()));
-        Kpis.Add(new("On the tracker", Num(onTracker), "rows of the center of excellence's onboarding tracker", Href: Self("on=tracker")));
-        Kpis.Add(new("Not on the tracker", Num(all.Count - onTracker), "agents " + listedWhen + " that no tracker row links to", all.Count - onTracker > 0 ? "warn" : null, Self("on=not")));
+        Kpis.Add(new(Ctx.Root is null ? "Agents in the registry" : "Your organization's agents in the registry", Num(all.Count), "on the tracker, or " + listedWhen, Href: Self(), Metric: "registry-agents"));
+        Kpis.Add(new("On the tracker", Num(onTracker), "rows of the center of excellence's onboarding tracker", Href: Self("on=tracker"), Metric: "on-the-tracker"));
+        Kpis.Add(new("Not on the tracker", Num(all.Count - onTracker), "agents " + listedWhen + " that no tracker row links to", all.Count - onTracker > 0 ? "warn" : null, Self("on=not"), Metric: "not-on-the-tracker"));
         foreach (var st in new[] { "In production", "In build", "Not found" })
         {
             var n = all.Count(l => l.Status == st);
@@ -282,7 +282,7 @@ public sealed class RegistryModel(PageServices s) : TrackerPage(s)
                 "In production" => "a copy of the agent is in a production environment",
                 "In build" => "found in the tenant, no copy in production yet",
                 _ => "tracker rows with no agent found in the tenant",
-            }, st == "Not found" && n > 0 ? "warn" : null, Self("status=" + Uri.EscapeDataString(st))));
+            }, st == "Not found" && n > 0 ? "warn" : null, Self("status=" + Uri.EscapeDataString(st)), Metric: "registry-status"));
         }
 
         /* The filters: each value one of the choices the lines hold, or a fixed list; anything else is dropped, so the page
@@ -418,7 +418,7 @@ public sealed class TrackerCheckModel(PageServices s) : TrackerPage(s)
         foreach (var c in TrackerBook.Checks)
         {
             var n = Book.Findings.Count(f => f.Check == c.Key);
-            Kpis.Add(new(c.Label, Num(n), c.Help, n > 0 ? "warn" : null, Ctx.Url(Request.Path, extra: "check=" + c.Key) + at));
+            Kpis.Add(new(c.Label, Num(n), c.Help, n > 0 ? "warn" : null, Ctx.Url(Request.Path, extra: "check=" + c.Key) + at, Metric: "tracker-check-findings"));
         }
 
         var shown = Book.Findings.Where(f => chosen is null || f.Check == chosen).ToList();
@@ -519,7 +519,7 @@ public sealed class CoeModel(PageServices s) : TrackerPage(s)
                 string.IsNullOrWhiteSpace(settings.GetValueOrDefault(n)) ? "(none)" : settings[n]!, change is null ? null : change + "?focus=" + n)).ToList();
             var formula = Working(m);
             Kpis.Add(new(m.Label, value, note, null, recorded && m.Linked ? Rows(m.Key) : null,
-                         new KpiWhy(recorded ? formula : $"Not recorded yet: {m.NotRecorded}.", inputs), m.Definition));
+                         new KpiWhy(recorded ? formula : $"Not recorded yet: {m.NotRecorded}.", inputs), m.Definition, Metric: "tracker-measure"));
             var rows = recorded && m.Linked && Rows(m.Key) is { } href ? (object)new Link($"{m.Rows:#,0} {(m.Rows == 1 ? "row" : "rows")}", href) : m.Linked ? null : $"{m.Rows:#,0} catalog {(m.Rows == 1 ? "asset" : "assets")}";
             var beside = recorded && m.BesideKey is { } bk && m.Beside is { } bt && Rows(bk) is { } bh ? (object)new Link(bt, bh) : recorded ? m.Beside : null;
             t.Rows.Add([m.Label, value, recorded ? m.Numerator : null, recorded ? m.Denominator : null, rows, beside, m.Definition]);

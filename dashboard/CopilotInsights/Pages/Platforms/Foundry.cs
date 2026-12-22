@@ -96,7 +96,7 @@ ORDER BY d.Account, d.Deployment;", Ctx.Args());
 public sealed class FoundryOverviewModel(PageServices s) : FoundryPage(s)
 {
     public override string Title => "Foundry overview";
-    public override string Intro => "What Foundry and Azure OpenAI cost the organization, where it goes, and what is paid for but not used: idle deployments, reserved capacity standing empty, and models that retire soon.";
+    public override string Intro => "What Foundry and Azure OpenAI cost the organization, where it goes, and what is paid for but not used: idle deployments, provisioned capacity standing empty, and models that retire soon.";
 
     protected override async Task BuildAsync()
     {
@@ -126,15 +126,15 @@ WHERE c.[Day] BETWEEN @d0 AND @d1 GROUP BY {Ctx.BucketSql("d")};", Ctx.Args());
         var ptuLow = ptu.Count(d => PlatformRules.IsPtuLow(d.SkuName, d.PtuAvg, lowPercent));
         string? List(string show) => Open("/platforms/foundry/deployments", $"show={show}");
 
-        Kpis.Add(new($"Spend in the period ({cur})", Money(spend, cur), $"what Azure charged {Count(byAccount.Count, "account")} from {Ctx.Start:d MMM} to {Ctx.End:d MMM yyyy}"));
+        Kpis.Add(new($"Spend in the period ({cur})", Money(spend, cur), $"what Azure charged {Count(byAccount.Count, "account")} from {Ctx.Start:d MMM} to {Ctx.End:d MMM yyyy}", Metric: "foundry-spend"));
         Kpis.Add(new($"Spend on accounts that answered nothing ({cur})", Money(silentSpend, cur), spend > 0 ? $"{silentSpend / spend:P0} of the spend: billed, with no request in the period" : "no spend in the period",
-            silentSpend > 0 ? "warn" : null));
-        Kpis.Add(new("Idle deployments", Num(idle), $"no request in the {idleDays} days to {newest:d MMM}", idle > 0 ? "warn" : null, Href: idle > 0 ? List(PlatformRules.Idle) : null));
-        Kpis.Add(new("Retiring soon", Num(retiring), $"deployments whose model retires within {warnDays} days", retiring > 0 ? "warn" : null, Href: retiring > 0 ? List(PlatformRules.Retiring) : null));
+            silentSpend > 0 ? "warn" : null, Metric: "spend-on-silent-accounts"));
+        Kpis.Add(new("Idle deployments", Num(idle), $"no request in the {idleDays} days to {newest:d MMM}", idle > 0 ? "warn" : null, Href: idle > 0 ? List(PlatformRules.Idle) : null, Metric: "idle-deployments"));
+        Kpis.Add(new("Retiring soon", Num(retiring), $"deployments whose model retires within {warnDays} days", retiring > 0 ? "warn" : null, Href: retiring > 0 ? List(PlatformRules.Retiring) : null, Metric: "retiring-soon"));
         if (ptu.Count > 0)
-            Kpis.Add(new("Reserved capacity under-used", Num(ptuLow), $"of {Count(ptu.Count, "provisioned deployment")}, using under {lowPercent}% of it on average", ptuLow > 0 ? "warn" : null, Href: ptuLow > 0 ? List(PlatformRules.PtuLow) : null));
+            Kpis.Add(new("Provisioned capacity under-used", Num(ptuLow), $"of {Count(ptu.Count, "provisioned deployment")}, using under {lowPercent}% of it on average", ptuLow > 0 ? "warn" : null, Href: ptuLow > 0 ? List(PlatformRules.PtuLow) : null, Term: "provisioned-capacity", Metric: "capacity-under-used"));
         if (outside > 0)
-            Kpis.Add(new("AI accounts not loaded", Num(outside), "in subscriptions the load does not read: their cost is not counted here", "warn", Href: Viewer.AnyAdmin ? Open("/sources") : null));
+            Kpis.Add(new("AI accounts not loaded", Num(outside), "in subscriptions the load does not read: their cost is not counted here", "warn", Href: Viewer.AnyAdmin ? Open("/sources") : null, Metric: "ai-accounts-not-loaded"));
 
         var buckets = Buckets();
         Panels.Add(new("Spend over time", Chart.Columns(Labels(), [new Series("Azure cost", buckets.Select(b => (double?)trend.Where(x => x.Bucket == b.Key).Sum(x => x.Cost)).ToList(), 2)], Fmt.Count, $"Foundry spend ({cur})"),
@@ -145,13 +145,13 @@ WHERE c.[Day] BETWEEN @d0 AND @d1 GROUP BY {Ctx.BucketSql("d")};", Ctx.Args());
         /* What a million tokens costs, model by model: each meter goes to the model it names (the longest that fits). */
         var models = tokens.Select(t => t.Model).ToList();
         var costOf = meters.GroupBy(m => PlatformRules.ModelOfMeter(m.Meter, models)).Where(g => g.Key is not null).ToDictionary(g => g.Key!, g => g.Sum(m => m.Cost), StringComparer.OrdinalIgnoreCase);
-        var mt = new Table { Headers = ["Model", "Tokens", $"Cost ({cur})", $"A million tokens ({cur})"], Numeric = new HashSet<int> { 1, 2, 3 } };
+        var mt = new Table { Headers = ["Model", "Tokens", $"Cost ({cur})", $"A million tokens ({cur})"], Numeric = new HashSet<int> { 1, 2, 3 }, Terms = new Dictionary<string, string> { [$"A million tokens ({cur})"] = "token" } };
         foreach (var t in tokens.OrderByDescending(t => t.Tokens))
             mt.Rows.Add([t.Model, t.Tokens, costOf.TryGetValue(t.Model, out var c) ? Math.Round(c) : null,
                          costOf.TryGetValue(t.Model, out var c2) && t.Tokens > 0 ? Math.Round(c2 / t.Tokens * 1_000_000m, 2) : null]);
         CsvTable = mt;
         Panels.Add(new("Tokens and cost by model", mt.Render(),
-            "Tokens from Azure Monitor, cost from the meters that name the model (provisioned capacity is billed by the hour, not by token, so it has no price a token).", "full", CsvUrl()));
+            "Tokens from Azure Monitor, cost from the meters that name the model (provisioned capacity is billed by the hour, not by token, so it has no price a token).", "full", CsvUrl(), Term: "token"));
     }
 }
 
@@ -159,7 +159,7 @@ WHERE c.[Day] BETWEEN @d0 AND @d1 GROUP BY {Ctx.BucketSql("d")};", Ctx.Args());
 public sealed class FoundryDeploymentsModel(PageServices s) : FoundryPage(s)
 {
     public override string Title => "Foundry deployments";
-    public override string Intro => "Every model deployment: its model and SKU, how much it was used, when it was last used, how much of reserved capacity it uses, when its model retires, and the content filter it runs with.";
+    public override string Intro => "Every model deployment: its model and SKU, how much it was used, when it was last used, how much of its provisioned capacity it uses, when its model retires, and the content filter it runs with.";
 
     protected override async Task BuildAsync()
     {
@@ -179,23 +179,24 @@ public sealed class FoundryDeploymentsModel(PageServices s) : FoundryPage(s)
             PlatformRules.PtuLow => all.Where(d => PlatformRules.IsPtuLow(d.SkuName, d.PtuAvg, lowPercent)).ToList(),
             _ => all,
         };
-        var label = show switch { PlatformRules.Idle => "Idle deployments", PlatformRules.Retiring => "Retiring soon", PlatformRules.PtuLow => "Reserved capacity under-used", _ => "Deployments" };
+        var label = show switch { PlatformRules.Idle => "Idle deployments", PlatformRules.Retiring => "Retiring soon", PlatformRules.PtuLow => "Provisioned capacity under-used", _ => "Deployments" };
         Kpis.Add(new(label, Num(rows.Count), show switch
         {
             PlatformRules.Idle => $"no request in the {idleDays} days to {newest:d MMM}",
             PlatformRules.Retiring => $"deployments whose model retires within {warnDays} days",
             PlatformRules.PtuLow => $"provisioned, using under {lowPercent}% of their capacity on average",
             _ => $"in {Count(all.Select(d => d.Account).Distinct().Count(), "account")}",
-        }));
+        }, Term: show == PlatformRules.PtuLow ? "provisioned-capacity" : "foundry-deployment", Metric: show switch { PlatformRules.Idle => "idle-deployments", PlatformRules.Retiring => "retiring-soon", PlatformRules.PtuLow => "capacity-under-used", _ => "deployments" }));
 
         string Filter(string? key, string text) => key == show ? $"<b>{WebUtility.HtmlEncode(text)}</b>"
             : $"<a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path, keepOrg: false, extra: key is null ? null : $"show={key}"))}\">{WebUtility.HtmlEncode(text)}</a>";
-        var filters = $"<p class=\"sub\">Show: {Filter(null, "every deployment")} · {Filter(PlatformRules.Idle, "idle")} · {Filter(PlatformRules.Retiring, "retiring soon")} · {Filter(PlatformRules.PtuLow, "reserved capacity under-used")}</p>";
+        var filters = $"<p class=\"sub\">Show: {Filter(null, "every deployment")} · {Filter(PlatformRules.Idle, "idle")} · {Filter(PlatformRules.Retiring, "retiring soon")} · {Filter(PlatformRules.PtuLow, "provisioned capacity under-used")}</p>";
 
         var t = new Table
         {
-            Headers = ["Account", "Deployment", "Model", "SKU", "Capacity", "Requests", "Tokens", "Last used", "Reserved capacity used", "Retires", "Content filter", "Owner"],
+            Headers = ["Account", "Deployment", "Model", "SKU", "Capacity", "Requests", "Tokens", "Last used", "Provisioned capacity used", "Retires", "Content filter", "Owner"],
             Numeric = new HashSet<int> { 4, 5, 6 }, EmptyText = "No deployment matches.",
+            Terms = new Dictionary<string, string> { ["Deployment"] = "foundry-deployment", ["Provisioned capacity used"] = "provisioned-capacity" },
         };
         foreach (var d in rows)
             t.Rows.Add([ResourceCell(d.Account), d.Deployment,
@@ -208,8 +209,8 @@ public sealed class FoundryDeploymentsModel(PageServices s) : FoundryPage(s)
         CsvTable = t;
         Panels.Add(new("Each deployment", new HtmlString(filters + t.Render().Value),
             $"Requests and tokens in the period, from Azure Monitor. Last used: the newest day with a request. Idle: no request in the {idleDays} days to the newest day loaded (the unused-after days, InactiveDays, the one rule every product uses). " +
-            $"Retires: the day Azure stops serving the model, or its SKU, where it is deployed; flagged within {warnDays} days (ModelRetirementWarnDays). Reserved capacity: a provisioned deployment's daily use, under {lowPercent}% flagged (PtuLowUtilizationPercent).",
-            "full", CsvUrl()));
+            $"Retires: the day Azure stops serving the model, or its SKU, where it is deployed; flagged within {warnDays} days (ModelRetirementWarnDays). Provisioned capacity used: a provisioned deployment's daily use, under {lowPercent}% flagged (PtuLowUtilizationPercent).",
+            "full", CsvUrl(), Term: "foundry-deployment"));
     }
 }
 
@@ -252,12 +253,12 @@ SELECT a.SubscriptionId, a.ResourceGroup, a.Account AS Name, a.Kind, a.PublicNet
 FROM audit.FoundryAccount AS a ORDER BY a.Account;");
         var checks = accounts.Select(a => (A: a, C: PlatformRules.Posture(a.PublicNetworkAccess, a.NetworkDefaultAction, a.PrivateEndpoints, a.DisableLocalAuth, a.DiagnosticSettings, a.Relaxed, a.Owner))).ToList();
         int Failing(string name) => checks.Count(x => x.C.First(c => c.Name == name).Passes == false);
-        Kpis.Add(new("Accounts", Num(accounts.Count), "Azure OpenAI and Foundry accounts loaded"));
-        Kpis.Add(new("Reachable from any network", Num(Failing("Network")), "public network access on, no network rule", Failing("Network") > 0 ? "warn" : null));
-        Kpis.Add(new("Keys allowed", Num(Failing("Sign-in")), "a call with a key carries no identity", Failing("Sign-in") > 0 ? "warn" : null));
-        Kpis.Add(new("Not logging", Num(Failing("Logging")), "no diagnostic setting sends their logs anywhere", Failing("Logging") > 0 ? "warn" : null));
-        Kpis.Add(new("Filters looser than default", Num(Failing("Content filters")), "accounts with a content filter looser than Microsoft's default", Failing("Content filters") > 0 ? "warn" : null));
-        Kpis.Add(new("No owner tag", Num(Failing("Owner")), "nobody named to answer for the account", Failing("Owner") > 0 ? "warn" : null));
+        Kpis.Add(new("Accounts", Num(accounts.Count), "Azure OpenAI and Foundry accounts loaded", Metric: "foundry-accounts"));
+        Kpis.Add(new("Reachable from any network", Num(Failing("Network")), "public network access on, no network rule", Failing("Network") > 0 ? "warn" : null, Metric: "posture-findings"));
+        Kpis.Add(new("Keys allowed", Num(Failing("Sign-in")), "a call with a key carries no identity", Failing("Sign-in") > 0 ? "warn" : null, Metric: "posture-findings"));
+        Kpis.Add(new("Not logging", Num(Failing("Logging")), "no diagnostic setting sends their logs anywhere", Failing("Logging") > 0 ? "warn" : null, Metric: "posture-findings"));
+        Kpis.Add(new("Filters looser than default", Num(Failing("Content filters")), "accounts with a content filter looser than Microsoft's default", Failing("Content filters") > 0 ? "warn" : null, Metric: "posture-findings"));
+        Kpis.Add(new("No owner tag", Num(Failing("Owner")), "nobody named to answer for the account", Failing("Owner") > 0 ? "warn" : null, Metric: "posture-findings"));
 
         static object Cell(PlatformRules.Check c) => new HtmlString(
             $"<span class=\"{(c.Passes is null ? "muted" : c.Passes.Value ? "status-ok" : "status-warn")}\">{(c.Passes is null ? "Unknown" : c.Passes.Value ? "OK" : "Check")}</span><span class=\"cellnote\">{WebUtility.HtmlEncode(c.Text)}</span>");

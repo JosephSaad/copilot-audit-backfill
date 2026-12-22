@@ -298,11 +298,11 @@ public static class CostRules
             action, Math.Round(over * pricePerGb, 2), 0, type == "Log" ? "High" : "Medium");
     }
 
-    /// <summary>GitHub Copilot seats unused in the idle window, or never used once assigned that long ago.</summary>
-    public static Opportunity? IdleSeats(int seats, int idle, decimal saving, string cur) =>
+    /// <summary>GitHub Copilot seats unused in the <paramref name="idleDays"/> days (the unused-after days), or never used once assigned that long ago.</summary>
+    public static Opportunity? IdleSeats(int seats, int idle, decimal saving, int idleDays, string cur) =>
         idle <= 0 ? null
         : new(CostAreas.GitHub, OpportunityKind.Save, $"Remove {idle:#,0} idle GitHub Copilot seat{(idle == 1 ? "" : "s")}",
-            $"{idle:#,0} of {seats:#,0} seats ({(decimal)idle / Math.Max(1, seats):P0}) have no Copilot activity in the last 30 days, or never had any.",
+            $"{idle:#,0} of {seats:#,0} seats ({(decimal)idle / Math.Max(1, seats):P0}) have no Copilot activity in the last {idleDays} days, or never had any.",
             "Remove the seats in the enterprise's Copilot policies; GitHub stops billing from the next cycle.", Math.Round(saving, 2), 0, "High");
 
     /// <summary>A Foundry or Azure OpenAI account that cost money in the last 30 days and answered no request.</summary>

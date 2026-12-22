@@ -36,13 +36,13 @@ public sealed class AgentPoliciesModel(PageServices s, AgentPolicies data, OpsRe
         var on = await S.Settings.StringAsync("AgentActionsEnabled") == "1";
         var names = Viewer.Has(Roles.Agents) && !PrivacyMode;
 
-        Kpis.Add(new("Rules turned on", Num(rules.Count(r => r.Enabled)), $"of {rules.Count}", rules.Any(r => r.Enabled) ? "accent" : null));
-        Kpis.Add(new("Waiting for a decision", Num(open.Count(a => a.Status == "Proposed")), "proposals an administrator approves or rejects", open.Any(a => a.Status == "Proposed") ? "warn" : null));
+        Kpis.Add(new("Rules turned on", Num(rules.Count(r => r.Enabled)), $"of {rules.Count}", rules.Any(r => r.Enabled) ? "accent" : null, Metric: "agent-rules-on"));
+        Kpis.Add(new("Waiting for a decision", Num(open.Count(a => a.Status == "Proposed")), "proposals an administrator approves or rejects", open.Any(a => a.Status == "Proposed") ? "warn" : null, Metric: "agent-actions-waiting"));
         Kpis.Add(new("Approved, waiting to run", Num(open.Count(a => a.Status == "Approved")),
-            on ? "carried out tonight by tools\\Invoke-AgentActions.ps1" : "actions in Microsoft 365 are off: only Notify is sent"));
+            on ? "carried out tonight by tools\\Invoke-AgentActions.ps1" : "actions in Microsoft 365 are off: only Notify is sent", Metric: "agent-actions-approved"));
         var month = DateTime.UtcNow.AddDays(-30);
         Kpis.Add(new("Done in the last 30 days", Num(history.Count(a => a.Status == "Done" && a.DoneUtc >= month)),
-            $"{history.Count(a => a.Status == "Failed" && a.DoneUtc >= month):#,0} failed", history.Any(a => a.Status == "Failed" && a.DoneUtc >= month) ? "warn" : "good"));
+            $"{history.Count(a => a.Status == "Failed" && a.DoneUtc >= month):#,0} failed", history.Any(a => a.Status == "Failed" && a.DoneUtc >= month) ? "warn" : "good", Metric: "agent-actions-done"));
 
         Panels.Add(new("Actions in Microsoft 365", new HtmlString(on
             ? "<p class=\"res-state\" role=\"status\"><b>On.</b> Approved quarantines, releases and new owners are carried out each night through the Power Platform API, with the agent actions app's own sign-in, and checked the night after.</p>"

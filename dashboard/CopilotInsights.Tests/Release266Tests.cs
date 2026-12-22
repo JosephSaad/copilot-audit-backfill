@@ -126,8 +126,8 @@ public class CostRulesTests
     [Fact]
     public void Idle_seats_and_idle_ai_accounts()
     {
-        Assert.Equal(684m, CostRules.IdleSeats(180, 36, 684, "USD")!.Saving);
-        Assert.Null(CostRules.IdleSeats(180, 0, 0, "USD"));
+        Assert.Equal(684m, CostRules.IdleSeats(180, 36, 684, 28, "USD")!.Saving);
+        Assert.Null(CostRules.IdleSeats(180, 0, 0, 28, "USD"));
         Assert.Equal(10800m, CostRules.IdleAccount("ptu", 10800, 0, 30, "USD")!.Saving);
         Assert.Null(CostRules.IdleAccount("busy", 2400, 12000, 30, "USD"));
     }

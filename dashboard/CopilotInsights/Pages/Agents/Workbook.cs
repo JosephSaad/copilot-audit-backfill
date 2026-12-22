@@ -276,16 +276,16 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Environment LIKE @q) 
         var notUsed = t0.Agents - t0.Used - t0.Autonomous;
 
         Kpis.Add(new(Ctx.Root is null ? "Agents in the workbook" : "Your organization's agents", Num(t0.Agents),
-            (Ctx.Root is null ? "" : "owned in it, or used by someone in it in the period; ") + $"{t0.Matched:#,0} of them seen in the audit log", Href: Open(Request.Path)));
-        Kpis.Add(new("Used " + inPeriod, Num(t0.Used), Pct(Ratio(t0.Used, t0.Agents)) + " of them", Href: Open(Request.Path, extra: "s=n")));
-        Kpis.Add(new("Not used " + inPeriod, Num(notUsed), "no interaction in the audit log, and not autonomous", notUsed > 0 ? "warn" : null, Open(Request.Path, extra: "only=unused")));
-        Kpis.Add(new("Autonomous", Num(t0.Autonomous), "triggers or flows, with no interaction: they can work with nobody chatting to them"));
+            (Ctx.Root is null ? "" : "owned in it, or used by someone in it in the period; ") + $"{t0.Matched:#,0} of them seen in the audit log", Href: Open(Request.Path), Metric: "agents-in-inventory"));
+        Kpis.Add(new("Used " + inPeriod, Num(t0.Used), Pct(Ratio(t0.Used, t0.Agents)) + " of them", Href: Open(Request.Path, extra: "s=n"), Metric: "agents-used"));
+        Kpis.Add(new("Not used " + inPeriod, Num(notUsed), null, notUsed > 0 ? "warn" : null, Open(Request.Path, extra: "only=unused"), Term: "agent-not-used", Metric: "agents-not-used"));
+        Kpis.Add(new("Autonomous", Num(t0.Autonomous), "with no interaction", Metric: "autonomous-agents"));
         /* Each opens its view from the full list alone: inside a view the figure counts that view's agents, which the other view does not. */
         string? ViewOf(string show) => ShowParam is null && ShowTabs.Contains("show=" + show, StringComparison.Ordinal) ? Ctx.Url(Request.Path, extra: "show=" + show) : null;
         var unknown = t0.Agents - t0.Shared - t0.Unshared;
-        Kpis.Add(new("Shared with others", Num(t0.Shared), "with at least one person or group who can view or edit", Href: ViewOf("shared")));
-        Kpis.Add(new("Not shared", Num(t0.Unshared), "no viewer and no editor beyond the owner" + (unknown > 0 ? $"; the workbook does not say for {unknown:#,0} more" : ""), Href: ViewOf("unshared")));
-        Kpis.Add(new("In production", Num(t0.Production), "listed as in production in the agent workbook (its AgentsInProd sheet)", Href: ViewOf("production")));
+        Kpis.Add(new("Shared with others", Num(t0.Shared), "who can view or edit", Href: ViewOf("shared"), Metric: "shared-agents"));
+        Kpis.Add(new("Not shared", Num(t0.Unshared), unknown > 0 ? $"the workbook does not say for {unknown:#,0} more" : null, Href: ViewOf("unshared"), Metric: "agents-not-shared"));
+        Kpis.Add(new("In production", Num(t0.Production), "its AgentsInProd sheet", Href: ViewOf("production"), Metric: "agents-in-production"));
 
         var headers = new List<string> { "Agent", "Owner", "Environment" };
         var keys = new List<string?> { "name", "owner", "env" };
@@ -394,11 +394,11 @@ SELECT ISNULL(NULLIF(OwnerDepartment, N''), N'(owner not in the directory)') AS 
 FROM #x GROUP BY ISNULL(NULLIF(OwnerDepartment, N''), N'(owner not in the directory)') ORDER BY N DESC, Agents DESC;", Ctx.Args());
 
         var used = rows.Count(r => r.N > 0);
-        Kpis.Add(new("Without an active owner", Num(rows.Count), "the owner left the directory, is disabled, or is not set", rows.Count > 0 ? "warn" : null));
-        Kpis.Add(new("Of them used in the period", Num(used), "these need a new owner first", used > 0 ? "warn" : null));
-        Kpis.Add(new("Left the directory", Num(rows.Count(r => r.OwnerState.StartsWith("Not in", StringComparison.Ordinal))), "the owner's account is no longer in the directory"));
-        Kpis.Add(new("Account disabled", Num(rows.Count(r => r.OwnerState == "Account disabled")), "the owner's account is disabled"));
-        Kpis.Add(new("No owner set", Num(rows.Count(r => r.OwnerState == "No owner set")), "the workbook names no owner"));
+        Kpis.Add(new("Without an active owner", Num(rows.Count), "the owner left the directory, is disabled, or is not set", rows.Count > 0 ? "warn" : null, Metric: "agents-without-active-owner"));
+        Kpis.Add(new("Of them used in the period", Num(used), "these need a new owner first", used > 0 ? "warn" : null, Metric: "ownerless-agents-used"));
+        Kpis.Add(new("Left the directory", Num(rows.Count(r => r.OwnerState.StartsWith("Not in", StringComparison.Ordinal))), "the owner's account is no longer in the directory", Metric: "owner-left-directory"));
+        Kpis.Add(new("Account disabled", Num(rows.Count(r => r.OwnerState == "Account disabled")), "the owner's account is disabled", Metric: "owner-account-disabled"));
+        Kpis.Add(new("No owner set", Num(rows.Count(r => r.OwnerState == "No owner set")), "the workbook names no owner", Metric: "no-owner-set"));
 
         var ownerName = await NamesAsync(rows.Select(r => r.Owner));
         var t = new Table
@@ -500,7 +500,7 @@ ORDER BY x.N DESC, x.Name;", Ctx.Args(new { dev = DevPeople }));
         {
             var n = rows.Count(r => r.Check == c.Key);
             /* Each count opens the findings of its check: the list below, with as many rows. */
-            Kpis.Add(new(c.Label, Num(n), c.Help, n > 0 ? "warn" : null, Open(Request.Path, "check=" + c.Key)));
+            Kpis.Add(new(c.Label, Num(n), c.Help, n > 0 ? "warn" : null, Open(Request.Path, "check=" + c.Key), Metric: "agent-check-findings"));
         }
         var tabs = $"<p class=\"sub\"><a href=\"{E(Ctx.Url(Request.Path))}\"{(chosen is null ? " class=\"on\"" : "")}>Every check</a>" +
                    string.Concat(Checks.Select(c => $" · <a href=\"{E(Ctx.Url(Request.Path, extra: "check=" + c.Key))}\"{(c.Key == chosen ? " class=\"on\"" : "")}>{E(c.Label)}</a>")) + "</p>";
@@ -586,10 +586,10 @@ GROUP BY c.ChildKey;", Ctx.Args());
         string? chosenName = chosen is null ? null : children.First(c => string.Equals(c.Key, chosen, StringComparison.OrdinalIgnoreCase)).Name;
         string Pick(string key) => Ctx.Url(Request.Path, extra: $"child={Uri.EscapeDataString(key)}");
 
-        Kpis.Add(new("Child and connected agents", Num(children.Count), $"{children.Count(c => c.Kind == "Connected"):#,0} connected, {children.Count(c => c.Kind != "Connected"):#,0} inside their parent"));
-        Kpis.Add(new("Parent agents", Num(rows.Select(r => r.ParentInventoryAgentId ?? r.ParentName).Distinct(StringComparer.OrdinalIgnoreCase).Count()), "agents that call a child or connected agent"));
-        Kpis.Add(new("Parents used in the period", Num(rows.Where(r => r.N > 0).Select(r => r.ParentInventoryAgentId ?? r.ParentName).Distinct(StringComparer.OrdinalIgnoreCase).Count()), "with at least one interaction in the period"));
-        Kpis.Add(new("Interactions through parents", Num(rows.Sum(r => r.N)), "each parent counted once for each child it calls"));
+        Kpis.Add(new("Child and connected agents", Num(children.Count), $"{children.Count(c => c.Kind == "Connected"):#,0} connected, {children.Count(c => c.Kind != "Connected"):#,0} inside their parent", Metric: "child-agents"));
+        Kpis.Add(new("Parent agents", Num(rows.Select(r => r.ParentInventoryAgentId ?? r.ParentName).Distinct(StringComparer.OrdinalIgnoreCase).Count()), "agents that call a child or connected agent", Metric: "parent-agents"));
+        Kpis.Add(new("Parents used in the period", Num(rows.Where(r => r.N > 0).Select(r => r.ParentInventoryAgentId ?? r.ParentName).Distinct(StringComparer.OrdinalIgnoreCase).Count()), "with at least one interaction in the period", Metric: "parents-used"));
+        Kpis.Add(new("Interactions through parents", Num(rows.Sum(r => r.N)), "each parent counted once for each child it calls", Metric: "interactions-through-parents"));
 
         var options = string.Concat(children.OrderBy(c => c.Name).Select(c =>
             $"<option value=\"{E(Pick(c.Key))}\"{(string.Equals(c.Key, chosen, StringComparison.OrdinalIgnoreCase) ? " selected" : "")}>{E(c.Name)} ({c.Parents.Count})</option>"));

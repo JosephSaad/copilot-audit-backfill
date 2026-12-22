@@ -50,11 +50,11 @@ GROUP BY {Ctx.BucketSql("d")}, e.Action;", Ctx.Args());
         int Count(string a) => byAction.Where(x => x.Action == a).Sum(x => x.N);
         /* Makers are people: enabled accounts only (3.1.3). The events themselves are everyone's. */
         var makers = await Db.ScalarAsync<int>($@"SELECT COUNT(DISTINCT e.ActorUpn) FROM bi.FactAgentEvent AS e {scope} {ReportContext.EnabledJoin("e.ActorKey")} WHERE e.DateKey BETWEEN @k0 AND @k1 AND e.Action NOT IN ('Blocked', 'Unblocked', 'Deployed', 'Removed', 'AdminDeleted', 'AdminUpdated', 'Settings');", Ctx.Args());
-        Kpis.Add(new("Agents created", Num(Count("Created")), "in Copilot Studio, from its own audit records"));
-        Kpis.Add(new("Times published", Num(Count("Published")), "an agent published again counts each time"));
-        Kpis.Add(new("Times shared", Num(Count("Shared")), "an agent shared again counts each time"));
-        Kpis.Add(new("Makers", Num(makers), "people who built or changed an agent"));
-        Kpis.Add(new("Agents deleted", Num(Count("Deleted")), "in Copilot Studio, from its own audit records"));
+        Kpis.Add(new("Agents created", Num(Count("Created")), "in Copilot Studio, from its own audit records", Term: "agent", Metric: "agents-created"));
+        Kpis.Add(new("Times published", Num(Count("Published")), "in Copilot Studio, from its own audit records", Metric: "times-published"));
+        Kpis.Add(new("Times shared", Num(Count("Shared")), "in Copilot Studio, from its own audit records", Metric: "sharing-changes"));
+        Kpis.Add(new("Makers", Num(makers), "in the period", Metric: "makers"));
+        Kpis.Add(new("Agents deleted", Num(Count("Deleted")), "in Copilot Studio, from its own audit records", Term: "agent", Metric: "agents-deleted"));
 
         var buckets = Buckets();
         Series S(string action, int slot) => new(action, buckets.Select(b => (double?)byAction.Where(x => x.Bucket == b.Key && x.Action == action).Sum(x => x.N)).ToList(), slot);
@@ -105,10 +105,12 @@ ORDER BY e.EventUtc DESC;", Ctx.Args());
             var byShown = named && Ctx.Root is null;
             static string Said(string a) => a switch { "AdminDeleted" => "Deleted", "AdminUpdated" => "Changed", "Settings" => "Tenant agent settings changed", _ => a };
             var n = (await Db.QueryAsync<(int All, int Blocked, int Deployed)>(@"
-SELECT COUNT(*), COUNT(CASE WHEN e.Action = 'Blocked' THEN 1 END), COUNT(CASE WHEN e.Action = 'Deployed' THEN 1 END)
+SELECT COUNT(*), COUNT(CASE WHEN e.Action = 'Blocked' THEN 1 END), COUNT(CASE WHEN e.Action IN ('Unblocked', 'Deployed') THEN 1 END)
 FROM bi.FactAgentEvent AS e
 WHERE e.DateKey BETWEEN @k0 AND @k1 AND e.Action IN ('Blocked', 'Unblocked', 'Deployed', 'Removed', 'AdminDeleted', 'AdminUpdated', 'Settings');", Ctx.Args())).Single();
-            Kpis.Add(new("Admin actions on agents", Num(n.All), $"{n.Blocked:#,0} blocked, {n.Deployed:#,0} deployed in the period", n.Blocked > 0 ? "warn" : null));
+            /* Blocked, and unblocked or deployed: the list below has every other action as well. */
+            Kpis.Add(new("Agents blocked or deployed by an administrator", Num(n.Blocked + n.Deployed),
+                $"{n.Blocked:#,0} blocked, {n.Deployed:#,0} unblocked or deployed in the period; {n.All - n.Blocked - n.Deployed:#,0} other administrator actions are listed below", n.Blocked > 0 ? "warn" : null, Metric: "agents-blocked-or-deployed"));
             var at = new Table { Headers = byShown ? ["When", "Action", "Agent", "By"] : ["When", "Action", "Agent"], EmptyText = "None in the period." };
             var byName = byShown ? await NamesAsync(admin.Select(a => a.ActorUpn)) : null;
             foreach (var a in admin)
@@ -116,7 +118,7 @@ WHERE e.DateKey BETWEEN @k0 AND @k1 AND e.Action IN ('Blocked', 'Unblocked', 'De
                                     : [When(a.At), Said(a.Action), AgentCell(a.Agent ?? "(the tenant)", a.AgentKey)]);
             Panels.Add(new("What administrators did to agents", at.Render(),
                 "From the Microsoft 365 admin center's own audit records (CopilotAgentManagement): agents blocked, unblocked, deployed to people, removed, deleted or changed, and the tenant's agent settings changed. The organization's, whatever team is chosen; the last 200 in the period." +
-                (byShown ? "" : " Who did it is shown to the Agents role, with the whole organization in view."), "full"));
+                (byShown ? "" : " Who did it is shown to the Agents role, with the whole organization in view."), "full", Term: "agent-blocked"));
         }
 
         var neverPublished = life.Count(l => l.Created is not null && l.FirstPublished is null && l.Deleted is null);
@@ -127,6 +129,7 @@ WHERE e.DateKey BETWEEN @k0 AND @k1 AND e.Action IN ('Blocked', 'Unblocked', 'De
                 : ["Agent", "Created", "First published", "Last published", "Publishes", "Shares", "Changes", "Deleted", "Makers", "Owner"],
             Numeric = new HashSet<int> { 4, 5, 6, 8 },
             EmptyText = "No authoring records yet.",
+            Terms = new Dictionary<string, string> { ["Publishes"] = "published-agent", ["Shares"] = "sharing-change", ["Changes"] = Glossary.None },
         };
         var ownerName = await NamesAsync(life.Select(l => l.Owner).Concat(named ? life.Select(l => l.LastMaker) : []));   // Owners and makers by name
         foreach (var l in life)
@@ -141,6 +144,6 @@ WHERE e.DateKey BETWEEN @k0 AND @k1 AND e.Action IN ('Blocked', 'Unblocked', 'De
         CsvTable = t;
         Panels.Add(new("Every agent's lifecycle", t.Render(),
             $"{neverPublished} created and never published. All time, not only the period. Name agents and give them owners in Admin › Reference data." +
-            (named ? "" : " The makers' names are shown to the Agents role."), "full", CsvUrl()));
+            (named ? "" : " The makers' names are shown to the Agents role."), "full", CsvUrl(), Term: "agent"));
     }
 }
