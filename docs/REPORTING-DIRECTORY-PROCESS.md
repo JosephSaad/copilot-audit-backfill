@@ -52,8 +52,8 @@ which checks the reports against it. There is no edit button anywhere, and none 
    - **Answer** it, then **Save the reply**: the reader reads the reply. Use this when the definition is right and only needed explaining.
    - **Reject** it, with the reason the reader reads.
    - **Propose a change**: choose the part of the entry (its meaning, longer text, examples, status, or a metric's or
-     data source's own fields), write the new wording and why. Tick **Approve it now as well** only when no second
-     opinion is needed.
+     data source's own fields), write the new wording and why. Nobody approves their own proposal: it waits for
+     another Glossary manager.
 3. On the **Proposed changes** tab, another Glossary manager **Approve**s or **Reject**s each proposal. An approved
    change can still be rejected until a release carries it.
 4. The **Entries by rating** tab lists the entries readers find least clear: a good place to look for wording to improve.

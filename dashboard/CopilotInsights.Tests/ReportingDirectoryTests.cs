@@ -186,9 +186,10 @@ public class ReportingDirectoryTests
         Assert.Contains("PROCESS = 'REPORTING-DIRECTORY-PROCESS.md'", Repo("tools", "dev", "glossary", "build_glossary.py"));
         Assert.NotNull(Glossary.Embedded("Help.REPORTING-DIRECTORY-PROCESS.md"));
         var process = Repo("docs", "REPORTING-DIRECTORY-PROCESS.md");
-        foreach (var words in new[] { "Download for Claude", "Mark done in a release", "Propose a change", "Approve it now as well", "Ask a question or suggest a change",
+        foreach (var words in new[] { "Download for Claude", "Mark done in a release", "Propose a change", "Nobody approves their own proposal", "Ask a question or suggest a change",
                                       "apply_changes.py", "--release", "What changed", "M-210", "retired", "Glossary manager", "never" })
             Assert.Contains(words, process);
+        Assert.DoesNotContain("Approve it now as well", process);
         /* The buttons it names are the review page's own. */
         var review = Repo("dashboard", "CopilotInsights", "Pages", "GlossaryReview.cs");
         foreach (var button in new[] { "Download for Claude", "Mark done", "Save the reply", "\"Approve\"", "\"Reject\"", "Approved changes", "Entries by rating" })

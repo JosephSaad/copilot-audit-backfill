@@ -346,7 +346,7 @@ FROM dash.GlossaryProposal WHERE @status IS NULL OR Status = @status ORDER BY Pr
             "Newest first. A new wording for one field of an entry, proposed by a Glossary manager, or taken from a reader's suggestion. Approve it to list it under Approved changes for the next release, or reject it with a reason; the questions and suggestions it answers follow it (rejected, they are New again).",
             "full", CsvOf("proposals")) { Id = "proposals" });
         Panels.Add(new("Propose a change", new HtmlString(Form("propose", Hidden(PanelLinks.Field, "propose") + ProposeBody(null, null, null, null))),
-            "A new wording for any term, metric or data source, whether or not a reader asked. It waits here until a Glossary manager approves it.") { Id = "propose" });
+            "A new wording for any term, metric or data source, whether or not a reader asked. It waits here until another Glossary manager approves it.") { Id = "propose" });
     }
 
     /// <summary>Approve or reject one proposed change; an approved one can still be rejected until a release carries it.</summary>
