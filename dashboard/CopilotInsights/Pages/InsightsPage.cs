@@ -17,7 +17,11 @@ namespace CopilotInsights.Pages;
 /// The glossary term the figure is (<see cref="Glossary"/>): its icon shows the term's meaning, then the figure's own
 /// tip. Null: the term whose word the label is, if any; <see cref="Glossary.None"/>: none.
 /// </param>
-public sealed record Kpi(string Label, string Value, string? Note = null, string? Tone = null, string? Href = null, KpiWhy? Why = null, string? Tip = null, string? Term = null);
+/// <param name="Metric">
+/// The metric the figure is (the metric directory, <see cref="Glossary"/>): the card offers how it is calculated, who is
+/// counted, over which days and from which data. Null: the metric whose word the label is, if any.
+/// </param>
+public sealed record Kpi(string Label, string Value, string? Note = null, string? Tone = null, string? Href = null, KpiWhy? Why = null, string? Tip = null, string? Term = null, string? Metric = null);
 
 /// <summary>
 /// How a figure is worked out: its formula with the values in it, and the assumptions it rests on, each with its

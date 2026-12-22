@@ -207,6 +207,7 @@
             var figure = k.Note is { Length: <= 40 } kn && kn.Any(char.IsDigit);
             /* Its glossary term's meaning first (Glossary), then what the card adds. */
             var kterm = Glossary.For(k.Term, k.Label);
+            var kmetric = Glossary.MetricFor(k.Metric, k.Label);
             <div class="kpi @(k.Tone)">
                 @* Every card has its icon: its own tip, else its note (a short figure note also stays on the card), unless "How it is worked out" already explains it. *@
                 <div class="klabel">@InfoTip.After(k.Label, Glossary.Tip(kterm, k.Tip ?? (guide is not null && (!figure || k.Why is null) ? k.Note : null)), null, kterm?.Key)</div>
@@ -222,6 +223,11 @@
                 @if (k.Note is not null && (guide is null || figure || k.Tip is not null))
                 {
                     <div class="knote">@k.Note</div>
+                }
+                @if (kmetric is not null)
+                {
+                    @* The metric directory's entry: the calculation, who is counted, the days and the data, beside the report. *@
+                    <button type="button" class="kcalc" data-metric="@kmetric.Key">How it's calculated</button>
                 }
                 @if (k.Why is { } why)
                 {
