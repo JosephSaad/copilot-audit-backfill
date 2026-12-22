@@ -201,6 +201,19 @@ public class SeatAuditDetailModel(SeatAudit audit) : GovPage
     /// <summary>Why a row is on a line of business's list (<see cref="SeatAuditAccess.Why"/>).</summary>
     public string? WhyHere(SeatAuditRow r) => SeatAuditAccess.Why(r, Lobs);
 
+    /// <summary>Where a name may lead: Person record where the viewer may open it, else Seat holder details where they manage the row's line.</summary>
+    public SeatPersonLinks.Choice Links { get; private set; } = SeatPersonLinks.Choice.None;
+
+    /// <summary>
+    /// The holder's Person record, else their Seat holder details where the viewer manages the line of the row's tracking
+    /// group, over the seat lists' usual weeks (the audit has none of its own); else null and the name stays text.
+    /// </summary>
+    public string? PersonHref(SeatAuditRow r)
+    {
+        var (from, to) = SeatUsage.Period(SeatStudio.Weeks(null), DateTime.UtcNow.Date);
+        return Links.Href(r.Upn, Links.Manages(r.FundingOwnerId), from, to);
+    }
+
     private async Task<List<SeatAuditRow>> LoadAsync()
     {
         StatusFromPath();
@@ -237,6 +250,7 @@ public class SeatAuditDetailModel(SeatAudit audit) : GovPage
         Total = all.Count;
         PageShown = Math.Clamp(PageNo, 1, Pages);
         Rows = all.Skip((PageShown - 1) * Size).Take(Size).ToList();
+        Links = await SeatPersonLinks.ForAsync(HttpContext, Principal, Log);
         return Page();
     }
 
@@ -300,6 +314,19 @@ public class SeatMultipleGroupsModel(SeatQueries seats, CopilotInsights.Infrastr
     public string NameOf(SeatMultiGroupRow r) => Registry.SeatNames.NameOf(AsHolder(r), Names);
     public string UpnOf(SeatMultiGroupRow r) => Registry.SeatNames.UpnOf(AsHolder(r), Names);
 
+    /// <summary>Where a name may lead: Person record where the viewer may open it, else Seat holder details where they manage one of the person's lines.</summary>
+    public SeatPersonLinks.Choice Links { get; private set; } = SeatPersonLinks.Choice.None;
+
+    /// <summary>
+    /// The person's Person record, else their Seat holder details where they hold a seat and the viewer manages a line
+    /// of business whose tracking group lists them, over the seat lists' usual weeks; else null and the name stays text.
+    /// </summary>
+    public string? PersonHref(SeatMultiGroupRow r)
+    {
+        var (from, to) = SeatUsage.Period(SeatStudio.Weeks(null), DateTime.UtcNow.Date);
+        return Links.Href(UpnOf(r), r.HasSeat && (Links.Central || r.In(Links.Lines, [])), from, to);
+    }
+
     private async Task<List<SeatMultiGroupRow>> LoadAsync()
     {
         Lobs = SeatReportAccess.Scope(Principal);
@@ -348,6 +375,7 @@ public class SeatMultipleGroupsModel(SeatQueries seats, CopilotInsights.Infrastr
         PageShown = Math.Clamp(PageNo, 1, Pages);
         Rows = all.Skip((PageShown - 1) * Size).Take(Size).ToList();
         Names = await Registry.SeatNames.ForAsync(insights, Log, Rows.Select(AsHolder));
+        Links = await SeatPersonLinks.ForAsync(HttpContext, Principal, Log);
         return Page();
     }
 

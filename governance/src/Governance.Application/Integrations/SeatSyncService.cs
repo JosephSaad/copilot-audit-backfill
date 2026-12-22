@@ -178,6 +178,8 @@ public sealed class SeatSyncService(Db db, ISeatLicenseApi api, FindingWriter fi
                 var s = await TakeSnapshotAsync(uow, settings, today, runId, force: false);
                 // The days figures for the monthly peaks (from Seats.TrackingStart, in the Workbench time zone).
                 await Seats.SeatMonths.RecordDayAsync(uow, runId, clock.UtcNow, settings.InactiveDays);
+                // Who held a seat in each line of business today, kept as spans of days for Seat holder details.
+                await Seats.SeatHolderSpans.RecordAsync(uow, clock.UtcNow);
                 return (r, p, s);
             }, ct);
 

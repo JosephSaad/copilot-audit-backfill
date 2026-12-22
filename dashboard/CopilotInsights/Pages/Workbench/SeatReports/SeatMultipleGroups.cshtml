@@ -50,7 +50,7 @@
             @foreach (var r in Model.Rows)
             {
                 <tr>
-                    <td data-label="Person">@Model.NameOf(r)@if (!r.HasSeat) { <span class="pill">no active seat</span> }<div class="small muted">@Model.UpnOf(r)</div></td>
+                    <td data-label="Person">@if (Model.PersonHref(r) is string rec) { <a href="@rec">@Model.NameOf(r)</a> } else { @Model.NameOf(r) }@if (!r.HasSeat) { <span class="pill">no active seat</span> }<div class="small muted">@Model.UpnOf(r)</div></td>
                     <td data-label="Tracking groups" class="num @(r.TrackingGroupCount > 1 ? "text-bad" : "")">@r.TrackingGroupCount</td>
                     <td data-label="Which tracking groups" class="small">@r.TrackingGroups</td>
                     @{ var adv = Model.AdviceOf(r); }

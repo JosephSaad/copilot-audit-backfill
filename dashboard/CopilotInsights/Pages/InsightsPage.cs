@@ -555,6 +555,7 @@ END");
             Denied = $"This page lists named people, so it needs the {Nav.SectionOf(Request.Path)?.Persona} section granted with the lists that name people. An administrator can tick that for you in Admin › Access.";
         else if (RequiredRole is not null && !Viewer.Has(RequiredRole))
             Denied = $"This page lists named people, so it needs the {Roles.Title(RequiredRole)} role. {Roles.Describe[RequiredRole]} An administrator can grant it.";
+        else if (await RefusalAsync() is { } own) Denied = own;
         Stale = await S.Freshness.BannerAsync();
         if (UsesFilters) await LoadMarkersAsync();
         /* An information icon on every field of the forms this page writes (see FieldTips). */
@@ -570,6 +571,12 @@ END");
         }
         return true;
     }
+
+    /// <summary>
+    /// A page's own access rule, checked after every one above, on the page, its export, its name box and its email
+    /// alike: the reason it is refused, or null to open it. Refused, it is answered and audited as the others are.
+    /// </summary>
+    protected virtual Task<string?> RefusalAsync() => Task.FromResult<string?>(null);
 
     /// <summary>What a viewer outside the dashboard's levels is told, on every page, export and form.</summary>
     public static string LimitRefusal(Viewer viewer) =>
