@@ -373,9 +373,9 @@ GROUP BY k.Kind;", c.Args(new { k30 }))).ToDictionary(x => x.Kind, x => x.N);
                 var counts = await ActionCountsAsync(c);
                 var price = decimal.TryParse(await settings.StringAsync("LicenseMonthlyCost"), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var pr) ? pr : 30m;
                 var cur = await settings.StringAsync("LicenseCurrency") ?? "USD";
-                e.Kpi("Upgrade candidates", counts.GetValueOrDefault("upgrade"), null, $"{counts.GetValueOrDefault("upgrade") * price:#,0} {cur} a month");
+                e.Kpi("Heavy users without a license", counts.GetValueOrDefault("upgrade"), null, $"{counts.GetValueOrDefault("upgrade") * price:#,0} {cur} a month to give each a Copilot license");
                 e.Kpi("Train, then review", counts.GetValueOrDefault("train"), null);
-                e.Kpi("Unused licenses to revoke", counts.GetValueOrDefault("revoke"), null, $"saves {counts.GetValueOrDefault("revoke") * price:#,0} {cur} a month");
+                e.Kpi("Licenses to revoke", counts.GetValueOrDefault("revoke"), null, $"a possible saving of {counts.GetValueOrDefault("revoke") * price:#,0} {cur} a month");
                 var leavers = await ops.LeaversAsync(c.Root);
                 e.Kpi("Licenses on disabled or departed accounts", leavers.Count, null, leavers.Count > 0 ? $"{leavers.Count * price:#,0} {cur} a month" : null);
                 e.Link(Link("/forecasting/optimize"), "Open license optimization");
@@ -400,7 +400,7 @@ GROUP BY k.Kind;", c.Args(new { k30 }))).ToDictionary(x => x.Kind, x => x.N);
             {
                 var v = await ValueAsync(c);
                 var cur = await settings.StringAsync("LicenseCurrency") ?? "USD";
-                e.Kpi("Hours saved (estimate)", (long)v.ByApp.Sum(x => x.Hours), null, $"at {v.DefaultMinutes:0.#} minutes an interaction unless set per app");
+                e.Kpi("Time saved (estimate)", (long)v.ByApp.Sum(x => x.Hours), null, $"hours, at {v.DefaultMinutes:0.#} minutes an interaction unless set per app");
                 e.Kpi($"Worth ({cur})", (long)v.ByApp.Sum(x => x.Value), null, $"at {v.HourlyCost:#,0.##} {cur} an hour");
                 e.Table("By department", ["Department", "Interactions", "Hours", $"Worth ({cur})"],
                     SmallGroups.Shown(v.ByDepartment, r => r.People, c.MinGroupSize).Take(15).Select(r => new object?[] { r.Name, r.Interactions, Math.Round(r.Hours), Math.Round(r.Value) }));

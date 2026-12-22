@@ -17,7 +17,7 @@ public sealed class LicenseForCreditsModel(PageServices s, CreditData creditData
     public override string Title => "Better with a license";
     public override string Persona => "Licensing";
     public override string? RequiredRole => Roles.Licensing;
-    public override string Intro => "People without a Microsoft 365 Copilot license whose agent use is billed in Copilot Credits (pay-as-you-go). Where their credits cost more a month than a license, the license is the cheaper way to pay for the same use, and it adds Copilot in the Microsoft 365 apps.";
+    public override string Intro => "People without a Copilot license whose agent use is billed in Copilot Credits (pay-as-you-go). Where their credits cost more a month than a license, the license is the cheaper way to pay for the same use, and it adds Copilot in the Microsoft 365 apps.";
 
     /* The keys the list sorts by; it is sorted in memory, as the estimate is worked out per person after the read. */
     static readonly Dictionary<string, string> Sorts = new()
@@ -70,15 +70,15 @@ WHERE du.UserKey IN (SELECT CAST(value AS INT) FROM STRING_SPLIT(@keys, ','))
         var pg = new Paging(Request, Sorts, "credits");
         var cost = rows.Sum(r => r.P.Month.Cost);
         Kpis.Add(new(AllShown ? "Paying in credits" : "Cheaper with a license", Num(rows.Count),
-            AllShown ? "people without a license whose agent use billed credits" : $"people whose credits cost {price:#,0.##} {cur} a month or more, a license's price",
+            AllShown ? "people without a license whose agent use billed credits" : $"people whose credits cost {price:#,0.##} {cur} a month or more, a license's price", Term: "pay-as-you-go",
             /* Counted before the search: the list below with the same choice and no search is these people. */
             Href: rows.Count > 0 ? Ctx.Url(Request.Path, extra: AllShown ? "show=all" : "show=cheaper") + "#p-people" : null));
         Kpis.Add(new($"Cost of their credits a month ({cur})", Num((long)cost), $"{Num((long)Math.Round(rows.Sum(r => r.P.Month.Credits)))} credits a month, the same estimate as Credit use",
-            Href: Open("/licensing/credit-use"),
+            Href: Open("/licensing/credit-use"), Term: "monthly-run-rate",
             Why: await WhyAsync("Each person's billed agent interactions in the period, brought to 30 days, × the credits each costs (an answer, plus grounding in work data, plus actions), × the pay-as-you-go credit's price.",
                 "CreditsPerAnswer", "CreditsPerGrounding", "CreditsPerAction", "Price:COPILOT_STUDIO_PAYG_CREDIT")));
         if (!AllShown)
-            Kpis.Add(new($"Saving a month ({cur})", Num((long)Math.Max(0, cost - rows.Count * price)), $"if they were licensed instead, at {price:#,0.##} {cur} a license a month",
+            Kpis.Add(new($"Possible saving a month ({cur})", Num((long)Math.Max(0, cost - rows.Count * price)), $"if they were licensed instead, at {price:#,0.##} {cur} a license a month", Term: "possible-saving",
                 Why: await WhyAsync($"Their credits a month ({cost:#,0} {cur}) less a license each ({rows.Count:#,0} × {price:#,0.##} {cur}).", "LicenseMonthlyCost", "CreditsPerAnswer", "CreditsPerGrounding", "Price:COPILOT_STUDIO_PAYG_CREDIT")));
 
         IEnumerable<Row> shown = rows;
@@ -105,6 +105,7 @@ WHERE du.UserKey IN (SELECT CAST(value AS INT) FROM STRING_SPLIT(@keys, ','))
             Headers = ["Name", "Sign-in", "Department", "Manager", "Interactions", "Billed agent answers", "Of them, read work data", "Days used",
                        "Credits a month", $"Cost a month ({cur})", $"Against the license ({cur})"],
             Numeric = new HashSet<int> { 4, 5, 6, 7, 8, 9, 10 },
+            Terms = new Dictionary<string, string> { ["Billed agent answers"] = "agent-interaction", ["Credits a month"] = "copilot-credit", [$"Cost a month ({cur})"] = "monthly-run-rate" },
             EmptyText = AllShown ? "Nobody without a license has agent use billed in credits." : "Nobody without a license uses credits worth more than a license.",
             /* Credits, their cost and against the license all follow the estimate: one key. */
             Server = new(pg, Request, ["name", "upn", "dept", "manager", "use", "agents", "work", "days", "credits", "credits", "credits"], new HashSet<int> { 4, 5, 6, 7, 8, 9, 10 }),
@@ -119,9 +120,9 @@ WHERE du.UserKey IN (SELECT CAST(value AS INT) FROM STRING_SPLIT(@keys, ','))
             $"<div class=\"sub\">License them: {CopilotInsights.Data.LicenseActions.Button(Ctx, Request.Path, "handler=bulk", Token(), TenantQuery, "Entra bulk add members file")} · " +
             $"{CopilotInsights.Data.LicenseActions.Button(Ctx, Request.Path, "handler=script", Token(), TenantQuery, "PowerShell script")}, recorded for License action outcomes.</div>";
         Panels.Add(new("People", new HtmlString($"<p class=\"sub\">Show: {show}</p>" + exports + pg.Controls(Request, SortLabels).Value + t.Render().Value),
-            "Billed: answers from an agent to people with no Microsoft 365 Copilot license at the time, or in a Copilot Studio channel; Copilot Chat without an agent costs no credits, so it is not counted. " +
+            "Billed: answers from an agent to people with no Copilot license at the time, or in a Copilot Studio channel; Copilot Chat without an agent costs no credits, so it is not counted. " +
             "Interactions, billed answers and days used are for the period. Credits a month: the estimate of Licensing › Credit use, at the rates in Admin › Targets and assumptions, brought to 30 days; it errs high. " +
-            "Listed: no license today, and an enabled account. Against the license: the cost a month less a license's price; above zero, the license is cheaper.", "full", CsvUrl()));
+            "Listed: no license at the period's end, and an enabled account. Against the license: the cost a month less a license's price; above zero, the license is cheaper.", "full", CsvUrl(), Term: "pay-as-you-go"));
     }
     /* Posted, with the anti-forgery token (see LicenseActions.Button). */
     public Task<IActionResult> OnPostBulkAsync() => ExportAsync(false);

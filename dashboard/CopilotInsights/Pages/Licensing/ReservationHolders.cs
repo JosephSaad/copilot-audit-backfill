@@ -17,7 +17,7 @@ public sealed partial class ReservationHoldersModel(PageServices s, ReservationD
     public override string? RequiredRole => Roles.Licensing;
     public override string? OwnWindow => "today's licenses";
     public override bool UsesFilters => false;
-    public override string Intro => _seats.On ? "The people holding a Microsoft 365 Copilot seat in one line of business's tracking group, from the Workbench's license read-back: how it was assigned, its state and when they last used Copilot." : "The people an organization's allocated licenses count: who holds the Microsoft 365 Copilot add-on there today, with their manager, when they were licensed and when they last used Copilot.";
+    public override string Intro => _seats.On ? "The people holding a Copilot seat in one line of business's tracking group, from the Workbench's license read-back: how it was assigned, its state and when they last used Copilot." : "The people an organization's reserved licenses count: who holds the Copilot add-on license there on the latest license day, with their manager, when they were licensed and when they last used Copilot.";
 
     static readonly Dictionary<string, string> Sorts = new()
     {
@@ -97,9 +97,9 @@ WHERE ld.DateKey = @k AND NOT EXISTS (SELECT 1 FROM dash.CopilotSuiteOnly AS so 
         foreach (var r in rows)
             t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), r.LicensedSinceUtc?.Date, r.LastUsed is null ? "Never" : r.LastUsed.Value.Date, r.Category]);
         CsvTable = t;
-        Kpis.Add(new(name, Num(pg.Total), $"Microsoft 365 Copilot add-on holders on {day:d MMM yyyy}", Href: Open("/leadership/reservations")));
+        Kpis.Add(new(name, Num(pg.Total), $"Copilot add-on license holders on {day:d MMM yyyy}", Href: Open("/leadership/reservations")));
         Panels.Add(new("People", new Microsoft.AspNetCore.Html.HtmlString(pg.Controls(Request, SortLabels).Value + t.Render().Value),
             "Current operational state, not certified. Copilot held only inside a suite (E7) is not counted; an organization's people are everyone under its leader in the org chart, the nearer listed leader first.",
-            "full", CsvUrl()));
+            "full", CsvUrl(), Term: "reservation"));
     }
 }

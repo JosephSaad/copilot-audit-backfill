@@ -110,16 +110,22 @@ WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.D
         Kpis.Add(new("Overlapping products", Num(bySku.Count), "kinds of license held beside Copilot that may repeat what it gives"));
 
         var names = await SkuNames.LoadAsync(Db);   // Product names, not part numbers
-        var st = new Table { Headers = ["License held as well", "People", "Licenses bought", "Licenses assigned"], Numeric = new HashSet<int> { 1, 2, 3 }, EmptyText = "No overlap." };
+        var st = new Table
+        {
+            Headers = ["License held as well", "People", "Licenses bought", "Licenses assigned"], Numeric = new HashSet<int> { 1, 2, 3 }, EmptyText = "No overlap.",
+            /* The other product's licenses, not Copilot's: the Copilot pool's words do not apply. */
+            Terms = new Dictionary<string, string> { ["License held as well"] = "overlapping-license", ["Licenses bought"] = "-", ["Licenses assigned"] = "-" },
+        };
         foreach (var b in bySku)
             st.Rows.Add([new HtmlString($"<a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: $"sku={b.SkuId}"))}\"{(b.SkuId == sku ? " class=\"on\"" : "")}>{WebUtility.HtmlEncode(names.Name(b.Part))}</a>"),
                          b.People, b.Bought, b.Assigned]);
-        Panels.Add(new("By license", st.Render(), "Each license held alongside the Copilot license, with how many of the tenant's licenses of it are bought and assigned. Open one to list its holders.", "half"));
+        Panels.Add(new("By license", st.Render(), "Each license held alongside the Copilot license, with how many of the tenant's licenses of it are bought and assigned. Open one to list its holders.", "half", Term: "overlapping-license"));
 
         var t = new Table
         {
             Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Licensed since", "Copilot license", "Also holds", "Last used Copilot"],
             EmptyText = "Nobody holds the Copilot license with another Copilot-family license.",
+            Terms = new Dictionary<string, string> { ["Also holds"] = "overlapping-license", ["Last used Copilot"] = "last-use" },
             /* Last used: Idle longest, the oldest first. */
             Server = new(pg, Request, ["name", "upn", "dept", "since", "copilot", "others", "idle"]),
         };
@@ -131,6 +137,6 @@ WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.D
             new HtmlString(all + pg.Controls(Request, SortLabels).Value + t.Render().Value),
             "From every license the license tool read for each person at its last run. Copilot-family: a license whose part number (SKU) contains COPILOT, or Copilot Studio's (VIRTUAL_AGENT, CCIBOTS). " +
             "Licenses that cost nothing a user are left out: the Copilot Studio user license (VIRTUAL_AGENT_USL), viral sign-ups and trials. " +
-            "Whether the Copilot license covers the other depends on what the person uses it for: check with them or their manager before removing it.", "full", CsvUrl()) { Id = "p-people" });
+            "Whether the Copilot license covers the other depends on what the person uses it for: check with them or their manager before removing it.", "full", CsvUrl(), Term: "overlapping-license") { Id = "p-people" });
     }
 }

@@ -84,7 +84,7 @@ public sealed partial class ReservationHoldersModel
         }
         CsvTable = Rows(people);
         var shown = Rows(people.Take(Shown));
-        Kpis.Add(new(name, Num(people.Count), "Copilot add-on seats held, from the Workbench's license read-back", Href: figure));
+        Kpis.Add(new(name, Num(people.Count), "Copilot add-on seats held, from the Workbench's license read-back", Href: figure, Term: "seat"));
         var back = Open("/leadership/reservations");
         Panels.Add(new("People", new HtmlString(shown.Render().Value +
             (people.Count > Shown ? $"<p class=\"sub\">The first {Shown:#,0} of {people.Count:#,0} by name; the export has them all.</p>" : "") +
@@ -92,7 +92,7 @@ public sealed partial class ReservationHoldersModel
             (res == NoLob
                 ? "People holding the Copilot add-on who are in no line of business's tracking group: nobody is charged for them until they are."
                 : "The line of business's tracking group members who hold the Copilot add-on: the seats its assigned figure counts. Current operational state, not certified."),
-            "full", CsvUrl()));
+            "full", CsvUrl(), Term: "seat"));
     }
 
     /* Opened from the menu: the lines of business to choose from. */

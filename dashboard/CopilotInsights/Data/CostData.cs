@@ -73,6 +73,7 @@ public sealed class CostData(Db db, Settings settings, OpsData ops, OpsReports r
         var flowMinutes = Dec(await settings.StringAsync("FlowMinutesPerRun"), 3m);
         var biMinutes = Dec(await settings.StringAsync("PowerBiCopilotMinutes"), 3m);
         var idleDays = c.InactiveDays;   // unused: the one rule, for every product
+        var asOf = c.End.Date;   // counted back from the data's last day, as Unused licenses counts the Copilot license
         /* Seats kept unassigned on purpose, for joiners and moves: not a saving. */
         var sparePercent = Math.Clamp(Dec(await settings.StringAsync("SpareSeatPercent"), 10m), 0, 100);
 
@@ -203,8 +204,8 @@ FROM (SELECT lic.UserKey AS L,
                     $"{counts.Train:#,0} people used Copilot's licensed features on 1 or 2 days in the last 30: {CostRules.Money(counts.Train * copilotPrice, cur)} a month buying little.",
                     "Book them into a hands-on session with a champion from their department; review in 30 days.", 0, counts.Train * copilotPrice, "Medium", "/forecasting/actions?kind=train"));
             if (counts.Upgrade > 0)
-                opps.Add(new(CostAreas.Copilot, OpportunityKind.Grow, $"License {counts.Upgrade:#,0} heavy free Copilot Chat users",
-                    $"{counts.Upgrade:#,0} people without a license used free Copilot Chat on {c.HeavyDays} or more days in the last 30 (heavy users): the work content they cannot reach is the value the license adds.",
+                opps.Add(new(CostAreas.Copilot, OpportunityKind.Grow, $"Give {counts.Upgrade:#,0} heavy users a Copilot license",
+                    $"{counts.Upgrade:#,0} people without a license used Copilot on {c.HeavyDays} or more days in the last 30 (heavy users without a license): the work content they cannot reach is the value the license adds.",
                     "Hand them the licenses reclaimed above before buying more.", 0, counts.Upgrade * copilotPrice, "Low", "/forecasting/actions?kind=upgrade"));
             if (CostRules.HeldTwice(CostAreas.Copilot, "Microsoft 365 Copilot", SuitesWith(s => s.HasCopilot), twiceCopilot, copilotPrice, cur, "/licensing/suites?copy=addon") is { } tw) opps.Add(tw);
             if (CostRules.Unassigned(CostAreas.Copilot, "Microsoft 365 Copilot", addOnBought, addOnAssigned, copilotPrice, cur, spare: CostRules.Spare(addOnBought, sparePercent)) is { } un) opps.Add(un);
@@ -214,20 +215,20 @@ FROM (SELECT lic.UserKey AS L,
                 areas.Add(new(CostAreas.Copilot, copilotSeats * copilotPrice, copilotSaving, addOnValue,
                     $"{copilotSeats:#,0} add-on licenses at {CostRules.Money(copilotPrice, cur)}" + (addOnBought > addOnAssigned ? $" ({addOnBought:#,0} bought, {addOnAssigned:#,0} assigned)" : "") +
                     (counts.Suite > 0 ? $"; {counts.Suite:#,0} more people hold Copilot inside a suite, in its price and not counted here" : "") +
-                    $"; value: {value.ByApp.Sum(x => x.Hours) * 30 / covered * share:#,0} hours saved a month at {CostRules.Money(hourly, cur)} an hour" +
+                    $"; value: {value.ByApp.Sum(x => x.Hours) * 30 / covered * share:#,0} hours of time saved (estimate) a month at {CostRules.Money(hourly, cur)} an hour" +
                     (counts.Suite > 0 ? ", the add-on holders' share of Copilot's use" : ""), true, "/leadership/value"));
             /* The detail: each count behind the figures, linked to the list that names the people. */
-            details.Add(new(CostAreas.Copilot, "What the figures are made of", ["", "People or seats", $"A month ({cur})", "The list"], [
+            details.Add(new(CostAreas.Copilot, "What the figures are made of", ["", "People or licenses", $"A month ({cur})", "The list"], [
                 ["Add-on licenses bought", addOnBought > 0 ? addOnBought : copilotSeats, copilotSeats * copilotPrice, new Pages.Link("License pool", "/licensing/pool")],
                 ["Of them, assigned to nobody and kept spare on purpose", Math.Min(Math.Max(0, addOnBought - addOnAssigned), CostRules.Spare(addOnBought, sparePercent)), 0m, new Pages.Link("License pool", "/licensing/pool")],
                 ["Of them, assigned to nobody beyond the spare", Math.Max(0, addOnBought - addOnAssigned - CostRules.Spare(addOnBought, sparePercent)), Math.Max(0, addOnBought - addOnAssigned - CostRules.Spare(addOnBought, sparePercent)) * copilotPrice, new Pages.Link("License pool", "/licensing/pool")],
                 ["Licensed through a suite only (E7), in its price", counts.Suite, 0m, new Pages.Link("Suite fit", "/licensing/suites")],
-                ["Unused in 30 days: to revoke", counts.Revoke, counts.Revoke * copilotPrice, new Pages.Link("Upgrade, train or revoke", "/forecasting/actions?kind=revoke")],
+                [$"No Premium use in {c.InactiveDays} days: to revoke", counts.Revoke, counts.Revoke * copilotPrice, new Pages.Link("Upgrade, train or revoke", "/forecasting/actions?kind=revoke")],
                 ["On disabled accounts", leavers, leavers * copilotPrice, new Pages.Link("Licenses on disabled accounts", "/licensing/leavers")],
                 ["Better on pay-as-you-go", payg.People, Math.Max(0, Math.Round(payg.People * copilotPrice - payg.Metered * rate, 2)), new Pages.Link("Better on pay-as-you-go", "/licensing/payg")],
                 ["The add-on beside E7, paid twice", twiceCopilot, twiceCopilot * copilotPrice, new Pages.Link("Suite fit", "/licensing/suites?copy=addon")],
                 ["Light users to train", counts.Train, counts.Train * copilotPrice, new Pages.Link("Upgrade, train or revoke", "/forecasting/actions?kind=train")],
-                ["Heavy free Copilot Chat users to license", counts.Upgrade, counts.Upgrade * copilotPrice, new Pages.Link("Upgrade, train or revoke", "/forecasting/actions?kind=upgrade")],
+                ["Heavy users without a license: give a Copilot license", counts.Upgrade, counts.Upgrade * copilotPrice, new Pages.Link("Upgrade, train or revoke", "/forecasting/actions?kind=upgrade")],
             ], Nums(1, 2), "Savings for the first rows after the add-on; the last two are opportunities at stake, not savings."));
         }
 
@@ -246,7 +247,7 @@ WITH flowowners AS ({(hasFlows ? "SELECT DISTINCT OwnerUpn FROM audit.PowerAutom
 known AS ({(hasActivity ? "SELECT DISTINCT Product FROM audit.PowerPlatformUserActivity" : "SELECT CAST(NULL AS VARCHAR(32)) AS Product WHERE 1 = 0")}),
 x AS (SELECT s.SkuPartNumber, s.Consumed, s.Enabled + s.Warning AS Bought, u.UserPrincipalName AS Upn,
              CASE WHEN u.UserPrincipalName IS NOT NULL AND k.Product IS NOT NULL AND tw.Suite IS NULL
-                       AND {(hasActivity ? "ISNULL(a.ActiveDays30, 0) = 0 AND (a.LastActiveUtc IS NULL OR a.LastActiveUtc < DATEADD(DAY, -@idleDays, SYSUTCDATETIME()))" : "1 = 0")}
+                       AND {(hasActivity ? $"(a.LastActiveUtc IS NULL OR {CostRules.UnusedSince("a.LastActiveUtc")})" : "1 = 0")}
                        AND NOT (p.Product = 'Power Automate' AND fo.OwnerUpn IS NOT NULL) THEN 1 ELSE 0 END AS Idle,
              CASE WHEN k.Product IS NOT NULL THEN 1 ELSE 0 END AS Known,
              CASE WHEN tw.Suite IS NOT NULL THEN 1 ELSE 0 END AS Twice, tw.Suite AS TwiceIn
@@ -264,7 +265,7 @@ x AS (SELECT s.SkuPartNumber, s.Consumed, s.Enabled + s.Warning AS Bought, u.Use
       WHERE s.SkuPartNumber IN @items)
 SELECT SkuPartNumber, MAX(Consumed) AS Consumed, MAX(Bought) AS Bought, COUNT(Upn) AS Holders, SUM(Idle) AS Idle, MAX(Known) AS Known,
        SUM(Twice) AS Twice, CASE WHEN MIN(TwiceIn) = MAX(TwiceIn) THEN MIN(TwiceIn) ELSE MIN(TwiceIn) + N' and ' + MAX(TwiceIn) END AS TwiceIn
-FROM x GROUP BY SkuPartNumber;", new { items, idleDays });
+FROM x GROUP BY SkuPartNumber;", new { items, idleDays, asOf });
             if (held.Count > 0) sources.Add("Power Platform licenses: Graph's license pool, priced from Admin's price list");
             if (held.Count > 0 && !hasActivity) missing.Add("Power Platform activity (who used Power BI, Power Apps and Power Automate): load it to find idle licenses");
         }
@@ -289,8 +290,8 @@ WHERE [Day] = (SELECT MAX([Day]) FROM audit.PowerPlatformCapacityDay) AND Capaci
                 .Select(h => new object?[] { prices[h.SkuPartNumber].Name, h.SkuPartNumber, h.Bought, h.Consumed, Math.Max(0, h.Bought - h.Consumed), h.Known > 0 ? h.Idle : null, h.Twice,
                     prices[h.SkuPartNumber].Seat.Each(Math.Max(h.Bought, h.Consumed)), prices[h.SkuPartNumber].Seat.Monthly(Math.Max(h.Bought, h.Consumed)) }).ToList();
             if (rows.Count > 0)
-                details.Add(new(displayArea, "Each license", ["License", "SKU part number", "Bought", "Assigned", "Assigned to nobody", "Idle 30 days", "Held beside a suite with it", $"Price ({cur})", $"A month ({cur})"],
-                    rows, Nums(2, 3, 4, 5, 6, 7, 8), "From Graph's license pool, priced from Admin's list. Idle: no use of the product in the window (a dash where its activity is not loaded)."));
+                details.Add(new(displayArea, "Each license", ["License", "SKU part number", "Bought", "Assigned", "Assigned to nobody", $"Unused {idleDays} days", "Held beside a suite with it", $"Price ({cur})", $"A month ({cur})"],
+                    rows, Nums(2, 3, 4, 5, 6, 7, 8), $"From Graph's license pool, priced from Admin's list. Unused: no use of the product in the last {idleDays} days, the unused-after days (a dash where its activity is not loaded)."));
         }
         void Idle(string area, string displayArea)
         {
@@ -307,7 +308,7 @@ WHERE [Day] = (SELECT MAX([Day]) FROM audit.PowerPlatformCapacityDay) AND Capaci
                 var unCut = pr.Unit == "user" && !forCapacity ? CostRules.CutSeats(pr.Seat, seats, Math.Max(0, h.Bought - h.Consumed - spare), room, cur) : null;
                 /* A license bought for its capacity or volume price: an idle seat is one to give someone else, not money back. */
                 var idleCut = pr.Unit != "flow" && h.Known > 0 && !forCapacity ? CostRules.CutSeats(pr.Seat, seats - (unCut?.Seats ?? 0), h.Idle, room, cur) : null;
-                if (pr.Unit != "flow" && h.Known > 0 && !forCapacity && CostRules.IdleLicenses(displayArea, pr.Name, h.Holders, h.Idle, price, cur, cut: idleCut) is { } o) opps.Add(o);
+                if (pr.Unit != "flow" && h.Known > 0 && !forCapacity && CostRules.IdleLicenses(displayArea, pr.Name, h.Holders, h.Idle, price, cur, cut: idleCut, idleDays: idleDays) is { } o) opps.Add(o);
                 var twice = h.SkuPartNumber.Equals("POWER_BI_PRO", StringComparison.OrdinalIgnoreCase) ? twicePowerBi : h.Twice;
                 if (CostRules.HeldTwice(displayArea, pr.Name, h.TwiceIn ?? "the suite", twice, price, cur, "/licensing/suites?copy=addon") is { } tw) opps.Add(tw);
                 /* Per-user licenses only: a Process license is assigned to a flow, a pack to the tenant. */
@@ -483,27 +484,27 @@ GROUP BY w.CapacityId;")
         /* ---- GitHub Copilot ---- */
         if (await ops.HasAsync("audit.GitHubCopilotSeat"))
         {
-            var g = (await db.QueryAsync<(int Seats, int Idle, decimal IdleSpend, decimal SeatSpend, decimal Billed, int BilledDays)>(@"
+            /* Idle: no use in the unused-after days ending on the data's last day, or never used and given before them. */
+            var idleSeat = $"(LastActivityUtc IS NULL AND (CreatedUtc IS NULL OR {CostRules.UnusedSince("CreatedUtc")})) OR {CostRules.UnusedSince("LastActivityUtc")}";
+            var g = (await db.QueryAsync<(int Seats, int Idle, decimal IdleSpend, decimal SeatSpend, decimal Billed, int BilledDays)>($@"
 WITH s AS (SELECT CASE WHEN PlanType = 'enterprise' THEN @ent ELSE @bus END AS Price,
-                  CASE WHEN (LastActivityUtc IS NULL AND (CreatedUtc IS NULL OR CreatedUtc < DATEADD(DAY, -@idleDays, SYSUTCDATETIME())))
-                         OR LastActivityUtc < DATEADD(DAY, -@idleDays, SYSUTCDATETIME()) THEN 1 ELSE 0 END AS Idle
+                  CASE WHEN {idleSeat} THEN 1 ELSE 0 END AS Idle
            FROM audit.GitHubCopilotSeat)
 SELECT COUNT(*), ISNULL(SUM(Idle), 0), ISNULL(SUM(Idle * Price), 0), ISNULL(SUM(Price), 0),
        ISNULL((SELECT SUM(NetAmount) FROM audit.GitHubCopilotCost WHERE UsageDate > DATEADD(DAY, -30, (SELECT MAX(UsageDate) FROM audit.GitHubCopilotCost))), 0),
        ISNULL((SELECT COUNT(DISTINCT UsageDate) FROM audit.GitHubCopilotCost WHERE UsageDate > DATEADD(DAY, -30, (SELECT MAX(UsageDate) FROM audit.GitHubCopilotCost))), 0)
-FROM s;", new { ent = PriceOf("GITHUB_COPILOT_ENTERPRISE", 39), bus = PriceOf("GITHUB_COPILOT_BUSINESS", 19), idleDays })).Single();
+FROM s;", new { ent = PriceOf("GITHUB_COPILOT_ENTERPRISE", 39), bus = PriceOf("GITHUB_COPILOT_BUSINESS", 19), idleDays, asOf })).Single();
             if (g.Seats > 0)
             {
                 sources.Add("GitHub Copilot: seats and the bill from GitHub's API");
-                if (CostRules.IdleSeats(g.Seats, g.Idle, g.IdleSpend, cur) is { } o) opps.Add(o);
-                var plans = await db.QueryAsync<(string? Plan, int Seats, int Idle)>(@"
-SELECT PlanType, COUNT(*), SUM(CASE WHEN (LastActivityUtc IS NULL AND (CreatedUtc IS NULL OR CreatedUtc < DATEADD(DAY, -@idleDays, SYSUTCDATETIME())))
-                                     OR LastActivityUtc < DATEADD(DAY, -@idleDays, SYSUTCDATETIME()) THEN 1 ELSE 0 END)
-FROM audit.GitHubCopilotSeat GROUP BY PlanType;", new { idleDays });
+                if (CostRules.IdleSeats(g.Seats, g.Idle, g.IdleSpend, cur, idleDays) is { } o) opps.Add(o);
+                var plans = await db.QueryAsync<(string? Plan, int Seats, int Idle)>($@"
+SELECT PlanType, COUNT(*), SUM(CASE WHEN {idleSeat} THEN 1 ELSE 0 END)
+FROM audit.GitHubCopilotSeat GROUP BY PlanType;", new { idleDays, asOf });
                 details.Add(new(CostAreas.GitHub, "Seats by plan", ["Plan", "Seats", "Idle", $"Price a seat ({cur})", $"Idle a month ({cur})"],
                     [.. plans.Select(p => { var price = p.Plan == "enterprise" ? PriceOf("GITHUB_COPILOT_ENTERPRISE", 39) : PriceOf("GITHUB_COPILOT_BUSINESS", 19);
                         return new object?[] { p.Plan ?? "(not given)", p.Seats, p.Idle, price, p.Idle * price }; })],
-                    Nums(1, 2, 3, 4), "GitHub's seat list; idle: no Copilot activity in the window, or never since the seat was given."));
+                    Nums(1, 2, 3, 4), $"GitHub's seat list; idle: no Copilot activity in the last {idleDays} days (the unused-after days), or never since the seat was given before them."));
                 var spend = g.BilledDays >= 20 ? CostRules.Monthly(g.Billed, g.BilledDays) : g.SeatSpend;
                 areas.Add(new(CostAreas.GitHub, spend, opps.Where(x => x.Area == CostAreas.GitHub).Sum(x => x.Saving), null,
                     g.BilledDays >= 20 ? $"GitHub's bill for the last 30 days; {g.Seats:#,0} seats" : $"{g.Seats:#,0} seats at list price", true));

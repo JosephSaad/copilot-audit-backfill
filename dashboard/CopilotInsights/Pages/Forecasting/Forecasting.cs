@@ -211,7 +211,7 @@ public sealed class IndexModel(PageServices s) : InsightsPage(s)
             $"<a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: $"h={h}"))}\"{(h == horizon ? " class=\"on\"" : "")}>{h} weeks</a>"));
         Panels.Add(new("How far ahead", new HtmlString($"<p class=\"sub\">Forecast: {links}</p>"),
             "Each line continues its own recent trend, counting recent weeks more than old ones and leveling the trend off the further ahead it goes (damped-trend exponential smoothing). "
-            + "The shaded band is where the figure should fall 19 times in 20; it widens the further ahead it goes. This projects history: a planned rollout or reclaim will move it."));
+            + "The shaded band is where the figure should fall 19 times in 20; it widens the further ahead it goes. This projects history: a planned rollout or reclaim will move it.", Term: "forecast"));
         if (hist.Count < 8)
         {
             Notice = $"A forecast needs at least 8 weeks of history; there are {hist.Count}.";
@@ -229,22 +229,25 @@ public sealed class IndexModel(PageServices s) : InsightsPage(s)
 
         var licensed = Line("License holders", 1, h => h.Licensed);
         var active = Line("Used Copilot", 3, h => h.ActiveLicensed);
-        var chat = Line("Free Copilot Chat only", 2, h => h.ChatOnly);
+        var chat = Line("Copilot Chat without a license", 2, h => h.ChatOnly);
         var inter = Line("Interactions", 1, h => h.Interactions);
 
         double Ahead((Series, IReadOnlyList<double> F, IReadOnlyList<double>, IReadOnlyList<double>) l) => l.F[^1];
         var nowHeld = hist[^1].Licensed; var nowActive = hist[^1].ActiveLicensed;
-        Kpis.Add(new($"Premium licenses in {horizon} weeks", Num(Math.Round(Ahead(licensed))), $"now {nowHeld:#,0} on enabled accounts, on the current trend"));
-        Kpis.Add(new($"License holders using Copilot in {horizon} weeks", Num(Math.Round(Ahead(active))), $"in a week; now {nowActive:#,0} a week"));
-        Kpis.Add(new("Weekly adoption then", Pct(Ratio(Ahead(active), Ahead(licensed))), $"license holders using Copilot in a week, of the licenses held; now {Pct(Ratio(nowActive, nowHeld))}"));
-        Kpis.Add(new($"People on Copilot Chat without a license in {horizon} weeks", Num(Math.Round(Ahead(chat))), $"now {hist[^1].ChatOnly:#,0} a week: demand for a license"));
+        /* "Now" is the last whole week the history ends on, not the period's last day: the licenses held at that
+           Friday's end, so it can differ from Licensed on the other pages by the days since. The note says which day. */
+        var nowWeek = hist[^1].WeekEnding;
+        Kpis.Add(new($"Copilot licenses held in {horizon} weeks", Num(Math.Round(Ahead(licensed))), $"on the current trend; {nowHeld:#,0} held on {nowWeek:d MMM}, the last whole week's end", Term: "forecast"));
+        Kpis.Add(new($"License holders using Copilot in {horizon} weeks", Num(Math.Round(Ahead(active))), $"in a week; {nowActive:#,0} in the week to {nowWeek:d MMM}", Term: "forecast"));
+        Kpis.Add(new("Weekly adoption then", Pct(Ratio(Ahead(active), Ahead(licensed))), $"in {horizon} weeks; {Pct(Ratio(nowActive, nowHeld))} in the week to {nowWeek:d MMM}"));
+        Kpis.Add(new($"People on Copilot Chat without a license in {horizon} weeks", Num(Math.Round(Ahead(chat))), $"{hist[^1].ChatOnly:#,0} in the week to {nowWeek:d MMM}: demand for a license", Term: "forecast"));
 
-        Panels.Add(new("Premium license holders, and how many use Copilot each week",
+        Panels.Add(new("Copilot license holders, and how many use Copilot each week",
             Chart.Projection(labels, hist.Count, [licensed, active], Fmt.Count, "Licenses and active licensed people, forecast"),
-            "Each point is a Saturday-to-Friday week. Both lines count accounts enabled today; licenses on disabled or departed accounts are on Licensing › Licenses on disabled accounts. The gap between the lines is licenses not used that week; if it widens, licenses are being bought faster than they are taken up."));
+            "Each point is a Saturday-to-Friday week. Both lines count accounts enabled today; licenses on disabled or departed accounts are on Licensing › Licenses on disabled accounts. The gap between the lines is licenses not used that week; if it widens, licenses are being bought faster than they are taken up.", Term: "licensed"));
         Panels.Add(new("People on Copilot Chat without a license",
-            Chart.Projection(labels, hist.Count, [chat], Fmt.Count, "Unlicensed Copilot Chat users, forecast"),
-            "People with an enabled account and no license who used Copilot Chat each week. A rising line is demand the license count does not yet meet.", "half"));
+            Chart.Projection(labels, hist.Count, [chat], Fmt.Count, "Copilot Chat users without a license, forecast"),
+            "People with an enabled account who used Copilot each week with none of that week's use under a license. A rising line is demand the license count does not yet meet.", "half", Term: "chat-user-without-license"));
         Panels.Add(new("Interactions",
             Chart.Projection(labels, hist.Count, [inter], Fmt.Count, "Weekly interactions, forecast"), "Interactions (one prompt and Copilot's answer) each week, by anyone, licensed or not, disabled and departed accounts included.", "half"));
 
@@ -281,10 +284,10 @@ public sealed class OptimizeModel(PageServices s) : InsightsPage(s)
         var change = target - (held + heldDisabled);
         var reassign = Math.Min(idle, demand);
 
-        Kpis.Add(new("Licenses held", Num(held), $"enabled accounts; {Pct(Ratio(active, held))} used in the last 30 days" + (heldDisabled > 0 ? $"; {heldDisabled:#,0} more on disabled accounts" : ""), Href: Open("/licensing")));
-        Kpis.Add(new($"Unused for {Ctx.InactiveDays} days or more", Num(idle), $"{Money(idle * price)} a month", idle > 0 ? "crit" : null, Href: Open("/licensing/unused"),
+        Kpis.Add(new("Licenses held", Num(held), $"{Pct(Ratio(active, held))} used in the last 30 days" + (heldDisabled > 0 ? $"; {heldDisabled:#,0} more on disabled accounts" : ""), Href: Open("/licensing")));
+        Kpis.Add(new($"Unused for {Ctx.InactiveDays} days or more", Num(idle), $"{Money(idle * price)} a month", idle > 0 ? "crit" : null, Href: Open("/licensing/unused"), Term: "unused-license",
             Why: await WhyAsync($"Holders with no use at all in {Ctx.InactiveDays} days ({idle:#,0}) × the Copilot license price = {Money(idle * price)} a month. The Revoke list on Upgrade, train or revoke uses the same days, but counts holders with no use that needs the license: some of them used Copilot Chat, which needs none.", "InactiveDays", "LicenseMonthlyCost")));
-        Kpis.Add(new("Heavy Copilot Chat users", Num(demand), $"no license held on {Ctx.End:d MMM}, account enabled, Copilot Chat used on {Ctx.HeavyDays} or more of the last 30 days", Href: Open("/forecasting/actions", extra: "kind=upgrade")));
+        Kpis.Add(new("Heavy users without a license", Num(demand), $"no license held on {Ctx.End:d MMM}; Copilot used on {Ctx.HeavyDays} or more of the last 30 days", Href: Open("/forecasting/actions", extra: "kind=upgrade")));
         Kpis.Add(new("Right size in 13 weeks", Num(target), "licenses to cover forecast use, the spare share and heavy demand; " + (change == 0 ? "as held" : change > 0 ? $"{change:#,0} more than held" : $"{-change:#,0} fewer than held"),
             Why: heldDisabled > 0 ? await WhyAsync($"Set against every license held today ({held + heldDisabled:#,0}), the {heldDisabled:#,0} on disabled or departed accounts included: they are paid for until reclaimed.") : null));
 
@@ -296,15 +299,15 @@ public sealed class OptimizeModel(PageServices s) : InsightsPage(s)
             => recs.Append($"<div class=\"rec {cls}\"><h3>{WebUtility.HtmlEncode(title)}</h3><div class=\"big\">{WebUtility.HtmlEncode(big)}</div><p>{WebUtility.HtmlEncode(text)}{(link == "" ? "" : " " + link)}</p></div>");
         if (reassign > 0)
             Rec("save", "Revoke and reassign", $"{reassign:#,0} licenses",
-                $"Move licenses unused for {Ctx.InactiveDays}+ days to the heavy Copilot Chat users who would use them. No new cost: the licenses are paid already, and {Money(reassign * price)} a month of unused spend turns into use. (Upgrade, train or revoke prices its Upgrade list as new licenses.)",
-                A("Unused licenses", "/licensing/unused", Roles.Licensing) + " " + A("Upgrade list", "/forecasting/actions", Roles.Licensing, "kind=upgrade"));
+                $"Move licenses unused for {Ctx.InactiveDays}+ days to the heavy users without a license who would use them. No new cost: the licenses are paid already, and {Money(reassign * price)} a month of spend on unused licenses turns into use. (Upgrade, train or revoke prices its Give a Copilot license list as new licenses.)",
+                A("Unused licenses", "/licensing/unused", Roles.Licensing) + " " + A("Give a Copilot license list", "/forecasting/actions", Roles.Licensing, "kind=upgrade"));
         if (idle - reassign > 0)
             Rec("save", "Reclaim what is left", Money((idle - reassign) * price) + " a month",
                 $"{idle - reassign:#,0} licenses unused for {Ctx.InactiveDays}+ days with no one waiting for them. Reclaim at renewal, or after a reminder.",
                 A("Who they are", "/licensing/unused", Roles.Licensing));
         if (demand - reassign > 0)
-            Rec("spend", "Upgrade proven Copilot Chat users", $"{demand - reassign:#,0} licenses",
-                $"Heavy Copilot Chat users with no license and none free to move: {Money((demand - reassign) * price)} a month, for people already using Copilot most days.",
+            Rec("spend", "Give heavy users a Copilot license", $"{demand - reassign:#,0} licenses",
+                $"Heavy users without a license, and none free to move: {Money((demand - reassign) * price)} a month, for people already using Copilot most days.",
                 A("Who they are", "/forecasting/actions", Roles.Licensing, "kind=upgrade"));
         if (light > 0)
             Rec("info", "Train before revoking", $"{light:#,0} people",
@@ -312,7 +315,7 @@ public sealed class OptimizeModel(PageServices s) : InsightsPage(s)
                 A("Who to train", "/forecasting/actions", Roles.Licensing, "kind=train"));
         Rec(change > 0 ? "spend" : "save", "Right-size for the next quarter", change == 0 ? "Hold" : change > 0 ? $"+{change:#,0}" : $"{change:#,0}",
             $"On the forecast, about {projectedActive:#,0} licensed people will use Copilot each week in 13 weeks. With the {size.SparePercent:0.##}% kept spare and today's heavy demand, "
-            + $"{target:#,0} licenses cover it: {(change >= 0 ? "a cost of " + Money(change * price) : "a saving of " + Money(-change * price))} a month against today. Budget and renewal sets the same figure against the contracts.");
+            + $"{target:#,0} licenses cover it: {(change >= 0 ? "a cost of " + Money(change * price) : "a possible saving of " + Money(-change * price))} a month against today. Budget and renewal sets the same figure against the contracts.");
         recs.Append("</div>");
         Panels.Add(new("Recommendations", new HtmlString(recs.ToString() + await ProtectedNoteAsync()),
             $"At {Money(price)} a license a month (set in Admin › Targets and assumptions). Links to named lists appear for people with the role."));
@@ -327,10 +330,11 @@ public sealed class OptimizeModel(PageServices s) : InsightsPage(s)
                 new Series("Unused", shown.Take(15).Select(r => (double?)r.Idle).ToList(), 2),
                 new Series("Heavy demand", shown.Take(15).Select(r => (double?)r.Demand).ToList(), 3),
             ], Fmt.Count, "Unused licenses and demand by department", stacked: false),
-            "Where licenses sit unused and where people without one use Copilot Chat most. The departments with the biggest gap either way come first."));
+            "Where licenses sit unused and where people without one use Copilot most. The departments with the biggest gap either way come first.", Term: "unused-license"));
         var t = new Table
         {
             Headers = ["Department", "People", "Licenses held", "On disabled accounts", "Licenses used, last 30 days", "Unused licenses", "Light users", "Heavy demand", "Suggested change in licenses", "Monthly effect"],
+            Terms = new Dictionary<string, string> { ["Licenses used, last 30 days"] = "fixed-window", ["Heavy demand"] = "heavy-user-without-license", ["Monthly effect"] = "monthly-run-rate" },
             Numeric = new HashSet<int> { 1, 2, 3, 4, 5, 6, 7, 8, 9 },
         };
         foreach (var r in shown)
@@ -343,7 +347,7 @@ public sealed class OptimizeModel(PageServices s) : InsightsPage(s)
         Panels.Add(new("By department", t.Render(),
             "People, licenses held, licenses used, light users and heavy demand count accounts enabled today; On disabled accounts: licenses held by disabled or departed accounts, still paid for. " +
             "Unused licenses: held at least the unused-after days (Admin › Targets and assumptions) by someone who has not used Copilot within them, the protected levels left out, as Licensing › Unused licenses lists them, so licenses on disabled accounts are among them. Light users: license holders who used it on 1 or 2 days in the last 30. " +
-            "Heavy demand: people without a license who used the free Copilot Chat on the heavy-user days or more of the last 30 (set in Admin › Targets and assumptions, Heavy user; 6 as installed). Suggested change: heavy demand less unused licenses, within the department; negative is licenses to release." +
-            (folded > 0 ? " " + FoldNote(folded, "department") : ""), "full", CsvUrl()));
+            "Heavy demand: people without a license who used Copilot on the heavy-user days or more of the last 30 (set in Admin › Targets and assumptions, Heavy user; 6 as installed). Suggested change: heavy demand less unused licenses, within the department; negative is licenses to release." +
+            (folded > 0 ? " " + FoldNote(folded, "department") : ""), "full", CsvUrl(), Term: "department"));
     }
 }

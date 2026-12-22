@@ -123,13 +123,20 @@ public static class CostRules
     }
 
     /// <summary>
-    /// Licenses held by people who have not used the product in the idle window: take them back. Only where the
+    /// SQL: a last use (a UTC time column) before the unused-after days ending on the data's last day (@asOf, a date;
+    /// @idleDays): the one rule for every product's unused licenses and idle seats, as Unused licenses counts the
+    /// Copilot license (no use on @asOf or the @idleDays - 1 days before it).
+    /// </summary>
+    public static string UnusedSince(string lastUseUtc) => $"{lastUseUtc} < DATEADD(DAY, 1 - @idleDays, CAST(@asOf AS DATETIME2))";
+
+    /// <summary>
+    /// Licenses held by people who have not used the product in the unused-after days: take them back. Only where the
     /// product's activity was loaded, so a missing export never reads as nobody using it.
     /// </summary>
-    public static Opportunity? IdleLicenses(string area, string product, int holders, int idle, decimal price, string cur, string? href = null, Cut? cut = null) =>
+    public static Opportunity? IdleLicenses(string area, string product, int holders, int idle, decimal price, string cur, string? href = null, Cut? cut = null, int idleDays = 28) =>
         idle <= 0 || price <= 0 || cut is { Seats: <= 0 } ? null
         : new(area, OpportunityKind.Save, $"Reclaim {cut?.Seats ?? idle:#,0} idle {product} license{((cut?.Seats ?? idle) == 1 ? "" : "s")}",
-            $"{idle:#,0} of {holders:#,0} holders ({(decimal)idle / Math.Max(1, holders):P0}) have not used {ProductOf(product)} in the last 30 days, at {Money(price, cur)} each a month." + (cut?.Note is { } n ? " " + n : ""),
+            $"{idle:#,0} of {holders:#,0} holders ({(decimal)idle / Math.Max(1, holders):P0}) have not used {ProductOf(product)} in the last {idleDays} days, at {Money(price, cur)} each a month." + (cut?.Note is { } n ? " " + n : ""),
             "Ask their managers, then remove the license; reassign it before buying more.", cut?.Saving ?? Math.Round(idle * price, 2), 0, cut?.Confidence ?? "High", href);
 
     /// <summary>
@@ -298,11 +305,11 @@ public static class CostRules
             action, Math.Round(over * pricePerGb, 2), 0, type == "Log" ? "High" : "Medium");
     }
 
-    /// <summary>GitHub Copilot seats unused in the idle window, or never used once assigned that long ago.</summary>
-    public static Opportunity? IdleSeats(int seats, int idle, decimal saving, string cur) =>
+    /// <summary>GitHub Copilot seats unused in the unused-after days, or never used once assigned that long ago.</summary>
+    public static Opportunity? IdleSeats(int seats, int idle, decimal saving, string cur, int idleDays = 28) =>
         idle <= 0 ? null
         : new(CostAreas.GitHub, OpportunityKind.Save, $"Remove {idle:#,0} idle GitHub Copilot seat{(idle == 1 ? "" : "s")}",
-            $"{idle:#,0} of {seats:#,0} seats ({(decimal)idle / Math.Max(1, seats):P0}) have no Copilot activity in the last 30 days, or never had any.",
+            $"{idle:#,0} of {seats:#,0} seats ({(decimal)idle / Math.Max(1, seats):P0}) have no Copilot activity in the last {idleDays} days, or never had any.",
             "Remove the seats in the enterprise's Copilot policies; GitHub stops billing from the next cycle.", Math.Round(saving, 2), 0, "High");
 
     /// <summary>A Foundry or Azure OpenAI account that cost money in the last 30 days and answered no request.</summary>

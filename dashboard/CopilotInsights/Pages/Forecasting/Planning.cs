@@ -11,7 +11,7 @@ namespace CopilotInsights.Pages.Forecasting;
 
 /* ---- Budget and renewal ------------------------------------------------------------------------ */
 
-/// <summary>What the Copilot contracts cost, when they renew, and how many seats to renew at.</summary>
+/// <summary>What the Copilot contracts cost, when they renew, and how many licenses to renew at.</summary>
 public sealed class BudgetModel(PageServices s, OpsData ops, Metrics metrics, OpsReports reports) : InsightsPage(s)
 {
     /* The whole tenant's figures: only for a viewer who sees the whole organization (levels 1 and 2, the Organization or Ad hoc reporting role). */
@@ -19,7 +19,7 @@ public sealed class BudgetModel(PageServices s, OpsData ops, Metrics metrics, Op
     public override string Title => "Budget and renewal";
     public override string Persona => "Forecasting";
     public override bool UsesFilters => false;
-    public override string Intro => "The Copilot contracts (entered by an administrator below), what they cost a month and a year, when each renews, and how many seats to renew: License optimization's right size (the licenses that cover forecast use, a spare share and heavy demand), less the people a suite covers.";
+    public override string Intro => "The Copilot contracts (entered by an administrator below), what they cost a month and a year, when each renews, and how many licenses to renew: License optimization's right size (the licenses that cover forecast use, a spare share and heavy demand), less the people a suite covers.";
 
     sealed class Contract
     {
@@ -72,27 +72,35 @@ JOIN bi.FactLicensedDay AS ld ON ld.UserKey = du.UserKey AND ld.DateKey = @k1
         var basis = Math.Max(size.Projected, size.Active);
         var spareSeats = (int)Math.Ceiling(basis * (1 + size.SparePercent / 100m)) - basis;
 
-        Kpis.Add(new("Seats under contract", Num(seats), contracts.Count == 0 ? "no contracts entered yet" : $"{Count(contracts.Count, "contract")}; the tenant shows {bought:#,0} bought"));
-        Kpis.Add(new("Contract cost", $"{monthly:#,0} {cur}", $"a month, at the contracts' own prices; {monthly * 12:#,0} {cur} a year. License cost on other pages is licenses × the license price in Admin",
-            Why: await WhyAsync($"The sum, for each contract below, of its seats × its price a month: {seats:#,0} seats, {monthly:#,0} {cur}. The contracts' own prices, not Admin's license price; How figures are calculated says where they differ.", "LicenseCurrency")));
+        Kpis.Add(new("Licenses under contract", Num(seats), contracts.Count == 0 ? "no contracts entered yet" : $"{Count(contracts.Count, "contract")}; the tenant shows {bought:#,0} bought"));
+        Kpis.Add(new("Contract cost", $"{monthly:#,0} {cur}", $"a month; {monthly * 12:#,0} {cur} a year. Other pages price licenses at the license price in Admin",
+            Why: await WhyAsync($"The sum, for each contract below, of its licenses × its price a month: {seats:#,0} licenses, {monthly:#,0} {cur}. The contracts' own prices, not Admin's license price; How figures are calculated says where they differ.", "LicenseCurrency")));
         Kpis.Add(new("Next renewal", next is null ? "—" : next.RenewalDate.ToString("d MMM yyyy"),
             next is null ? null : $"{next.Name}, in {(next.RenewalDate - DateTime.Today).Days} days", next is not null && (next.RenewalDate - DateTime.Today).Days <= 90 ? "warn" : null));
-        Kpis.Add(new("Seats to renew", Num(keep), seats > 0 ? $"{keep - seats:+#,0;-#,0;0} against the contracts: {(keep - seats) * avgPrice * 12:+#,0;-#,0;0} {cur} a year" : null,
+        Kpis.Add(new("Licenses to renew", Num(keep), seats > 0 ? $"{keep - seats:+#,0;-#,0;0} against the contracts: {(keep - seats) * avgPrice * 12:+#,0;-#,0;0} {cur} a year" : null,
             seats > 0 && keep < seats ? "warn" : null, Href: Open("/forecasting/optimize", null, keepOrg: false),   // the budget is the whole tenant's, whatever team is shown
-            Why: await WhyAsync($"License optimization's right size in 13 weeks ({size.Target:#,0}): the licensed people forecast to use Copilot each week ({size.Projected:#,0}; {size.Active:#,0} in the last 30 days, the larger counts), plus {size.SparePercent:0.##}% kept spare, plus {size.Demand:#,0} heavy Copilot Chat users with no license. Less {suiteActive:#,0} who use Copilot through a suite, which covers them.", "SpareSeatPercent")));
+            Why: await WhyAsync($"License optimization's right size in 13 weeks ({size.Target:#,0}): the licensed people forecast to use Copilot each week ({size.Projected:#,0}; {size.Active:#,0} in the last 30 days, the larger counts), plus {size.SparePercent:0.##}% kept spare, plus {size.Demand:#,0} heavy users without a license. Less {suiteActive:#,0} who use Copilot through a suite, which covers them.", "SpareSeatPercent")));
 
         Panels.Add(new("How the renewal figure is made", Chart.Bars(
         [
             new(size.Projected >= size.Active ? "Forecast weekly users in 13 weeks" : "Used Copilot in the last 30 days", basis, Slot: 1),
             new($"Plus: {size.SparePercent:0.##}% kept spare", spareSeats, Slot: 3),
-            new("Plus: heavy Copilot Chat users", size.Demand, Href: Viewer.Has(Roles.Licensing) ? "/forecasting/actions?kind=upgrade" : null, Slot: 3),
+            new("Plus: heavy users without a license", size.Demand, Href: Viewer.Has(Roles.Licensing) ? "/forecasting/actions?kind=upgrade" : null, Slot: 3),
             new("Less: covered by a suite", -suiteActive, Slot: 8),
-            new("Seats to renew", keep, Slot: 7),
-        ], Fmt.Count, "Seats at renewal"),
-            $"The same figure as License optimization's right size, for the whole tenant, less the suite holders. Today: {(pool.Count > 0 ? assigned : totals.LicensedNow + totals.LicensedNotEnabled):#,0} add-on seats assigned; " +
-            $"{counts.GetValueOrDefault("revoke"):#,0} to revoke and {leavers:#,0} on disabled accounts free seats for the {counts.GetValueOrDefault("upgrade"):#,0} ready to upgrade (Upgrade, train or revoke).", "half"));
+            new("Licenses to renew", keep, Slot: 7),
+        ], Fmt.Count, "Licenses at renewal"),
+            $"The same figure as License optimization's right size, for the whole tenant, less the suite holders. Today: {(pool.Count > 0 ? assigned : totals.LicensedNow + totals.LicensedNotEnabled):#,0} add-on licenses assigned; " +
+            $"{counts.GetValueOrDefault("revoke"):#,0} to revoke and {leavers:#,0} on disabled accounts free licenses for the {counts.GetValueOrDefault("upgrade"):#,0} ready for one (Upgrade, train or revoke).", "half", Term: "renewal"));
 
-        var t = new Table { Headers = ["Contract", "Seats", $"Price a seat a month ({cur})", $"Cost a month ({cur})", $"Cost a year ({cur})", "Started", "Renews", "Days to renewal", "Note", ""], Numeric = new HashSet<int> { 1, 2, 3, 4, 7 }, EmptyText = "No contracts yet." };
+        var t = new Table
+        {
+            Headers = ["Contract", "Licenses", $"Contract price a license a month ({cur})", $"Cost a month ({cur})", $"Cost a year ({cur})", "Started", "Renews", "Days to renewal", "Note", ""], Numeric = new HashSet<int> { 1, 2, 3, 4, 7 }, EmptyText = "No contracts yet.",
+            Terms = new Dictionary<string, string>
+            {
+                ["Licenses"] = "contract", [$"Contract price a license a month ({cur})"] = "contract", [$"Cost a month ({cur})"] = "contract-cost", [$"Cost a year ({cur})"] = "contract-cost",
+                ["Renews"] = "renewal", ["Days to renewal"] = "renewal",
+            },
+        };
         foreach (var c in contracts)
         {
             var days = (c.RenewalDate - DateTime.Today).Days;
@@ -102,23 +110,23 @@ JOIN bi.FactLicensedDay AS ld ON ld.UserKey = du.UserKey AND ld.DateKey = @k1
         }
         CsvTable = t;
         var add = !Viewer.IsAdmin ? "" : "<h3>Add a contract</h3>" + Form("contract",
-            Input("name", "Name", null, 24) + Input("seats", "Seats", null, 6, "number") + Input("price", $"Price a seat a month ({cur})", price.ToString("0.##", CultureInfo.InvariantCulture), 6) +
+            Input("name", "Name", null, 24) + Input("seats", "Licenses", null, 6, "number") + Input("price", $"Contract price a license a month ({cur})", price.ToString("0.##", CultureInfo.InvariantCulture), 6) +
             Input("start", "Started", DateTime.Today.ToString("yyyy-MM-dd"), 10, "date") + Input("renewal", "Renews", DateTime.Today.AddYears(1).ToString("yyyy-MM-dd"), 10, "date") +
             Input("note", "Note", null, 24) + Button("Add"));
         Panels.Add(new("Contracts", new HtmlString(t.Render().Value + add),
-            "Entered by an administrator from the agreements; the tenant's own count of seats bought is on Licensing › License pool.", "full", CsvUrl()));
+            "Entered by an administrator from the agreements; the tenant's own count of licenses bought is on Licensing › License pool.", "full", CsvUrl(), Term: "contract"));
     }
 
     public Task<IActionResult> OnPostContractAsync(string? name, int? seats, string? price, DateTime? start, DateTime? renewal, string? note) => AdminChangeAsync(async () =>
     {
         name = name?.Trim();
         if (string.IsNullOrEmpty(name) || name.Length > 200) throw new ArgumentException("give the contract a name.");
-        if (seats is null or < 0 or > 10_000_000) throw new ArgumentException("seats is a whole number.");
+        if (seats is null or < 0 or > 10_000_000) throw new ArgumentException("the licenses are a whole number.");
         if (!decimal.TryParse(price, NumberStyles.Number, CultureInfo.InvariantCulture, out var pr) || pr < 0 || pr > 100000) throw new ArgumentException("the price is a number.");
         if (start is null || renewal is null || renewal <= start) throw new ArgumentException("the renewal date comes after the start.");
         await Db.ExecuteAsync("INSERT INTO dash.LicenseContract (Name, Seats, MonthlyPrice, StartDate, RenewalDate, Note, UpdatedBy) VALUES (@name, @seats, @pr, @start, @renewal, @note, @by);",
             new { name, seats, pr, start, renewal, note = string.IsNullOrWhiteSpace(note) ? null : note.Trim()[..Math.Min(400, note.Trim().Length)], by = Viewer.Upn ?? Viewer.WindowsName });
-        return $"Contract \"{name}\" added: {seats:#,0} seats, renewing {renewal:yyyy-MM-dd}.";
+        return $"Contract \"{name}\" added: {seats:#,0} licenses, renewing {renewal:yyyy-MM-dd}.";
     });
 
     public Task<IActionResult> OnPostDelcontractAsync(int id) => AdminChangeAsync(async () =>
@@ -127,14 +135,14 @@ JOIN bi.FactLicensedDay AS ld ON ld.UserKey = du.UserKey AND ld.DateKey = @k1
 
 /* ---- Rollout waves ----------------------------------------------------------------------------- */
 
-/// <summary>Who to license next, in waves: the people already relying on the free Copilot Chat first, then those in departments where Copilot has taken hold.</summary>
+/// <summary>Who to license next, in waves: the people already relying on Copilot without a license first, then those in departments where Copilot has taken hold.</summary>
 public sealed class WavesModel(PageServices s, OpsData ops) : InsightsPage(s)
 {
     public override string? OwnWindow => "the last 30 days";
     public override string Title => "Rollout waves";
     public override string Persona => "Forecasting";
     public override string? RequiredRole => Roles.Licensing;
-    public override string Intro => "Everyone without a Premium license, in the order to license them: first those who used Copilot Chat on the most days in the last 30 (they already rely on it), then those in departments where license holders use Copilot most. Split into waves of a set size, each with a file to apply it.";
+    public override string Intro => "Everyone without a Copilot license, in the order to license them: first those who used Copilot on the most days in the last 30 (they already rely on it, without a license), then those in departments where license holders use Copilot most. Split into waves of a set size, each with a file to apply it.";
 
     static readonly Dictionary<string, string> Sorts = new()
     {
@@ -203,13 +211,17 @@ SELECT {select} FROM c {tail}";
             "GROUP BY (c.[Rank] - 1) / @size + 1 ORDER BY 1;"), Ctx.Args(new { k30, size, dept }));
         var all = waves.Sum(w => w.People);
         /* For every department, the same people Demand for licenses counts, with who uses Copilot Chat and where. */
-        Kpis.Add(new("People without a license", Num(all), $"{waves.Sum(w => w.UsingChat):#,0} of them used Copilot Chat in the last 30 days",
+        Kpis.Add(new("People without a license", Num(all), $"{waves.Sum(w => w.UsingChat):#,0} of them used Copilot in the last 30 days",
             Href: dept is null ? Open("/licensing/demand") : null));
         Kpis.Add(new("Rollout waves", Num(waves.Count), $"of up to {size:#,0} people each"));
-        Kpis.Add(new("A wave costs", $"{size * price:#,0} {cur}", "a month in new licenses", Why: await WhyAsync($"People in a wave ({size:#,0}) × the Copilot license price ({price:#,0.##} {cur}).", "LicenseMonthlyCost")));
-        Kpis.Add(new("Everyone licensed", $"{all * price:#,0} {cur}", "a month more, to license everyone listed", Why: await WhyAsync($"People without a license ({all:#,0}) × the Copilot license price ({price:#,0.##} {cur}).", "LicenseMonthlyCost")));
+        Kpis.Add(new("A wave costs", $"{size * price:#,0} {cur}", "a month in new licenses", Term: "monthly-run-rate", Why: await WhyAsync($"People in a wave ({size:#,0}) × the Copilot license price ({price:#,0.##} {cur}).", "LicenseMonthlyCost")));
+        Kpis.Add(new("Everyone licensed", $"{all * price:#,0} {cur}", "a month more, to license everyone listed", Term: "monthly-run-rate", Why: await WhyAsync($"People without a license ({all:#,0}) × the Copilot license price ({price:#,0.##} {cur}).", "LicenseMonthlyCost")));
 
-        var wt = new Table { Headers = ["Wave", "People", "Using Copilot Chat now", $"Added cost a month ({cur})", "Apply it"], Numeric = new HashSet<int> { 0, 1, 2, 3 }, Sortable = false };
+        var wt = new Table
+        {
+            Headers = ["Wave", "People", "Used Copilot, last 30 days", $"Added cost a month ({cur})", "Apply it"], Numeric = new HashSet<int> { 0, 1, 2, 3 }, Sortable = false,
+            Terms = new Dictionary<string, string> { ["Wave"] = "rollout-wave", ["Used Copilot, last 30 days"] = "active-user", [$"Added cost a month ({cur})"] = "monthly-run-rate" },
+        };
         foreach (var w in waves.Take(12))
             wt.Rows.Add([w.Wave, w.People, w.UsingChat, w.People * price, new HtmlString(
                 $"<span class=\"acts\">{LicenseActions.Button(Ctx, Request.Path, Extra(size, dept, $"wave={w.Wave}&handler=bulk"), Token(), TenantQuery, "Bulk add file")} · " +
@@ -217,11 +229,12 @@ SELECT {select} FROM c {tail}";
         var sizes = string.Join(" · ", new[] { 25, 50, 100, 250, 500, 1000 }.Select(n =>
             $"<a href=\"{E(Ctx.Url(Request.Path, extra: Extra(n, dept, null)))}\"{(n == size ? " class=\"on\"" : "")}>{n}</a>"));
         Panels.Add(new("Waves", new HtmlString($"<p class=\"sub\">People a wave: {sizes} (the default is set in Admin › Targets and assumptions).</p>" + wt.Render().Value),
-            (waves.Count > 12 ? $"The first 12 of {waves.Count} waves. " : "") + "Each file is for a license administrator to review and apply; the dashboard changes nothing. Exports are recorded for Forecasting › License action outcomes.", "half"));
+            (waves.Count > 12 ? $"The first 12 of {waves.Count} waves. " : "") + "Each file is for a license administrator to review and apply; the dashboard changes nothing. Exports are recorded for Forecasting › License action outcomes.", "half", Term: "rollout-wave"));
 
         var t = new Table
         {
-            Headers = ["Order", "Wave", "Name", "Sign-in", "Department", "Manager", "Job title", "Days on Copilot Chat, last 30 days", "Interactions, last 30 days", "Department adoption"],
+            Headers = ["Order", "Wave", "Name", "Sign-in", "Department", "Manager", "Job title", "Days used, last 30 days", "Interactions, last 30 days", "Department adoption"],
+            Terms = new Dictionary<string, string>(ActionsModel.Last30Terms) { ["Wave"] = "rollout-wave", ["Department adoption"] = "adoption" },
             Numeric = new HashSet<int> { 0, 1, 7, 8, 9 }, EmptyText = "Everyone here has a license.",
             /* A wave follows from the order, so both sort by it. */
             Server = new(pg, Request, ["rank", "rank", "name", "upn", "dept", "manager", "title", "days", "inter", "adoption"], new HashSet<int> { 7, 8, 9 }),
@@ -230,7 +243,7 @@ SELECT {select} FROM c {tail}";
             t.Rows.Add([r.Rank, r.Wave, PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.ManagerName is null ? null : PersonCell(r.ManagerName, r.ManagerUpn), r.JobTitle, r.D, r.I, r.DeptAdoption is null ? null : $"{r.DeptAdoption:0}%"]);
         CsvTable = t;
         Panels.Add(new("People, in order", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["rank"] = "Order", ["name"] = "Name", ["dept"] = "Department" }).Value + t.Render().Value),
-            "Department adoption: of the department's licensed people, the share who used Copilot in the last 30 days (shown for departments of at least the minimum group size).", "full", CsvUrl()));
+            "Department adoption: here, of the department's license holders, the share who used Copilot in the last 30 days (shown for departments of at least the minimum group size).", "full", CsvUrl()));
     }
 
     static string Extra(int size, string? dept, string? more) =>
@@ -266,7 +279,13 @@ public sealed class OutcomesModel(PageServices s, OpsData ops) : InsightsPage(s)
     public override string Persona => "Forecasting";
     public override string? RequiredRole => Roles.Licensing;
     public override bool UsesFilters => false;
-    public override string Intro => "Every license export from this dashboard (upgrades, revocations, licenses on disabled accounts, rollout waves), whether the change has happened since, and what followed: the licenses reclaimed, and whether the people given one use it.";
+    public override string Intro => "Every license export from this dashboard (licenses given, revocations, licenses on disabled accounts, rollout waves), whether the change has happened since, and what followed: the licenses reclaimed, and whether the people given one use it.";
+
+    /// <summary>An export's kind in words, as Upgrade, train or revoke and the other lists name it.</summary>
+    internal static string ActionName(string kind) => kind switch
+    {
+        "upgrade" => "Give a Copilot license", "revoke" => "Revoke", "leaver" => "Reclaim from disabled accounts", "nonhuman" => "Remove from non-person accounts", _ => "Rollout wave",
+    };
 
     sealed class Batch
     {
@@ -317,19 +336,19 @@ FROM o GROUP BY Kind, Day, ExportedBy ORDER BY Day DESC, Kind;", Ctx.Args());
         var given = batches.Where(b => b.Kind is "upgrade" or "wave").ToList();
         Kpis.Add(new("People exported", Num(batches.Sum(b => b.People)), $"in {Count(batches.Count, "export")}"));
         Kpis.Add(new("Changes applied", Pct(Ratio(batches.Sum(Done), batches.Sum(b => b.People))), "the license is where the export said it should be"));
-        Kpis.Add(new("Licenses reclaimed", Num(reclaimed), $"people named on a revoke, leaver or non-human export who hold no Copilot license on the latest day of license data, each counted once: {reclaimed * price:#,0} {cur} a month saved",
-            Why: await WhyAsync($"Licenses taken back after a revoke, leaver or non-human export ({reclaimed:#,0}) × the Copilot license price ({price:#,0.##} {cur}).", "LicenseMonthlyCost")));
-        Kpis.Add(new("New licenses in use", Pct(Ratio(given.Sum(b => b.UsedSince), given.Sum(b => b.LicensedNow))), "of the people licensed through an upgrade or wave export, the share who used Copilot since"));
+        Kpis.Add(new("Licenses reclaimed", Num(reclaimed), $"each person counted once: {reclaimed * price:#,0} {cur} a month saved",
+            Why: await WhyAsync($"Licenses taken back after a revoke, leaver or non-person export ({reclaimed:#,0}) × the Copilot license price ({price:#,0.##} {cur}).", "LicenseMonthlyCost")));
+        Kpis.Add(new("New licenses in use", Pct(Ratio(given.Sum(b => b.UsedSince), given.Sum(b => b.LicensedNow))), "of the people licensed through a Give a Copilot license or wave export, the share who used Copilot since"));
 
         var t = new Table { Headers = ["Exported", "Action", "Exported by", "People", "Applied", "Share applied", "Used Copilot since", $"Cost change a month ({cur})"], Numeric = new HashSet<int> { 3, 4, 5, 6, 7 } };
         /* Who exported, by name where the directory has them, opening their record; a sign-in it does not know stays as recorded. */
         var exporter = await NamesAsync(batches.Select(b => b.ExportedBy));
         object? ExportedBy(string by) => exporter(by) is { } name && !string.Equals(name, by.Trim(), StringComparison.OrdinalIgnoreCase) ? PersonCell(name, by.Trim()) : by;
         foreach (var b in batches)
-            t.Rows.Add([b.Day, b.Kind switch { "upgrade" => "Upgrade", "revoke" => "Revoke unused", "leaver" => "Reclaim from disabled accounts", "nonhuman" => "Remove from non-human accounts", _ => "Rollout wave" },
+            t.Rows.Add([b.Day, ActionName(b.Kind),
                 ExportedBy(b.ExportedBy), b.People, Done(b), Pct(Ratio(Done(b), b.People)), b.Kind is "upgrade" or "wave" ? b.UsedSince : null,
                 b.Kind is "upgrade" or "wave" ? Done(b) * price : -Done(b) * price]);
-        Panels.Add(new("Exports", t.Render(), "Applied: for an upgrade or wave, the person holds a license today; for a revocation or reclaim, they no longer do. Cost change a month: the cost added (positive) or saved (negative) by what has been applied."));
+        Panels.Add(new("Exports", t.Render(), "Applied: for a license given or a wave, the person holds a license today; for a revocation or reclaim, they no longer do. Cost change a month: the cost added (positive) or saved (negative) by what has been applied."));
 
         var pg = new Paging(Request, PendingSorts, "new");
         var pending = await Db.QueryAsync<(DateTime Day, string Kind, string Upn, string? DisplayName, string? Department, int Total)>(Base + $@"
@@ -343,7 +362,7 @@ FROM o WHERE ((o.Kind IN ('upgrade', 'wave') AND o.LicensedNow = 0) OR (o.Kind I
             Headers = ["Exported", "Action", "Name", "Sign-in", "Department"], EmptyText = "Every exported change has been applied.",
             Server = new(pg, Request, ["new", "kind", "name", "upn", "dept"], new HashSet<int> { 0 }),
         };
-        foreach (var r in pending) pt.Rows.Add([r.Day, r.Kind, r.DisplayName is null ? null : PersonCell(r.DisplayName, r.Upn), r.Upn, r.Department]);
+        foreach (var r in pending) pt.Rows.Add([r.Day, ActionName(r.Kind), r.DisplayName is null ? null : PersonCell(r.DisplayName, r.Upn), r.Upn, r.Department]);
         CsvTable = pt;
         Panels.Add(new("Not applied yet", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["new"] = "Newest", ["name"] = "Name" }, Paging.PeopleHint).Value + pt.Render().Value),
             "License state is from the license tool's last nightly read.", "full", CsvUrl()));

@@ -95,7 +95,7 @@ WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.D
             Href: pg.Total > 0 && pg.Search is null ? Ctx.Url(Request.Path, extra: $"drop={drop}") + "#p-people" : null));
         var price = decimal.TryParse(await S.Settings.StringAsync("LicenseMonthlyCost"), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var p) ? p : 30m;
         var cur = await S.Settings.StringAsync("LicenseCurrency") ?? "USD";
-        Kpis.Add(new($"Their licenses a month ({cur})", Num((long)(pg.Total * price)), "what these licenses cost a month, at risk of going unused",
+        Kpis.Add(new($"Their licenses a month ({cur})", Num((long)(pg.Total * price)), "at risk of going unused", Term: "monthly-run-rate",
             Why: await WhyAsync($"People with fading use ({pg.Total:#,0}) × the Copilot license price ({price:#,0.##} {cur}).", "LicenseMonthlyCost")));
 
         var t = new Table
@@ -103,6 +103,7 @@ WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.D
             Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Manager", "Licensed since", "Days of use a month before", "Days of use, last 30 days", "Change",
                        "Interactions a month before", "Interactions, last 30 days", "Days with Premium use, last 30 days", "Last used"],
             Numeric = new HashSet<int> { 5, 6, 7, 8, 9, 10 },
+            Terms = new Dictionary<string, string>(Pages.Forecasting.ActionsModel.Last30Terms) { ["Days of use a month before"] = "active-day", ["Interactions a month before"] = "interaction", ["Change"] = "fading-use" },
             EmptyText = "Nobody's use is falling away.",
             Server = new(pg, Request, ["name", "upn", "dept", "manager", "since", "before", "days", "drop", "ibefore", "use", "premium", "recent"], new HashSet<int> { 5, 6, 8, 9, 10, 11 }),
         };
@@ -114,6 +115,6 @@ WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.D
             $"<a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: $"drop={x}"))}\"{(x == drop ? " class=\"on\"" : "")}>Down {x}% or more</a>"));
         Panels.Add(new("People", new HtmlString($"<p class=\"sub\">Show: {choices}</p>" + await ProtectedNoteAsync() + pg.Controls(Request, SortLabels).Value + t.Render().Value),
             $"License holders for at least 90 days who used Copilot on at least {MinDaysBefore} days a month over the 60 days before the last 30, and on at least one of the last 30. " +
-            "\"A month before\" is those 60 days halved. Premium use: Copilot used with the Microsoft 365 Copilot license, not Copilot Chat. People who stopped altogether are on Unused licenses.", "full", CsvUrl()));
+            "\"A month before\" is those 60 days halved. Premium use: Copilot used with the Copilot license, not Copilot Chat on the web. People who stopped altogether are on Unused licenses.", "full", CsvUrl(), Term: "fading-use"));
     }
 }

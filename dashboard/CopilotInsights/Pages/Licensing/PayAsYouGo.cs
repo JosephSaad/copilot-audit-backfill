@@ -16,7 +16,7 @@ public sealed class PayAsYouGoModel(PageServices s) : InsightsPage(s)
     public override string Title => "Better on pay-as-you-go";
     public override string Persona => "Licensing";
     public override string? RequiredRole => Roles.Licensing;
-    public override string Intro => "People holding a Microsoft 365 Copilot license who use Copilot, but make little Premium use, the use only the license gives: Copilot inside Word, Excel, PowerPoint, Outlook and Teams, or chat over work files, mail and sites. Copilot Chat on the web needs no license, and agents and work-grounded chat can be paid for per use with Copilot Credits (pay-as-you-go), so for these people credits may cost less than the license.";
+    public override string Intro => "People holding a Copilot license who use Copilot, but make little Premium use, the use only the license gives: Copilot inside Word, Excel, PowerPoint, Outlook and Teams, or chat over work files, mail and sites. Copilot Chat on the web needs no license, and agents and work-grounded chat can be paid for per use with Copilot Credits (pay-as-you-go), so for these people credits may cost less than the license.";
 
     static readonly int[] Shares = [0, 5, 10, 25];
 
@@ -95,17 +95,21 @@ SELECT COUNT(*), ISNULL(SUM(x.Metered), 0) FROM #x AS x;", Ctx.Args(new { q = pg
         /* Counted before the search, so the figure opens the list with the same share chosen and no search: the same people. */
         Kpis.Add(new("Pay-as-you-go candidates", Num(candidates), max == 0 ? "no Premium use in the period" : $"Premium use {max}% or less of their interactions in the period",
             Href: candidates > 0 ? Ctx.Url(Request.Path, extra: $"max={max}") + "#p-people" : null));
-        Kpis.Add(new($"Saving a month ({cur})", Num((long)Math.Max(0, saving)),
+        Kpis.Add(new($"Possible saving a month ({cur})", Num((long)Math.Max(0, saving)), Term: "possible-saving", Note:
             $"{candidates:#,0} licenses at {price:#,0.##} {cur} a month, less what their use would cost in credits",
             Why: await WhyAsync($"Candidates × the Copilot license price ({candidates:#,0} × {price:#,0.##} {cur}), less their metered interactions × the pay-as-you-go cost of an interaction.", "LicenseMonthlyCost", "PaygInteractionCost")));
-        Kpis.Add(new("Pay-as-you-go cost assumed", $"{rate:#,0.00##} {cur}", "for each Premium or agent interaction (set in Admin › Targets and assumptions)"));
+        Kpis.Add(new("Pay-as-you-go cost assumed", $"{rate:#,0.00##} {cur}", "for each Premium or agent interaction (set in Admin › Targets and assumptions)", Term: "pay-as-you-go"));
 
         var names = await SkuNames.LoadAsync(Db);   // Product names, not part numbers
         var t = new Table
         {
             Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Manager", "License", "Licensed since", "Interactions", "Premium", "Premium share", "Agent",
-                       "Days used", "Days with Premium use", "Last used", $"Credits a month ({cur})", $"Saving a month ({cur})"],
+                       "Days used", "Days with Premium use", "Last used", $"Credits a month ({cur})", $"Possible saving a month ({cur})"],
             Numeric = new HashSet<int> { 6, 7, 8, 9, 10, 11, 13, 14 },
+            Terms = new Dictionary<string, string>
+            {
+                ["Premium"] = "premium-use", ["Premium share"] = "premium-use", ["Agent"] = "agent-interaction", [$"Credits a month ({cur})"] = "copilot-credit", [$"Possible saving a month ({cur})"] = "possible-saving",
+            },
             EmptyText = "No license holder here has Premium use this low.",
             /* Largest saving is the fewest metered interactions, so its own order puts the saving column descending. */
             Server = new(pg, Request, ["name", "upn", "dept", "manager", "sku", "since", "use", "premium", "share", "agent", "days", "pdays", "recent", "credits", "saving"],
@@ -125,6 +129,6 @@ SELECT COUNT(*), ISNULL(SUM(x.Metered), 0) FROM #x AS x;", Ctx.Args(new { q = pg
             $"License holders on enabled accounts, licensed since before the period, with at least one interaction in it. Premium: interactions that need the license; Agent: interactions with an agent. " +
             $"Credits a month: what their Premium and agent interactions in the period would cost, brought to 30 days, at {rate:#,0.00##} {cur} each; " +
             "an agent grounded only in the web costs nothing, so this errs high. Anyone here with Premium use would lose Copilot in the apps: check the Premium column before moving them. " +
-            "People with no use at all are on Unused licenses; licenses on disabled accounts are on Licenses on disabled accounts.", "full", CsvUrl()));
+            "People with no use at all are on Unused licenses; licenses on disabled accounts are on Licenses on disabled accounts.", "full", CsvUrl(), Term: "pay-as-you-go"));
     }
 }

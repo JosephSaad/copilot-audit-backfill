@@ -5,14 +5,14 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace CopilotInsights.Pages.Forecasting;
 
-/// <summary>The recommendations, person by person: who to upgrade, who to train, whose license to take back.</summary>
+/// <summary>The recommendations, person by person: who to give a Copilot license, who to train, whose license to take back.</summary>
 public sealed class ActionsModel(PageServices s) : InsightsPage(s)
 {
     public override string Title => "Upgrade, train or revoke";
     public override string Persona => "Forecasting";
     public override string? RequiredRole => Roles.Licensing;
-    public override string Intro => "Named recommendations from the last 30 days: people without a license who use Copilot Chat often, to upgrade to a Premium (Microsoft 365 Copilot) license; "
-        + "license holders who barely use what the license gives, to train; and licenses with no Premium use, to revoke.";
+    public override string Intro => "Named recommendations: people without a license who used Copilot often in the last 30 days, to give a Copilot license; "
+        + "license holders who barely used what the license gives in the last 30 days, to train; and licenses with no Premium use in the unused-after days (28 unless changed), to revoke.";
 
     public override string? OwnWindow => "the last 30 days; unused licenses by the unused-after days";
     public const int LightMax = 2;      // days of use in 30 with a license: train
@@ -34,7 +34,7 @@ public sealed class ActionsModel(PageServices s) : InsightsPage(s)
     */
     public static readonly Dictionary<string, (string Label, string Where, string Action)> Kinds = new()
     {
-        ["upgrade"] = ("Upgrade to Premium", "lic.UserKey IS NULL AND a.D >= @heavyMin", "Upgrade to Premium"),
+        ["upgrade"] = ("Give a Copilot license", "lic.UserKey IS NULL AND a.D >= @heavyMin", "Give a Copilot license"),
         /* Train and revoke leave out the protected levels: everyone who reads Kinds, the page, its files, Swap, the counts, the digest and the API, does too. */
         ["train"] = ("Train", $"lic.UserKey IS NOT NULL AND a.P BETWEEN 1 AND {LightMax} AND {PremiumUse} AND {Data.ProtectedLevels.Not("du.UserPrincipalName")} AND {Data.CopilotSuites.NotOnlyInSuite("du.UserPrincipalName")}", "Train, then review"),
         /* Nor a Copilot held only through a suite (E7): it cannot be taken off alone. */
@@ -132,6 +132,12 @@ LEFT JOIN bi.DimLicenseType AS t ON t.LicenseTypeKey = rec.LicenseTypeKey;";
         ["upn"] = "UserPrincipalName", ["days"] = "Days DESC, DisplayName, UserPrincipalName", ["premium"] = "PremiumDays DESC, DisplayName, UserPrincipalName",
         ["inter"] = "Interactions DESC, DisplayName, UserPrincipalName", ["since"] = SinceOrder("LicensedSinceUtc", "DisplayName, UserPrincipalName"),
     };
+    /// <summary>The glossary terms of the columns counted over the last 30 days, whose headings say the days (Table.Terms).</summary>
+    internal static readonly Dictionary<string, string> Last30Terms = new()
+    {
+        ["Days used, last 30 days"] = "active-day", ["Days of use, last 30 days"] = "active-day", ["Days with Premium use, last 30 days"] = "premium-use",
+        ["Interactions, last 30 days"] = "interaction", ["Days on Copilot Chat, last 30 days"] = "copilot-chat", ["Days on free Copilot Chat, last 30 days"] = "copilot-chat",
+    };
     static readonly Dictionary<string, string> SortLabels = new() { ["strength"] = "Strongest case first", ["name"] = "Name", ["dept"] = "Department", ["manager"] = "Manager" };
 
     sealed class Row
@@ -176,7 +182,7 @@ ORDER BY du.UserPrincipalName;", Ctx.Args(new { k30 }));
             : CopilotInsights.Data.LicenseExport.BulkMembersCsv(upns);
         await CopilotInsights.Data.LicenseActions.RecordAsync(Db, kind, upns, Viewer.Upn ?? Viewer.WindowsName);
         await S.Audit.WriteAsync(Viewer, "Export", Request.Path, Ctx.ScopeLabel, $"{kind} {(script ? "script" : "bulk file")}: {upns.Count} people");
-        var name = $"copilot-{kind}-{DateTime.UtcNow:yyyyMMdd}";
+        var name = $"copilot-{(kind == "upgrade" ? "give-license" : kind)}-{DateTime.UtcNow:yyyyMMdd}";
         return File(CopilotInsights.Data.LicenseExport.FileBytes(text, script), script ? "text/plain" : "text/csv", script ? name + ".ps1" : name + ".csv");
     }
 
@@ -236,6 +242,7 @@ LEFT JOIN bi.DimLicenseType AS t ON t.LicenseTypeKey = rec.LicenseTypeKey;", new
         var t = new Table
         {
             Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Manager", "Recommendation", "Days used, last 30 days", "Days with Premium use, last 30 days", "Interactions, last 30 days", "Last used", "Licensed since", "License type Copilot recorded", "Why"],
+            Terms = Last30Terms,
             Numeric = new HashSet<int> { 5, 6, 7 },
             EmptyText = pg.Total == 0 ? "No one fits this recommendation." : $"Nobody on this page: the list ends on page {pg.Pages:#,0}.",
             /* Last used and the recorded license are looked up after the page query, so they do not sort. */
@@ -245,7 +252,7 @@ LEFT JOIN bi.DimLicenseType AS t ON t.LicenseTypeKey = rec.LicenseTypeKey;", new
         {
             var why = kind switch
             {
-                "upgrade" => $"Used the free Copilot Chat on {r.Days} of the last 30 days",
+                "upgrade" => $"Used Copilot on {r.Days} of the last 30 days, all without a license",
                 "train" => r.Days > r.PremiumDays
                     ? $"Licensed; used Premium features on {r.PremiumDays} day{(r.PremiumDays == 1 ? "" : "s")} in 30 (Copilot Chat on {r.Days - r.PremiumDays} more)"
                     : $"Licensed, but used Copilot on {r.Days} day{(r.Days == 1 ? "" : "s")} in 30",
@@ -262,7 +269,7 @@ LEFT JOIN bi.DimLicenseType AS t ON t.LicenseTypeKey = rec.LicenseTypeKey;", new
         var effect = kind switch
         {
             "upgrade" => $"a cost of {pg.Total * price:#,0} {currency} a month as new licenses; none for those given licenses reclaimed from others",
-            "revoke" => $"a saving of {pg.Total * price:#,0} {currency} a month: no Premium use in 30 days",
+            "revoke" => $"a possible saving of {pg.Total * price:#,0} {currency} a month: no Premium use in {Ctx.InactiveDays} days",
             _ => "no change in cost; review again in 30 days",
         };
         Kpis.Add(new(Kinds[kind].Label, Num(pg.Total), $"people: {effect}", kind == "revoke" && pg.Total > 0 ? "crit" : null));
@@ -270,9 +277,9 @@ LEFT JOIN bi.DimLicenseType AS t ON t.LicenseTypeKey = rec.LicenseTypeKey;", new
             $"<a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: "kind=" + kv.Key))}\"{(kv.Key == kind ? " class=\"on\"" : "")}>{kv.Value.Label}</a>"));
         var rule = kind switch
         {
-            "upgrade" => $"A heavy user with no license: no Copilot license held on {Ctx.End:d MMM yyyy}, an account enabled today, and Copilot Chat used on {Ctx.HeavyDays} or more of the last 30 days (set in Admin › Targets and assumptions, Heavy user; the same rule as Demand for licenses and the renewal figure).",
-            "train" => $"A Premium license whose Premium features (Copilot in Word, Excel, PowerPoint, Outlook or Teams, Copilot Chat in work mode, or work content read) were used on only 1 to {LightMax} days in the last 30: a short session or a champion usually changes that. Review again after 30 days.",
-            _ => $"A Premium license held for at least {Ctx.InactiveDays} days with no Premium use in the last {Ctx.InactiveDays} (set in Admin › Targets and assumptions, Unused after; the same days Unused licenses counts): no record shows Copilot in an app, Copilot Chat in work mode, or work content read. Web Copilot Chat and agents need no license, so they do not count. Offer training first if the role needs Copilot; otherwise revoke and reassign.",
+            "upgrade" => $"A heavy user with no license: no Copilot license held on {Ctx.End:d MMM yyyy}, an account enabled today, and Copilot used on {Ctx.HeavyDays} or more of the last 30 days, all of it without a license (set in Admin › Targets and assumptions, Heavy user; the same rule as Demand for licenses and the renewal figure).",
+            "train" => $"A Copilot license whose Premium features (Copilot in Word, Excel, PowerPoint, Outlook or Teams, Copilot Chat in work mode, or work content read) were used on only 1 to {LightMax} days in the last 30: a short session or a champion usually changes that. Review again after 30 days.",
+            _ => $"A Copilot license held for at least {Ctx.InactiveDays} days with no Premium use in the last {Ctx.InactiveDays} (set in Admin › Targets and assumptions, Unused after; the same days Unused licenses counts): no record shows Copilot in an app, Copilot Chat in work mode, or work content read. Web Copilot Chat and agents need no license, so they do not count. Offer training first if the role needs Copilot; otherwise revoke and reassign.",
         };
         /* Upgrade and revoke change a license: offer them as files an administrator applies. The dashboard changes nothing. */
         var exports = kind == "train" || pg.Total == 0 ? "" :
@@ -282,7 +289,7 @@ LEFT JOIN bi.DimLicenseType AS t ON t.LicenseTypeKey = rec.LicenseTypeKey;", new
         if (!premiumReady && kind != "upgrade")
             Notice = "Use of Premium features is not yet told apart from free Copilot Chat here, so the train and revoke lists count any use. An administrator separates them by rebuilding the dashboard once (Admin › Health, Rebuild every day).";
         Panels.Add(new("People", new HtmlString($"<p class=\"sub\">Recommendation: {tabs}</p><p class=\"sub\">{WebUtility.HtmlEncode(rule)}</p>" + (kind == "upgrade" ? "" : await ProtectedNoteAsync()) + exports + pg.Controls(Request, SortLabels).Value + t.Render().Value),
-            "License type Copilot recorded: what Copilot itself wrote into the person's latest interaction record (Premium, or Starter for Copilot Chat without a license). " +
-            "Upgrade and train list accounts enabled today only; revoke also lists accounts gone from the directory, whose licenses are still paid for. Disabled accounts are on Licenses on disabled accounts.", "full", CsvUrl()));
+            "License type Copilot recorded: what Copilot itself wrote into the person's latest interaction record (Premium for a Copilot license, or Starter for Copilot Chat without a license). " +
+            "Give a Copilot license and train list accounts enabled today only; revoke also lists accounts gone from the directory, whose licenses are still paid for. Disabled accounts are on Licenses on disabled accounts.", "full", CsvUrl()));
     }
 }

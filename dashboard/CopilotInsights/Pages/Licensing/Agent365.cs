@@ -51,20 +51,24 @@ SELECT Department, Tier, InSuite, COUNT(*) FROM marked GROUP BY Department, Tier
         var owners = options[0]; var likely = options[1]; var everyone = options[2];
         var covered = groups.Where(g => g.InSuite).Sum(g => g.People);
 
-        Kpis.Add(new("Must: owners of agents", Num(owners.People), $"{M(owners.Year)} a year at {M(price)} a user a month", "accent"));
+        Kpis.Add(new("Must: owners of agents", Num(owners.People), $"{M(owners.Year)} a year at {M(price)} a user a month", "accent", Term: "agent-owner"));
         Kpis.Add(new("Likely: with delegating users", Num(likely.People), $"{M(likely.Year)} a year: owners, and people whose agents act with their access"));
-        Kpis.Add(new("Recommended: everyone using agents", Num(everyone.People), $"{M(everyone.Year)} a year: Microsoft's broadest recommendation"));
-        Kpis.Add(new($"Saved by licensing who must, and likely ({cur})", M(AgentLicensing.SavingAYear(options, AgentLicensing.Delegating)) + " a year",
-            $"against everyone using agents; {M(AgentLicensing.SavingAYear(options, AgentLicensing.Owner))} a year with owners only", "good"));
+        Kpis.Add(new("Recommended: everyone using agents", Num(everyone.People), $"{M(everyone.Year)} a year: Microsoft's broadest recommendation", Term: "agent-interaction"));
+        Kpis.Add(new($"Possible saving a year: who must, and likely ({cur})", M(AgentLicensing.SavingAYear(options, AgentLicensing.Delegating)) + " a year",
+            $"against everyone using agents; {M(AgentLicensing.SavingAYear(options, AgentLicensing.Owner))} a year with owners only", "good", Term: "possible-saving"));
         if (covered > 0)
-            Kpis.Add(new("Already licensed in a suite", Num(covered), "hold Microsoft 365 E7, which includes Agent 365: not priced again"));
+            Kpis.Add(new("Already licensed in a suite", Num(covered), "hold Microsoft 365 E7, which includes Agent 365: not priced again", Term: "suite"));
 
-        var ot = new Table { Headers = ["Option", "People to license", "Already in a suite", $"A month ({cur})", $"A year ({cur})", $"Saved a year against everyone ({cur})"], Numeric = new HashSet<int> { 1, 2, 3, 4, 5 }, Sortable = false };
+        var ot = new Table
+        {
+            Headers = ["Option", "People to license", "Already in a suite", $"A month ({cur})", $"A year ({cur})", $"Possible saving a year against everyone ({cur})"], Numeric = new HashSet<int> { 1, 2, 3, 4, 5 }, Sortable = false,
+            Terms = new Dictionary<string, string> { ["Already in a suite"] = "suite", [$"Possible saving a year against everyone ({cur})"] = "possible-saving" },
+        };
         foreach (var o in options)
             ot.Rows.Add([o.Name, o.People, o.Covered, Math.Round(o.Month), Math.Round(o.Year), Math.Round(AgentLicensing.SavingAYear(options, o.Tier))]);
         Panels.Add(new("Three ways to buy", ot.Render(),
             "Owners: the agent workbook's owner, else Admin › Reference data's, else the audit log's; an autonomous agent's owner stands for its sponsor. Delegating: people who used an agent that signs its users in with their own Microsoft account, so it acts with their access (an assumption: Microsoft's account team confirms who must be licensed for your agents). " +
-            "Everyone: people with an interaction through an agent in the period. Enabled accounts only; each person once, in the narrowest tier.", "full"));
+            "Everyone: people with an interaction through an agent in the period. Enabled accounts only; each person once, in the narrowest tier.", "full", Term: "agent-365"));
 
         var dt = new Table { Headers = ["Department", "Owners", "Delegating", "Everyone else", "All"], Numeric = new HashSet<int> { 1, 2, 3, 4 }, EmptyText = "No department large enough to show." };
         foreach (var d in groups.GroupBy(g => g.Department).Select(g => (Name: g.Key, O: g.Where(x => x.Tier == AgentLicensing.Owner).Sum(x => x.People),
@@ -72,7 +76,7 @@ SELECT Department, Tier, InSuite, COUNT(*) FROM marked GROUP BY Department, Tier
                  .Where(d => AtLeastMin(d.O + d.D + d.U) is not null).OrderByDescending(d => d.O + d.D + d.U))
             dt.Rows.Add([DepartmentCell(d.Name), d.O, d.D, d.U, d.O + d.D + d.U]);
         CsvTable = dt;
-        Panels.Add(new("By department", dt.Render(), $"The people of each department in each tier; departments under {Ctx.MinGroupSize} people are left out.", "full", CsvUrl()));
+        Panels.Add(new("By department", dt.Render(), $"The people of each department in each tier; departments under {Ctx.MinGroupSize} people are left out.", "full", CsvUrl(), Term: "department"));
 
         /* The owners by name: the people who must be licensed, for the Licensing role. */
         if (Viewer.Has(Roles.Licensing) && !PrivacyMode)
@@ -86,9 +90,9 @@ FROM o JOIN dash.Person AS p ON p.Upn = o.Upn {Ctx.PersonScope("p.Upn")}
 LEFT JOIN bi.DimUser AS lu ON lu.UserPrincipalName = p.Upn   -- Licensed since, by the sign-in's unique key
 WHERE p.AccountEnabled = 1
 GROUP BY p.Upn, p.DisplayName, p.Department, lu.LicensedSinceUtc ORDER BY COUNT(DISTINCT o.K) DESC, p.DisplayName;", Ctx.Args());
-            var lt = new Table { Tips = SinceTips, Headers = ["Owner", "Sign-in", "Department", "Licensed since", "Agents", "Agent 365 in a suite"], Numeric = new HashSet<int> { 4 }, EmptyText = "No agent has an owner here." };
+            var lt = new Table { Tips = SinceTips, Headers = ["Owner", "Sign-in", "Department", "Licensed since", "Agents", "Agent 365 in a suite"], Numeric = new HashSet<int> { 4 }, EmptyText = "No agent has an owner here.", Terms = new Dictionary<string, string> { ["Owner"] = "agent-owner", ["Agent 365 in a suite"] = "agent-365" } };
             foreach (var o in list) lt.Rows.Add([OwnerCell(o.Name, o.Upn), o.Upn, o.Department, o.Since?.Date, o.Agents, o.InSuite ? "Yes" : "No"]);
-            Panels.Add(new("Owners to license", lt.Render(), "Each owner of an agent and how many they own (the first 500), with whether they already hold Agent 365 in Microsoft 365 E7. My agents shows each one's agents.", "full"));
+            Panels.Add(new("Owners to license", lt.Render(), "Each owner of an agent and how many they own (the first 500), with whether they already hold Agent 365 in Microsoft 365 E7. My agents shows each one's agents.", "full", Term: "agent-owner"));
         }
     }
 }

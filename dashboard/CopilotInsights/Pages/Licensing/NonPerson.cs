@@ -16,11 +16,11 @@ namespace CopilotInsights.Pages
     {
         public override string Title => "Copilot on non-human accounts";
         public override string? OwnWindow => "today's licenses";
-        public override string Intro => "Copilot licenses on accounts that are not a person: guests, service, shared, test and room accounts, and the employee types and AD groups your administrators mark as non-human. The license is for people, so each is a policy breach: remove the license, or have an administrator confirm the account is a person.";
+        public override string Intro => "Copilot licenses on accounts that are not a person: guests, service, shared, test and room accounts, and the employee types and AD groups your administrators mark as not a person. The license is for people, so each breaks the license policy: remove the license, or have an administrator confirm the account is a person.";
 
         static readonly Dictionary<string, (string Label, string Sql)> Why = new()
         {
-            ["all"] = ("Every breach", "x.Breach = 1"),
+            ["all"] = ("Every non-person account", "x.Breach = 1"),
             ["guest"] = ("Guests", "x.Breach = 1 AND x.Guest = 1"),
             ["name"] = ("Name reads like an account", "x.Breach = 1 AND x.NameLike = 1"),
             ["chart"] = ("Outside the org chart", "x.Breach = 1 AND x.NoChart = 1"),
@@ -106,18 +106,18 @@ SELECT x.UserPrincipalName, x.DisplayName, x.LicensedSinceUtc, x.Reason, x.Confi
 
             /* Each figure opens the list below with its own rule chosen and no search, whose count of rows it is. */
             string? Listed(string key, int n) => n > 0 ? Ctx.Url(Request.Path, extra: $"why={key}") + "#" + AccountsId : null;
-            Kpis.Add(new("Policy breaches", Num(c.Any), "Copilot licenses on accounts that are not a person", c.Any > 0 ? "crit" : null, Href: Listed("all", c.Any)));
+            Kpis.Add(new("Licenses on non-person accounts", Num(c.Any), "on the latest license day", c.Any > 0 ? "crit" : null, Href: Listed("all", c.Any)));
             Kpis.Add(new("Guest accounts", Num(c.Guest), "guests holding a Copilot license", Href: Listed("guest", c.Guest)));
             Kpis.Add(new("Name reads like an account", Num(c.Name), "service, shared, test, room", Href: Listed("name", c.Name)));   // As the filter and the Why column say it
             Kpis.Add(new("Outside the org chart", Num(c.Chart), "no manager, and not under the top of the organization", Href: Listed("chart", c.Chart)));
-            if (rules.EmployeeTypes.Count > 0 || rules.Groups.Count > 0) Kpis.Add(new("By employee type or group", Num(c.Type + c.Group), "the employee types and AD groups marked as not a person"));
+            if (rules.EmployeeTypes.Count > 0 || rules.Groups.Count > 0) Kpis.Add(new("By employee type or group", Num(c.Type + c.Group), "the employee types and AD groups marked as not a person", Term: "employee-type"));
             Kpis.Add(new("Confirmed as people", Num(c.Confirmed), "by an administrator, with a reason"));
 
             var admin = Viewer.IsAdmin;
             var t = new Table
             {
                 Tips = SinceTips, Headers = admin ? ["Name", "Sign-in", "Department", "Employee type", "Why", "Licensed since", "Last used", ""] : ["Name", "Sign-in", "Department", "Employee type", "Why", "Licensed since", "Last used"],
-                EmptyText = type is null ? "No Copilot license on a non-human account." : $"No license holder has employee type {type}.",
+                EmptyText = type is null ? "No Copilot license on a non-person account." : $"No license holder has employee type {type}.",
                 Server = new(pg, Request, ["name", "upn", "dept", "type", null, "since", "idle", null]),
             };
             foreach (var r in rows)
@@ -138,10 +138,10 @@ SELECT x.UserPrincipalName, x.DisplayName, x.LicensedSinceUtc, x.Reason, x.Confi
                 $"{LicenseActions.Button(Ctx, Request.Path, "handler=script", Token(), TenantQuery, "PowerShell script")}, recorded for License action outcomes.</div>";
             Panels.Add(new(type is null ? "Accounts" : $"Employee type: {type}",
                 new HtmlString($"<p class=\"sub\">Show: {tabs}</p>" + exports + pg.Controls(Request, SortLabels, Paging.PeopleHint).Value + t.Render().Value),
-                "Enabled accounts still in the directory that hold a Copilot license today and match a rule set in Admin › Reference data. Guest: an #EXT# sign-in, or Entra's user type. " +
+                "Enabled accounts still in the directory that hold a Copilot license on the latest license day and match a rule set in Admin › Reference data. Guest: an #EXT# sign-in, or Entra's user type. " +
                 "Name reads like an account: a sign-in such as svc-, service, admin, test-, noreply, shared, room- or support, a display name such as \"shared mailbox\", or a pattern of your own. " +
                 "Outside the org chart: no manager and not under the top of the organization. Employee type and group: the types and AD groups your administrators listed. " +
-                "An account confirmed as a person is listed below instead.", "full", CsvUrl()) { Id = AccountsId });
+                "An account confirmed as a person is listed below instead.", "full", CsvUrl(), Term: "non-person-account") { Id = AccountsId });
 
             if (await Db.ScalarAsync<int>("SELECT CASE WHEN OBJECT_ID(N'dash.NonHumanException', N'U') IS NULL THEN 0 ELSE 1 END") == 1)
             {
@@ -161,14 +161,14 @@ SELECT x.UserPrincipalName, x.DisplayName, x.LicensedSinceUtc, x.Reason, x.Confi
                 }
                 Panels.Add(new("Confirmed as people", ct.Render(),
                     /* Full width: a guest's sign-in and the reason do not fit beside another table. */
-                    "Accounts a rule matched that an administrator confirmed are a person, with the reason. They are not breaches and raise no alert. Each change is in the audit log.", "full"));
+                    "Accounts a rule matched that an administrator confirmed are a person, with the reason. They are not counted as non-person accounts and raise no alert. Each change is in the audit log.", "full"));
             }
 
-            var tt = new Table { Headers = ["Employee type", "License holders"], Numeric = new HashSet<int> { 1 } };
+            var tt = new Table { Headers = ["Employee type", "License holders"], Numeric = new HashSet<int> { 1 }, Terms = new Dictionary<string, string> { ["License holders"] = "-" } };
             foreach (var (ty2, n) in types)
                 tt.Rows.Add([ty2 == "(not set)" ? ty2 : new HtmlString($"<a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: $"etype={Uri.EscapeDataString(ty2)}"))}\">{WebUtility.HtmlEncode(ty2)}</a>"), n]);
             Panels.Add(new("License holders by employee type", tt.Render(),
-                "Everyone holding a license today, by Entra's or AD's employee type. Open a type to list its holders; a type that marks service or resource accounts can be added to the rules in Admin › Reference data.", "half"));
+                "Everyone holding a license on the latest license day, by Entra's or AD's employee type. Open a type to list its holders; a type that marks service or resource accounts can be added to the rules in Admin › Reference data.", "half", Term: "employee-type"));
         }
 
         /// <summary>An administrator confirms a flagged account is a person, with the reason: it is no longer a breach and raises no alert.</summary>
