@@ -43,6 +43,10 @@ jobs:
         with:
           python-version: '3.x'
 
+      - name: Glossary tools
+        shell: bash
+        run: python3 -m unittest tools/dev/glossary/test_glossary_tools.py
+
       - name: Test-Engine
         shell: bash
         run: pwsh -NoProfile -File tests/Test-Engine.ps1
