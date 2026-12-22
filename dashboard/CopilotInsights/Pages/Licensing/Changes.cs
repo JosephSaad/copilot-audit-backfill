@@ -52,11 +52,12 @@ WHERE f.DateKey BETWEEN @k0 AND @k1 AND f.Change < 0;", Ctx.Args())).ToList();
         var active = removals.Count(r => r.ActiveBefore);
         var back = removals.Count(r => r.GivenBack);
 
-        Kpis.Add(new("Licenses assigned", Num(counts.Added), $"{Num(counts.People)} accounts had a license assigned or removed, disabled ones included"));
-        Kpis.Add(new("Licenses removed", Num(counts.Removed), "Copilot licenses taken away in the period"));
-        Kpis.Add(new("Removed while in use", Num(active), removals.Count > 0 ? $"{Pct(Ratio(active, removals.Count))} of removals: the holder used Copilot in the 30 days before" : null, active > 0 ? "warn" : null));
-        Kpis.Add(new("Given back later", Num(back), "removed in the period, then assigned again later"));
-        if (median is not null) Kpis.Add(new("Median time held", $"{median:0} days", "from assignment to removal, where the assignment is in the license history"));
+        Kpis.Add(new("Accounts with a license change", Num(counts.People), "disabled ones included"));
+        Kpis.Add(new("Assigned in the period", Num(counts.Added), "Copilot licenses given to an account", Term: "license-change", Metric: "assigned-in-period"));
+        Kpis.Add(new("Licenses removed", Num(counts.Removed), "Copilot licenses taken away in the period", Metric: "removed-in-period"));
+        Kpis.Add(new("Removed while in use", Num(active), removals.Count > 0 ? $"{Pct(Ratio(active, removals.Count))} of removals: the holder used Copilot in the 30 days before" : null, active > 0 ? "warn" : null, Metric: "removed-while-in-use"));
+        Kpis.Add(new("Given back later", Num(back), "removed in the period, then assigned again later", Metric: "given-back-later"));
+        if (median is not null) Kpis.Add(new("Median time held", $"{median:0} days", "from assignment to removal, where the assignment is in the license history", Metric: "median-time-held"));
 
         if (removals.Count == 0)
         {
@@ -89,7 +90,7 @@ WHERE f.DateKey BETWEEN @k0 AND @k1 AND f.Change < 0;", Ctx.Args())).ToList();
             foreach (var d in shown) dt.Rows.Add([DepartmentCell(d.Name), d.Removed, d.Active, d.Back]);
             dt.KeepLast = folded > 0 ? 1 : 0;
             CsvTable = dt;
-            Panels.Add(new("Removals by department", dt.Render(), "Still in use: the holder used Copilot in the 30 days before the removal. Given back: a Copilot license was assigned again later." + (folded > 0 ? " " + FoldNote(folded, "department") : ""), "full", CsvUrl()));
+            Panels.Add(new("Removals by department", dt.Render(), Term: "license-change", Size: "full", Csv: CsvUrl(), Sub: "Still in use: the holder used Copilot in the 30 days before the removal. Given back: a Copilot license was assigned again later." + (folded > 0 ? " " + FoldNote(folded, "department") : "")));
         }
 
         /* Who made the changes names administrators, so it is for the Licensing role, and never in privacy mode. */
@@ -101,13 +102,17 @@ FROM bi.FactLicenseChange AS f {Ctx.Scope("f.UserKey")} {copilot}
 WHERE f.DateKey BETWEEN @k0 AND @k1
 GROUP BY ISNULL(NULLIF(f.ChangedBy, N''), N'(not recorded)')
 ORDER BY COUNT(*) DESC;", Ctx.Args());
-            var at = new Table { Headers = ["Changed by", "Assigned", "Removed", "Last change"], Numeric = new HashSet<int> { 1, 2 }, EmptyText = "No changes in the period." };
+            var at = new Table
+            {
+                Headers = ["Changed by", "Assigned", "Removed", "Last change"], Numeric = new HashSet<int> { 1, 2 }, EmptyText = "No changes in the period.",
+                Terms = new Dictionary<string, string> { ["Assigned"] = "license-change", ["Removed"] = "license-change" },
+            };
             /* A person the directory knows is shown by name and opens their record; a service, or an account it does not know, stays as recorded. */
             var names = await NamesAsync(admins.Select(a => a.By));
             foreach (var a in admins)
                 at.Rows.Add([names(a.By) is { } who && !string.Equals(who, a.By, StringComparison.OrdinalIgnoreCase) ? PersonCell(who, a.By) : a.By, a.Added, a.Removed, a.Last]);
             Panels.Add(new("Who made the changes", at.Render(),
-                "The account the directory recorded for each change: an administrator, shown by name where the directory knows them, or a group-based licensing service. Shown only to the Licensing role."));
+                "The account the directory recorded for each change: an administrator, shown by name where the directory knows them, or a group-based licensing service. Shown only to the Licensing role.", Term: "license-change"));
         }
     }
 }

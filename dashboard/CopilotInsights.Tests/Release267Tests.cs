@@ -37,7 +37,7 @@ public class FigureLinkTests
         Assert.Contains("A(\"Unused licenses\", \"/licensing/unused\", Roles.Licensing)", optimize);
         /* The share in use counts every idle license, new or protected, and links nowhere: it is a percentage. */
         /* 3.1.3: over every seat held, disabled accounts' included, as the idle count includes them. */
-        Assert.Contains("Pct(Ratio(seats - idle, seats)), $\"of all {seats:#,0} held, disabled accounts included, whose holder used Copilot in the last {Ctx.InactiveDays} days\"));", licensing);
+        Assert.Contains("Pct(Ratio(seats - idle, seats)), $\"of all {seats:#,0} held; used in the last {Ctx.InactiveDays} days\", Metric: \"licenses-in-use\"));", licensing);
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public class FigureLinkTests
     {
         /* Licenses held today are on Licensing (License pool counts the add-on's seats, which is fewer). */
         Assert.Contains("used Copilot with it in the period\", Href: Open(\"/licensing\"), Term: \"licensed\", Metric: \"copilot-licenses-held\"));", Page("Leadership", "BoardPack.cs"));
-        Assert.Contains("more on disabled accounts\" : \"\"), Href: Open(\"/licensing\")));", Page("Forecasting", "Forecasting.cs"));
+        Assert.Contains("more on disabled accounts\" : \"\"), Href: Open(\"/licensing\"), Metric: \"licenses-held-today\"));", Page("Forecasting", "Forecasting.cs"));
         /* Adoption is on Adoption; Usage by license counts enabled accounts only (80.6% against 80.4% in the demo). */
         Assert.DoesNotContain("Open(\"/adoption/by-license\")", Page("Leadership", "Leadership.cs"));
         Assert.Contains("Points(Adopt(t), Adopt(p)), Href: Open(\"/adoption\")));", Page("Leadership", "BoardPack.cs"));   // the Scorecard folded in
@@ -62,8 +62,8 @@ public class FigureLinkTests
     {
         /* Chargeback's unused spend is the period's, by another rule than Unused licenses; its licenses held are Usage by license's. */
         var chargeback = Page("Licensing", "Operations.cs");
-        Assert.Contains("\"a month, on licenses not used in the period\", licensed - used > 0 ? \"warn\" : null,", chargeback);
-        Assert.DoesNotContain("\"a month, on licenses not used in the period\", licensed - used > 0 ? \"warn\" : null, Href", chargeback);   // No link, only how it is worked out
+        Assert.Contains("Kpis.Add(new(\"Spend on licenses not used in the period\", $\"{(licensed - used) * price:#,0} {cur}\", \"a month\", licensed - used > 0 ? \"warn\" : null,", chargeback);
+        Assert.DoesNotContain("\"a month\", licensed - used > 0 ? \"warn\" : null, Href", chargeback);   // No link, only how it is worked out
         Assert.Contains("Href: Open(\"/adoption/by-license\"),", chargeback);
         /* The agent lists count within the page's own list and filters, so Shared and In production do not open the full lists. */
         var workbook = Page("Agents", "Workbook.cs");

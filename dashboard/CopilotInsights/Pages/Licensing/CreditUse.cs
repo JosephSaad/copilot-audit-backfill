@@ -18,8 +18,16 @@ public sealed class CreditUseModel(PageServices s, CreditData credits) : Insight
     public override string Title => "Credit use";
     public override string Persona => "Licensing";
     public override string? RequiredRole => Roles.Licensing;
+    /// <summary>The glossary terms of the credit columns, whose headings say "a month" or "each" beside the word (Table.Terms).</summary>
+    static Dictionary<string, string> Terms(string cur) => new()
+    {
+        ["Interactions a month"] = "interaction", ["Credits each"] = "copilot-credit", ["Credits a month"] = "copilot-credit", ["Credits a person"] = "copilot-credit",
+        ["People billed"] = "copilot-credit", ["Billed answers a month"] = "agent-interaction", ["Billed agent answers a month"] = "agent-interaction",
+        [$"Cost a month ({cur})"] = "monthly-run-rate", ["Tokens a month (rough)"] = "token",
+    };
+
     public override string Intro => "An estimate of the Copilot Credits each person's use costs a month, and of the tokens behind it. Microsoft reports neither per person, so both are worked out from the audit log, and \"a month\" is the period's use brought to 30 days. "
-        + "Each agent answer billed to the organization (an agent used without a Microsoft 365 Copilot license, or in a Copilot Studio channel) is counted at the credits set in Admin › Targets and assumptions, more where it read work data or called another agent. "
+        + "Each agent answer billed to the organization (an agent used without a Copilot license, or in a Copilot Studio channel) is counted at the credits set in Admin › Targets and assumptions, more where it read work data or called another agent. "
         + "A licensed person's agents inside Microsoft 365 Copilot, and Copilot Chat without an agent, cost no credits. Tokens are a rough figure for sizing, not a measurement.";
 
     static readonly int[] Caps = [0, 250, 500, 1000, 2500, 5000];
@@ -85,14 +93,14 @@ public sealed class CreditUseModel(PageServices s, CreditData credits) : Insight
         string M(decimal x) => CostRules.Money(Math.Round(x, x >= 100 ? 0 : 2), cur);
 
         Kpis.Add(new("Credits a month (estimate)", N(total.Credits), $"{M(total.Cost)} at {r.CreditPrice.ToString("0.###", CultureInfo.InvariantCulture)} {cur} a credit",
-            Why: await WhyAsync(CreditRules.Formula(r, cur), "CreditsPerAnswer", "CreditsPerGrounding", "CreditsPerAction", "Price:COPILOT_STUDIO_PAYG_CREDIT")));
+            Why: await WhyAsync(CreditRules.Formula(r, cur), "CreditsPerAnswer", "CreditsPerGrounding", "CreditsPerAction", "Price:COPILOT_STUDIO_PAYG_CREDIT"), Metric: "credits-a-month"));
         /* The list below, as it opens (most credits, every department, no search), is these people. */
-        Kpis.Add(new("People using credits", Num(billed.Count), $"whose use billed credits, of the {prep.People.Count:#,0} enabled accounts that used Copilot in the period",
-            Href: billed.Count > 0 ? Ctx.Url(Request.Path) + "#p-people" : null));
-        Kpis.Add(new("Credits a person a month", billed.Count == 0 ? "—" : N(Pct(0.5)), billed.Count == 0 ? "nobody billed" : $"the median of the people billed; the top tenth use {N(Pct(0.9))} or more"));
-        Kpis.Add(new("Tokens a month (rough)", CreditRules.Tokens(total.Tokens), "every interaction, at the token sizes set in Admin",
-            Why: await WhyAsync(CreditRules.TokenFormula(r), "TokensPerTurn", "TokensPerResource", "TokensPerAnswer")));
-        if (prep.EnabledCredits > 0) Kpis.Add(new("Top tenth's share", $"{top / prep.EnabledCredits:P0}", "of enabled accounts' credits, used by the tenth of billed people who use most"));
+        Kpis.Add(new("People using credits", Num(billed.Count), $"whose use billed credits, of the {prep.People.Count:#,0} enabled accounts that used Copilot in the period", Term: "copilot-credit",
+            Href: billed.Count > 0 ? Ctx.Url(Request.Path) + "#p-people" : null, Metric: "people-billed-credits"));
+        Kpis.Add(new("Credits a person a month", billed.Count == 0 ? "—" : N(Pct(0.5)), billed.Count == 0 ? "nobody billed" : $"the median of the people billed; the top tenth use {N(Pct(0.9))} or more", Term: "copilot-credit", Metric: "credits-a-person"));
+        Kpis.Add(new("Tokens a month (rough)", CreditRules.Tokens(total.Tokens), "every interaction, at the token sizes set in Admin", Term: "token",
+            Why: await WhyAsync(CreditRules.TokenFormula(r), "TokensPerTurn", "TokensPerResource", "TokensPerAnswer"), Metric: "tokens-a-month"));
+        if (prep.EnabledCredits > 0) Kpis.Add(new("Top tenth's share", $"{top / prep.EnabledCredits:P0}", "of enabled accounts' credits, used by the tenth of billed people who use most", Metric: "top-tenth-credit-share"));
         /* The estimate beside what was billed (the admin center's consumption export), where it is loaded: the rates in
            Admin are right when the two come near each other. */
         if (Ctx.Root is null && await Db.ScalarAsync<int>("SELECT CASE WHEN OBJECT_ID(N'audit.PowerPlatformCreditDay', N'U') IS NULL THEN 0 ELSE 1 END;") == 1)
@@ -114,21 +122,21 @@ WHERE Product = 'Copilot Studio' AND [Day] > DATEADD(DAY, -30, (SELECT D FROM la
         /* The use by kind: what bills and what does not, and why. */
         var (all, agent, bill, work, calls) = (prep.All, prep.Agent, prep.Bill, prep.Work, prep.Calls);
         var scale = 30m / Math.Max(1, v.Days);
-        var kt = new Table { Headers = ["Use", "Interactions a month", "Credits each", "Credits a month"], Numeric = new HashSet<int> { 1, 2, 3 }, Sortable = false };
+        var kt = new Table { Headers = ["Use", "Interactions a month", "Credits each", "Credits a month"], Numeric = new HashSet<int> { 1, 2, 3 }, Sortable = false, Terms = Terms(cur) };
         kt.Rows.Add(["Copilot without an agent (Copilot Chat, or Copilot in the apps)", Math.Round((all - agent) * scale), 0, 0]);
         kt.Rows.Add(["Agents a licensed person used inside Microsoft 365 Copilot", Math.Round((agent - bill) * scale), 0, 0]);
         kt.Rows.Add(["Agent answers billed, without work data", Math.Round((bill - work) * scale), r.Generative, Math.Round((bill - work) * r.Generative * scale)]);
         kt.Rows.Add(["Agent answers billed, grounded in work data", Math.Round(work * scale), r.Generative + r.Graph, Math.Round(work * (r.Generative + r.Graph) * scale)]);
         kt.Rows.Add(["Of those, an agent calling another (an action)", Math.Round(calls * scale), r.Action, Math.Round(calls * r.Action * scale)]);
         Panels.Add(new("What bills credits", kt.Render(),
-            "Billed: an agent used by someone without a Microsoft 365 Copilot license at the time, or in a Copilot Studio channel (Teams, a website), where a license does not cover it. Grounded: the answer read files, mail or pages, or Copilot marked it work mode. " +
+            "Billed: an agent used by someone without a Copilot license at the time, or in a Copilot Studio channel (Teams, a website), where a license does not cover it. Grounded: the answer read files, mail or pages, or Copilot marked it work mode. " +
             "Credits each are the rates set in Admin; the list rates are 2 for a generative answer, 10 more for Graph grounding, 5 for an action. A classic, scripted answer costs less, so this errs high. " +
-            "What each line of business is charged for its environments' credits is on Leadership › Credit chargeback; a prepaid commitment's draw on Forecasting › Credit commitment.", "half"));
+            "What each credit group is charged for its environments' credits is on Leadership › Credit chargeback; a prepaid commitment's draw on Forecasting › Credit commitment.", "half", Term: "copilot-credit"));
 
         /* How the credits spread: people by band. */
         var bars = BandsOf.Select((b, i) => new Bar(b.Label, prep.Bands[i])).ToList();
         Panels.Add(new("People by credits a month", Chart.Bars(bars, Fmt.Count, "People by estimated Copilot Credits a month"),
-            "People with an enabled account whose use billed credits in the period, by their estimated credits a month. A credit policy usually caps the long tail on the right, or licenses it.", "half"));
+            "People with an enabled account whose use billed credits in the period, by their estimated credits a month. A credit policy usually caps the long tail on the right, or licenses it.", "half", Term: "copilot-credit"));
 
         /* A cap a person a month, for the policy. */
         /* Unless one is chosen, the smallest cap offered at or above the 90th percentile: only the long tail reaches it. */
@@ -143,22 +151,22 @@ WHERE Product = 'Copilot Studio' AND [Day] > DATEADD(DAY, -30, (SELECT D FROM la
             $"<div class=\"facts\"><div><span class=\"fl\">People who would reach it</span><b>{over:#,0}</b><p>of the {billed.Count:#,0} people billed</p></div>" +
             $"<div><span class=\"fl\">Credits above it a month</span><b>{N(above)}</b><p>{M(above * r.CreditPrice)}: refused by the cap, or paid by a pack or a license</p></div>" +
             $"<div><span class=\"fl\">Unlicensed people costing more than a license</span><b>{overLicense:#,0}</b><p>{N(licenseCredits)} credits or more a month: cheaper licensed, see {(Open("/licensing/license-for-credits") is { } lfc ? $"<a href=\"{WebUtility.HtmlEncode(lfc)}\">Better with a license</a>" : "Better with a license")}</p></div></div>"),
-            "Copilot Credits can be capped per person in the Power Platform admin center (or limited by environment and agent). This shows what a cap would touch, from the estimate.", "half"));
+            "Copilot Credits can be capped per person in the Power Platform admin center (or limited by environment and agent). This shows what a cap would touch, from the estimate.", "half", Term: "copilot-credit"));
 
         /* By department. */
-        var dt = new Table { Headers = ["Department", "People billed", "Credits a month", $"Cost a month ({cur})", "Credits a person", "Tokens a month (rough)"], Numeric = new HashSet<int> { 1, 2, 3, 4 } };
+        var dt = new Table { Headers = ["Department", "People billed", "Credits a month", $"Cost a month ({cur})", "Credits a person", "Tokens a month (rough)"], Numeric = new HashSet<int> { 1, 2, 3, 4 }, Terms = Terms(cur) };
         foreach (var g in prep.Depts)
             dt.Rows.Add([new Link(g.Dept, Ctx.Url(Request.Path, extra: $"dept={Uri.EscapeDataString(g.Dept)}")), AtLeastMin(g.N), Math.Round(g.Credits), Math.Round(g.Cost), g.N >= Ctx.MinGroupSize ? Math.Round(g.EnabledCredits / g.N) : null,
                 CreditRules.Tokens(g.Tokens)]);
-        Panels.Add(new("By department", dt.Render(), "The fifteen departments billed most. People billed and credits a person count enabled accounts; the credits, cost and tokens are everyone's, disabled and departed people's use included. A credit a person is shown only where the minimum group size or more were billed.", "half"));
+        Panels.Add(new("By department", dt.Render(), "The fifteen departments billed most. People billed and credits a person count enabled accounts; the credits, cost and tokens are everyone's, disabled and departed people's use included. A credit a person is shown only where the minimum group size or more were billed.", "half", Term: "department"));
 
         /* By agent. */
-        var at = new Table { Headers = ["Agent", "Made with", "People billed", "Billed answers a month", "Credits a month", $"Cost a month ({cur})"], Numeric = new HashSet<int> { 2, 3, 4, 5 } };
+        var at = new Table { Headers = ["Agent", "Made with", "People billed", "Billed answers a month", "Credits a month", $"Cost a month ({cur})"], Numeric = new HashSet<int> { 2, 3, 4, 5 }, Terms = Terms(cur) };
         foreach (var a in v.Agents.Where(a => a.Month.Credits > 0).OrderByDescending(a => a.Month.Credits).Take(15))
             at.Rows.Add([AgentCell(a.Name, a.AgentKey), a.Source,
                 AtLeastMin(a.People), Math.Round(a.Use.Billed * scale), Math.Round(a.Month.Credits), Math.Round(a.Month.Cost)]);
         Panels.Add(new("By agent", at.Rows.Count == 0 ? new HtmlString("<p class=\"muted\">No agent billed credits in the period.</p>") : at.Render(),
-            "The fifteen agents that billed most: the ones a policy or an environment limit acts on first.", "half"));
+            "The fifteen agents that billed most: the ones a policy or an environment limit acts on first.", "half", Term: "agent"));
 
         /* The people. */
         var pg = new Paging(Request, Sorts, "credits");
@@ -191,6 +199,7 @@ WHERE Product = 'Copilot Studio' AND [Day] > DATEADD(DAY, -30, (SELECT D FROM la
         var t = new Table
         {
             Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Licensed", "Licensed since", "Interactions a month", "Billed agent answers a month", "Credits a month", $"Cost a month ({cur})", "Tokens a month (rough)", $"Over a cap of {cap:#,0}"],
+            Terms = Terms(cur),
             Numeric = new HashSet<int> { 5, 6, 7, 8 },
             EmptyText = "Nobody's use billed credits in the period.",
             Server = new(pg, Request, ["name", "upn", "dept", null, "since", "inter", null, "credits", "credits", "tokens", null], new HashSet<int> { 5, 7, 8, 9 }),

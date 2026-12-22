@@ -123,13 +123,20 @@ public static class CostRules
     }
 
     /// <summary>
-    /// Licenses held by people who have not used the product in the idle window: take them back. Only where the
+    /// SQL: a last use (a UTC time column) before the unused-after days ending on the data's last day (@asOf, a date;
+    /// @idleDays): the one rule for every product's unused licenses and idle seats, as Unused licenses counts the
+    /// Copilot license (no use on @asOf or the @idleDays - 1 days before it).
+    /// </summary>
+    public static string UnusedSince(string lastUseUtc) => $"{lastUseUtc} < DATEADD(DAY, 1 - @idleDays, CAST(@asOf AS DATETIME2))";
+
+    /// <summary>
+    /// Licenses held by people who have not used the product in the unused-after days: take them back. Only where the
     /// product's activity was loaded, so a missing export never reads as nobody using it.
     /// </summary>
-    public static Opportunity? IdleLicenses(string area, string product, int holders, int idle, decimal price, string cur, string? href = null, Cut? cut = null) =>
+    public static Opportunity? IdleLicenses(string area, string product, int holders, int idle, decimal price, string cur, string? href = null, Cut? cut = null, int idleDays = 28) =>
         idle <= 0 || price <= 0 || cut is { Seats: <= 0 } ? null
         : new(area, OpportunityKind.Save, $"Reclaim {cut?.Seats ?? idle:#,0} idle {product} license{((cut?.Seats ?? idle) == 1 ? "" : "s")}",
-            $"{idle:#,0} of {holders:#,0} holders ({(decimal)idle / Math.Max(1, holders):P0}) have not used {ProductOf(product)} in the last 30 days, at {Money(price, cur)} each a month." + (cut?.Note is { } n ? " " + n : ""),
+            $"{idle:#,0} of {holders:#,0} holders ({(decimal)idle / Math.Max(1, holders):P0}) have not used {ProductOf(product)} in the last {idleDays} days, at {Money(price, cur)} each a month." + (cut?.Note is { } n ? " " + n : ""),
             "Ask their managers, then remove the license; reassign it before buying more.", cut?.Saving ?? Math.Round(idle * price, 2), 0, cut?.Confidence ?? "High", href);
 
     /// <summary>
@@ -254,7 +261,7 @@ public static class CostRules
         var save = ownersWithPremium * processPrice + (flows - ownersWithPremium) * Math.Max(0, processPrice - premiumPrice);
         return new(CostAreas.Automate, OpportunityKind.Save, $"Move {flows:#,0} quiet flow{(flows == 1 ? "" : "s")} off Process licenses",
             $"{flows:#,0} flow{(flows == 1 ? " runs" : "s run")} under 100 times a month on a Process license at {Money(processPrice, cur)}; {ownersWithPremium:#,0} of {(flows == 1 ? "its owner holds" : "their owners hold")} Power Automate Premium already.",
-            "Unassign the Process license from these flows and run them under the owner's Premium license.", Math.Round(save, 2), 0, "Medium");
+            "Unassign the Process license from these flows and run them under the owner's Power Automate Premium license.", Math.Round(save, 2), 0, "Medium");
     }
 
     /// <summary>
