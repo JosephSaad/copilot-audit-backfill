@@ -312,6 +312,18 @@ function Get-PipelineStep {
             if (Has 'AgentTrackerAssetList') { $at.AssetList = $Setting.AgentTrackerAssetList }
             Add 'Agent onboarding tracker' 'tools/Import-AgentTracker.ps1' (Drop $at 'AgentTrackerMaxDropPercent') -Optional
         }
+        # The business wins (a SharePoint list the business keeps, a win per row), where the settings name the list: on
+        # the tracker's site unless BusinessWinsSiteUrl names another; after the agent workbook, whose inventory its
+        # agent IDs are matched to; as the tracker's app, else the workbook's, unless it has its own.
+        # Optional: a failure is recorded and the run goes on.
+        if ((Has 'BusinessWinsList') -and ((Has 'BusinessWinsSiteUrl') -or (Has 'AgentTrackerSiteUrl'))) {
+            function FirstSet { foreach ($k in $args) { if (Has $k) { return $Setting[$k] } } }
+            $bw = $sql + @{ Database = $Setting.Database; SiteUrl = FirstSet 'BusinessWinsSiteUrl' 'AgentTrackerSiteUrl'; List = $Setting.BusinessWinsList
+                            TenantId = FirstSet 'BusinessWinsTenantId' 'AgentTrackerTenantId' 'AgentWorkbookTenantId' 'TenantId'
+                            ClientId = FirstSet 'BusinessWinsClientId' 'AgentTrackerClientId' 'AgentWorkbookClientId'
+                            CertificateThumbprint = FirstSet 'BusinessWinsCertificateThumbprint' 'AgentTrackerCertificateThumbprint' 'AgentWorkbookCertificateThumbprint' }
+            Add 'Business wins' 'tools/Import-BusinessWins.ps1' (Drop $bw 'BusinessWinsMaxDropPercent') -Optional
+        }
         if ($lic) { Add 'License events' 'Invoke-CopilotAuditBackfill.ps1' ($sql + $app + @{ Database = $lic; Incremental = $true; Operations = $script:LicenseOperations }) }
         $inter = $sql + $app + @{ Database = $Setting.Database; Incremental = $true }
         if ($null -ne $ReloadFromUtc) { $inter.ReloadFromUtc = [datetime] $ReloadFromUtc }

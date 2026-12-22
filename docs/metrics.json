@@ -8837,6 +8837,103 @@
         "One renamed column: 1."
       ],
       "status": "agreed"
+    },
+    {
+      "key": "validated-business-wins",
+      "ref": "M-361",
+      "name": "Validated business wins",
+      "section": "value",
+      "short": "How many business wins the center of excellence validated, as the business wins list says.",
+      "calculation": "Count of the wins on the list whose status is one of the validated words set on Admin › Business wins and that have a validation date.",
+      "counted": "every win on the list, whichever team reported it",
+      "days": "every win the list holds, as of its last nightly read",
+      "sources": [
+        "business-wins"
+      ],
+      "terms": [
+        "validated-win",
+        "business-win"
+      ],
+      "words": [
+        "Validated business wins"
+      ],
+      "examples": [
+        "The list holds 12 wins; 5 are validated with a date: 5."
+      ],
+      "status": "proposed",
+      "since": "4.1.0"
+    },
+    {
+      "key": "validated-hours-a-year",
+      "ref": "M-362",
+      "name": "Validated hours a year",
+      "section": "value",
+      "short": "The hours a year that validated business wins give back, added up.",
+      "calculation": "The amounts of the validated wins whose unit is hours a year, added up. Hours given once, counts and percents are not added in, and no money amount is read.",
+      "counted": "validated wins given in hours a year",
+      "days": "every win the list holds, as of its last nightly read",
+      "sources": [
+        "business-wins"
+      ],
+      "terms": [
+        "validated-win"
+      ],
+      "words": [
+        "Validated hours a year"
+      ],
+      "examples": [
+        "Two validated wins give 120 and 300 hours a year: 420."
+      ],
+      "status": "proposed",
+      "since": "4.1.0"
+    },
+    {
+      "key": "wins-awaiting-validation",
+      "ref": "M-363",
+      "name": "Wins awaiting validation",
+      "section": "value",
+      "short": "How many business wins are claimed or under review: reported, not validated yet.",
+      "calculation": "Count of the wins on the list that are neither validated nor rejected, including any the list calls validated without a validation date.",
+      "counted": "every win on the list, whichever team reported it",
+      "days": "every win the list holds, as of its last nightly read",
+      "sources": [
+        "business-wins"
+      ],
+      "terms": [
+        "claimed-win"
+      ],
+      "words": [
+        "Wins awaiting validation"
+      ],
+      "examples": [
+        "Of 12 wins, 5 are validated and 1 rejected: 6."
+      ],
+      "status": "proposed",
+      "since": "4.1.0"
+    },
+    {
+      "key": "teams-with-a-validated-win",
+      "ref": "M-364",
+      "name": "Teams with a validated win",
+      "section": "value",
+      "short": "How many teams have at least one validated business win.",
+      "calculation": "Count of the different teams, as the list names them, with at least one validated win. A win with no team is not counted here.",
+      "counted": "teams as the business wins list names them",
+      "days": "every win the list holds, as of its last nightly read",
+      "sources": [
+        "business-wins"
+      ],
+      "terms": [
+        "validated-win"
+      ],
+      "words": [
+        "Teams with a validated win"
+      ],
+      "examples": [
+        "Finance has 3 validated wins and Legal 1: 2."
+      ],
+      "status": "proposed",
+      "since": "4.1.0"
     }
   ],
   "retired": []

@@ -1,4 +1,4 @@
-# release 4.0.1
+# release 4.1.0
 # The shape of the schema this release installs: with the dashboard, the first load's tables and a reporting account.
 # The next release must stay compatible with it; tests/SchemaCompatibility.ps1 has the rules and the columns.
 # Written by tools/dev/schema/Update-SchemaBaseline.ps1. Do not edit it by hand.
@@ -1456,6 +1456,49 @@ C	copilot	dash.AuditLog	U	6	Scope	nvarchar(400)	1
 C	copilot	dash.AuditLog	U	7	Detail	nvarchar(2000)	1	
 C	copilot	dash.AuditLog	U	8	ClientIp	varchar(64)	1	
 C	copilot	dash.AuditLog	U	9	Change	nvarchar(max)	1	
+C	copilot	dash.BusinessWin	U	1	ItemId	int	0	
+C	copilot	dash.BusinessWin	U	10	UnitText	nvarchar(100)	1	
+C	copilot	dash.BusinessWin	U	11	Unit	varchar(10)	1	
+C	copilot	dash.BusinessWin	U	12	AchievedDate	date	1	
+C	copilot	dash.BusinessWin	U	13	ListStatus	nvarchar(100)	1	
+C	copilot	dash.BusinessWin	U	14	Status	varchar(12)	0	
+C	copilot	dash.BusinessWin	U	15	ValidatedBy	nvarchar(256)	1	
+C	copilot	dash.BusinessWin	U	16	ValidatedDate	date	1	
+C	copilot	dash.BusinessWin	U	17	Evidence	nvarchar(2000)	1	
+C	copilot	dash.BusinessWin	U	18	MetricRefs	nvarchar(400)	1	
+C	copilot	dash.BusinessWin	U	19	SubmittedBy	nvarchar(256)	1	
+C	copilot	dash.BusinessWin	U	2	Title	nvarchar(400)	0	
+C	copilot	dash.BusinessWin	U	20	ItemCreatedUtc	datetime2(0)	1	
+C	copilot	dash.BusinessWin	U	21	ItemModifiedUtc	datetime2(0)	1	
+C	copilot	dash.BusinessWin	U	22	InventoryAgentId	nvarchar(100)	1	
+C	copilot	dash.BusinessWin	U	3	UseCase	nvarchar(400)	1	
+C	copilot	dash.BusinessWin	U	4	Team	nvarchar(200)	1	
+C	copilot	dash.BusinessWin	U	5	AgentIdText	nvarchar(400)	1	
+C	copilot	dash.BusinessWin	U	6	CopilotApp	nvarchar(200)	1	
+C	copilot	dash.BusinessWin	U	7	Outcome	nvarchar(4000)	1	
+C	copilot	dash.BusinessWin	U	8	ValueType	nvarchar(100)	1	
+C	copilot	dash.BusinessWin	U	9	Amount	decimal(19,2)	1	
+C	copilot	dash.BusinessWinColumn	U	1	Field	varchar(40)	0	
+C	copilot	dash.BusinessWinColumn	U	2	SortOrder	int	0	
+C	copilot	dash.BusinessWinColumn	U	3	ColumnName	nvarchar(200)	1	
+C	copilot	dash.BusinessWinColumn	U	4	UpdatedBy	nvarchar(256)	1	
+C	copilot	dash.BusinessWinColumn	U	5	UpdatedUtc	datetime2(0)	0	D
+C	copilot	dash.BusinessWinLoad	U	1	LoadId	int	0	I
+C	copilot	dash.BusinessWinLoad	U	10	Rejected	int	0	
+C	copilot	dash.BusinessWinLoad	U	11	ValidatedNoDate	int	0	
+C	copilot	dash.BusinessWinLoad	U	12	AgentsMatched	int	0	
+C	copilot	dash.BusinessWinLoad	U	13	AgentsUnmatched	int	0	
+C	copilot	dash.BusinessWinLoad	U	14	UnitsNotRead	int	0	
+C	copilot	dash.BusinessWinLoad	U	15	UnknownMetrics	nvarchar(2000)	1	
+C	copilot	dash.BusinessWinLoad	U	16	ColumnsMissing	nvarchar(2000)	1	
+C	copilot	dash.BusinessWinLoad	U	2	LoadedUtc	datetime2(0)	0	D
+C	copilot	dash.BusinessWinLoad	U	3	Source	nvarchar(20)	0	
+C	copilot	dash.BusinessWinLoad	U	4	LoadedBy	nvarchar(256)	1	
+C	copilot	dash.BusinessWinLoad	U	5	FileName	nvarchar(260)	1	
+C	copilot	dash.BusinessWinLoad	U	6	RowsRead	int	0	
+C	copilot	dash.BusinessWinLoad	U	7	RowsSkipped	int	0	
+C	copilot	dash.BusinessWinLoad	U	8	Validated	int	0	
+C	copilot	dash.BusinessWinLoad	U	9	Claimed	int	0	
 C	copilot	dash.CacheGeneration	U	1	Id	tinyint	0	
 C	copilot	dash.CacheGeneration	U	2	N	bigint	0	
 C	copilot	dash.CacheGeneration	U	3	ChangedUtc	datetime2(0)	0	D
@@ -1585,6 +1628,12 @@ C	copilot	dash.DirectoryDay	U	4	Added	int	0
 C	copilot	dash.DirectoryDay	U	5	Changed	int	0	
 C	copilot	dash.DirectoryDay	U	6	Left	int	0	
 C	copilot	dash.DirectoryDay	U	7	RecordedUtc	datetime2(0)	0	D
+C	copilot	dash.DirectoryOwner	U	1	Scope	varchar(10)	0	
+C	copilot	dash.DirectoryOwner	U	2	KeyName	nvarchar(80)	0	
+C	copilot	dash.DirectoryOwner	U	3	Owner	nvarchar(200)	0	
+C	copilot	dash.DirectoryOwner	U	4	Contact	nvarchar(256)	1	
+C	copilot	dash.DirectoryOwner	U	5	UpdatedBy	nvarchar(256)	1	
+C	copilot	dash.DirectoryOwner	U	6	UpdatedUtc	datetime2(0)	0	D
 C	copilot	dash.EventMarker	U	1	MarkerId	int	0	I
 C	copilot	dash.EventMarker	U	2	Day	date	0	
 C	copilot	dash.EventMarker	U	3	Label	nvarchar(100)	0	
@@ -2438,12 +2487,14 @@ G	copilot	CopilotGovernanceReader	SELECT	dash.vGovernedProfile
 G	copilot	CopilotInsightsApp	DELETE	dash.AccessProfile
 G	copilot	CopilotInsightsApp	DELETE	dash.AccessProfileRole
 G	copilot	CopilotInsightsApp	DELETE	dash.AgentAlias
+G	copilot	CopilotInsightsApp	DELETE	dash.AgentTrackerControlColumn
 G	copilot	CopilotInsightsApp	DELETE	dash.AlertState
 G	copilot	CopilotInsightsApp	DELETE	dash.CreditChargeSnapshot
 G	copilot	CopilotInsightsApp	DELETE	dash.CreditCommitment
 G	copilot	CopilotInsightsApp	DELETE	dash.CreditRoute
 G	copilot	CopilotInsightsApp	DELETE	dash.DigestPreference
 G	copilot	CopilotInsightsApp	DELETE	dash.DigestSend
+G	copilot	CopilotInsightsApp	DELETE	dash.DirectoryOwner
 G	copilot	CopilotInsightsApp	DELETE	dash.EventMarker
 G	copilot	CopilotInsightsApp	DELETE	dash.Extract
 G	copilot	CopilotInsightsApp	DELETE	dash.FlagCase
@@ -2489,12 +2540,14 @@ G	copilot	CopilotInsightsApp	INSERT	dash.AccessProfile
 G	copilot	CopilotInsightsApp	INSERT	dash.AccessProfileRole
 G	copilot	CopilotInsightsApp	INSERT	dash.AgentAction
 G	copilot	CopilotInsightsApp	INSERT	dash.AgentAlias
+G	copilot	CopilotInsightsApp	INSERT	dash.AgentTrackerControlColumn
 G	copilot	CopilotInsightsApp	INSERT	dash.AlertState
 G	copilot	CopilotInsightsApp	INSERT	dash.AuditLog
 G	copilot	CopilotInsightsApp	INSERT	dash.CreditCommitment
 G	copilot	CopilotInsightsApp	INSERT	dash.CreditRoute
 G	copilot	CopilotInsightsApp	INSERT	dash.DigestPreference
 G	copilot	CopilotInsightsApp	INSERT	dash.DigestSend
+G	copilot	CopilotInsightsApp	INSERT	dash.DirectoryOwner
 G	copilot	CopilotInsightsApp	INSERT	dash.EventMarker
 G	copilot	CopilotInsightsApp	INSERT	dash.Extract
 G	copilot	CopilotInsightsApp	INSERT	dash.FlagCase
@@ -2593,7 +2646,10 @@ G	copilot	CopilotInsightsApp	UPDATE	dash.AccessProfileRole
 G	copilot	CopilotInsightsApp	UPDATE	dash.AgentAction
 G	copilot	CopilotInsightsApp	UPDATE	dash.AgentAlias
 G	copilot	CopilotInsightsApp	UPDATE	dash.AgentPolicyRule
+G	copilot	CopilotInsightsApp	UPDATE	dash.AgentTrackerColumn
+G	copilot	CopilotInsightsApp	UPDATE	dash.AgentTrackerControlColumn
 G	copilot	CopilotInsightsApp	UPDATE	dash.AlertState
+G	copilot	CopilotInsightsApp	UPDATE	dash.BusinessWinColumn
 G	copilot	CopilotInsightsApp	UPDATE	dash.CacheGeneration
 G	copilot	CopilotInsightsApp	UPDATE	dash.CostPrice
 G	copilot	CopilotInsightsApp	UPDATE	dash.CostSuite
@@ -2601,6 +2657,7 @@ G	copilot	CopilotInsightsApp	UPDATE	dash.CreditCommitment
 G	copilot	CopilotInsightsApp	UPDATE	dash.CreditRoute
 G	copilot	CopilotInsightsApp	UPDATE	dash.DigestPreference
 G	copilot	CopilotInsightsApp	UPDATE	dash.DigestSend
+G	copilot	CopilotInsightsApp	UPDATE	dash.DirectoryOwner
 G	copilot	CopilotInsightsApp	UPDATE	dash.EventMarker
 G	copilot	CopilotInsightsApp	UPDATE	dash.Extract
 G	copilot	CopilotInsightsApp	UPDATE	dash.FlagCase
@@ -2823,6 +2880,9 @@ O	copilot	dash.AgentTrackerLoad	U
 O	copilot	dash.AgentUse	U
 O	copilot	dash.AlertState	U
 O	copilot	dash.AuditLog	U
+O	copilot	dash.BusinessWin	U
+O	copilot	dash.BusinessWinColumn	U
+O	copilot	dash.BusinessWinLoad	U
 O	copilot	dash.CacheGeneration	U
 O	copilot	dash.CopilotSuiteHolder	V
 O	copilot	dash.CopilotSuiteOnly	V
@@ -2838,6 +2898,7 @@ O	copilot	dash.DigestSend	U
 O	copilot	dash.DirectoryAsOf	IF
 O	copilot	dash.DirectoryChange	V
 O	copilot	dash.DirectoryDay	U
+O	copilot	dash.DirectoryOwner	U
 O	copilot	dash.EventMarker	U
 O	copilot	dash.Extract	U
 O	copilot	dash.FlagCase	U

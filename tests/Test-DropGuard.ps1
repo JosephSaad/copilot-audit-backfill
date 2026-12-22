@@ -62,9 +62,11 @@ Assert-That ((Resolve-MaxDropPercent -What 'GitHub Copilot seats' -Given 15 -Was
 $bad = $null
 try { $null = Resolve-MaxDropPercent -What 'Foundry deployments' -Given 15 -WasGiven $false -Settings @{ FoundryDeploymentMaxDropPercent = '150' } } catch { $bad = "$_" }
 Assert-That ($bad -like 'FoundryDeploymentMaxDropPercent in the settings file is ''150''*from 0 to 100*') "a setting that is not a percentage stops the load, saying so ($bad)"
-Assert-That (@($script:DropGuardSetting.Values) -join ',' -eq 'AgentWorkbookMaxDropPercent,UserDirectoryMaxDropPercent,LicenseMaxDropPercent,GitHubSeatMaxDropPercent,FoundryDeploymentMaxDropPercent,CostImportMaxDropPercent,GatewayLimitMaxDropPercent,SpendLimitMaxDropPercent,StudioEnvironmentMaxDropPercent,AgentTrackerMaxDropPercent') `
-    'each of the five loaders, the cost import (2.6.6), the gateway and spending limits loaders, the personal environments list and the agent onboarding tracker, has a setting of its own'
+Assert-That (@($script:DropGuardSetting.Values) -join ',' -eq 'AgentWorkbookMaxDropPercent,UserDirectoryMaxDropPercent,LicenseMaxDropPercent,GitHubSeatMaxDropPercent,FoundryDeploymentMaxDropPercent,CostImportMaxDropPercent,GatewayLimitMaxDropPercent,SpendLimitMaxDropPercent,StudioEnvironmentMaxDropPercent,AgentTrackerMaxDropPercent,BusinessWinsMaxDropPercent') `
+    'each of the five loaders, the cost import (2.6.6), the gateway and spending limits loaders, the personal environments list, the agent onboarding tracker and the business wins, has a setting of its own'
 Assert-That ((Resolve-MaxDropPercent -What 'Agent tracker' -Given 15 -WasGiven $false -Settings @{ AgentTrackerMaxDropPercent = 25 }) -eq 25) 'the agent onboarding tracker reads AgentTrackerMaxDropPercent'
+Assert-That ((Resolve-MaxDropPercent -What 'Business wins' -Given 15 -WasGiven $false -Settings @{ BusinessWinsMaxDropPercent = 30; AgentTrackerMaxDropPercent = 25 }) -eq 30 -and
+             (Resolve-MaxDropPercent -What 'Business wins' -Given 15 -WasGiven $false -Settings @{ AgentTrackerMaxDropPercent = 25 }) -eq 15) 'the business wins read BusinessWinsMaxDropPercent, not the tracker''s'
 
 # ---- 2. The loaders -------------------------------------------------------------------------------
 Write-Host "`n2. The loaders that replace a whole table" -ForegroundColor Cyan
@@ -100,6 +102,14 @@ Assert-That ("$($trMax.DefaultValue)" -eq '15' -and @($trAst.ParamBlock.Paramete
              $tr.IndexOf("-Setting 'AgentTrackerMaxDropPercent'") -gt 0 -and $tr.IndexOf("-Setting 'AgentTrackerMaxDropPercent'") -lt $tr.IndexOf('BeginTransaction') -and
              $tr -match 'exit \$script:DropRefusedExitCode') `
     'the agent onboarding tracker takes -MaxDropPercent (15) and -AllowDrop, counts before it deletes, and ends with exit code 3 when refused'
+$bw = Get-Content -Raw -LiteralPath (Join-Path $root 'tools' 'Import-BusinessWins.ps1')
+$bwAst = [System.Management.Automation.Language.Parser]::ParseInput($bw, [ref] $null, [ref] $null)
+$bwMax = $bwAst.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'MaxDropPercent' }
+Assert-That ("$($bwMax.DefaultValue)" -eq '15' -and @($bwAst.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'AllowDrop' }).Count -eq 1 -and
+             $bw -match "Resolve-MaxDropPercent -What 'Business wins'" -and
+             $bw.IndexOf("-Setting 'BusinessWinsMaxDropPercent'") -gt 0 -and $bw.IndexOf("-Setting 'BusinessWinsMaxDropPercent'") -lt $bw.IndexOf('BeginTransaction') -and
+             $bw -match 'exit \$script:DropRefusedExitCode') `
+    'the business wins take -MaxDropPercent (15) and -AllowDrop, read BusinessWinsMaxDropPercent, count before they delete, and end with exit code 3 when refused'
 
 # ---- 3. The nightly run ---------------------------------------------------------------------------
 Write-Host "`n3. Invoke-CopilotPipeline.ps1" -ForegroundColor Cyan

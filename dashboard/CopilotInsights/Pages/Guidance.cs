@@ -19,6 +19,7 @@ public static class Guidance
         ["/leadership/org"] = new("Compare the parts of the organization side by side.", "Open the weakest unit to find the team behind it."),
         ["/leadership/compare"] = new("Set two managers' teams side by side, whatever their size.", "Ask the lead of the team ahead what they did, and share it with the other."),
         ["/leadership/mix"] = new("See where Copilot earns its place: which apps, and how much through agents.", "Back the apps and agents that carry use; question the ones that do not."),
+        ["/leadership/wins"] = new("See the value teams report, and how much of it is validated.", "Quote validated wins; claimed ones are not checked yet."),
         ["/leadership/value"] = new("Put an estimated value on Copilot, with your own assumptions.", "Check the minutes and the hourly cost in Admin before you quote the figure."),
         ["/leadership/brief"] = new("Start the day with the week in AI: use, cost, return, the bill and the risks.", "Act on the first saving listed; open any figure that moved against you."),
         ["/leadership/ai-spend"] = new("See the whole AI bill in Azure, by service, against this month's forecast and the budgets.", "Ask the owner of any service growing fastest why; set a budget where there is none."),

@@ -1191,6 +1191,10 @@ IF OBJECT_ID(N'dash.OrgDelegation', N'U') IS NOT NULL GRANT INSERT, UPDATE ON da
 IF OBJECT_ID(N'dash.GlossaryFeedback', N'U') IS NOT NULL GRANT INSERT, UPDATE ON dash.GlossaryFeedback TO CopilotInsightsApp;   -- a reader's question or suggestion, and a Glossary manager's answer; never deleted
 IF OBJECT_ID(N'dash.GlossaryRating', N'U') IS NOT NULL GRANT INSERT, UPDATE, DELETE ON dash.GlossaryRating TO CopilotInsightsApp;   -- a reader's vote, changed or taken back
 IF OBJECT_ID(N'dash.GlossaryProposal', N'U') IS NOT NULL GRANT INSERT, UPDATE ON dash.GlossaryProposal TO CopilotInsightsApp;   -- a proposed wording, approved, rejected or done; never deleted
+IF OBJECT_ID(N'dash.DirectoryOwner', N'U') IS NOT NULL GRANT INSERT, UPDATE, DELETE ON dash.DirectoryOwner TO CopilotInsightsApp;   -- the Glossary's Owners tab: who answers for an entry
+IF OBJECT_ID(N'dash.BusinessWinColumn', N'U') IS NOT NULL GRANT UPDATE ON dash.BusinessWinColumn TO CopilotInsightsApp;   -- Admin > Business wins list maps the list's columns
+IF OBJECT_ID(N'dash.AgentTrackerColumn', N'U') IS NOT NULL GRANT UPDATE ON dash.AgentTrackerColumn TO CopilotInsightsApp;   -- Admin > Agent tracker maps the list's columns
+IF OBJECT_ID(N'dash.AgentTrackerControlColumn', N'U') IS NOT NULL GRANT INSERT, UPDATE, DELETE ON dash.AgentTrackerControlColumn TO CopilotInsightsApp;   -- and its review columns
 GRANT UPDATE ON dash.CacheGeneration TO CopilotInsightsApp;                      -- a change counted for every web server
 GRANT INSERT ON dash.AuditLog TO CopilotInsightsApp;
 GRANT INSERT ON dash.NotificationLog TO CopilotInsightsApp;

@@ -5543,6 +5543,89 @@ finally {
 }
 
 # ---------------------------------------------------------------------------
+# 34. The business wins (tools/Import-BusinessWins.ps1): the list's CSV export loaded with -Path, each win's status
+#     by the installed words, its amount only in hours, a count or a percent, its metrics checked against the metric
+#     directory, its agent matched to dash.AgentInventory, the load recorded; a second load replaces the list whole,
+#     and the delete guard refuses a list cut short.
+# ---------------------------------------------------------------------------
+Write-Host "`n34. The business wins (tools/Import-BusinessWins.ps1)" -ForegroundColor Cyan
+$bwTool = Join-Path $root 'tools' 'Import-BusinessWins.ps1'
+$bwDir = Join-Path ([System.IO.Path]::GetTempPath()) "it-wins-$PID"
+$null = New-Item -ItemType Directory -Force -Path $bwDir
+$bwCs = New-ConnString $script:ITDatabase
+$bwSettings = Join-Path $bwDir 'none.settings.psd1'   # no settings file
+$bwClean = "DELETE FROM dash.BusinessWin; DELETE FROM dash.BusinessWinLoad; DELETE FROM dash.AgentInventory WHERE InventoryAgentId LIKE N'it-bw-%';"
+Invoke-SqlText -Sql @"
+$bwClean
+INSERT INTO dash.AgentInventory (InventoryAgentId, AgentName, OwnerUpn, Environment, InProduction, LastPublishedAt) VALUES
+ (N'it-bw-agent', N'IT Wins Invoice', N'avery.morgan@contoso.com', N'IT CoE', 1, '2026-11-01');
+"@
+$bwCsv = Join-Path $bwDir 'wins.csv'
+Set-Content -LiteralPath $bwCsv -Encoding utf8 -Value @'
+ID,Title,Use Case,Team,Agent ID,Copilot App,Outcome,Value Type,Amount,Unit,Achieved,Status,Validated By,Validated On,Evidence,Metrics,Created By,Created,Modified
+41,IT Win Invoices,Invoice approvals,Finance,"it-bw-gone; IT-BW-AGENT",,Approvals take a day less,Time,"1,200",Hours a year,2026-10-15,Approved,Dana@contoso.com,2026-11-02,https://contoso.sharepoint.com/sites/CoE/wins.aspx,"M-001; m 2, M-9999",Riley.Chen@contoso.com,2026-10-01 08:00,2026-11-03 09:30
+42,IT Win Contracts,,Legal,,Copilot Chat,,Cost,"$25,000",Count,,Validated,,,,,,2026-10-02 08:00,2026-10-02 08:00
+43,IT Win Escalations,,Service,it-bw-unknown,,,Quality,12,USD,,In review,,,,,,2026-10-03 08:00,2026-10-03 08:00
+44,IT Win Close,,Finance,,,,Time,40,,,Rejected,,,,,,2026-10-04 08:00,2026-10-04 08:00
+45,IT Win Checks,,Quality,,,,Quality,15,Percent,,,,,,M-002,,2026-10-05 08:00,2026-10-05 08:00
+46,,,,,,,,,,,,,,,,,2026-10-06 08:00,2026-10-06 08:00
+'@
+$bwLoad = { (Invoke-SqlText -As Table -Sql 'SELECT TOP (1) Source, FileName, RowsRead, RowsSkipped, Validated, Claimed, Rejected, ValidatedNoDate, AgentsMatched, AgentsUnmatched, UnitsNotRead, ISNULL(UnknownMetrics, N'''') AS UnknownMetrics, ISNULL(ColumnsMissing, N'''') AS ColumnsMissing FROM dash.BusinessWinLoad ORDER BY LoadId DESC;').Rows[0] }
+$bwRows = { ((Invoke-SqlText -As Table -Sql 'SELECT CONCAT(ItemId, N'':'', Status, N'':'', ISNULL(Unit, N''-''), N'':'', ISNULL(CAST(Amount AS NVARCHAR(30)), N''-''), N'':'', ISNULL(InventoryAgentId, N''-'')) AS R FROM dash.BusinessWin ORDER BY ItemId;').Rows | ForEach-Object { [string] $_.R }) -join ',' }
+try {
+    $bwOut = & $bwTool -Path $bwCsv -ConnectionString $bwCs -SettingsPath $bwSettings 6>&1 3>&1 | Out-String
+    Assert-That ((& $bwRows) -eq '41:Validated:HoursYear:1200.00:it-bw-agent,42:Claimed:Count:-:-,43:UnderReview:-:-:-,44:Rejected:-:-:-,45:Claimed:Percent:15.00:-') `
+        "the list's wins are loaded: a status by the words, an amount only in hours, a count or a percent, the agent the inventory has; the row with no title is left out ($(& $bwRows))"
+    $bw41 = (Invoke-SqlText -As Table -Sql 'SELECT Title, UseCase, Team, AgentIdText, ValueType, UnitText, AchievedDate, ListStatus, ValidatedBy, ValidatedDate, Evidence, MetricRefs, SubmittedBy, ItemCreatedUtc FROM dash.BusinessWin WHERE ItemId = 41;').Rows[0]
+    $bw43 = (Invoke-SqlText -As Table -Sql 'SELECT UnitText, ListStatus FROM dash.BusinessWin WHERE ItemId = 43;').Rows[0]
+    Assert-That ([string] $bw41.Title -eq 'IT Win Invoices' -and [string] $bw41.Team -eq 'Finance' -and [string] $bw41.ValidatedBy -eq 'dana@contoso.com' -and [string] $bw41.SubmittedBy -eq 'riley.chen@contoso.com' -and
+                 [datetime] $bw41.ValidatedDate -eq [datetime] '2026-11-02' -and [datetime] $bw41.AchievedDate -eq [datetime] '2026-10-15' -and [string] $bw41.ListStatus -eq 'Approved' -and
+                 [string] $bw41.MetricRefs -eq 'M-001; M-002; M-9999' -and [string] $bw41.AgentIdText -eq 'it-bw-gone; IT-BW-AGENT' -and [string] $bw41.Evidence -like 'https://contoso.sharepoint.com/*' -and
+                 $bw41.ItemCreatedUtc -isnot [DBNull] -and [string] $bw43.UnitText -eq 'USD' -and [string] $bw43.ListStatus -eq 'In review') `
+        'the values are stored as the columns want them: people lowercased, dates, the list''s own status and unit kept beside the ones read, the metrics as the directory writes them'
+    $l1 = & $bwLoad
+    Assert-That ($l1.Source -eq 'File' -and $l1.FileName -eq 'wins.csv' -and [int] $l1.RowsRead -eq 5 -and [int] $l1.RowsSkipped -eq 1 -and [int] $l1.Validated -eq 1 -and [int] $l1.Claimed -eq 3 -and
+                 [int] $l1.Rejected -eq 1 -and [int] $l1.ValidatedNoDate -eq 1 -and [int] $l1.AgentsMatched -eq 1 -and [int] $l1.AgentsUnmatched -eq 1 -and [int] $l1.UnitsNotRead -eq 3 -and
+                 "$($l1.UnknownMetrics)" -eq 'M-9999' -and "$($l1.ColumnsMissing)" -eq '') `
+        "the load is recorded: from a file, 5 wins, 1 left out, 1 validated, 3 claimed or under review, 1 rejected, 1 validated with no date, 1 agent matched and 1 not, 3 amounts not read, the metric the directory does not have ($($l1.UnknownMetrics))"
+    Assert-That ($bwOut -like '*5 wins, 1 validated*' -and $bwOut -like '*M-9999*') 'and the run says what it read'
+
+    # Again, with other rows and fewer columns: the list is replaced whole, and the columns it does not have are named.
+    Set-Content -LiteralPath $bwCsv -Encoding utf8 -Value @'
+ID,Title,Status,Validated On
+41,IT Win Invoices,Confirmed,2026-11-05
+51,IT Win Onboarding,,
+52,IT Win Reports,Declined,
+53,IT Win Meetings,Reviewing,
+54,IT Win Search,Withdrawn,
+'@
+    $null = & $bwTool -Path $bwCsv -ConnectionString $bwCs -SettingsPath $bwSettings 6>&1 3>&1 | Out-String
+    Assert-That ((& $bwRows) -eq '41:Validated:-:-:-,51:Claimed:-:-:-,52:Rejected:-:-:-,53:UnderReview:-:-:-,54:Rejected:-:-:-') `
+        "a second load replaces the list whole, the wins gone are gone, and every installed word reads as its status ($(& $bwRows))"
+    $l2 = & $bwLoad
+    Assert-That ([int] $l2.RowsRead -eq 5 -and [int] $l2.Rejected -eq 2 -and [int] $l2.UnitsNotRead -eq 0 -and "$($l2.UnknownMetrics)" -eq '' -and "$($l2.ColumnsMissing)" -like '*Use Case*' -and
+                 "$($l2.ColumnsMissing)" -like '*Created By*' -and "$($l2.ColumnsMissing)" -notlike '*Title*' -and [int] (Invoke-SqlText -As Scalar -Sql 'SELECT COUNT(*) FROM dash.BusinessWinLoad;') -eq 2) `
+        "each load is kept, with the mapped columns the file does not have ($($l2.ColumnsMissing))"
+
+    # A list cut short: refused by the delete guard (exit code 3), and the table keeps the last load; -AllowDrop loads it.
+    Set-Content -LiteralPath $bwCsv -Encoding utf8 -Value "ID,Title`n41,IT Win Invoices"
+    $global:LASTEXITCODE = 0
+    $bwSaid = & $bwTool -Path $bwCsv -ConnectionString $bwCs -SettingsPath $bwSettings 6>&1 3>&1 2>&1 | Out-String
+    $bwCode = $LASTEXITCODE
+    Assert-That ($bwCode -eq 3 -and [int] (Invoke-SqlText -As Scalar -Sql 'SELECT COUNT(*) FROM dash.BusinessWin;') -eq 5 -and $bwSaid -like '*BusinessWinsMaxDropPercent*' -and
+                 [int] (Invoke-SqlText -As Scalar -Sql 'SELECT COUNT(*) FROM dash.BusinessWinLoad;') -eq 2) `
+        "a list with far fewer rows is refused, the table keeps the last load, no load is recorded, and it ends with exit code 3 ($bwCode)"
+    $global:LASTEXITCODE = 0
+    $null = & $bwTool -Path $bwCsv -ConnectionString $bwCs -SettingsPath $bwSettings -AllowDrop 6>&1 3>&1 2>&1 | Out-String
+    Assert-That ($LASTEXITCODE -eq 0 -and (& $bwRows) -eq '41:Claimed:-:-:-' -and [int] (Invoke-SqlText -As Scalar -Sql 'SELECT COUNT(*) FROM dash.BusinessWinLoad;') -eq 3) `
+        "-AllowDrop loads it once ($(& $bwRows))"
+}
+finally {
+    Invoke-SqlText -Sql $bwClean
+    Remove-Item -LiteralPath $bwDir -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+# ---------------------------------------------------------------------------
 Write-Host ''
 if ($script:Failures.Count) {
     Write-Host "$($script:Failures.Count) assertion(s) failed." -ForegroundColor Red

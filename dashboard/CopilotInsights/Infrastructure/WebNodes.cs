@@ -6,7 +6,7 @@ namespace CopilotInsights.Infrastructure;
 /// <summary>The release this build is. The changelog's newest entry carries the same number; a test holds them together.</summary>
 public static class InsightsRelease
 {
-    public const string Version = "4.0.1";
+    public const string Version = "4.1.0";
 }
 
 /// <summary>One web server's site as it last reported itself (dash.WebNode).</summary>

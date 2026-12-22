@@ -41,6 +41,7 @@ $script:DropGuardSetting = [ordered]@{
     'Spend limits'        = 'SpendLimitMaxDropPercent'     # tools\Import-SpendLimits.ps1, each source's limits
     'Studio environments' = 'StudioEnvironmentMaxDropPercent'   # tools\Import-StudioEnvironments.ps1, the personal environments list
     'Agent tracker'       = 'AgentTrackerMaxDropPercent'        # tools\Import-AgentTracker.ps1, the agent onboarding tracker list
+    'Business wins'       = 'BusinessWinsMaxDropPercent'        # tools\Import-BusinessWins.ps1, the business wins list
 }
 
 function Get-DropRefusal {

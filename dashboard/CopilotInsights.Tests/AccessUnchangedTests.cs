@@ -232,7 +232,7 @@ public class AccessUnchangedTests
     public void Six_entries_hold_every_Admin_page_and_each_keeps_its_address_as_its_right()
     {
         Assert.Equal(6, AdminMenu.Entries.Count);
-        Assert.Equal(16, AdminNav.Count);
+        Assert.Equal(17, AdminNav.Count);
         var rights = AdminMenu.Entries.SelectMany(e => e.Items).Where(i => !i.Right.StartsWith("/workbench", StringComparison.OrdinalIgnoreCase)).Select(i => i.Right).Distinct().ToList();
         /* Every Admin page is reached through an entry, by the address an Admin grant limited to it has always stored. */
         Assert.Equal(AdminNav.Select(p => p.Path).Order(), rights.Order());
