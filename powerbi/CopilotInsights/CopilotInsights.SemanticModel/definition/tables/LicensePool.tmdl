@@ -2,13 +2,15 @@
 table LicensePool
 	lineageTag: f4631d61-f5fd-57cc-8547-7d4cfcb705e7
 
-	/// Copilot seats bought, on the last day in the filter.
-	measure 'Copilot seats bought' = CALCULATE ( SUM ( LicensePool[Bought] ), LicensePool[IsCopilot] = TRUE (), LASTDATE ( LicensePool[SnapshotDate] ) )
+	/// The Copilot licenses the organization owns, as Microsoft's license pool shows them last night.
+	/// Here: on the last day in the filter.
+	measure 'Copilot licenses bought' = CALCULATE ( SUM ( LicensePool[Bought] ), LicensePool[IsCopilot] = TRUE (), LASTDATE ( LicensePool[SnapshotDate] ) )
 		formatString: #,0
 		lineageTag: 0267637d-fbec-59ed-a6ef-91d46e98de05
 
-	/// Copilot seats assigned, on the last day in the filter.
-	measure 'Copilot seats assigned' = CALCULATE ( SUM ( LicensePool[Assigned] ), LicensePool[IsCopilot] = TRUE (), LASTDATE ( LicensePool[SnapshotDate] ) )
+	/// Copilot licenses given to an account in Microsoft's license pool, as of last night.
+	/// Here: on the last day in the filter.
+	measure 'Licenses assigned' = CALCULATE ( SUM ( LicensePool[Assigned] ), LicensePool[IsCopilot] = TRUE (), LASTDATE ( LicensePool[SnapshotDate] ) )
 		formatString: #,0
 		lineageTag: cf60c237-c804-597c-825e-c355c44cfba2
 

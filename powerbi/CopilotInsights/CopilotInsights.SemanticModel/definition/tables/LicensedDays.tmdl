@@ -1,26 +1,29 @@
-/// One row per person per day on which they held a Copilot license at the end of the day. Use for licensed-user counts on a date.
+/// One row per person per day on which they held a Copilot license at the end of the day. Use for counts of licensed people on a date.
 table LicensedDays
 	lineageTag: 4a6b1eae-e13a-584e-8727-03e8bcd1ba10
 
-	/// The last day of the period the data covers: the day Licensed users and Adoption % count licenses on, the same for every row and the total (the dashboard's rule).
+	/// The last day of the period. Licenses are counted as they stood at the end of this day.
+	/// Here: the last day the data covers in the filter, the same for every row and the total. Licensed people and Adoption % count licenses on it (the dashboard's rule).
 	measure 'Period end' = CALCULATE ( MAX ( Calendar[Date] ), KEEPFILTERS ( Calendar[IsLoaded] = TRUE () ) )
 		formatString: yyyy-mm-dd
 		lineageTag: 6606f0ce-89b7-5020-ac97-a89e10905618
 
-	/// People holding a Copilot license at the end of the period.
-	measure 'Licensed users' =
+	/// Holds a Copilot license at the end of the period's last day, as Microsoft's license records show. Only accounts enabled in the directory are counted.
+	measure 'Licensed people' =
 			VAR EndDate = [Period end]
 			RETURN CALCULATE ( DISTINCTCOUNT ( LicensedDays[UserKey] ), Calendar[Date] = EndDate )
 		formatString: #,0
 		lineageTag: f7b18ab3-e3dc-5c93-b133-1596596c4b7c
 
-	/// Active licensed users divided by people holding a Copilot license at the end of the period.
-	measure 'Adoption %' = DIVIDE ( [Active licensed users], [Licensed users] )
+	/// Of the people holding a Copilot license at the period's end, the share who used Copilot with it during the period.
+	/// Here: Active licensed people divided by Licensed people.
+	measure 'Adoption %' = DIVIDE ( [Active licensed people], [Licensed people] )
 		formatString: 0.0%
 		lineageTag: 91b74506-dd6e-500f-9e29-334133db93a0
 
-	/// People licensed at the end of the period with no Copilot interaction in it.
-	measure 'Licensed users not using Copilot' =
+	/// A license holder who did not use Copilot at all in the period.
+	/// Here: people licensed at the period end with no Copilot interaction in the period.
+	measure 'Licensed people with no use in the period' =
 			VAR EndDate = [Period end]
 			VAR licensed = CALCULATETABLE ( VALUES ( LicensedDays[UserKey] ), Calendar[Date] = EndDate )
 			VAR active = VALUES ( Interactions[UserKey] )
