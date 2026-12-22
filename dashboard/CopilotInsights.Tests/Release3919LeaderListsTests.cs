@@ -46,8 +46,13 @@ public class Release3919LeaderListsTests
         throw new MissingMemberException(o.GetType().Name, name);
     }
 
-    static string Call(object o, string name) =>
-        (string)o.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(o, null)!;
+    /// <summary>A method of the page with no arguments, its own or a base page's (a private one too).</summary>
+    static string Call(object o, string name)
+    {
+        for (var t = o.GetType(); t is not null; t = t.BaseType)
+            if (t.GetMethod(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly) is { } m) return (string)m.Invoke(o, null)!;
+        throw new MissingMethodException(o.GetType().Name, name);
+    }
 
     /* ---- Trend --------------------------------------------------------------------------------------------- */
 
@@ -289,6 +294,57 @@ public class Release3919LeaderListsTests
         Assert.Contains("var detail = !OwnOrganization || Viewer.Sees(Sections.Agents);", usage);
         Assert.Contains("wherever it was built and whoever owns it", usage);
         Assert.Contains("[$\"Created or owned in {Who}\"] = ", usage);
+    }
+
+    [Fact]
+    public void My_peoples_agents_names_no_creator_or_owner_outside_the_organization()
+    {
+        Assert.Equal("Outside your organization", AgentUsageModel.Outside);
+        /* The list of one's own organization (or one shared): a creator or owner not among its people is not even read out. */
+        var own = Call(Model<MyAgentsModel>(), "get_PeopleSql");
+        Assert.Contains("CASE WHEN w.Creator IN (SELECT Upn FROM #people) THEN w.Creator END AS Creator", own);
+        Assert.Contains("CASE WHEN COALESCE(w.Owner, al.Owner) IN (SELECT Upn FROM #people) THEN COALESCE(w.Owner, al.Owner) END AS Owner", own);
+        Assert.Contains("AS CreatorOutside", own);
+        Assert.Contains("AS OwnerOutside", own);
+        /* Ad hoc reporting's Agent usage, for anyone in the directory, names them as before. */
+        var adhoc = Call(Model<AgentUsageModel>(), "get_PeopleSql");
+        Assert.StartsWith("w.Creator, COALESCE(w.Owner, al.Owner) AS Owner, CAST(0 AS BIT) AS CreatorOutside", adhoc);
+        var page = Source("Pages", "Adhoc", "AgentUsage.cs");
+        Assert.Contains("{TypeSql} AS AgentType, {PeopleSql}, i.Environment", page);
+        /* Plain text in the page, the CSV and the email: no link, no name looked up. */
+        Assert.Contains("r.CreatorOutside ? Outside : r.Creator is null ? null : PersonCell(owners(r.Creator), r.Creator)", page);
+        Assert.Contains("r.OwnerOutside ? Outside : r.Owner is null ? null :", page);
+        Assert.Contains("[\"Creator\"] = \"Who created the agent, as the agent workbook names them. Blank where the workbook does not say or does not list the agent.\" + outsideTip", page);
+    }
+
+    [Fact]
+    public void Licensed_since_keeps_people_without_a_license_last_in_both_directions()
+    {
+        var sorts = (Dictionary<string, string>)typeof(UserUsageModel).GetField("Sorts", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
+        Assert.Equal(InsightsPage.SinceOrder("LicensedSince", "Name, Upn"), sorts["since"]);
+        Assert.StartsWith("CASE WHEN LicensedSince IS NULL THEN 1 ELSE 0 END /* kept */, LicensedSince DESC", Paging.Reverse(sorts["since"]));
+    }
+
+    [Fact]
+    public void The_csv_gives_weeks_active_and_the_whole_weeks_as_two_numbers()
+    {
+        Assert.Equal("Whole weeks in the period", UserUsageModel.WholeWeeks);
+        var page = Source("Pages", "Adhoc", "UserUsage.cs");
+        Assert.Contains("Headers = [.. headers[..(weeksAt + 1)], WholeWeeks, .. headers[(weeksAt + 1)..],", page);
+        Assert.Contains("csv.Rows.Add([.. cells[..weeksAt], weeks > 0 ? r.WeeksActive : null, weeks > 0 ? weeks : null, .. cells[(weeksAt + 1)..],", page);
+        /* The page keeps "n of N", in the column the CSV splits. */
+        Assert.Contains("weeks > 0 ? $\"{r.WeeksActive} of {weeks}\" : null", page);
+        Assert.Equal(13, Array.IndexOf(Columns, "Weeks active"));
+    }
+
+    [Fact]
+    public void The_leader_lists_say_they_may_be_a_leaders_organization_shared_with_you()
+    {
+        foreach (var intro in new[] { Model<MyPeopleModel>().Intro, Model<MyAgentsModel>().Intro })
+        {
+            Assert.Contains("or of a leader's organization shared with you", intro);
+            Assert.DoesNotContain("always of your own organization", intro);
+        }
     }
 
     [Fact]

@@ -15,7 +15,7 @@ public sealed partial class MyPeopleModel(PageServices s) : Adhoc.UserUsageModel
 {
     public override string Title => "My people's usage";
     public override string Persona => "Leadership";
-    public override string Intro => "Everyone who reports to you, at any depth, with their Copilot use over the time range you choose: how much, how regularly (days and weeks active), in Outlook, Teams, Word, Excel and PowerPoint, with agents, and whether their use is new, rising, steady, falling or stopped; who is a heavy user, and who holds a Copilot license today and since when. Show those who used Copilot or not, those who hold a license or not, and those picking Copilot up or dropping off. The list is always of your own organization.";
+    public override string Intro => "Everyone who reports to you (or to the leader whose view is shared with you), at any depth, with their Copilot use over the time range you choose: how much, how regularly (days and weeks active), in Outlook, Teams, Word, Excel and PowerPoint, with agents, and whether their use is new, rising, steady, falling or stopped; who is a heavy user, and who holds a Copilot license today and since when. Show those who used Copilot or not, those who hold a license or not, and those picking Copilot up or dropping off. The list is of your own organization, or of a leader's organization shared with you: never one chosen in the address.";
     public override string? RequiredRole => null;
     public override bool NamesPeople => true;
     public override bool UsesPeriod => true;
@@ -59,7 +59,7 @@ public sealed class MyAgentsModel(PageServices s) : Adhoc.AgentUsageModel(s)
 {
     public override string Title => "My people's agents";
     public override string Persona => "Leadership";
-    public override string Intro => "The agents that the people who report to you, at any depth, created, own or used, wherever the agent was built: each agent's type, creator, owner, environment and created date, and how many of your people used it over the time range you choose, how often, first and last. Choose created or owned, used, either or both, and the type of agent. The list is always of your own organization.";
+    public override string Intro => "The agents that the people who report to you (or to the leader whose view is shared with you), at any depth, created, own or used, wherever the agent was built: each agent's type, creator, owner, environment and created date, and how many of your people used it over the time range you choose, how often, first and last. Choose created or owned, used, either or both, and the type of agent. The list is of your own organization, or of a leader's organization shared with you: never one chosen in the address.";
     public override string? RequiredRole => null;
     public override bool NamesPeople => true;
     public override bool UsesPeriod => true;

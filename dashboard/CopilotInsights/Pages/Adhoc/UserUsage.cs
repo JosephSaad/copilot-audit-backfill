@@ -91,6 +91,9 @@ public class UserUsageModel(PageServices s) : AdhocPage(s)
             [.. Enumerable.Range(0, Math.Min(max, Weeks)).Select(i => LastFriday.AddDays(-7 * i)).Reverse()];
     }
 
+    /// <summary>The CSV's column of the whole weeks in the period, beside Weeks active (the page shows the two as "n of N").</summary>
+    public const string WholeWeeks = "Whole weeks in the period";
+
     /// <summary>The most weeks the CSV gives a column each: the last of them.</summary>
     public const int CsvWeeks = 26;
 
@@ -215,7 +218,7 @@ GROUP BY p.Upn;";
             ["name"] = "Name, Upn", ["dept"] = "Department, Name, Upn", ["n"] = "Interactions DESC, Name, Upn", ["chat"] = "ChatInteractions DESC, Name, Upn",
             ["premium"] = "PremiumInteractions DESC, Name, Upn", ["sessions"] = "Sessions DESC, Name, Upn", ["multi"] = "MultiTurnSessions DESC, Name, Upn",
             ["days"] = "ActiveDays DESC, Name, Upn", ["first"] = "FirstKey, Name, Upn", ["last"] = "LastKey DESC, Name, Upn",
-            ["since"] = "CASE WHEN LicensedSince IS NULL THEN 1 ELSE 0 END, LicensedSince, Name, Upn", ["weeks"] = "WeeksActive DESC, WeekDays DESC, Name, Upn",
+            ["since"] = SinceOrder("LicensedSince", "Name, Upn"), ["weeks"] = "WeeksActive DESC, WeekDays DESC, Name, Upn",
             ["perweek"] = "WeekDays DESC, Name, Upn", ["perday"] = "PerDay DESC, Name, Upn", ["ipw"] = "WeekInteractions DESC, Name, Upn",
             ["agents"] = "AgentInteractions DESC, Name, Upn", ["trend"] = "TrendCode, SecondHalf DESC, Name, Upn", ["heavy"] = "Heavy DESC, Interactions DESC, Name, Upn",
         };
@@ -410,11 +413,14 @@ WHERE {matches}
             KeepFirstColumn = true,
             Server = new(pg, Request, keys, new HashSet<int>([.. Enumerable.Range(7, 16), 24, 26])),
         };
-        /* The CSV only: a column for each of the last whole weeks, headed by the day the week starts. */
-        var csv = csvWeeks.Count == 0 ? t : new Table
+        /* The CSV: weeks active and the whole weeks in the period as two numbers (the page shows "n of N"), and a column
+           for each of the last whole weeks, headed by the day the week starts. */
+        const int weeksAt = 13;
+        var csv = new Table
         {
-            Headers = [.. headers, .. csvWeeks.Select(f => "Week from " + f.AddDays(-6).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture))],
-            Numeric = numeric,
+            Headers = [.. headers[..(weeksAt + 1)], WholeWeeks, .. headers[(weeksAt + 1)..],
+                .. csvWeeks.Select(f => "Week from " + f.AddDays(-6).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture))],
+            Numeric = new HashSet<int>([.. numeric.Select(i => i > weeksAt ? i + 1 : i), weeksAt + 1]),
         };
         foreach (var r in rows)
         {
@@ -425,11 +431,9 @@ WHERE {matches}
                         .. AppColumns.Select((_, i) => (object?)r.App(i)), r.AgentInteractions, TrendName(r.TrendCode), r.Heavy ? "Yes" : "No",
                         Day(r.FirstKey), Day(r.LastKey)];
             t.Rows.Add(cells);
-            if (!ReferenceEquals(csv, t))
-            {
-                var mine = weekRows.GetValueOrDefault(r.Upn);
-                csv.Rows.Add([.. cells, .. csvWeeks.Select((_, i) => (object?)(mine?[i] ?? 0))]);
-            }
+            var mine = weekRows.GetValueOrDefault(r.Upn);
+            csv.Rows.Add([.. cells[..weeksAt], weeks > 0 ? r.WeeksActive : null, weeks > 0 ? weeks : null, .. cells[(weeksAt + 1)..],
+                .. csvWeeks.Select((_, i) => (object?)(mine?[i] ?? 0))]);
         }
         CsvTable = csv;
         var choices = new Dictionary<string, string> { ["n"] = "Most interactions", ["name"] = "Name", ["last"] = "Last used", ["trend"] = "Trend: new and rising first" };
@@ -438,7 +442,7 @@ WHERE {matches}
             "The two overlap and are not parts of Interactions, so they need not add up to it: Copilot Chat in work mode with a license counts in both, " +
             "and Copilot Studio agents or Copilot in the apps on days without a license in neither. " +
             $"Weeks are whole Saturday-to-Friday weeks inside the dates ({(weeks == 0 ? "none here" : $"{weeks:#,0} here")}); the trend compares the active days in the second half of the dates with the first{(halves is { } hh ? $" ({hh.From:d MMM yyyy} to {hh.To:d MMM yyyy} against {hh.From2:d MMM yyyy} to {hh.To2:d MMM yyyy})" : "")}. " +
-            $"The download (CSV) also has a column for each whole week, the last {CsvWeeks} at most, with the person's active days that week, headed by the day the week starts. " +
+            $"The download (CSV) gives weeks active and the whole weeks in the period as two numbers, and also has a column for each whole week, the last {CsvWeeks} at most, with the person's active days that week, headed by the day the week starts. " +
             $"A name opens {PersonOpens}. A session of several turns had more than one prompt. Licensed today: holding a Microsoft 365 Copilot license on the latest day loaded. Everyone in {Who} is listed, with no use too, and people who have left are shown as not in the directory.",
             "full", CsvUrl()));
     }
@@ -462,7 +466,7 @@ WHERE {matches}
             ["Sessions"] = "Conversations with Copilot that started between the dates.",
             ["Multi-turn sessions"] = "Sessions with more than one prompt.",
             ["Active days"] = "Days between the dates with at least one interaction.",
-            ["Weeks active"] = $"Whole Saturday-to-Friday weeks with at least one active day, out of the whole weeks between the dates ({weeks:#,0}). Days outside a whole week are not counted. Blank when the dates hold no whole week.",
+            ["Weeks active"] = $"Whole Saturday-to-Friday weeks with at least one active day, out of the whole weeks between the dates ({weeks:#,0}). Days outside a whole week are not counted. Blank when the dates hold no whole week. The CSV gives the two numbers in two columns, Weeks active and Whole weeks in the period.",
             ["Active days per week"] = "Active days in the whole weeks, divided by the number of whole weeks, to one decimal: 5 is every working day. Blank when the dates hold no whole week.",
             ["Interactions per active day"] = "Interactions divided by active days, to one decimal. Blank with no active day.",
             ["Interactions per week"] = "Interactions in the whole weeks, divided by the number of whole weeks, to one decimal. Blank when the dates hold no whole week.",
