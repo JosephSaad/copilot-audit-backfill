@@ -127,6 +127,8 @@ and its project file are not in this release.
 - **Unused licenses said "today's licenses"** while counting the data's last day; the guide's description of My people's
   usage said "today" for the license it counts at the end of the dates.
 - **The figure-link check** still looked for Seats to renew.
+- **Ad hoc reporting's Licensed since, for past dates,** showed the day today's license began even when that was after
+  the dates chosen (a license taken away and given again). It is blank then.
 - **The leaderboard by country, division or office** named its highest and lowest cards by department; they name the
   grouping shown. Admin > Privacy and retention's *Retention* panel is *Data retention*, so it is not read as people
   coming back to Copilot.

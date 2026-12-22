@@ -46,6 +46,9 @@ public sealed class GlossaryReviewModel(PageServices s) : InsightsPage(s)
     {
         Stale = null;   // no figures from the pipeline here
         ShowDone();
+        /* Read as they are now: readers and managers write these tables all day, and a write to them does not clear the
+           cached reports (DataStamp), so a kept copy would hide a new question or proposal until the cache expired. */
+        using var fresh = QueryCache.Off();
         if (!await TablesAsync())
         {
             Panels.Add(new("Not set up", new HtmlString($"<p>{E(await NotSetUpAsync("The glossary's review cannot be kept here yet", "4.0.0", Needed))}</p>")));

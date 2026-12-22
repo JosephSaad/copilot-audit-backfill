@@ -431,7 +431,11 @@ GROUP BY x.UserKey;
 SELECT p.Upn, COALESCE(dp.DisplayName, du.DisplayName, p.Upn) AS Name, COALESCE(dp.Department, du.Department) AS Department,
        COALESCE(m.DisplayName, dp.ManagerUpn) AS Manager, COALESCE(dp.AccountEnabled, du.AccountEnabled) AS Enabled,
        CAST(CASE WHEN ld.UserKey IS NOT NULL AND du.AccountEnabled = 1 THEN 1 ELSE 0 END AS BIT) AS Licensed,
-       CASE WHEN ld.UserKey IS NOT NULL AND du.AccountEnabled = 1 THEN du.LicensedSinceUtc END AS LicensedSince,
+       /* The day today's license began, only when it began by the period's end: a license taken away after the period
+          and given again later began after it, and the period's own start is not known, so the cell stays blank. */
+       CASE WHEN ld.UserKey IS NOT NULL AND du.AccountEnabled = 1
+             AND du.LicensedSinceUtc < DATEADD(DAY, 1, CAST((SELECT dd.[Date] FROM bi.DimDate AS dd WHERE dd.DateKey = @lk) AS DATETIME2))
+            THEN du.LicensedSinceUtc END AS LicensedSince,
        CAST(ISNULL(t.Interactions, 0) AS BIGINT) AS Interactions, CAST(ISNULL(t.ChatInteractions, 0) AS BIGINT) AS ChatInteractions,
        CAST(ISNULL(t.PremiumInteractions, 0) AS BIGINT) AS PremiumInteractions,
        CAST(ISNULL(t.Sessions, 0) AS BIGINT) AS Sessions, CAST(ISNULL(t.MultiTurnSessions, 0) AS BIGINT) AS MultiTurnSessions, ISNULL(t.ActiveDays, 0) AS ActiveDays, t.FirstKey, t.LastKey,
@@ -550,7 +554,7 @@ WHERE {matches}
             ["Person"] = $"The person's name in the directory. It opens {PersonOpens}.",
             ["Account"] = "Whether the account is enabled or disabled in the directory today; Not in the directory for someone who has left.",
             ["Licensed at period end"] = $"Yes: held a Copilot license on {span.To:d MMM yyyy}, the last day of the dates, and the account is enabled today, as every license list counts holders (whether an account was enabled on a past day is not kept).",
-            ["Licensed since"] = "As the license lists (Unused licenses; train or revoke) show it. Blank for someone not licensed at the period's end, or where the license data does not give the day.",
+            ["Licensed since"] = "As the license lists (Unused licenses; train or revoke) show it. Blank for someone not licensed at the period's end, where the license data does not give the day, or where today's license began after the period (taken away and given again).",
             ["Interactions"] = "Between the dates, in any app or agent.",
             ["Copilot Chat interactions"] = "Interactions in Copilot Chat's apps (those Apps puts in the Copilot Chat category).",
             ["Sessions"] = "Sessions that started between the dates.",

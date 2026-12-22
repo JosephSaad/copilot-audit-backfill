@@ -62,4 +62,21 @@ public class GlossaryHardeningTests
         Assert.Contains("UPDATE dash.GlossaryFeedback SET Upn = N''(removed)'', PagePath = NULL", ops);
         Assert.Contains("Input(\"GlossaryFeedbackRetentionDays\"", Src("dashboard", "CopilotInsights", "Pages", "Admin", "Operations.cs"));
     }
+
+    [Fact]
+    public void The_review_reads_what_readers_and_managers_just_wrote()
+    {
+        /* A write to the feedback tables does not clear the cached reports, so the review page reads them uncached. */
+        var review = Src("dashboard", "CopilotInsights", "Pages", "GlossaryReview.cs");
+        var build = review[review.IndexOf("protected override async Task BuildAsync()", StringComparison.Ordinal)..];
+        Assert.True(build.IndexOf("using var fresh = QueryCache.Off();", StringComparison.Ordinal) < build.IndexOf("await TablesAsync()", StringComparison.Ordinal));
+        Assert.Contains("\"dash.GlossaryProposal\"", Src("dashboard", "CopilotInsights", "Infrastructure", "DataStamp.cs"));
+    }
+
+    [Fact]
+    public void Power_BI_active_days_count_as_use_when_the_last_day_is_missing()
+    {
+        var suite = Src("dashboard", "CopilotInsights", "Data", "SuiteData.cs");
+        Assert.Contains("CASE WHEN LastActiveUtc IS NULL THEN CASE WHEN ISNULL(ActiveDays30, 0) > 0 THEN 1 ELSE 0 END", suite);
+    }
 }

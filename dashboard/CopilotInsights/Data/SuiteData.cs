@@ -87,7 +87,7 @@ addon AS (SELECT u.UserPrincipalName AS Upn,
                  MAX(CASE WHEN s.SkuPartNumber = N'POWER_BI_PRO' THEN 1 ELSE 0 END) AS Bi
           FROM audit.UserLicenseSku AS u JOIN audit.LicenseSku AS s ON s.SkuId = u.SkuId
           WHERE u.UserPrincipalName IN (SELECT Upn FROM sh) GROUP BY u.UserPrincipalName),
-pbi AS ({(biKnown ? "SELECT UserPrincipalName, MAX(CASE WHEN LastActiveUtc IS NOT NULL AND NOT (" + CostRules.UnusedSince("LastActiveUtc") + ") THEN 1 ELSE 0 END) AS Used FROM audit.PowerPlatformUserActivity WHERE Product = 'Power BI' GROUP BY UserPrincipalName" : "SELECT CAST(NULL AS NVARCHAR(512)) AS UserPrincipalName, 0 AS Used WHERE 1 = 0")})
+pbi AS ({(biKnown ? "SELECT UserPrincipalName, MAX(CASE WHEN LastActiveUtc IS NULL THEN CASE WHEN ISNULL(ActiveDays30, 0) > 0 THEN 1 ELSE 0 END WHEN NOT (" + CostRules.UnusedSince("LastActiveUtc") + ") THEN 1 ELSE 0 END) AS Used FROM audit.PowerPlatformUserActivity WHERE Product = 'Power BI' GROUP BY UserPrincipalName" : "SELECT CAST(NULL AS NVARCHAR(512)) AS UserPrincipalName, 0 AS Used WHERE 1 = 0")})
 SELECT sh.Upn, sh.SkuPattern, du.DisplayName, du.Department, ISNULL(a.P, 0) AS CopilotDays, CASE WHEN {Pages.Forecasting.ActionsModel.NoPremiumUse} THEN 1 ELSE 0 END AS CopilotUnused,
        ISNULL(ad.Cop, 0) AS CopilotAddOn, ISNULL(ad.Bi, 0) AS PowerBiAddOn,
        {(biKnown ? "ISNULL(b.Used, 0)" : "-1")} AS PowerBi,

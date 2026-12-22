@@ -254,7 +254,10 @@ public class Release3919LeaderListsTests
     public void Licensed_since_is_the_current_license_start_only_for_someone_licensed_today()
     {
         var page = Source("Pages", "Adhoc", "UserUsage.cs");
-        Assert.Contains("CASE WHEN ld.UserKey IS NOT NULL AND du.AccountEnabled = 1 THEN du.LicensedSinceUtc END AS LicensedSince", page);
+        Assert.Contains("CASE WHEN ld.UserKey IS NOT NULL AND du.AccountEnabled = 1", page);
+        /* Today's license began by the period's end, or the cell stays blank: one taken away and given again later began after it. */
+        Assert.Contains("AND du.LicensedSinceUtc < DATEADD(DAY, 1, CAST((SELECT dd.[Date] FROM bi.DimDate AS dd WHERE dd.DateKey = @lk) AS DATETIME2))", page);
+        Assert.Contains("THEN du.LicensedSinceUtc END AS LicensedSince", page);
         Assert.Contains("r.LicensedSince?.Date", page);
     }
 
