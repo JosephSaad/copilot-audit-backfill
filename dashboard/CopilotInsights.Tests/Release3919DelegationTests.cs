@@ -371,8 +371,8 @@ public class Release3919DelegationTests
         Assert.NotNull(own);
         Assert.Equal(3, new[] { own, a, b }.Distinct().Count());
         /* The lists' people come from the closure under @mgr, the root: a parameter, so in the key. */
-        const string fill = "INSERT INTO #people (Upn, UserKey) SELECT c.DescendantUpn, c.DescendantKey FROM dash.OrgClosure AS c WHERE c.AncestorUpn = @mgr AND (@self = 1 OR c.Depth > 0);";
-        Assert.Contains(fill, App("Pages", "Adhoc", "Adhoc.cs"));
+        const string fill = "INSERT INTO #people (Upn, UserKey) SELECT c.DescendantUpn, c.DescendantKey FROM dash.OrgClosure AS c WHERE c.AncestorUpn = @mgr AND (@self = 1 OR c.Depth > 0)\nOPTION (RECOMPILE);";
+        Assert.Contains(fill.Replace("\n", "\\n"), App("Pages", "Adhoc", "Adhoc.cs"));
         Assert.NotEqual(QueryCache.Key(fill, new Dapper.DynamicParameters(new { mgr = "jordan.lee@contoso.com", self = 0 })),
                         QueryCache.Key(fill, new Dapper.DynamicParameters(new { mgr = "avery.morgan@contoso.com", self = 0 })));
         /* A write to the grants changes no cached report, and the grants are never read from the cache. */

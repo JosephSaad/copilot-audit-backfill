@@ -291,7 +291,7 @@ public class MyPeopleReportsTests
     {
         var adhoc = Source("Pages", "Adhoc", "Adhoc.cs");
         /* One read of the closure by its key fills the people; no row-by-row walk of the hierarchy. */
-        Assert.Contains("const string ManagerFill = \"INSERT INTO #people (Upn, UserKey) SELECT c.DescendantUpn, c.DescendantKey FROM dash.OrgClosure AS c WHERE c.AncestorUpn = @mgr AND (@self = 1 OR c.Depth > 0);\";", adhoc);
+        Assert.Contains("const string ManagerFill = \"INSERT INTO #people (Upn, UserKey) SELECT c.DescendantUpn, c.DescendantKey FROM dash.OrgClosure AS c WHERE c.AncestorUpn = @mgr AND (@self = 1 OR c.Depth > 0)\\nOPTION (RECOMPILE);\";", adhoc);
         Assert.Contains("IX_people_Key", adhoc);
         Assert.Equal(2, Count(adhoc, "(PeopleSql("));
         /* The Leadership pages add no query of their own: they are the ad hoc pages' models. The panel Who can see your

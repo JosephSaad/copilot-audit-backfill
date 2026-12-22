@@ -73,7 +73,6 @@ public sealed class Axis(IEnumerable<string> labels) : List<string>(labels)
 public static class Chart
 {
     static readonly CultureInfo Ci = CultureInfo.InvariantCulture;
-    const int L = 52;
     [ThreadStatic] static int _w;
     /// <summary>The drawing width in viewBox units: 720, or the panel's (see ChartSvg).</summary>
     static int W => _w == 0 ? 720 : _w;
@@ -99,7 +98,9 @@ public static class Chart
         the labels it draws, so every label is shown whole: nothing on a page is cut short with "…".
         Charts render synchronously, so a thread's layout belongs to the chart being drawn.
     */
-    [ThreadStatic] static int _r, _b, _h, _t;
+    [ThreadStatic] static int _r, _b, _h, _t, _l;
+    /// <summary>The left margin: 52, or wider where the axis's longest label (a count in the millions) needs it.</summary>
+    static int L => _l == 0 ? 52 : _l;
     static int R => _r == 0 ? 110 : _r;
     /// <summary>The top margin: 14, or 34 with a strip for event badges above the plot.</summary>
     static int T => _t == 0 ? 14 : _t;
@@ -108,9 +109,12 @@ public static class Chart
 
     sealed class Layout : IDisposable
     {
-        public Layout(int r = 110, int b = 30, int t = 14) { _r = r; _b = b; _t = t; _h = 220 + b + (t - 14); }
-        public void Dispose() { _r = 0; _b = 0; _h = 0; _t = 0; }
+        public Layout(int r = 110, int b = 30, int t = 14, int l = 0) { _r = r; _b = b; _t = t; _l = l; _h = 220 + b + (t - 14); }
+        public void Dispose() { _r = 0; _b = 0; _h = 0; _t = 0; _l = 0; }
     }
+
+    /// <summary>The left margin for an axis whose top label is <paramref name="top"/>: room for it whole, beside the axis.</summary>
+    static int LeftFor(double top, Fmt f) => (int)Math.Max(52, Math.Ceiling(TextW(Format(top, f))) + 10);
 
     /// <summary>Approximate width of a label at 11-12px, in viewBox units.</summary>
     static double TextW(string s) => s.Length * 6.3;
@@ -348,7 +352,8 @@ public static class Chart
         var compact = series.Count <= 4 && ((W <= 380 && series.Count >= 2) || fullLabel + 16 > Math.Max(110, W * 0.42));
         var endLabel = series.Count > 4 ? 0 : series.Select(s => TextW((compact ? "" : s.Name + " ") + Format(s.Values.LastOrDefault(v => v.HasValue), f))).DefaultIfEmpty(0).Max();
         var r = (int)Math.Clamp(endLabel + 16, compact ? 48 : 110, Math.Max(110, W * 0.42));
-        using var layout = new Layout(r, BottomFor(x, W - r - L), TopFor(x));
+        var l = LeftFor(top, f);
+        using var layout = new Layout(r, BottomFor(x, W - r - l), TopFor(x), l);
         double X(int i) => x.Count == 1 ? (L + W - R) / 2.0 : L + i * (W - R - L) / (double)(x.Count - 1);
         double Y(double v) => T + (H - T - B) * (1 - v / top);
         var sb = new StringBuilder($"<svg class=\"chart\" viewBox=\"0 0 {W} {H}\"{MaxWidth} role=\"img\" aria-label=\"{E(aria)}\">");
@@ -409,7 +414,7 @@ public static class Chart
         var (top, step, top2, step2) = Data.WeeklyEmail.Scale(enabled.Values, active.Values, actions.Values);
         static string Count(double v) => v.ToString("#,##0", Ci);
         var right = (int)Math.Max(72, TextW(Count(top2)) + 34);
-        const int left = 66;
+        var left = (int)Math.Max(66, Math.Ceiling(TextW(Count(top))) + 24);
         using var layout = new Layout(right, 48, 24);
         double X(int i) => x.Count == 1 ? (left + W - R) / 2.0 : left + (i + 0.5) * (W - R - left) / x.Count;
         double Y(double v) => T + (H - T - B) * (1 - v / top);
@@ -427,7 +432,7 @@ public static class Chart
         sb.Append($"<line class=\"axis\" x1=\"{left}\" x2=\"{W - R}\" y1=\"{N(Y(0))}\" y2=\"{N(Y(0))}\"/>");
         var mid = (T + H - B) / 2.0;
         sb.Append($"<text class=\"tick title yt\" transform=\"translate(12 {N(mid)}) rotate(-90)\" text-anchor=\"middle\">{E(leftTitle)}</text>");
-        sb.Append($"<text class=\"tick title y2t\" transform=\"translate({W - 8} {N(mid)}) rotate(90)\" text-anchor=\"middle\">{E(rightTitle)}</text>");
+        sb.Append($"<text class=\"tick title y2t\" transform=\"translate({W - 14} {N(mid)}) rotate(90)\" text-anchor=\"middle\">{E(rightTitle)}</text>");
         sb.Append($"<text class=\"tick title xt\" x=\"{N((left + W - R) / 2.0)}\" y=\"{H - 6}\" text-anchor=\"middle\">{E(xTitle)}</text>");
         /* Every week labeled, as the email's axis (an interval of one). */
         for (var i = 0; i < x.Count; i++)
@@ -512,7 +517,8 @@ public static class Chart
         var compact = (W <= 380 && lines.Count >= 2) || fullLabel + 16 > Math.Max(110, W * 0.42);
         var endLabel = lines.Select(l => TextW((compact ? "" : l.History.Name + " ") + Format(l.Forecast.Count > 0 ? l.Forecast[^1] : l.History.Values.LastOrDefault(v => v.HasValue), f))).DefaultIfEmpty(0).Max();
         var r = (int)Math.Clamp(endLabel + 16, compact ? 48 : 110, Math.Max(110, W * 0.42));
-        using var layout = new Layout(r, BottomFor(x, W - r - L));
+        var l = LeftFor(top, f);
+        using var layout = new Layout(r, BottomFor(x, W - r - l), l: l);
         double X(int i) => x.Count == 1 ? (L + W - R) / 2.0 : L + i * (W - R - L) / (double)(x.Count - 1);
         double Y(double v) => T + (H - T - B) * (1 - Math.Min(v, top) / top);
         var sb = new StringBuilder($"<svg class=\"chart\" viewBox=\"0 0 {W} {H}\"{MaxWidth} role=\"img\" aria-label=\"{E(aria)}\">");
@@ -570,7 +576,8 @@ public static class Chart
             ? series.Sum(s => s.Values.ElementAtOrDefault(i) ?? 0)
             : series.Max(s => s.Values.ElementAtOrDefault(i) ?? 0)).ToList();
         var (top, step) = Nice(totals.DefaultIfEmpty(0).Max(), f);
-        using var layout = new Layout(110, BottomFor(x, (W - 110 + 40 - L) / (double)x.Count * Math.Max(1, x.Count - 1)), TopFor(x));
+        var l = LeftFor(top, f);
+        using var layout = new Layout(110, BottomFor(x, (W - 110 + 40 - l) / (double)x.Count * Math.Max(1, x.Count - 1)), TopFor(x), l);
         var band = (W - R + 40 - L) / (double)x.Count;
         var bw = Math.Max(3, band * 0.72);
         double X0(int i) => L + i * band + (band - bw) / 2;
