@@ -69,7 +69,7 @@ public sealed class BusinessWinsAdminModel(PageServices s) : AdminPage(s)
         var inputs = string.Concat(StatusRules.Select(r => Input(r.Name, r.Label, settings.GetValueOrDefault(r.Name), 50)));
         Panels.Add(new("Statuses", new HtmlString(Form("statuses", inputs + Button("Save the statuses"))),
             "The list's own status words, separated by semicolons and compared without regard to case. A win is validated only when its status is one of the validated words and the list gives the date it was validated. " +
-            "Any status not listed here counts as claimed. The next nightly read uses them.", "full"));
+            "Any status not listed here counts as claimed. Each list needs at least one word. The next nightly read uses them.", "full"));
     }
 
     /// <summary>Saves the columns: every box checked first, then only the fields that changed written, with who and when.</summary>
@@ -95,7 +95,6 @@ public sealed class BusinessWinsAdminModel(PageServices s) : AdminPage(s)
     /// <summary>Saves the status words, each list trimmed and each word once; a word may mean one status only.</summary>
     public Task<IActionResult> OnPostStatusesAsync() => AdminChangeAsync(async () =>
     {
-        var now = await S.Settings.AllAsync();
         var values = new Dictionary<string, string?>();
         var seen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, label) in StatusRules)
@@ -110,8 +109,8 @@ public sealed class BusinessWinsAdminModel(PageServices s) : AdminPage(s)
             }
             var v = words.Count == 0 ? null : string.Join(";", words);
             if (v is { Length: > TrackerSettings.MaxValue }) throw new ArgumentException($"{label}: keep it to {TrackerSettings.MaxValue} characters.");
-            if (name == BusinessWins.ValidatedWords && v is null) throw new ArgumentException("give at least one status that means validated.");
-            if (v is null && string.IsNullOrWhiteSpace(now.GetValueOrDefault(name))) continue;
+            /* Each list keeps at least one word: an empty setting would read as its default words at the next load. */
+            if (v is null) throw new ArgumentException($"{label}: give at least one status. A list left empty would be read with its starting words.");
             values[name] = v;
         }
         return SettingWriter.Saved(await SettingWriter.SaveAsync(Db, S.Settings, By, values, showValues: true));

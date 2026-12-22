@@ -415,6 +415,9 @@ Assert-That ((ConvertTo-BusinessWinUnit ' Hours a Year ') -eq 'HoursYear' -and (
 Assert-That ($null -eq (ConvertTo-BusinessWinUnit 'USD') -and $null -eq (ConvertTo-BusinessWinUnit 'Dollars') -and $null -eq (ConvertTo-BusinessWinUnit '$') -and $null -eq (ConvertTo-BusinessWinUnit 'days') -and
              $null -eq (ConvertTo-BusinessWinUnit '') -and $null -eq (Get-WinNumber '$5,000') -and $null -eq (Get-WinNumber '5000 EUR') -and (Get-WinNumber '1,200.5') -eq 1200.5 -and (Get-WinNumber '15%') -eq 15) `
     'money is never a unit, and an amount with a currency sign is not a number'
+Assert-That ((Get-WinNumber '1,200') -eq 1200 -and (Get-WinNumber '12,500.5') -eq 12500.5 -and (Get-WinNumber ' 1 200 ') -eq 1200 -and
+             $null -eq (Get-WinNumber '12,5') -and $null -eq (Get-WinNumber '1,20') -and $null -eq (Get-WinNumber '1,2000') -and $null -eq (Get-WinNumber '0,75')) `
+    'a comma is a thousands separator only: a decimal comma is not read, rather than read ten or a hundred times too large'
 Assert-That ((Get-BusinessWinStatus 'approved' $true $bwWord) -eq 'Validated' -and (Get-BusinessWinStatus 'Approved' $false $bwWord) -eq 'Claimed' -and (Get-BusinessWinStatus ' in review ' $false $bwWord) -eq 'UnderReview' -and
              (Get-BusinessWinStatus 'Rejected' $true $bwWord) -eq 'Rejected' -and (Get-BusinessWinStatus 'Submitted' $true $bwWord) -eq 'Claimed' -and (Get-BusinessWinStatus '' $true $bwWord) -eq 'Claimed') `
     'a status by the words: validated only with a validation date, else claimed; under review, rejected; any other word or none is claimed'

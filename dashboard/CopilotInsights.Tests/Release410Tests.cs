@@ -184,6 +184,14 @@ public class Release410Tests
         Assert.DoesNotMatch(new Regex(@"GRANT [A-Z, ]*(INSERT|UPDATE|DELETE)[A-Z, ]* ON dash\.BusinessWin TO"), grants);
     }
 
+    [Fact]
+    public void A_status_list_is_never_saved_empty_so_the_import_never_falls_back_to_its_starting_words()
+    {
+        var page = Source("Pages", "Admin", "BusinessWins.cs");
+        Assert.Contains("if (v is null) throw new ArgumentException($\"{label}: give at least one status.", page);
+        Assert.Contains("a status means one thing", page);
+    }
+
     /* ---- The release ---- */
 
     [Fact]

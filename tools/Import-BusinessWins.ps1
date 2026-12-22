@@ -111,7 +111,8 @@ function Get-WinText {
 function Get-WinNumber {
     <#
         A number from a number, or from text such as 1,200, 1200.5 or 15%; $null when it is not one or does not fit
-        DECIMAL(19, 2). A currency sign is not taken off: an amount of money is not read.
+        DECIMAL(19, 2). A currency sign is not taken off: an amount of money is not read. A comma is read only as a
+        thousands separator (1,200 or 12,500.5): 12,5 is not read, rather than read as 125.
     #>
     param($Value)
     if ($null -eq $Value -or $Value -is [DBNull]) { return $null }
@@ -122,7 +123,11 @@ function Get-WinNumber {
     else {
         $t = Get-WinText $Value
         if (-not $t) { return $null }
-        $t = ($t -replace '[\s,]', '') -replace '%$', ''
+        $t = ($t -replace '\s', '') -replace '%$', ''
+        if ($t.Contains(',')) {
+            if ($t -notmatch '^[-+]?\d{1,3}(,\d{3})+(\.\d+)?$') { return $null }
+            $t = $t -replace ',', ''
+        }
         if (-not [decimal]::TryParse($t, [System.Globalization.NumberStyles]::Number, $script:Invariant, [ref] $d)) { return $null }
     }
     if ([math]::Abs($d) -ge 100000000000000000) { return $null }
