@@ -92,6 +92,12 @@ next build. Then run `tools\Test-CopilotUpgrade.ps1`, and open Admin > Health > 
   people's agents email gains *Created or owned in your organization*, and, as the list's default changed, it now
   holds agents your people only used.
 - **On a narrow screen a wide list keeps its first column in view** while the rest scrolls sideways.
+- **Faster at scale.** My people's usage at 210,000 people answers in about 2 s for any period (was 4 to 5.5 s), with
+  the same figures; its CSV is about a third faster. Person record and Person details read one page of interactions
+  at a time, not the person's whole period (a first visit 1.2 to 1.6 s, was up to 15 s). The weekly report's
+  procedure, which the email and the page both run, takes 1.2 to 1.7 s for 13 weeks (was 4 to 11 s) and returns
+  exactly the same figures.
+- **Charts make room for counts in the millions:** the axis labels are shown whole beside the axis.
 - **The audit log says whose organization a page showed.** A view, download or refusal through a shared view is logged
   with the leader's organization and the view's number; every share, renewal and end is logged as a change.
 
@@ -114,8 +120,13 @@ next build. Then run `tools\Test-CopilotUpgrade.ps1`, and open Admin > Health > 
 - **Seat holder details counts past seats from the upgrade.** Until the first seat read after `070-seats.sql` has run,
   a line's seat admins open only today's holders, for today. A span keeps the sign-in the person had at the time.
 - **The Weekly report's downloaded workbook has no charts.** They are on the page and in the email.
-- **Lists of people without a license show Licensed since blank:** Demand for licenses, Better with a license and the
-  rollout waves.
+- **Lists of people without a license have no Licensed since column:** Demand for licenses, Better with a license, the
+  rollout waves and the *Give to* side of the Swap list.
+- **Speed at 210,000 people and 160 million interactions,** first visit with the query cache off, on the lab server:
+  every page's median 0.42 s; My people's usage about 2 s for every period and 3 to 3.6 s for dates of your own over
+  about 500 days (up to 4.5 s while the server is busy); its CSV of 210,000 rows 4 to 8 s; Person details 1.2 to
+  1.6 s; a worked-out week of the Weekly report 1.5 to 2.8 s, a kept week 0.15 s. With the cache on, as the site
+  runs, a page seen before answers in well under a second.
 - **Not checked live:** Licensed since on the Workbench seat reports and Copilot Studio lists (the test databases had
   no Workbench seats); Entra groups for a leader's share (no Graph in the lab).
 

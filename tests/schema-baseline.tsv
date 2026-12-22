@@ -783,12 +783,17 @@ C	copilot	audit.WeeklyReportSend	U	7	Recipients	nvarchar(4000)	1
 C	copilot	audit.WeeklyReportSend	U	8	DataComplete	bit	1	
 C	copilot	audit.WeeklyReportSend	U	9	Detail	nvarchar(4000)	1	
 C	copilot	audit.WeeklyReportSnapshot	U	1	WeekEnding	date	0	
+C	copilot	audit.WeeklyReportSnapshot	U	10	WarningsJson	nvarchar(max)	1	
+C	copilot	audit.WeeklyReportSnapshot	U	11	StoriesJson	nvarchar(max)	1	
+C	copilot	audit.WeeklyReportSnapshot	U	12	Source	varchar(16)	1	
 C	copilot	audit.WeeklyReportSnapshot	U	2	GroupCount	varchar(8)	0	
 C	copilot	audit.WeeklyReportSnapshot	U	3	Weeks	int	0	
 C	copilot	audit.WeeklyReportSnapshot	U	4	WeekJson	nvarchar(max)	0	
 C	copilot	audit.WeeklyReportSnapshot	U	5	TableJson	nvarchar(max)	0	
 C	copilot	audit.WeeklyReportSnapshot	U	6	WeeksJson	nvarchar(max)	0	
 C	copilot	audit.WeeklyReportSnapshot	U	7	StoredUtc	datetime2(0)	0	D
+C	copilot	audit.WeeklyReportSnapshot	U	8	LineText	nvarchar(1000)	1	
+C	copilot	audit.WeeklyReportSnapshot	U	9	NotesJson	nvarchar(max)	1	
 C	copilot	audit.fnAIAppResourceGuess	IF	1	Environment	varchar(11)	0	
 C	copilot	audit.fnAIAppResourceGuess	IF	2	LineOfBusiness	nvarchar(max)	1	
 C	copilot	audit.fnShredCopilotInteraction	IF	1	JsonUserId	nvarchar(512)	1	

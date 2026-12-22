@@ -8,7 +8,7 @@
     # definition must hold, which says the procedure is this release's and not an older one left in place.
     Tables     = @('dash.OrgDelegation', 'audit.WeeklyReportSnapshot', 'dash.PersonHistory', 'dash.DirectoryDay', 'dash.AgentSharingMonth', 'dash.WebNode')
     Views      = @('dash.vGovernedGrant', 'dash.vGovernedProfile', 'dash.DirectoryChange')
-    Columns    = @('dash.AgentInventory.IsSharedWithAnyone', 'dash.Agent.IsSharedWithAnyone')
+    Columns    = @('dash.AgentInventory.IsSharedWithAnyone', 'dash.Agent.IsSharedWithAnyone', 'audit.WeeklyReportSnapshot.LineText', 'audit.WeeklyReportSnapshot.StoriesJson')
     Procedures = @(
         @{ Name = 'dash.usp_RefreshDashboard'; Contains = 'dash.PersonHistory' }
     )
@@ -16,6 +16,7 @@
     # In the source folder: pages, scripts and guides, each with a text only this release has in it.
     Files = @(
         @{ Path = 'CHANGELOG.md'; Contains = '## [3.9.19]' }
+        @{ Path = 'tools\Send-CopilotWeeklyReport.ps1'; Contains = 'ImportKept' }
         @{ Path = 'dashboard\CopilotInsights\Infrastructure\Delegation.cs'; Contains = 'public static class Delegation' }
         @{ Path = 'dashboard\CopilotInsights\Pages\Leadership\WhoCanSee.cs'; Contains = 'Who can see your organization' }
         @{ Path = 'dashboard\CopilotInsights\Pages\Weekly\WeeklyReport.cs'; Contains = 'class WeeklyReportModel' }
