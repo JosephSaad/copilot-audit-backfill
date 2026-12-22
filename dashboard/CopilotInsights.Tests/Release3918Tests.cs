@@ -18,7 +18,7 @@ public class Release3918Tests
     [Fact]
     public void The_release_is_named_in_the_changelog_the_upgrade_check_and_whats_new()
     {
-        /* A later release names itself (its own tests pin the version); 3.9.18 stays in the changelog and in What's new. */
+        /* A later release names itself (its own tests pin the version); this one stays in the changelog and in What's new. */
         Assert.Contains("## [3.9.18]", Repo("CHANGELOG.md"));
         Assert.Contains(WhatsNew.Items, i => i.Title == "Names in a list open their details");
         Assert.InRange(WhatsNew.Items.Count, 1, 6);
