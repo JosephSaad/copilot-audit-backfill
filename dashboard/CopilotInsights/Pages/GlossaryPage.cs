@@ -61,11 +61,11 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
         if (metricsTab) await ReadTargetsAsync(g);
         /* A number (T-012, M-210, "metric 210") finds its entry from any tab. */
         var numbered = q.Length > 0 && Glossary.RefAsked(q) is not null;
-        if (numbered) ByNumber(g, q, tab);
         if (tab == "sources")
         {
             Panels.Add(new("Find a data source", new HtmlString(Find(q, tab)),
                 "Type the name of a data source, or an entry's number such as D-03 or M-210."));
+            if (numbered) ByNumber(g, q, tab);
             var shown = q.Length == 0 || numbered ? g.Sources : g.Sources.Where(d => d.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || d.Short.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
             Panels.Add(new("Data sources", new HtmlString(shown.Count == 0 ? "<p>No data source has that word.</p>" : Sources(g, shown, k => Under("Source", k)) + Tools("part=sources")),
                 "Where the figures come from: how each source is captured, from which system, how fresh it is and how far back it goes."));
@@ -73,6 +73,7 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
         }
         if (!string.IsNullOrEmpty(section))
         {
+            if (numbered) ByNumber(g, q, tab);
             if (g.Sections.FirstOrDefault(x => string.Equals(x.Key, section, StringComparison.OrdinalIgnoreCase)) is not { } sec)
             {
                 Response.StatusCode = StatusCodes.Status404NotFound;
@@ -90,6 +91,7 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
         Panels.Add(new(metricsTab ? "Find a metric" : "Find a term", new HtmlString(Find(q, tab)), metricsTab
             ? "Type the name of a figure you saw on a report, or its number such as M-210. The metric directory says how it is calculated, who is counted, over which days and from which data."
             : "Type a word you saw on a report, or a term's number such as T-012. The glossary finds the term, and the word it replaced if a report used to say it differently."));
+        if (numbered) ByNumber(g, q, tab);
         if (q.Length > 0 && !numbered)
         {
             if (metricsTab)
