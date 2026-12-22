@@ -94,12 +94,12 @@ WHERE [Day] BETWEEN @d0 AND @d1 GROUP BY [Resource], ApplicationName;", Ctx.Args
         int min = Ctx.MinGroupSize;
         string PeopleText(int n) => n == 0 ? "none" : n >= min ? n.ToString("#,0") : $"fewer than {min}";
 
-        Kpis.Add(new("Calls", Num(calls), "in the period"));
-        Kpis.Add(new("Conversations", Num(rows.Sum(r => r.Threads)), "in the period"));
-        Kpis.Add(new("Resources", Num(rows.Count), $"{rows.Count(r => r.Environment == "Production"):#,0} in production"));
-        Kpis.Add(new("Without a user identity", Pct(Ratio(unattributed, calls)), "of calls", Ratio(unattributed, calls) > 0.5 ? "warn" : null));
-        Kpis.Add(new("People", PeopleText(people), "whose own identity reached a model in the period, disabled accounts included"));
-        Kpis.Add(new("Failed", Pct(Ratio(failures, calls)), "of calls the resource reported as failed", Ratio(failures, calls) > 0.05 ? "warn" : null));
+        Kpis.Add(new("Calls", Num(calls), "in the period", Metric: "ai-app-calls"));
+        Kpis.Add(new("Conversations", Num(rows.Sum(r => r.Threads)), "in the period", Metric: "ai-app-conversations"));
+        Kpis.Add(new("Resources", Num(rows.Count), $"{rows.Count(r => r.Environment == "Production"):#,0} in production", Metric: "ai-resources"));
+        Kpis.Add(new("Without a user identity", Pct(Ratio(unattributed, calls)), "of calls", Ratio(unattributed, calls) > 0.5 ? "warn" : null, Metric: "without-user-identity-share"));
+        Kpis.Add(new("People", PeopleText(people), "whose own identity reached a model in the period, disabled accounts included", Metric: "ai-app-people"));
+        Kpis.Add(new("Failed", Pct(Ratio(failures, calls)), "of calls the resource reported as failed", Ratio(failures, calls) > 0.05 ? "warn" : null, Metric: "ai-app-failed"));
 
         /* Over time: calls with a person's identity, and without. */
         var trend = await trendTask;
@@ -128,7 +128,7 @@ WHERE [Day] BETWEEN @d0 AND @d1 GROUP BY [Resource], ApplicationName;", Ctx.Args
         };
         var silent = await silentTask;
         if (silent.Count > 0)
-            Kpis.Add(new("Billed, no calls recorded", Num(silent.Count), $"{CostRules.Money(Math.Round(silent.Sum(s => s.Cost)), cur)} charged in the period: idle, or Purview does not collect them", "warn"));
+            Kpis.Add(new("Billed, no calls recorded", Num(silent.Count), $"{CostRules.Money(Math.Round(silent.Sum(s => s.Cost)), cur)} charged in the period: idle, or Purview does not collect them", "warn", Metric: "billed-no-calls"));
         foreach (var r in rows)
             t.Rows.Add([ResourceCell(r.Resource), r.LineOfBusiness ?? "(not set)", r.Environment ?? "Unknown", r.Owner, r.Calls, r.Prompts, r.Threads, PeopleText(r.People),
                 Pct(Ratio(r.Unattributed, r.Calls)), Pct(Ratio(r.Failures, r.Calls)), AppsNamed(apps[r.Resource].Select(a => (a.App, a.Calls))), r.FirstSeen, .. (hasCost ? new object?[] { r.Cost is { } c ? Math.Round(c) : null } : [])]);

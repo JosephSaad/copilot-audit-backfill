@@ -69,14 +69,14 @@ GROUP BY CASE WHEN mo.ModelName IS NULL OR mo.ModelName IN (N'', N'(not reported
         var tr = await trTask;
         long jb = tr.Sum(w => w.Jailbreak), inj = tr.Sum(w => w.Injection), blk = tr.Sum(w => w.Blocked), web = tr.Sum(w => w.Web), all = tr.Sum(w => w.Interactions);
         var people = await peopleTask;
-        Kpis.Add(new("Jailbreak attempts", Num(jb), all > 0 ? $"{jb * 1000.0 / all:0.00} per 1,000 interactions" : null, jb > 0 ? "crit" : null, Href: Open("/security/flags", extra: "kind=jailbreak&status=any")));
-        Kpis.Add(new("Prompt injections", Num(inj), all > 0 ? $"{inj * 1000.0 / all:0.00} per 1,000 interactions" : null, inj > 0 ? "crit" : null, Href: Open("/security/flags", extra: "kind=injection&status=any")));
-        Kpis.Add(new("Blocked interactions", Num(blk), "in the period. Content signals counts the items: Blocked files"));
-        Kpis.Add(new("People involved", Num(people), "with a flag in the period"));
+        Kpis.Add(new("Jailbreak attempts", Num(jb), all > 0 ? $"{jb * 1000.0 / all:0.00} per 1,000 interactions" : null, jb > 0 ? "crit" : null, Href: Open("/security/flags", extra: "kind=jailbreak&status=any"), Metric: "jailbreak-attempts"));
+        Kpis.Add(new("Prompt injections", Num(inj), all > 0 ? $"{inj * 1000.0 / all:0.00} per 1,000 interactions" : null, inj > 0 ? "crit" : null, Href: Open("/security/flags", extra: "kind=injection&status=any"), Metric: "prompt-injections"));
+        Kpis.Add(new("Blocked interactions", Num(blk), "in the period. Content signals counts the items: Blocked files", Metric: "blocked-interactions"));
+        Kpis.Add(new("People involved", Num(people), "with a flag in the period", Metric: "people-involved"));
         var deferred = await deferredTask;
-        Kpis.Add(new("Data loss checks deferred", Num(deferred), (all > 0 ? $"{Pct(Ratio(deferred, all))} of interactions; " : "") + "Purview could not check the prompt, answer or grounding for data loss prevention before Copilot answered", deferred > 0 ? "warn" : null));
+        Kpis.Add(new("Data loss checks deferred", Num(deferred), (all > 0 ? $"{Pct(Ratio(deferred, all))} of interactions; " : "") + "Purview could not check the prompt, answer or grounding for data loss prevention before Copilot answered", deferred > 0 ? "warn" : null, Metric: "data-loss-checks-deferred"));
         /* Use, not a threat: apart from the three signals, never added to them. */
-        Kpis.Add(new("Web searches", Num(web), (all > 0 ? $"{Pct(Ratio(web, all))} of interactions; " : "") + "not counted in the flags above"));
+        Kpis.Add(new("Web searches", Num(web), (all > 0 ? $"{Pct(Ratio(web, all))} of interactions; " : "") + "not counted in the flags above", Metric: "web-searches"));
 
         Panels.Add(new("Flags over time",
             Chart.Columns(Labels(), [
@@ -357,7 +357,7 @@ SELECT DISTINCT 'P', i.Item, i.Item FROM #f AS f JOIN dash.FlaggedItem AS i ON i
         var policyShown = policy == "-" ? IndexModel.NoPolicy : policy;
         var labelShown = label == "-" ? "no labeled content" : choices.FirstOrDefault(c => c.Kind == "L" && c.Item == label).Name ?? label;
         Kpis.Add(new(Kinds[kind].Label, Num(pg.Total), (kind == "all" ? "in the period" : "flagged interactions in the period") + (policyShown is null ? "" : $", blocked by {policyShown}") + (labelShown is null ? "" : $", most sensitive label {labelShown}"), pg.Total > 0 ? "crit" : null,
-            Term: Kinds[kind].Term));
+            Term: Kinds[kind].Term, Metric: kind switch { "jailbreak" => "jailbreak-attempts", "injection" => "prompt-injections", "blocked" => "blocked-interactions", _ => "flagged-interactions" }));
         /* The kind and the triage chosen are kept by each other's links; the policy and label filters by every link but their own. */
         string Keep(params string[] skip) => string.Concat(new[] { ("status", cases ? triage : null), ("policy", policy), ("label", label) }
             .Where(x => x.Item2 is not null && !skip.Contains(x.Item1)).Select(x => $"&{x.Item1}={Uri.EscapeDataString(x.Item2!)}"));
@@ -381,7 +381,7 @@ SELECT DISTINCT 'P', i.Item, i.Item FROM #f AS f JOIN dash.FlaggedItem AS i ON i
         if (cases)
         {
             var open = openCount.Single();
-            Kpis.Add(new("Open flags", Num(open), "triage New or Investigating, in the period", open > 0 ? "warn" : null));
+            Kpis.Add(new("Open flags", Num(open), "triage New or Investigating, in the period", open > 0 ? "warn" : null, Metric: "open-flags"));
         }
         Panels.Add(new("Interactions", new HtmlString($"<p class=\"sub\">Show: {tabs}</p>" + tri + pg.Controls(Request, SortLabels).Value + t.Render().Value),
             $"When: the hour of the interaction, in {DataZone}. Blocked by policy: the Purview policy, and the rule where the record names one, behind each blocked file; {IndexModel.NoPolicy} where the audit tables no longer hold the record's resources. " +

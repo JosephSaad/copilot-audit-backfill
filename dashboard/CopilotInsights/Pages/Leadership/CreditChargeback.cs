@@ -80,21 +80,21 @@ public sealed class CreditChargebackModel(PageServices s, CreditChargeData data)
         var lobCredits = lob.Sum(l => l.Credits);
         Kpis.Add(new("Copilot Credits", Num((long)Math.Round(v.Credits)), whole ? $"every environment, {v.Month:MMMM yyyy}" : "the credit groups led from inside your part",
             Href: Open("/licensing/credit-use"),
-            Why: await WhyAsync($"Copilot Studio's credits in the Power Platform admin center's consumption report for {v.Month:MMMM yyyy}, loaded to {v.DataTo:d MMM yyyy}, prepaid and pay-as-you-go. AI Builder's credits are not Copilot Credits and are left out. Licensing › Credit use estimates who used them.")));
+            Why: await WhyAsync($"Copilot Studio's credits in the Power Platform admin center's consumption report for {v.Month:MMMM yyyy}, loaded to {v.DataTo:d MMM yyyy}, prepaid and pay-as-you-go. AI Builder's credits are not Copilot Credits and are left out. Licensing › Credit use estimates who used them."), Metric: "credit-chargeback-credits"));
         Kpis.Add(new($"Charged to credit groups ({cur})", M(v.Charge(lobCredits)), $"{C(lobCredits)} credits" + (v.Rate is { } r ? $" at {Rate(r, cur)}" : ""), Term: "credit-chargeback",
             Why: await WhyAsync($"The credits of every environment routed to a credit group (its Productivity, Business Application or sponsored Innovation path: {C(lobCredits)}) × the charge rate" +
-                (v.Rate is { } r2 ? $" ({Rate(r2, cur)} a credit)." : ", none set yet."), "CreditChargeRate")));
+                (v.Rate is { } r2 ? $" ({Rate(r2, cur)} a credit)." : ", none set yet."), "CreditChargeRate"), Metric: "charged-to-credit-groups"));
         if (whole)
         {
             Kpis.Add(new("Enterprise Shared", Num((long)Math.Round(shared)), "credits funded centrally, never charged to a credit group",
-                Why: await WhyAsync("The credits of every environment routed to Enterprise Shared in the register below: HR, enterprise help, compliance-required and critical employee agents, funded centrally.")));
+                Why: await WhyAsync("The credits of every environment routed to Enterprise Shared in the register below: HR, enterprise help, compliance-required and critical employee agents, funded centrally."), Metric: "enterprise-shared-credits"));
             var un = unrouted.Sum(l => l.Credits);
             Kpis.Add(new("Not routed", Num((long)Math.Round(un)), $"{Count(unrouted.Count, "environment")} with no route", un > 0 ? "crit" : null,
-                Why: await WhyAsync("The credits of environments the register has no route for on the day they were used. Nobody is charged for them: route each environment below, from the day it began.")));
+                Why: await WhyAsync("The credits of environments the register has no route for on the day they were used. Nobody is charged for them: route each environment below, from the day it began."), Metric: "credits-not-routed"));
             var paid = v.Lines.Sum(l => l.PaygCost ?? 0);
             var paidCur = v.Lines.Select(l => l.Currency).FirstOrDefault(c => !string.IsNullOrEmpty(c)) ?? cur;
             Kpis.Add(new($"Billed pay-as-you-go ({paidCur})", CostRules.Money(Math.Round(paid), paidCur), $"{C(v.Lines.Sum(l => l.PaygCredits))} metered credits",
-                Why: await WhyAsync("What Microsoft billed for the metered credits, as the consumption report gives it: what is paid, beside what is charged back.")));
+                Why: await WhyAsync("What Microsoft billed for the metered credits, as the consumption report gives it: what is paid, beside what is charged back."), Metric: "credits-billed-payg"));
         }
 
         /* One row for each credit group, its paths side by side; then what is no credit group's. */

@@ -54,15 +54,15 @@ GROUP BY ag.AgentKey, ag.Owner;", Ctx.Args(), timeout: 300));
 
         var pg = new Paging(Request, Sorts, "credits");
         var charging = v.Agents.Where(a => a.Month.Credits > 0).ToList();
-        Kpis.Add(new("Agents charging credits", Num(charging.Count), $"of {Num(v.Agents.Count)} used: billed use by people without a license, or in a Copilot Studio channel", Term: "copilot-credit"));
+        Kpis.Add(new("Agents charging credits", Num(charging.Count), $"of {Num(v.Agents.Count)} used: billed use by people without a license, or in a Copilot Studio channel", Term: "copilot-credit", Metric: "agents-charging-credits"));
         /* Totalled from people, as Credit use totals it, which the figure opens: summed by agent it came out a few
            credits apart, an agent's billed use being split by person, and each part estimated, the other way round.
            CreditData.TotalsAsync adds up each person's estimate, as Credit use does, without reading their names. */
         var month = (v.Credits, v.Cost);
         Kpis.Add(new("Credits a month (estimate)", Num((long)Math.Round(month.Credits)),
             $"{CopilotInsights.Data.CostRules.Money(Math.Round(month.Cost), cur)} at {v.Rates.CreditPrice:#,0.00##} {cur} a credit", Href: Open("/licensing/credit-use"),
-            Why: await WhyAsync(CopilotInsights.Data.CreditRules.Formula(v.Rates, cur), "CreditsPerAnswer", "CreditsPerGrounding", "CreditsPerAction", "Price:COPILOT_STUDIO_PAYG_CREDIT")));
-        Kpis.Add(new("People billed", Num(v.PeopleBilled), "used an agent that bills"));
+            Why: await WhyAsync(CopilotInsights.Data.CreditRules.Formula(v.Rates, cur), "CreditsPerAnswer", "CreditsPerGrounding", "CreditsPerAction", "Price:COPILOT_STUDIO_PAYG_CREDIT"), Metric: "credits-a-month"));
+        Kpis.Add(new("People billed", Num(v.PeopleBilled), "used an agent that bills", Metric: "people-billed-credits"));
 
         var ownerName = await NamesAsync(v.Agents.Select(a => more.TryGetValue(a.AgentKey, out var m) ? m.Owner : null));
         string? Owner(CreditAgent a) => more.TryGetValue(a.AgentKey, out var m) ? m.Owner : null;

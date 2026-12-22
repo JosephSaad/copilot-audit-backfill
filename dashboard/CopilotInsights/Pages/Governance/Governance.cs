@@ -52,18 +52,18 @@ GROUP BY a.AgentSource;", Ctx.Args());
         var agents = await agentsTask;
         var buckets = Buckets();
 
-        Kpis.Add(new("Web searches", Pct(Ratio(tr.Sum(w => w.Web), all)), "of interactions"));
-        Kpis.Add(new("In Copilot Chat", Pct(Ratio(tr.Sum(w => w.Chat), all)), "of interactions were in the Copilot Chat app; the rest in Copilot inside the apps"));
-        Kpis.Add(new("Through an agent", Pct(Ratio(tr.Sum(w => w.Agent), all)), "of interactions"));
-        Kpis.Add(new("Models seen", Num(models.Select(x => x.Model).Distinct().Count()), "different models named in the period's audit records"));
+        Kpis.Add(new("Web searches", Pct(Ratio(tr.Sum(w => w.Web), all)), "of interactions", Metric: "web-search-share"));
+        Kpis.Add(new("In Copilot Chat", Pct(Ratio(tr.Sum(w => w.Chat), all)), "of interactions were in the Copilot Chat app; the rest in Copilot inside the apps", Metric: "copilot-chat-share"));
+        Kpis.Add(new("Through an agent", Pct(Ratio(tr.Sum(w => w.Agent), all)), "of interactions", Metric: "agent-share"));
+        Kpis.Add(new("Models seen", Num(models.Select(x => x.Model).Distinct().Count()), "different models named in the period's audit records", Metric: "models-seen"));
         /* Memory updates, calls to another agent and deferred data loss checks at each point; their totals are the period's. */
         var controls = points.GroupBy(x => x.Bucket)
             .Select(g => (Bucket: g.Key, N: g.Sum(x => x.N), Memory: flagged.GetValueOrDefault((g.Key, 1)),
                           AgentCalls: flagged.GetValueOrDefault((g.Key, 2)), Dlp: flagged.GetValueOrDefault((g.Key, 3)))).ToList();
         var flags = (N: controls.Sum(x => x.N), Memory: controls.Sum(x => x.Memory), AgentCalls: controls.Sum(x => x.AgentCalls), Dlp: controls.Sum(x => x.Dlp));
-        Kpis.Add(new("Updated Copilot memory", Pct(Ratio(flags.Memory, flags.N)), "of interactions saved something to memory"));
-        Kpis.Add(new("Called another agent", Pct(Ratio(flags.AgentCalls, flags.N)), "of interactions (Agents › Agent hand-offs)"));
-        Kpis.Add(new("Data loss checks deferred", Num(flags.Dlp), "interactions whose data loss prevention (DLP) check Copilot marked as deferred"));
+        Kpis.Add(new("Updated Copilot memory", Pct(Ratio(flags.Memory, flags.N)), "of interactions saved something to memory", Metric: "copilot-memory-share"));
+        Kpis.Add(new("Called another agent", Pct(Ratio(flags.AgentCalls, flags.N)), "of interactions (Agents › Agent hand-offs)", Metric: "hand-off-share"));
+        Kpis.Add(new("Data loss checks deferred", Num(flags.Dlp), "interactions whose data loss prevention (DLP) check Copilot marked as deferred", Metric: "data-loss-checks-deferred"));
 
         var top = models.GroupBy(x => x.Model).OrderByDescending(g => g.Sum(x => x.N)).Select(g => g.Key).Take(6).ToList();
         var series = top.Select((mdl, i) => new Series(mdl, buckets.Select(b =>

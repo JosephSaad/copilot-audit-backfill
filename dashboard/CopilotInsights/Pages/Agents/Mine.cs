@@ -93,15 +93,15 @@ WHERE u.Item IN @keys GROUP BY u.Item, u.Bucket;", Ctx.Args(new { keys }));
         var total = Math.Max(mine.Count, 0) + listed.Count(l => l.AgentKey is null || mine.All(m => m.AgentKey != l.AgentKey));
         var isNew = (Row r) => r.FirstSeenUtc.Date >= Ctx.Start;
 
-        Kpis.Add(new(Owner == Viewer.Upn ? "Your agents" : "Their agents", Num(total), listed.Count > 0 ? $"{listed.Count:#,0} in the agent list" : "seen in the audit log", "accent"));
-        Kpis.Add(new("Used in the period", Num(used.Count), $"{used.Count(isNew):#,0} of them new: first used since {Ctx.Start:d MMM}", used.Count > 0 ? "good" : null));
-        Kpis.Add(new("Uses by people", AtLeastMin(people) is null ? "fewer than " + Ctx.MinGroupSize : Num(people), "each person counted once an agent: the agents' audiences added up"));
-        Kpis.Add(new("Interactions", Num(used.Sum(r => r.N)), $"answered by your agents from {Ctx.Start:d MMM} to {Ctx.End:d MMM yyyy}"));
+        Kpis.Add(new(Owner == Viewer.Upn ? "Your agents" : "Their agents", Num(total), listed.Count > 0 ? $"{listed.Count:#,0} in the agent list" : "seen in the audit log", "accent", Metric: "owner-agents"));
+        Kpis.Add(new("Used in the period", Num(used.Count), $"{used.Count(isNew):#,0} of them new: first used since {Ctx.Start:d MMM}", used.Count > 0 ? "good" : null, Metric: "agents-used"));
+        Kpis.Add(new("Uses by people", AtLeastMin(people) is null ? "fewer than " + Ctx.MinGroupSize : Num(people), "each person counted once an agent: the agents' audiences added up", Metric: "uses-by-people"));
+        Kpis.Add(new("Interactions", Num(used.Sum(r => r.N)), $"answered by your agents from {Ctx.Start:d MMM} to {Ctx.End:d MMM yyyy}", Metric: "owner-agent-interactions"));
         if (credits is not null && creditOf.Values.Sum(m => m.Credits) > 0)
             Kpis.Add(new($"Copilot Credits a month (estimate)", Num((long)Math.Round(creditOf.Values.Sum(m => m.Credits))),
-                $"{CostRules.Money(Math.Round(creditOf.Values.Sum(m => m.Cost)), credits.Currency)} a month, from their billed use, estimated as Credit use estimates it", "warn", Href: Open("/agents/credits"), Term: "copilot-credit"));
+                $"{CostRules.Money(Math.Round(creditOf.Values.Sum(m => m.Cost)), credits.Currency)} a month, from their billed use, estimated as Credit use estimates it", "warn", Href: Open("/agents/credits"), Term: "copilot-credit", Metric: "agent-credits-a-month"));
         if (listed.Count > 0)
-            Kpis.Add(new("Not used in the period", Num(idleListed.Count), $"in the agent list, with no interaction from {Ctx.Start:d MMM} to {Ctx.End:d MMM yyyy}; autonomous agents, which run without a chat, are left out: retire them, or tell people they are there", idleListed.Count > 0 ? "warn" : "good"));
+            Kpis.Add(new("Not used in the period", Num(idleListed.Count), $"in the agent list, with no interaction from {Ctx.Start:d MMM} to {Ctx.End:d MMM yyyy}; autonomous agents, which run without a chat, are left out: retire them, or tell people they are there", idleListed.Count > 0 ? "warn" : "good", Metric: "agents-not-used"));
 
         var t = new Table
         {

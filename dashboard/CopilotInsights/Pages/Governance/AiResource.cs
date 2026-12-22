@@ -144,15 +144,15 @@ WHERE dp.Account = @res ORDER BY u.Requests DESC, dp.Deployment;", Args())
         if (!string.IsNullOrEmpty(map.Subs)) facts.Add($"Subscription {map.Subs}");
         Notice = string.Join(" · ", facts) + (map.SetBy == "Admin" ? "" : ". Owning team and environment are guessed from the name until an administrator sets them on AI apps beyond Copilot.");
 
-        Kpis.Add(new("Calls", Num(calls), "in the period"));
-        Kpis.Add(new("Apps", Num(apps.Count(a => a.App.Length > 0)), apps.Any(a => a.App.Length == 0) ? "named by the calls; some calls name no app" : "named by the calls"));
-        Kpis.Add(new("People", PeopleText(await peopleTask), "whose own identity reached it in the period"));
-        Kpis.Add(new("Without a user identity", Pct(Ratio(unattributed, calls)), "of calls", Ratio(unattributed, calls) > 0.5 ? "warn" : null));
-        Kpis.Add(new("Failed", Pct(Ratio(failures, calls)), "of calls the resource reported as failed", Ratio(failures, calls) > 0.05 ? "crit" : null));
+        Kpis.Add(new("Calls", Num(calls), "in the period", Metric: "ai-app-calls"));
+        Kpis.Add(new("Apps", Num(apps.Count(a => a.App.Length > 0)), apps.Any(a => a.App.Length == 0) ? "named by the calls; some calls name no app" : "named by the calls", Metric: "ai-resource-apps"));
+        Kpis.Add(new("People", PeopleText(await peopleTask), "whose own identity reached it in the period", Metric: "ai-app-people"));
+        Kpis.Add(new("Without a user identity", Pct(Ratio(unattributed, calls)), "of calls", Ratio(unattributed, calls) > 0.5 ? "warn" : null, Metric: "without-user-identity-share"));
+        Kpis.Add(new("Failed", Pct(Ratio(failures, calls)), "of calls the resource reported as failed", Ratio(failures, calls) > 0.05 ? "crit" : null, Metric: "ai-app-failed"));
         if (cost is { } c)
         {
-            Kpis.Add(new($"Azure cost ({cur})", Num((long)Math.Round(c)), "what Cost Management charged this account in the period"));
-            if (calls > 0) Kpis.Add(new($"Cost per 1,000 calls ({cur})", (c * 1000 / calls).ToString("#,0.00", System.Globalization.CultureInfo.InvariantCulture), "the period's cost over its calls"));
+            Kpis.Add(new($"Azure cost ({cur})", Num((long)Math.Round(c)), "what Cost Management charged this account in the period", Metric: "ai-resource-cost"));
+            if (calls > 0) Kpis.Add(new($"Cost per 1,000 calls ({cur})", (c * 1000 / calls).ToString("#,0.00", System.Globalization.CultureInfo.InvariantCulture), "the period's cost over its calls", Metric: "cost-per-1000-calls"));
         }
 
         /* Over time: calls with and without a person, and the share that failed. */

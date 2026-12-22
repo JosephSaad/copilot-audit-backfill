@@ -57,10 +57,10 @@ WHERE p.AgentInteractions > 0;", Ctx.Args()));
         var axis = Labels();
         var isNew = (Row r) => r.FirstSeenUtc.Date >= Ctx.Start;
 
-        Kpis.Add(new("Agents used", Num(rows.Count), $"{rows.Count(r => r.AgentSource == "Copilot Studio"):#,0} built in Copilot Studio"));
-        Kpis.Add(new("New in the period", Num(rows.Count(isNew)), $"of {rows.Count:#,0} used"));
-        Kpis.Add(new("People using agents", Num(agentPeople), "in the period"));
-        Kpis.Add(new("Interactions through an agent", Num(rows.Sum(r => r.N)), "in the period"));
+        Kpis.Add(new("Agents used", Num(rows.Count), $"{rows.Count(r => r.AgentSource == "Copilot Studio"):#,0} built in Copilot Studio", Metric: "agents-used"));
+        Kpis.Add(new("New in the period", Num(rows.Count(isNew)), $"of {rows.Count:#,0} used", Metric: "new-agents"));
+        Kpis.Add(new("People using agents", Num(agentPeople), "in the period", Metric: "people-using-agents"));
+        Kpis.Add(new("Interactions through an agent", Num(rows.Sum(r => r.N)), "in the period", Metric: "agent-interactions"));
         if (book)
         {
             /* The same counts as Agent inventory's: workbook agents, used when the audit agent they match was used
@@ -81,7 +81,7 @@ FROM dash.AgentInventory AS i;", Ctx.Args())).Where(i => i.Owned || i.AgentKey i
             var at = Kpis.FindIndex(k => k.Label == "Agents used");
             if (at >= 0) Kpis[at] = Kpis[at] with { Note = $"{inBook:#,0} in the agent workbook, {rows.Count - inBook:#,0} not in it (deleted, unmatched or Microsoft's)" };
             var notUsed = inv.Count - listedUsed - autonomous;
-            Kpis.Add(new("Listed agents not used", Num(notUsed), $"of {inv.Count:#,0} in the agent workbook; {listedUsed:#,0} used in the period, {autonomous:#,0} autonomous", notUsed > 0 ? "warn" : null, Href: Open("/agents/inventory")));
+            Kpis.Add(new("Listed agents not used", Num(notUsed), $"of {inv.Count:#,0} in the agent workbook; {listedUsed:#,0} used in the period, {autonomous:#,0} autonomous", notUsed > 0 ? "warn" : null, Href: Open("/agents/inventory"), Metric: "agents-not-used"));
         }
 
         /* People per agent are a group at every point too: agents with fewer than the minimum in the period are
@@ -220,10 +220,10 @@ WHERE f.AgentKey = @agent AND f.DateKey BETWEEN @k0 AND @k1 GROUP BY a.App, vn.N
         var tot = totals.Single();
         /* Its people are a group: counted only at the minimum group size or more. */
         var few = tot.People > 0 && AtLeastMin(tot.People) is null;
-        Kpis.Add(new("People who used it", few ? "—" : Num(tot.People), few ? $"fewer than {Ctx.MinGroupSize} used it in the period" : "used it in the period"));
-        Kpis.Add(new("New people", few ? "—" : Num(tot.NewPeople), "first used it in the period"));
-        Kpis.Add(new("Came back", few ? "—" : Pct(Ratio(tot.Returning, tot.People)), "in the period"));
-        Kpis.Add(new("Interactions", Num(tot.N), tot.People > 0 && !few ? $"{tot.N / (double)tot.People:0.0} per person; includes use by accounts since disabled" : null));
+        Kpis.Add(new("People who used it", few ? "—" : Num(tot.People), few ? $"fewer than {Ctx.MinGroupSize} used it in the period" : "used it in the period", Metric: "agent-people"));
+        Kpis.Add(new("New people", few ? "—" : Num(tot.NewPeople), "first used it in the period", Metric: "agent-new-people"));
+        Kpis.Add(new("Came back", few ? "—" : Pct(Ratio(tot.Returning, tot.People)), "in the period", Metric: "came-back"));
+        Kpis.Add(new("Interactions", Num(tot.N), tot.People > 0 && !few ? $"{tot.N / (double)tot.People:0.0} per person; includes use by accounts since disabled" : null, Metric: "agent-interactions-one"));
         await BuilderFiguresAsync(key.Value);
 
         var buckets = Buckets();
@@ -303,11 +303,11 @@ FROM bi.FactInteraction AS f {Ctx.Scope("f.UserKey")} WHERE f.AgentKey = @agent 
         await Task.WhenAll(creditsTask, weekTask, ownerTask);
         var (now, before) = (await weekTask).Single();
         Kpis.Add(new("Last 7 days", Num(now), before == 0 ? "no interaction the 7 days before" : $"{now / (double)before - 1:+0%;-0%;0%} on the 7 days before",
-            before > 0 && now >= before * 1.02 ? "good" : before > 0 && now <= before * 0.95 ? "warn" : null));
+            before > 0 && now >= before * 1.02 ? "good" : before > 0 && now <= before * 0.95 ? "warn" : null, Metric: "agent-last-7-days"));
         var month = (await creditsTask).Agents.FirstOrDefault(a => a.AgentKey == key)?.Month;
         if (month is { Credits: > 0 } m)
             Kpis.Add(new("Copilot Credits a month (estimate)", Num((long)Math.Round(m.Credits)), $"{CopilotInsights.Data.CostRules.Money(Math.Round(m.Cost), (await creditsTask).Currency)} a month from its billed use",
-                "warn", Href: Open("/agents/credits"), Term: "copilot-credit"));
+                "warn", Href: Open("/agents/credits"), Term: "copilot-credit", Metric: "agent-credits-a-month"));
         if (await ownerTask is { Length: > 0 } owner && !PrivacyMode)
         {
             var name = (await NamesAsync([owner]))(owner) ?? owner;

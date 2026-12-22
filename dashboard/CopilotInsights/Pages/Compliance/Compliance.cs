@@ -103,11 +103,11 @@ GROUP BY t.ResourceType, vn.Name;", Ctx.Args());
         var tr = await trTask;
         long labeled = tr.Sum(w => w.Labeled), all = tr.Sum(w => w.Interactions), blocked = tr.Sum(w => w.Blocked);
         var people = await peopleTask;
-        Kpis.Add(new("Interactions with labeled content", Num(labeled), $"{Pct(Ratio(labeled, all))} of all interactions"));
+        Kpis.Add(new("Interactions with labeled content", Num(labeled), $"{Pct(Ratio(labeled, all))} of all interactions", Metric: "interactions-with-labeled-content"));
         /* Each figure opens a page with the same number. Access to labeled content lists these people; the blocked
            count is Security signals' Blocked interactions (the list of people counted people, not blocked interactions). */
-        Kpis.Add(new("People", Num(people), "who read labeled content through Copilot, or were blocked from content, in the period; accounts since disabled included", Href: Open("/compliance/access")));
-        Kpis.Add(new("Blocked interactions", Num(blocked), "in the period; Security signals has them by policy", Href: Open("/security")));
+        Kpis.Add(new("People", Num(people), "who read labeled content through Copilot, or were blocked from content, in the period; accounts since disabled included", Href: Open("/compliance/access"), Metric: "people-with-labeled-content"));
+        Kpis.Add(new("Blocked interactions", Num(blocked), "in the period; Security signals has them by policy", Href: Open("/security"), Metric: "blocked-interactions"));
 
         var labels = await labelsTask;
         var order = labels.GroupBy(l => l.Label).OrderBy(g => g.Max(l => l.Rank)).ThenByDescending(g => g.Sum(l => l.N)).Select(g => g.Key).ToList();
@@ -153,7 +153,7 @@ WHERE m.[Day] BETWEEN @d0 AND @d1 GROUP BY {Ctx.BucketSql("d")}, m.Workload;", C
 SELECT m.PolicyName, SUM(CAST(m.Matches AS BIGINT)), COUNT(DISTINCT NULLIF(m.Upn, N'')), SUM(CAST(m.Undone AS BIGINT))
 FROM {dlpFrom} WHERE m.[Day] BETWEEN @d0 AND @d1 GROUP BY m.PolicyName ORDER BY SUM(CAST(m.Matches AS BIGINT)) DESC;", Ctx.Args());
             long matches = dlp.Sum(x => x.Matches), undone = dlp.Sum(x => x.Undone);
-            Kpis.Add(new("DLP rule matches", Num(matches), $"in {Count(policies.Count, "policy", "policies")}; {Pct(Ratio(undone, matches))} undone (overridden, no longer matching, or reported as a false positive)", Href: null));
+            Kpis.Add(new("DLP rule matches", Num(matches), $"in {Count(policies.Count, "policy", "policies")}; {Pct(Ratio(undone, matches))} undone (overridden, no longer matching, or reported as a false positive)", Href: null, Metric: "dlp-rule-matches"));
             var workloads = dlp.Select(x => x.Workload).Distinct().OrderBy(x => x).ToList();
             Panels.Add(new("Data loss prevention matches", Chart.Columns(Labels(), workloads.Select((w, i) => new Series(w.Length == 0 ? "(not named)" : w,
                     buckets.Select(b => (double?)dlp.Where(x => x.Bucket == b.Key && x.Workload == w).Sum(x => x.Matches)).ToList(), i + 1)).ToList(), Fmt.Count, "DLP rule matches"),
@@ -306,7 +306,7 @@ ORDER BY {pg.OrderBy};", WithRanks(Ctx.Args(new { q = pg.Like, label })));
         };
         foreach (var r in rows) t.Rows.Add([PersonRecordCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.LicensedSinceUtc?.Date, r.N, r.Days, r.TopLabel, r.Sites, r.Blocked]);
         CsvTable = t;
-        Kpis.Add(new("People", Num(pg.Total), label is null ? "read labeled content or were blocked from content" : "read content with this label"));
+        Kpis.Add(new("People", Num(pg.Total), label is null ? "read labeled content or were blocked from content" : "read content with this label", Metric: "people-with-labeled-content"));
         var choices = "<a href=\"" + System.Net.WebUtility.HtmlEncode(Ctx.Url(Request.Path)) + "\"" + (label is null ? " class=\"on\"" : "") + ">All labels</a>" +
             string.Concat(labels.OrderBy(x => x.Name).Select(x =>
                 $" · <a href=\"{System.Net.WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: "label=" + Uri.EscapeDataString(x.Id)))}\"{(x.Id == label ? " class=\"on\"" : "")}>{System.Net.WebUtility.HtmlEncode(x.Name)}</a>"));

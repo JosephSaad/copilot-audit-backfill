@@ -50,11 +50,11 @@ GROUP BY {Ctx.BucketSql("d")}, e.Action;", Ctx.Args());
         int Count(string a) => byAction.Where(x => x.Action == a).Sum(x => x.N);
         /* Makers are people: enabled accounts only (3.1.3). The events themselves are everyone's. */
         var makers = await Db.ScalarAsync<int>($@"SELECT COUNT(DISTINCT e.ActorUpn) FROM bi.FactAgentEvent AS e {scope} {ReportContext.EnabledJoin("e.ActorKey")} WHERE e.DateKey BETWEEN @k0 AND @k1 AND e.Action NOT IN ('Blocked', 'Unblocked', 'Deployed', 'Removed', 'AdminDeleted', 'AdminUpdated', 'Settings');", Ctx.Args());
-        Kpis.Add(new("Agents created", Num(Count("Created")), "in Copilot Studio, from its own audit records", Term: "agent"));
-        Kpis.Add(new("Times published", Num(Count("Published")), "in Copilot Studio, from its own audit records"));
-        Kpis.Add(new("Times shared", Num(Count("Shared")), "in Copilot Studio, from its own audit records"));
-        Kpis.Add(new("Makers", Num(makers), "in the period"));
-        Kpis.Add(new("Agents deleted", Num(Count("Deleted")), "in Copilot Studio, from its own audit records", Term: "agent"));
+        Kpis.Add(new("Agents created", Num(Count("Created")), "in Copilot Studio, from its own audit records", Term: "agent", Metric: "agents-created"));
+        Kpis.Add(new("Times published", Num(Count("Published")), "in Copilot Studio, from its own audit records", Metric: "times-published"));
+        Kpis.Add(new("Times shared", Num(Count("Shared")), "in Copilot Studio, from its own audit records", Metric: "sharing-changes"));
+        Kpis.Add(new("Makers", Num(makers), "in the period", Metric: "makers"));
+        Kpis.Add(new("Agents deleted", Num(Count("Deleted")), "in Copilot Studio, from its own audit records", Term: "agent", Metric: "agents-deleted"));
 
         var buckets = Buckets();
         Series S(string action, int slot) => new(action, buckets.Select(b => (double?)byAction.Where(x => x.Bucket == b.Key && x.Action == action).Sum(x => x.N)).ToList(), slot);
@@ -110,7 +110,7 @@ FROM bi.FactAgentEvent AS e
 WHERE e.DateKey BETWEEN @k0 AND @k1 AND e.Action IN ('Blocked', 'Unblocked', 'Deployed', 'Removed', 'AdminDeleted', 'AdminUpdated', 'Settings');", Ctx.Args())).Single();
             /* Blocked, and unblocked or deployed: the list below has every other action as well. */
             Kpis.Add(new("Agents blocked or deployed by an administrator", Num(n.Blocked + n.Deployed),
-                $"{n.Blocked:#,0} blocked, {n.Deployed:#,0} unblocked or deployed in the period; {n.All - n.Blocked - n.Deployed:#,0} other administrator actions are listed below", n.Blocked > 0 ? "warn" : null));
+                $"{n.Blocked:#,0} blocked, {n.Deployed:#,0} unblocked or deployed in the period; {n.All - n.Blocked - n.Deployed:#,0} other administrator actions are listed below", n.Blocked > 0 ? "warn" : null, Metric: "agents-blocked-or-deployed"));
             var at = new Table { Headers = byShown ? ["When", "Action", "Agent", "By"] : ["When", "Action", "Agent"], EmptyText = "None in the period." };
             var byName = byShown ? await NamesAsync(admin.Select(a => a.ActorUpn)) : null;
             foreach (var a in admin)

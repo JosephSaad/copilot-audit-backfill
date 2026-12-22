@@ -126,15 +126,15 @@ WHERE c.[Day] BETWEEN @d0 AND @d1 GROUP BY {Ctx.BucketSql("d")};", Ctx.Args());
         var ptuLow = ptu.Count(d => PlatformRules.IsPtuLow(d.SkuName, d.PtuAvg, lowPercent));
         string? List(string show) => Open("/platforms/foundry/deployments", $"show={show}");
 
-        Kpis.Add(new($"Spend in the period ({cur})", Money(spend, cur), $"what Azure charged {Count(byAccount.Count, "account")} from {Ctx.Start:d MMM} to {Ctx.End:d MMM yyyy}"));
+        Kpis.Add(new($"Spend in the period ({cur})", Money(spend, cur), $"what Azure charged {Count(byAccount.Count, "account")} from {Ctx.Start:d MMM} to {Ctx.End:d MMM yyyy}", Metric: "foundry-spend"));
         Kpis.Add(new($"Spend on accounts that answered nothing ({cur})", Money(silentSpend, cur), spend > 0 ? $"{silentSpend / spend:P0} of the spend: billed, with no request in the period" : "no spend in the period",
-            silentSpend > 0 ? "warn" : null));
-        Kpis.Add(new("Idle deployments", Num(idle), $"no request in the {idleDays} days to {newest:d MMM}", idle > 0 ? "warn" : null, Href: idle > 0 ? List(PlatformRules.Idle) : null));
-        Kpis.Add(new("Retiring soon", Num(retiring), $"deployments whose model retires within {warnDays} days", retiring > 0 ? "warn" : null, Href: retiring > 0 ? List(PlatformRules.Retiring) : null));
+            silentSpend > 0 ? "warn" : null, Metric: "spend-on-silent-accounts"));
+        Kpis.Add(new("Idle deployments", Num(idle), $"no request in the {idleDays} days to {newest:d MMM}", idle > 0 ? "warn" : null, Href: idle > 0 ? List(PlatformRules.Idle) : null, Metric: "idle-deployments"));
+        Kpis.Add(new("Retiring soon", Num(retiring), $"deployments whose model retires within {warnDays} days", retiring > 0 ? "warn" : null, Href: retiring > 0 ? List(PlatformRules.Retiring) : null, Metric: "retiring-soon"));
         if (ptu.Count > 0)
-            Kpis.Add(new("Provisioned capacity under-used", Num(ptuLow), $"of {Count(ptu.Count, "provisioned deployment")}, using under {lowPercent}% of it on average", ptuLow > 0 ? "warn" : null, Href: ptuLow > 0 ? List(PlatformRules.PtuLow) : null, Term: "provisioned-capacity"));
+            Kpis.Add(new("Provisioned capacity under-used", Num(ptuLow), $"of {Count(ptu.Count, "provisioned deployment")}, using under {lowPercent}% of it on average", ptuLow > 0 ? "warn" : null, Href: ptuLow > 0 ? List(PlatformRules.PtuLow) : null, Term: "provisioned-capacity", Metric: "capacity-under-used"));
         if (outside > 0)
-            Kpis.Add(new("AI accounts not loaded", Num(outside), "in subscriptions the load does not read: their cost is not counted here", "warn", Href: Viewer.AnyAdmin ? Open("/sources") : null));
+            Kpis.Add(new("AI accounts not loaded", Num(outside), "in subscriptions the load does not read: their cost is not counted here", "warn", Href: Viewer.AnyAdmin ? Open("/sources") : null, Metric: "ai-accounts-not-loaded"));
 
         var buckets = Buckets();
         Panels.Add(new("Spend over time", Chart.Columns(Labels(), [new Series("Azure cost", buckets.Select(b => (double?)trend.Where(x => x.Bucket == b.Key).Sum(x => x.Cost)).ToList(), 2)], Fmt.Count, $"Foundry spend ({cur})"),
@@ -186,7 +186,7 @@ public sealed class FoundryDeploymentsModel(PageServices s) : FoundryPage(s)
             PlatformRules.Retiring => $"deployments whose model retires within {warnDays} days",
             PlatformRules.PtuLow => $"provisioned, using under {lowPercent}% of their capacity on average",
             _ => $"in {Count(all.Select(d => d.Account).Distinct().Count(), "account")}",
-        }, Term: show == PlatformRules.PtuLow ? "provisioned-capacity" : "foundry-deployment"));
+        }, Term: show == PlatformRules.PtuLow ? "provisioned-capacity" : "foundry-deployment", Metric: show switch { PlatformRules.Idle => "idle-deployments", PlatformRules.Retiring => "retiring-soon", PlatformRules.PtuLow => "capacity-under-used", _ => "deployments" }));
 
         string Filter(string? key, string text) => key == show ? $"<b>{WebUtility.HtmlEncode(text)}</b>"
             : $"<a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path, keepOrg: false, extra: key is null ? null : $"show={key}"))}\">{WebUtility.HtmlEncode(text)}</a>";
@@ -253,12 +253,12 @@ SELECT a.SubscriptionId, a.ResourceGroup, a.Account AS Name, a.Kind, a.PublicNet
 FROM audit.FoundryAccount AS a ORDER BY a.Account;");
         var checks = accounts.Select(a => (A: a, C: PlatformRules.Posture(a.PublicNetworkAccess, a.NetworkDefaultAction, a.PrivateEndpoints, a.DisableLocalAuth, a.DiagnosticSettings, a.Relaxed, a.Owner))).ToList();
         int Failing(string name) => checks.Count(x => x.C.First(c => c.Name == name).Passes == false);
-        Kpis.Add(new("Accounts", Num(accounts.Count), "Azure OpenAI and Foundry accounts loaded"));
-        Kpis.Add(new("Reachable from any network", Num(Failing("Network")), "public network access on, no network rule", Failing("Network") > 0 ? "warn" : null));
-        Kpis.Add(new("Keys allowed", Num(Failing("Sign-in")), "a call with a key carries no identity", Failing("Sign-in") > 0 ? "warn" : null));
-        Kpis.Add(new("Not logging", Num(Failing("Logging")), "no diagnostic setting sends their logs anywhere", Failing("Logging") > 0 ? "warn" : null));
-        Kpis.Add(new("Filters looser than default", Num(Failing("Content filters")), "accounts with a content filter looser than Microsoft's default", Failing("Content filters") > 0 ? "warn" : null));
-        Kpis.Add(new("No owner tag", Num(Failing("Owner")), "nobody named to answer for the account", Failing("Owner") > 0 ? "warn" : null));
+        Kpis.Add(new("Accounts", Num(accounts.Count), "Azure OpenAI and Foundry accounts loaded", Metric: "foundry-accounts"));
+        Kpis.Add(new("Reachable from any network", Num(Failing("Network")), "public network access on, no network rule", Failing("Network") > 0 ? "warn" : null, Metric: "posture-findings"));
+        Kpis.Add(new("Keys allowed", Num(Failing("Sign-in")), "a call with a key carries no identity", Failing("Sign-in") > 0 ? "warn" : null, Metric: "posture-findings"));
+        Kpis.Add(new("Not logging", Num(Failing("Logging")), "no diagnostic setting sends their logs anywhere", Failing("Logging") > 0 ? "warn" : null, Metric: "posture-findings"));
+        Kpis.Add(new("Filters looser than default", Num(Failing("Content filters")), "accounts with a content filter looser than Microsoft's default", Failing("Content filters") > 0 ? "warn" : null, Metric: "posture-findings"));
+        Kpis.Add(new("No owner tag", Num(Failing("Owner")), "nobody named to answer for the account", Failing("Owner") > 0 ? "warn" : null, Metric: "posture-findings"));
 
         static object Cell(PlatformRules.Check c) => new HtmlString(
             $"<span class=\"{(c.Passes is null ? "muted" : c.Passes.Value ? "status-ok" : "status-warn")}\">{(c.Passes is null ? "Unknown" : c.Passes.Value ? "OK" : "Check")}</span><span class=\"cellnote\">{WebUtility.HtmlEncode(c.Text)}</span>");

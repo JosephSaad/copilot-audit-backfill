@@ -61,10 +61,10 @@ LEFT JOIN dash.ValueName AS vn ON vn.ColumnId = 31 AND vn.Value = t.ResourceType
         var blocked = res.Where(r => r.Blocked).ToList();
         var named = Viewer.Has(Roles.Compliance) && !PrivacyMode;
 
-        Kpis.Add(new("Labeled answers", Num(own), (all > 0 ? $"{Pct(Ratio(own, all))} of interactions; " : "") + "the prompt or Copilot's answer carries a sensitivity label of its own"));
-        Kpis.Add(new("Web search with labeled content", Num(webLabeled), "in the period", webLabeled > 0 ? "warn" : null));
-        Kpis.Add(new("Injected resources", Num(injected.Sum(r => r.N)), $"files, emails and pages carrying one, in {injected.Select(r => r.Site).Distinct().Count():#,0} sites; Flagged interactions lists the interactions", injected.Count > 0 ? "crit" : null));
-        Kpis.Add(new("Blocked files", Num(blocked.Sum(r => r.N)), "in the period. Blocked interactions, on Security signals and Flagged interactions, counts the interactions"));
+        Kpis.Add(new("Labeled answers", Num(own), (all > 0 ? $"{Pct(Ratio(own, all))} of interactions; " : "") + "the prompt or Copilot's answer carries a sensitivity label of its own", Metric: "labeled-answers"));
+        Kpis.Add(new("Web search with labeled content", Num(webLabeled), "in the period", webLabeled > 0 ? "warn" : null, Metric: "web-search-with-labeled-content"));
+        Kpis.Add(new("Injected resources", Num(injected.Sum(r => r.N)), $"files, emails and pages carrying one, in {injected.Select(r => r.Site).Distinct().Count():#,0} sites; Flagged interactions lists the interactions", injected.Count > 0 ? "crit" : null, Metric: "injected-resources"));
+        Kpis.Add(new("Blocked files", Num(blocked.Sum(r => r.N)), "in the period. Blocked interactions, on Security signals and Flagged interactions, counts the interactions", Metric: "blocked-files"));
 
         Panels.Add(new("Labeled answers and web searches with labeled content over time",
             Chart.Columns(Labels(), [
@@ -181,12 +181,12 @@ GROUP BY a.AgentName, a.AgentSource;", Ctx.Args()) : Task.FromResult(new List<(s
         var agents = (await agentsTask).ToDictionary(x => x.Kind, x => x.Agents);
         string Agents(string k) { var a = agents.GetValueOrDefault(k); return a == 1 ? "1 agent" : $"{a:#,0} agents"; }
         var un = (await unaccountableTask).Single();
-        Kpis.Add(new("Sign-in settings changed", Num(N("Sign-in changed")), $"{Agents("Sign-in changed")}; possibly to no sign-in", N("Sign-in changed") > 0 ? "warn" : null));
-        Kpis.Add(new("Sharing changes", Num(N("Shared")), $"{Agents("Shared")}: each share widens who can use an agent"));
-        Kpis.Add(new("Agents published", Num(N("Published")), Agents("Published")));
-        Kpis.Add(new("Unblocked or deployed", Num(N("Unblocked or deployed")), $"by an administrator in the Microsoft 365 admin center; {N("Blocked"):#,0} blocked", N("Unblocked or deployed") > 0 ? "warn" : null));
-        Kpis.Add(new("Tenant agent settings changed", Num(N("Tenant settings")), "changes to the tenant-wide agent settings in the admin center", N("Tenant settings") > 0 ? "warn" : null));
-        Kpis.Add(new("Guest or disabled makers", Num(un.Events), $"changes by guests or accounts now disabled, to {un.Agents:#,0} agents: agents no one in the organization answers for", un.Events > 0 ? "warn" : null, Term: "maker"));
+        Kpis.Add(new("Sign-in settings changed", Num(N("Sign-in changed")), $"{Agents("Sign-in changed")}; possibly to no sign-in", N("Sign-in changed") > 0 ? "warn" : null, Metric: "sign-in-settings-changed"));
+        Kpis.Add(new("Sharing changes", Num(N("Shared")), $"{Agents("Shared")}: each share widens who can use an agent", Metric: "sharing-changes"));
+        Kpis.Add(new("Agents published", Num(N("Published")), Agents("Published"), Metric: "times-published"));
+        Kpis.Add(new("Unblocked or deployed", Num(N("Unblocked or deployed")), $"by an administrator in the Microsoft 365 admin center; {N("Blocked"):#,0} blocked", N("Unblocked or deployed") > 0 ? "warn" : null, Metric: "unblocked-or-deployed"));
+        Kpis.Add(new("Tenant agent settings changed", Num(N("Tenant settings")), "changes to the tenant-wide agent settings in the admin center", N("Tenant settings") > 0 ? "warn" : null, Metric: "tenant-agent-settings-changed"));
+        Kpis.Add(new("Guest or disabled makers", Num(un.Events), $"changes by guests or accounts now disabled, to {un.Agents:#,0} agents: agents no one in the organization answers for", un.Events > 0 ? "warn" : null, Term: "maker", Metric: "guest-or-disabled-makers"));
 
         var buckets = Buckets();
         Series S(string k, int slot) => new(k, buckets.Select(b => (double?)events.Where(x => x.Bucket == b.Key && x.Kind == k).Sum(x => x.N)).ToList(), slot);

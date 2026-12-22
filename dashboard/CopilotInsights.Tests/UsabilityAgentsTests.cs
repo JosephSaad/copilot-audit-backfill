@@ -72,7 +72,7 @@ public class UsabilityAgentsTests
     [Fact]
     public void Agent_checks_figures_open_their_findings()
     {
-        Assert.Contains("Kpis.Add(new(c.Label, Num(n), c.Help, n > 0 ? \"warn\" : null, Open(Request.Path, \"check=\" + c.Key)));", Source("Pages", "Agents", "Workbook.cs"));
+        Assert.Contains("Kpis.Add(new(c.Label, Num(n), c.Help, n > 0 ? \"warn\" : null, Open(Request.Path, \"check=\" + c.Key), Metric: \"agent-check-findings\"));", Source("Pages", "Agents", "Workbook.cs"));
     }
 
     [Fact]

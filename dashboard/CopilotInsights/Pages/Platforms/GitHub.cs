@@ -61,11 +61,11 @@ FROM audit.GitHubCopilotSeat AS s;", args)).Single();
         var cur = "USD";
 
         string? Seats(string show) => Open("/platforms/github/seats", $"show={show}");
-        Kpis.Add(new("Seats", Num(seats.Seats), $"{seats.Business:#,0} Business, {seats.Enterprise:#,0} Enterprise", Href: seats.Seats > 0 && Ctx.Root is null ? Open("/platforms/github/seats") : null, Term: "github-copilot-seat"));
-        Kpis.Add(new("Active", Num(seats.Active), $"seats used in the {idleDays} days to {seatDay:d MMM}, the day the seat list was read"));
-        Kpis.Add(new("Idle seats", Num(seats.Idle), $"{Money(seats.IdleSpend, cur)} a month at list price; no use in the {idleDays} days to {seatDay:d MMM}; {seats.Never:#,0} never used", seats.Idle > 0 ? "warn" : null, Href: seats.Idle > 0 ? Seats("idle") : null));
-        Kpis.Add(new("Code accepted", Pct(Ratio(use.Acceptances, use.Generations)), "of the code Copilot suggested in the period, as GitHub's usage report counts it"));
-        Kpis.Add(new($"Billed in the period ({cur})", Money(billed, cur), "GitHub's billing usage for Copilot: seats and AI credits"));
+        Kpis.Add(new("Seats", Num(seats.Seats), $"{seats.Business:#,0} Business, {seats.Enterprise:#,0} Enterprise", Href: seats.Seats > 0 && Ctx.Root is null ? Open("/platforms/github/seats") : null, Term: "github-copilot-seat", Metric: "github-seats"));
+        Kpis.Add(new("Active", Num(seats.Active), $"seats used in the {idleDays} days to {seatDay:d MMM}, the day the seat list was read", Metric: "github-active"));
+        Kpis.Add(new("Idle seats", Num(seats.Idle), $"{Money(seats.IdleSpend, cur)} a month at list price; no use in the {idleDays} days to {seatDay:d MMM}; {seats.Never:#,0} never used", seats.Idle > 0 ? "warn" : null, Href: seats.Idle > 0 ? Seats("idle") : null, Metric: "github-idle-seats"));
+        Kpis.Add(new("Code accepted", Pct(Ratio(use.Acceptances, use.Generations)), "of the code Copilot suggested in the period, as GitHub's usage report counts it", Metric: "code-accepted"));
+        Kpis.Add(new($"Billed in the period ({cur})", Money(billed, cur), "GitHub's billing usage for Copilot: seats and AI credits", Metric: "github-billed"));
 
         /* Who holds both: a seat's person (by the identities or the administrator's list) holding a Copilot license on the
            latest license day. Using both: GitHub Copilot in the unused-after days to the day the seat list was read (the
@@ -80,7 +80,7 @@ flagged AS (SELECT CASE WHEN p.LastActivityUtc >= DATEADD(DAY, -@idleDays, @seat
                          AND EXISTS (SELECT 1 FROM dash.UserDay AS u WHERE u.UserKey = lic.UserKey AND u.DateKey BETWEEN @kUsed AND @k1 AND u.Interactions > 0) THEN 1 ELSE 0 END AS UsingBoth
             FROM people AS p JOIN lic ON lic.UserPrincipalName = p.Upn)
 SELECT COUNT(*), ISNULL(SUM(UsingBoth), 0) FROM flagged;", Ctx.Args(new { idleDays, seatDay, kUsed = ReportContext.Key(Ctx.End.AddDays(1 - idleDays)) }))).Single();
-            Kpis.Add(new("Hold both Copilots", Num(both.Both), $"a GitHub Copilot seat and a Copilot license; {both.BothUsing:#,0} used both in the last {idleDays} days (GitHub Copilot to {seatDay:d MMM}, Microsoft 365 Copilot to {Ctx.End:d MMM})"));
+            Kpis.Add(new("Hold both Copilots", Num(both.Both), $"a GitHub Copilot seat and a Copilot license; {both.BothUsing:#,0} used both in the last {idleDays} days (GitHub Copilot to {seatDay:d MMM}, Microsoft 365 Copilot to {Ctx.End:d MMM})", Metric: "hold-both-copilots"));
         }
 
         var trend = await Db.QueryAsync<(DateTime Bucket, double Active)>($@"
@@ -174,7 +174,7 @@ WHERE 1 = 1 {scope} {(show is null ? "" : "AND " + Shows[show].Sql)}
             "left" => "the person is disabled or gone from the directory",
             "unmatched" => "no SCIM identity and not in the administrator's list",
             _ => "in the enterprise",
-        }, show is null ? null : pg.Total > 0 ? "warn" : null, Term: show is null or "idle" ? "github-copilot-seat" : null));
+        }, show is null ? null : pg.Total > 0 ? "warn" : null, Term: show is null or "idle" ? "github-copilot-seat" : null, Metric: show == "idle" ? "github-idle-seats" : "github-seats"));
 
         string Filter(string? key, string text) => key == show ? $"<b>{WebUtility.HtmlEncode(text)}</b>"
             : $"<a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path, keepOrg: false, extra: key is null ? null : $"show={key}"))}\">{WebUtility.HtmlEncode(text)}</a>";
@@ -219,9 +219,9 @@ public sealed class GitHubPostureModel(PageServices s) : GitHubPage(s)
         string? State(string org, string policy) => rows.FirstOrDefault(r => string.Equals(r.Organization, org, StringComparison.OrdinalIgnoreCase) && string.Equals(r.Policy, policy, StringComparison.OrdinalIgnoreCase)).State;
         var differ = policies.Count(p => orgs.Select(o => State(o, p) ?? "").Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1);
         var off = orgs.Count(o => policies.Any(p => PlatformRules.Recommended(p) is { } rec && !string.Equals(State(o, p), rec, StringComparison.OrdinalIgnoreCase)));
-        Kpis.Add(new("Organizations", Num(orgs.Count), "with Copilot settings loaded"));
-        Kpis.Add(new("Settings that differ", Num(differ), "set one way in one organization and another way in another", differ > 0 ? "warn" : null));
-        Kpis.Add(new("Off the recommended settings", Num(off), "organizations with a setting other than GitHub's recommendation", off > 0 ? "warn" : null));
+        Kpis.Add(new("Organizations", Num(orgs.Count), "with Copilot settings loaded", Metric: "github-organizations"));
+        Kpis.Add(new("Settings that differ", Num(differ), "set one way in one organization and another way in another", differ > 0 ? "warn" : null, Metric: "github-settings-differ"));
+        Kpis.Add(new("Off the recommended settings", Num(off), "organizations with a setting other than GitHub's recommendation", off > 0 ? "warn" : null, Metric: "off-recommended-settings"));
 
         var t = new Table { Headers = ["Setting", "Recommended", .. orgs], Sortable = false };
         foreach (var p in policies)
