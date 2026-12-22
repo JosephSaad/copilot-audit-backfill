@@ -1,4 +1,4 @@
-# release 3.9.19
+# release 4.0.0
 # The shape of the schema this release installs: with the dashboard, the first load's tables and a reporting account.
 # The next release must stay compatible with it; tests/SchemaCompatibility.ps1 has the rules and the columns.
 # Written by tools/dev/schema/Update-SchemaBaseline.ps1. Do not edit it by hand.
@@ -1630,6 +1630,41 @@ C	copilot	dash.GitHubIdentityMap	U	2	Upn	nvarchar(256)	0
 C	copilot	dash.GitHubIdentityMap	U	3	Note	nvarchar(400)	1	
 C	copilot	dash.GitHubIdentityMap	U	4	UpdatedBy	nvarchar(256)	0	
 C	copilot	dash.GitHubIdentityMap	U	5	UpdatedUtc	datetime2(0)	0	D
+C	copilot	dash.GlossaryFeedback	U	1	FeedbackId	int	0	I
+C	copilot	dash.GlossaryFeedback	U	10	Reply	nvarchar(2000)	1	
+C	copilot	dash.GlossaryFeedback	U	11	ReviewedBy	nvarchar(256)	1	
+C	copilot	dash.GlossaryFeedback	U	12	ReviewedUtc	datetime2(0)	1	
+C	copilot	dash.GlossaryFeedback	U	13	ChangedInRelease	nvarchar(20)	1	
+C	copilot	dash.GlossaryFeedback	U	14	ProposalId	int	1	
+C	copilot	dash.GlossaryFeedback	U	2	Subject	varchar(8)	0	D
+C	copilot	dash.GlossaryFeedback	U	3	EntryKey	nvarchar(80)	0	
+C	copilot	dash.GlossaryFeedback	U	4	Kind	varchar(12)	0	
+C	copilot	dash.GlossaryFeedback	U	5	Text	nvarchar(2000)	0	
+C	copilot	dash.GlossaryFeedback	U	6	PagePath	nvarchar(400)	1	
+C	copilot	dash.GlossaryFeedback	U	7	Upn	nvarchar(256)	0	
+C	copilot	dash.GlossaryFeedback	U	8	CreatedUtc	datetime2(0)	0	D
+C	copilot	dash.GlossaryFeedback	U	9	Status	varchar(12)	0	D
+C	copilot	dash.GlossaryProposal	U	1	ProposalId	int	0	I
+C	copilot	dash.GlossaryProposal	U	10	ProposedUtc	datetime2(0)	0	D
+C	copilot	dash.GlossaryProposal	U	11	DecidedBy	nvarchar(256)	1	
+C	copilot	dash.GlossaryProposal	U	12	DecidedUtc	datetime2(0)	1	
+C	copilot	dash.GlossaryProposal	U	13	Reason	nvarchar(2000)	1	
+C	copilot	dash.GlossaryProposal	U	14	DoneInRelease	nvarchar(20)	1	
+C	copilot	dash.GlossaryProposal	U	15	DoneBy	nvarchar(256)	1	
+C	copilot	dash.GlossaryProposal	U	16	DoneUtc	datetime2(0)	1	
+C	copilot	dash.GlossaryProposal	U	2	Subject	varchar(8)	0	
+C	copilot	dash.GlossaryProposal	U	3	EntryKey	nvarchar(80)	0	
+C	copilot	dash.GlossaryProposal	U	4	Field	varchar(12)	0	
+C	copilot	dash.GlossaryProposal	U	5	Proposed	nvarchar(4000)	0	
+C	copilot	dash.GlossaryProposal	U	6	NowText	nvarchar(4000)	1	
+C	copilot	dash.GlossaryProposal	U	7	Why	nvarchar(2000)	0	
+C	copilot	dash.GlossaryProposal	U	8	Status	varchar(10)	0	D
+C	copilot	dash.GlossaryProposal	U	9	ProposedBy	nvarchar(256)	0	
+C	copilot	dash.GlossaryRating	U	1	Subject	varchar(8)	0	D
+C	copilot	dash.GlossaryRating	U	2	EntryKey	nvarchar(80)	0	
+C	copilot	dash.GlossaryRating	U	3	Upn	nvarchar(256)	0	
+C	copilot	dash.GlossaryRating	U	4	Rating	varchar(10)	0	
+C	copilot	dash.GlossaryRating	U	5	UpdatedUtc	datetime2(0)	0	D
 C	copilot	dash.HeldDay	U	1	DateKey	int	0	
 C	copilot	dash.HeldDay	U	2	Held	int	0	
 C	copilot	dash.HeldDay	U	3	HeldEnabled	int	0	
@@ -2413,6 +2448,7 @@ G	copilot	CopilotInsightsApp	DELETE	dash.EventMarker
 G	copilot	CopilotInsightsApp	DELETE	dash.Extract
 G	copilot	CopilotInsightsApp	DELETE	dash.FlagCase
 G	copilot	CopilotInsightsApp	DELETE	dash.GitHubIdentityMap
+G	copilot	CopilotInsightsApp	DELETE	dash.GlossaryRating
 G	copilot	CopilotInsightsApp	DELETE	dash.JobFamilyRule
 G	copilot	CopilotInsightsApp	DELETE	dash.LicenseAction
 G	copilot	CopilotInsightsApp	DELETE	dash.LicenseContract
@@ -2463,6 +2499,9 @@ G	copilot	CopilotInsightsApp	INSERT	dash.EventMarker
 G	copilot	CopilotInsightsApp	INSERT	dash.Extract
 G	copilot	CopilotInsightsApp	INSERT	dash.FlagCase
 G	copilot	CopilotInsightsApp	INSERT	dash.GitHubIdentityMap
+G	copilot	CopilotInsightsApp	INSERT	dash.GlossaryFeedback
+G	copilot	CopilotInsightsApp	INSERT	dash.GlossaryProposal
+G	copilot	CopilotInsightsApp	INSERT	dash.GlossaryRating
 G	copilot	CopilotInsightsApp	INSERT	dash.JobFamilyRule
 G	copilot	CopilotInsightsApp	INSERT	dash.LicenseAction
 G	copilot	CopilotInsightsApp	INSERT	dash.LicenseContract
@@ -2566,6 +2605,9 @@ G	copilot	CopilotInsightsApp	UPDATE	dash.EventMarker
 G	copilot	CopilotInsightsApp	UPDATE	dash.Extract
 G	copilot	CopilotInsightsApp	UPDATE	dash.FlagCase
 G	copilot	CopilotInsightsApp	UPDATE	dash.GitHubIdentityMap
+G	copilot	CopilotInsightsApp	UPDATE	dash.GlossaryFeedback
+G	copilot	CopilotInsightsApp	UPDATE	dash.GlossaryProposal
+G	copilot	CopilotInsightsApp	UPDATE	dash.GlossaryRating
 G	copilot	CopilotInsightsApp	UPDATE	dash.JobFamilyRule
 G	copilot	CopilotInsightsApp	UPDATE	dash.LicenseAction
 G	copilot	CopilotInsightsApp	UPDATE	dash.LicenseContract
@@ -2802,6 +2844,9 @@ O	copilot	dash.FlagCase	U
 O	copilot	dash.FlaggedInteraction	U
 O	copilot	dash.FlaggedItem	U
 O	copilot	dash.GitHubIdentityMap	U
+O	copilot	dash.GlossaryFeedback	U
+O	copilot	dash.GlossaryProposal	U
+O	copilot	dash.GlossaryRating	U
 O	copilot	dash.HeldDay	U
 O	copilot	dash.JobFamilyRule	U
 O	copilot	dash.LicenseAction	U
