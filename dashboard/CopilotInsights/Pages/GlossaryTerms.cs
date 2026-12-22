@@ -71,9 +71,10 @@ public sealed class GlossaryTermsModel : PageModel
         return (json, tag);
     }
 
-    public IActionResult OnGet(string? format, string? keys, string? section)
+    public IActionResult OnGet(string? format, string? keys, string? section, string? metrics, string? part)
     {
-        if (string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase)) return Csv(keys, section);
+        if (string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase))
+            return part == "metrics" ? MetricsCsv(metrics, section) : part == "sources" ? SourcesCsv() : Csv(keys, section, metrics);
         var (json, tag) = Body();
         Response.Headers.CacheControl = "private, no-cache";
         Response.Headers.ETag = tag;
@@ -81,15 +82,47 @@ public sealed class GlossaryTermsModel : PageModel
         return Content(json, "application/json", Encoding.UTF8);
     }
 
-    IActionResult Csv(string? keys, string? section)
+    static HashSet<string> Keys(string? keys) =>
+        (keys ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(400).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The metrics named, or a section's, with how each is calculated and the data it comes from.</summary>
+    IActionResult MetricsCsv(string? keys, string? section)
     {
         var g = Glossary.Current;
-        var wanted = (keys ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(400).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var wanted = Keys(keys);
+        var sb = new StringBuilder("Metric,What it shows,How it's calculated,Who is counted,Days,Data from,Terms,Status\r\n");
+        foreach (var m in g.Metrics.Where(m => wanted.Contains(m.Key) || (section is not null && string.Equals(m.Section, section, StringComparison.OrdinalIgnoreCase))))
+            sb.Append(string.Join(",", new[] { m.Name, m.Short, m.Calculation, m.Counted, m.Days,
+                string.Join("; ", m.Sources.Select(k => g.Source(k)?.Name ?? k)), string.Join("; ", m.Terms.Select(k => g.Get(k)?.Name ?? k)), m.Proposed ? "Proposed" : "Agreed" }.Select(Cell))).Append("\r\n");
+        return File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray(), "text/csv", "Glossary - metrics.csv");
+    }
+
+    /// <summary>Every data source: how it is captured, where from, how fresh, how far back.</summary>
+    IActionResult SourcesCsv()
+    {
+        var sb = new StringBuilder("Data source,What it holds,How it is captured,Comes from,How fresh,Goes back,One record is,Kept,What it cannot tell\r\n");
+        foreach (var d in Glossary.Current.Sources)
+            sb.Append(string.Join(",", new[] { d.Name, d.Short, d.Captured, d.From, d.Refresh, d.History, d.Detail, d.Kept, d.Limits }.Select(Cell))).Append("\r\n");
+        return File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray(), "text/csv", "Glossary - data sources.csv");
+    }
+
+    IActionResult Csv(string? keys, string? section, string? metrics)
+    {
+        var g = Glossary.Current;
+        var wanted = Keys(keys);
+        /* A page's download: its terms, then its metrics with their calculations, in one file. */
+        var wantedMetrics = Keys(metrics);
         var terms = g.Terms.Where(t => wanted.Contains(t.Key) || (section is not null && string.Equals(t.Section, section, StringComparison.OrdinalIgnoreCase))).ToList();
         var sb = new StringBuilder();
         sb.Append("Term,Meaning,More,Example,Section,Status\r\n");
         foreach (var t in terms)
             sb.Append(string.Join(",", new[] { t.Name, t.Short, t.More, t.Examples.FirstOrDefault() ?? "", g.Sections.FirstOrDefault(s => s.Key == t.Section)?.Name ?? t.Section, t.Proposed ? "Proposed" : "Agreed" }.Select(Cell))).Append("\r\n");
+        if (wantedMetrics.Count > 0)
+        {
+            sb.Append("\r\nMetric,What it shows,How it's calculated,Who is counted,Days,Data from\r\n");
+            foreach (var m in g.Metrics.Where(m => wantedMetrics.Contains(m.Key)))
+                sb.Append(string.Join(",", new[] { m.Name, m.Short, m.Calculation, m.Counted, m.Days, string.Join("; ", m.Sources.Select(k => g.Source(k)?.Name ?? k)) }.Select(Cell))).Append("\r\n");
+        }
         var name = section is not null && g.Sections.FirstOrDefault(s => string.Equals(s.Key, section, StringComparison.OrdinalIgnoreCase)) is { } sec
             ? "Glossary - " + sec.Name : "Glossary - terms";
         return File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray(), "text/csv", Safe(name) + ".csv");

@@ -526,6 +526,11 @@ table.keep-first tr:hover td:first-child { background: var(--ground); }
 .terms-list .texl, .gex .gexl { font-weight: 600; }
 .terms-list .tother { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--faint); margin: 14px 0 0; }
 .terms-list .tnote { color: var(--warn); }
+.terms-list .tline { margin-top: 6px; }
+/* A figure's way into the metric directory: under its value, as quiet as its note. */
+button.kcalc { font: inherit; font-size: 12.5px; color: var(--accent); background: none; border: 0; padding: 0; margin-top: 6px;
+  cursor: pointer; text-decoration: underline; text-underline-offset: 2px; align-self: flex-start; }
+@media print { button.kcalc { display: none; } }
 .terms-foot { margin: 0; font-size: 13px; }
 .proposed { display: inline-block; margin-left: 8px; font-size: 11px; font-weight: 600; color: var(--warn); background: var(--warn-soft);
   border-radius: 999px; padding: 1px 8px; vertical-align: middle; }

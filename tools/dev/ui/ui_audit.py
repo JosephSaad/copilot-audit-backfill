@@ -2,7 +2,8 @@
 Layout audit of every dashboard page in headless Edge (DevTools protocol):
 text clipped or spilling out of its box, chart labels that overlap or leave the chart,
 labels cut with an ellipsis and no hover text, links and buttons with no space between
-them, overlapping boxes, chart text outside 9-16px, and horizontal page scroll.
+them, overlapping boxes, chart text outside 9-16px, horizontal page scroll, and the glossary: a headline figure
+that does not offer its metric, or a label that is a glossary word without its term behind the icon.
 Writes ui-audit/report.json, and a screenshot of each page with an issue. Exits 1 if any.
 
     python tools/dev/ui/ui_audit.py [width ...]          (default 1440 and 1024)
@@ -41,9 +42,38 @@ TABS = ['/admin/health?tab=directory', '/admin/health?tab=sources', '/admin/heal
         '/workbench/Admin/Roles?tab=assignments', '/workbench/Admin/Roles?tab=groups', '/workbench/Admin/SeatGroups?tab=environments',
         '/workbench/Admin/SeatGroups?tab=skus', '/workbench/Admin/SeatGroups?tab=settings']
 
+
+def glossary_words():
+    """The glossary's words, as the dashboard compares labels (Glossary.Normal), for the audit's glossary check."""
+    def normal(label):
+        s = re.sub(r'\s*\((utc|%|\$|count|people|days)\)\s*$', '', label, flags=re.I)
+        s = ' '.join(s.split()).strip().rstrip('.').lower()
+        if s.endswith('ies') and len(s) > 4: return s[:-3] + 'y'
+        if s.endswith('s') and not s.endswith('ss') and len(s) > 3: return s[:-1]
+        return s
+    words = {}
+    for name, part in (('glossary.json', 'terms'), ('metrics.json', 'metrics')):
+        path = os.path.join(REPO, 'docs', name)
+        if not os.path.exists(path): continue
+        for e in json.load(open(path, encoding='utf-8')).get(part, []):
+            for w in [e.get('name', '')] + e.get('words', []):
+                if w: words.setdefault(normal(w), part)
+    return words
+
+
 AUDIT_JS = r"""
 (() => {
   const issues = [];
+  // 8. the glossary: every headline figure offers its metric, and a label that is a glossary word carries its term.
+  const GLOSSARY = __GLOSSARY__;
+  const normal = s => { s = s.replace(/\s*\((utc|%|\$|count|people|days)\)\s*$/i, '').replace(/\s+/g, ' ').trim().replace(/\.$/, '').toLowerCase();
+    return s.endsWith('ies') && s.length > 4 ? s.slice(0, -3) + 'y' : s.endsWith('s') && !s.endsWith('ss') && s.length > 3 ? s.slice(0, -1) : s; };
+  const own = el => { const c = el.cloneNode(true); c.querySelectorAll('button, .print-only, a.sort, .kgo').forEach(x => x.tagName === 'A' ? x.replaceWith(x.textContent) : x.remove()); return c.textContent; };
+  if (Object.values(GLOSSARY).includes('metrics'))
+    document.querySelectorAll('main .kpi').forEach(k => { if (!k.querySelector('[data-metric]')) issues.push({kind: 'figure-without-metric', text: own(k.querySelector('.klabel') || k).trim().slice(0, 60)}); });
+  document.querySelectorAll('main .klabel, main th, main .phead h2').forEach(el => {
+    if (GLOSSARY[normal(own(el))] === 'terms' && !el.querySelector('[data-term]')) issues.push({kind: 'term-missing', text: own(el).trim().slice(0, 60)});
+  });
   const R = e => e.getBoundingClientRect();
   const name = e => (e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).join('.') : '')) ;
   const txt = e => (e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 80);
@@ -163,6 +193,9 @@ def pages():
     return ['/?home=1'] + [p for p in paths] + EXTRA + TABS
 
 
+GLOSSARY = json.dumps(glossary_words())
+
+
 def main():
     widths = [int(w) for w in sys.argv[1:]] or [1440, 1024]
     prof = os.path.join(HERE, 'edge-audit')
@@ -192,7 +225,7 @@ def main():
                     st = cdp.call('Runtime.evaluate', expression='document.readyState', returnByValue=True)['result'].get('value')
                     if st == 'complete': break
                 time.sleep(0.3)
-                res = json.loads(cdp.call('Runtime.evaluate', expression=AUDIT_JS, returnByValue=True)['result']['value'])
+                res = json.loads(cdp.call('Runtime.evaluate', expression=AUDIT_JS.replace('__GLOSSARY__', GLOSSARY), returnByValue=True)['result']['value'])
                 key = f'{w} {p}'
                 report[key] = res
                 if res['issues'] or os.environ.get('AUDIT_SHOT_ALL'):
