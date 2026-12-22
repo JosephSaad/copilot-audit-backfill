@@ -180,7 +180,6 @@ public static partial class FieldTips
         ["/glossary-review|text"] = "The wording proposed, in plain words for business readers. It is not shown to readers: an approved change is made in the product, in a release.",
         ["/glossary-review|why"] = "Why it should change: what readers found unclear, or what the old wording got wrong.",
         ["/glossary-review|items"] = "The numbers of the readers' questions and suggestions this change answers, about the same entry, such as 12, 15. They follow it: Proposed, then Approved, then Done with the release.",
-        ["/glossary-review|approve"] = "Approve it as you propose it, so it goes straight to Approved changes. Leave it unticked for another Glossary manager to decide.",
         ["/glossary-review|ids"] = "The numbers of the approved changes the release carried, such as 3, 7, 12: those Claude reported as done. It starts with every approved change.",
         ["/glossary-review|release"] = "The release that carried them, as its number (4.0.1).",
         ["/admin/agent-tracker|AgentName"] = "The display name of the list column holding the agent's name, which the nightly read matches to the tenant's agents where no agent ID is given (Title, on most lists). Needed. Empty: not read.",

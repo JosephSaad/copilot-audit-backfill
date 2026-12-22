@@ -123,7 +123,7 @@ public sealed class GlossaryReviewModel(PageServices s) : InsightsPage(s)
     string TextBox(string name, string label, string? value, int max, int rows = 3, string? placeholder = null) =>
         $"<label class=\"wide\">{LabelWithTip(name, label)}<textarea name=\"{name}\" rows=\"{rows}\" cols=\"40\" maxlength=\"{max}\"{(placeholder is null ? "" : $" placeholder=\"{E(placeholder)}\"")}>{E(value)}</textarea></label>";
 
-    /// <summary>The form that proposes a new wording: what to change, the wording, why, and whether to approve it at once.</summary>
+    /// <summary>The form that proposes a new wording: what to change, the wording and why. Another Glossary manager approves it.</summary>
     string ProposeBody(GlossaryEntry? entry, string? field, string? text, string? items)
     {
         var g = Glossary.Current;
@@ -135,7 +135,6 @@ public sealed class GlossaryReviewModel(PageServices s) : InsightsPage(s)
                TextBox("text", "New wording", text, GlossaryFeedback.ProposedMax, 4, "Examples: one a line. Status: agreed or proposed.") +
                TextBox("why", "Why", null, GlossaryFeedback.ReplyMax, 2) +
                (items is null ? $"<label>{LabelWithTip("items", "Answers questions and suggestions")}<input type=\"text\" name=\"items\" size=\"14\" placeholder=\"12, 15\"/></label>" : Hidden("items", items)) +
-               $"<label class=\"check\"><input type=\"checkbox\" name=\"approve\" value=\"true\"/> {LabelWithTip("approve", "Approve it now as well")}</label>" +
                Button("Propose");
     }
 
@@ -280,10 +279,10 @@ WHERE FeedbackId = @id;", new { text, by = Me, id });
     public Task<IActionResult> OnPostRejectAsync(int id, string? reason) => ManagerChangeAsync(async () =>
     {
         var text = Clean(reason, "reason") ?? throw new ArgumentException("say why it is not taken up: the person reads it on the Glossary page.");
-        var was = await Db.ScalarAsync<string?>("SELECT Status FROM dash.GlossaryFeedback WHERE FeedbackId = @id;", new { id })
+        var was = await Db.ScalarAsync<string?>("SELECT Status FROM dash.GlossaryFeedback WITH (UPDLOCK) WHERE FeedbackId = @id;", new { id })
                   ?? throw new ArgumentException($"there is no question or suggestion number {id}.");
         if (was is not ("New" or "Answered")) throw new ArgumentException($"number {id} is {GlossaryFeedback.StatusLabel(was)}: a change answers it, so approve or reject that change instead.");
-        await Db.ExecuteAsync("UPDATE dash.GlossaryFeedback SET Status = 'Rejected', Reply = @text, ReviewedBy = @by, ReviewedUtc = SYSUTCDATETIME() WHERE FeedbackId = @id;", new { text, by = Me, id });
+        await Db.ExecuteAsync("UPDATE dash.GlossaryFeedback SET Status = 'Rejected', Reply = @text, ReviewedBy = @by, ReviewedUtc = SYSUTCDATETIME() WHERE FeedbackId = @id AND Status IN ('New', 'Answered');", new { text, by = Me, id });
         return $"Question or suggestion {id}: rejected.";
     });
 
@@ -363,16 +362,16 @@ FROM dash.GlossaryProposal WHERE @status IS NULL OR Status = @status ORDER BY Pr
 
     /// <summary>
     /// A new wording for one field of an entry: checked (<see cref="GlossaryFeedback.CheckProposal"/>), saved as Proposed
-    /// (or Approved at once, by the same Glossary manager), and named by the questions and suggestions it answers, which
-    /// are then Proposed (or Approved).
+    /// for another Glossary manager to approve, and named by the questions and suggestions it answers, which are then
+    /// Proposed.
     /// </summary>
-    public Task<IActionResult> OnPostProposeAsync(string? entry, string? field, string? text, string? why, string? items, bool approve) => ManagerChangeAsync(async () =>
+    public Task<IActionResult> OnPostProposeAsync(string? entry, string? field, string? text, string? why, string? items) => ManagerChangeAsync(async () =>
     {
         var g = Glossary.Current;
         if (GlossaryFeedback.CheckProposal(g, entry, field, text, why, out var c) is { } bad) throw new ArgumentException(bad);
         IReadOnlyList<int> ids = [];
         if (!string.IsNullOrWhiteSpace(items) && GlossaryFeedback.ParseIds(items, out ids) is { } badIds) throw new ArgumentException(badIds.Replace("change's number", "question or suggestion's number"));
-        var found = ids.Count == 0 ? [] : await Db.QueryAsync<GlossaryNote>("SELECT FeedbackId, Subject, EntryKey, Status FROM dash.GlossaryFeedback WHERE FeedbackId IN (SELECT CAST(value AS INT) FROM OPENJSON(@ids));",
+        var found = ids.Count == 0 ? [] : await Db.QueryAsync<GlossaryNote>("SELECT FeedbackId, Subject, EntryKey, Status FROM dash.GlossaryFeedback WITH (UPDLOCK) WHERE FeedbackId IN (SELECT CAST(value AS INT) FROM OPENJSON(@ids));",
             new { ids = JsonSerializer.Serialize(ids) });
         foreach (var id in ids)
         {
@@ -383,28 +382,33 @@ FROM dash.GlossaryProposal WHERE @status IS NULL OR Status = @status ORDER BY Pr
         }
         var now = GlossaryFeedback.AsText(GlossaryFeedback.Now(g, c.Entry.Subject, c.Entry.Key, c.Field));
         var pid = await Db.ScalarAsync<int>(@"
-INSERT INTO dash.GlossaryProposal (Subject, EntryKey, Field, Proposed, NowText, Why, Status, ProposedBy, DecidedBy, DecidedUtc)
+INSERT INTO dash.GlossaryProposal (Subject, EntryKey, Field, Proposed, NowText, Why, Status, ProposedBy)
 OUTPUT inserted.ProposalId
-VALUES (@subject, @key, @field, @text, @now, @why, @status, @by, CASE WHEN @approve = 1 THEN @by END, CASE WHEN @approve = 1 THEN SYSUTCDATETIME() END);",
-            new { subject = c.Entry.Subject, key = c.Entry.Key, field = c.Field, text = c.Text, now, why = c.Why, status = approve ? "Approved" : "Proposed", by = Me, approve = approve ? 1 : 0 });
+VALUES (@subject, @key, @field, @text, @now, @why, 'Proposed', @by);",
+            new { subject = c.Entry.Subject, key = c.Entry.Key, field = c.Field, text = c.Text, now, why = c.Why, by = Me });
         if (ids.Count > 0)
             await Db.ExecuteAsync(@"
-UPDATE dash.GlossaryFeedback SET ProposalId = @pid, Status = @status, ReviewedBy = @by, ReviewedUtc = SYSUTCDATETIME()
-WHERE FeedbackId IN (SELECT CAST(value AS INT) FROM OPENJSON(@ids));", new { pid, status = approve ? "Approved" : "Proposed", by = Me, ids = JsonSerializer.Serialize(ids) });
-        return $"Change {pid} {(approve ? "proposed and approved" : "proposed")}: {GlossaryFeedback.FieldLabel(c.Field).ToLowerInvariant()} of {GlossaryFeedback.SubjectLabel(c.Entry.Subject).ToLowerInvariant()} {c.Entry.Name}" +
+UPDATE dash.GlossaryFeedback SET ProposalId = @pid, Status = 'Proposed', ReviewedBy = @by, ReviewedUtc = SYSUTCDATETIME()
+WHERE FeedbackId IN (SELECT CAST(value AS INT) FROM OPENJSON(@ids)) AND Status IN ('New', 'Answered', 'Rejected');", new { pid, by = Me, ids = JsonSerializer.Serialize(ids) });
+        return $"Change {pid} proposed, for another Glossary manager to approve: {GlossaryFeedback.FieldLabel(c.Field).ToLowerInvariant()} of {GlossaryFeedback.SubjectLabel(c.Entry.Subject).ToLowerInvariant()} {c.Entry.Name}" +
                (ids.Count == 0 ? "." : $", answering {string.Join(", ", ids)}.");
     });
 
-    /// <summary>A proposed change approved: listed under Approved changes, with the questions and suggestions it answers.</summary>
+    /// <summary>
+    /// A proposed change approved by a Glossary manager other than the one who proposed it: listed under Approved changes,
+    /// with the questions and suggestions it answers.
+    /// </summary>
     public Task<IActionResult> OnPostApproveAsync(int id, string? note) => ManagerChangeAsync(async () =>
     {
         var text = Clean(note, "note");
-        var p = (await Db.QueryAsync<GlossaryProposal>("SELECT ProposalId, Subject, EntryKey, Field, Proposed, Status FROM dash.GlossaryProposal WITH (UPDLOCK) WHERE ProposalId = @id;", new { id })).FirstOrDefault()
+        var p = (await Db.QueryAsync<GlossaryProposal>("SELECT ProposalId, Subject, EntryKey, Field, Proposed, Status, ProposedBy FROM dash.GlossaryProposal WITH (UPDLOCK) WHERE ProposalId = @id;", new { id })).FirstOrDefault()
                 ?? throw new ArgumentException($"there is no change number {id}.");
         if (p.Status != "Proposed") throw new ArgumentException($"change {id} is {GlossaryFeedback.ProposalStatusLabel(p.Status)}, not waiting for a decision.");
+        if (string.Equals(p.ProposedBy, Me, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException($"you proposed change {id}: another Glossary manager approves it.");
         if (GlossaryFeedback.Same(GlossaryFeedback.Now(Glossary.Current, p.Subject, p.EntryKey, p.Field), GlossaryFeedback.Approved(p.Field, p.Proposed)))
             throw new ArgumentException($"the product already says what change {id} proposes: reject it, saying so.");
-        await Db.ExecuteAsync("UPDATE dash.GlossaryProposal SET Status = 'Approved', DecidedBy = @by, DecidedUtc = SYSUTCDATETIME(), Reason = @text WHERE ProposalId = @id;", new { by = Me, text, id });
+        await Db.ExecuteAsync("UPDATE dash.GlossaryProposal SET Status = 'Approved', DecidedBy = @by, DecidedUtc = SYSUTCDATETIME(), Reason = @text WHERE ProposalId = @id AND Status = 'Proposed' AND ProposedBy <> @by;", new { by = Me, text, id });
         var n = await Db.ExecuteAsync("UPDATE dash.GlossaryFeedback SET Status = 'Approved', ReviewedBy = @by, ReviewedUtc = SYSUTCDATETIME() WHERE ProposalId = @id AND Status = 'Proposed';", new { by = Me, id });
         return $"Change {id} approved" + (n == 0 ? "." : $", with the {Count(n, "question or suggestion", "questions and suggestions")} it answers.");
     });

@@ -305,8 +305,16 @@ public class GlossaryFeedbackTests
         /* Nothing on the page writes a definition: only the readers' items and the proposals. */
         Assert.DoesNotMatch("(UPDATE|INSERT INTO) dash\\.(Glossary(?!Feedback|Proposal)|Setting)", page);
         Assert.Contains("GlossaryFeedback.Who(a.P.ProposedBy, PrivacyMode)", page);
+        /* Two people behind every change: the one who proposed it never approves it, and no form approves as it proposes. */
+        Assert.Contains("you proposed change {id}: another Glossary manager approves it.", page);
+        Assert.Contains("WHERE ProposalId = @id AND Status = 'Proposed' AND ProposedBy <> @by;", page);
+        Assert.DoesNotContain("name=\\\"approve\\\"", page);
+        Assert.DoesNotContain("bool approve", page);
+        /* Two managers at once: an update changes a row only from the status the check read. */
+        Assert.Contains("WHERE FeedbackId = @id AND Status IN ('New', 'Answered');", page);
+        Assert.Contains("AND Status IN ('New', 'Answered', 'Rejected');", page);
         Assert.Contains("PrivacyMode ? \"Hidden: privacy mode\" : upn", page);
-        foreach (var field in new[] { "status", "subject", "key", "reply", "reason", "note", "entry", "field", "text", "why", "items", "approve", "ids", "release" })
+        foreach (var field in new[] { "status", "subject", "key", "reply", "reason", "note", "entry", "field", "text", "why", "items", "ids", "release" })
             Assert.True(FieldTips.Fixed.ContainsKey("/glossary-review|" + field), field);
         Assert.Contains("@page \"/glossary-review\"", Repo("dashboard", "CopilotInsights", "Pages", "GlossaryReview.cshtml"));
         /* Reached from the Glossary page by those who may open it. */
