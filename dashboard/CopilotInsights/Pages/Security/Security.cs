@@ -43,7 +43,7 @@ GROUP BY a.App;", Ctx.Args());
            every member's period a second time. */
         var unitsTask = m.UnitPeopleAsync(Ctx);
         var seriesTask = m.UnitSeriesAsync(Ctx);
-        /* 3.9.8: the policies behind the blocked resources, from the refresh's list of them (dash.FlaggedItem), each
+        /* 3.9.8: the policies behind the blocked files, from the refresh's list of them (dash.FlaggedItem), each
            interaction once under each policy; those with no policy kept (a record purged from the audit tables) under
            none. The same rows and the same test Flagged interactions lists, so each bar opens a list of its count. */
         var policies = flagged && await HttpContext.RequestServices.GetRequiredService<OpsData>().HasAsync("dash.FlaggedItem");
@@ -72,7 +72,7 @@ GROUP BY CASE WHEN mo.ModelName IS NULL OR mo.ModelName IN (N'', N'(not reported
         Kpis.Add(new("Jailbreak attempts", Num(jb), all > 0 ? $"{jb * 1000.0 / all:0.00} per 1,000 interactions" : null, jb > 0 ? "crit" : null, Href: Open("/security/flags", extra: "kind=jailbreak&status=any")));
         Kpis.Add(new("Prompt injections", Num(inj), all > 0 ? $"{inj * 1000.0 / all:0.00} per 1,000 interactions" : null, inj > 0 ? "crit" : null, Href: Open("/security/flags", extra: "kind=injection&status=any")));
         Kpis.Add(new("Blocked interactions", Num(blk), "in the period. Content signals counts the items: Blocked files"));
-        Kpis.Add(new("People involved", Num(people)));
+        Kpis.Add(new("People involved", Num(people), "with a flag in the period"));
         var deferred = await deferredTask;
         Kpis.Add(new("Data loss checks deferred", Num(deferred), (all > 0 ? $"{Pct(Ratio(deferred, all))} of interactions; " : "") + "Purview could not check the prompt, answer or grounding for data loss prevention before Copilot answered", deferred > 0 ? "warn" : null));
         /* Use, not a threat: apart from the three signals, never added to them. */
@@ -251,7 +251,7 @@ public sealed class FlagsModel(PageServices s) : InsightsPage(s)
         var cases = await HttpContext.RequestServices.GetRequiredService<CopilotInsights.Data.OpsData>().HasAsync("dash.FlagCase");
         var triage = cases && Request.Query["status"].FirstOrDefault() is { } st && Triage.ContainsKey(st) ? st : cases ? "open" : "any";
         var pg = new Paging(Request, Sorts, "new");
-        /* 3.9.8: the policy behind each blocked resource and the labels on what was read, kept by the refresh
+        /* 3.9.8: the policy behind each blocked file and the labels on what was read, kept by the refresh
            (dash.FlaggedItem). Filtered by policy (a bar on Security signals opens this list with it; "-" is a block
            whose policy is not recorded) and by the most sensitive label ("-": no labeled content). */
         var items = await HttpContext.RequestServices.GetRequiredService<CopilotInsights.Data.OpsData>().HasAsync("dash.FlaggedItem");

@@ -58,9 +58,9 @@ WHERE p.AgentInteractions > 0;", Ctx.Args()));
         var isNew = (Row r) => r.FirstSeenUtc.Date >= Ctx.Start;
 
         Kpis.Add(new("Agents used", Num(rows.Count), $"{rows.Count(r => r.AgentSource == "Copilot Studio"):#,0} built in Copilot Studio"));
-        Kpis.Add(new("New in the period", Num(rows.Count(isNew)), "first used in the period"));
-        Kpis.Add(new("People using agents", Num(agentPeople), "had an interaction with an agent in the period"));
-        Kpis.Add(new("Interactions through an agent", Num(rows.Sum(r => r.N)), "interactions an agent answered, rather than Copilot itself"));
+        Kpis.Add(new("New in the period", Num(rows.Count(isNew)), $"of {rows.Count:#,0} used"));
+        Kpis.Add(new("People using agents", Num(agentPeople), "in the period"));
+        Kpis.Add(new("Interactions through an agent", Num(rows.Sum(r => r.N)), "in the period"));
         if (book)
         {
             /* The same counts as Agent inventory's: workbook agents, used when the audit agent they match was used
@@ -98,6 +98,7 @@ FROM dash.AgentInventory AS i;", Ctx.Args())).Where(i => i.Owned || i.AgentKey i
                 ? ["Agent", "Built in", "Owner", "Shared", "In the agent list", "First used", "People", "Came back", "Interactions", "Interactions per person", "Credits a month (estimate)", "Trend (people)"]
                 : ["Agent", "Built in", "Owner", "First used", "People", "Came back", "Interactions", "Interactions per person", "Credits a month (estimate)", "Trend (people)"],
             Numeric = book ? new HashSet<int> { 6, 7, 8, 9, 10 } : new HashSet<int> { 4, 5, 6, 7, 8 }, EmptyText = "No agents were used in the period.",
+            Terms = new Dictionary<string, string> { ["Shared"] = "shared-agent", ["In the agent list"] = "agent-inventory", ["Interactions per person"] = "agent-interaction", ["Owner"] = "agent-owner" },
         };
         var ownerName = await NamesAsync(rows.Select(r => r.Owner));   // Owners by name
         /* 3.4.0: each agent's Copilot Credits a month, as Agents costing credits estimates it (kept), and each owner
@@ -119,8 +120,8 @@ FROM dash.AgentInventory AS i;", Ctx.Args())).Where(i => i.Owned || i.AgentKey i
             t.Rows.Add([.. cells]);
         }
         Panels.Add(new("All agents", WithTrendNote(t.Render()),
-            $"Came back: the share of its people who used it on more than one day. People are shown only where {Ctx.MinGroupSize} or more used an agent. Names and owners come from the agent workbook; an agent it does not list (one since deleted) has the one set in Admin › Reference data, else the audit log's. Select an agent for its detail, an owner for their agents. Credits a month: its billed use, as Agents costing credits estimates it." +
-            (PrivacyMode ? " Privacy mode is on, so owners are not shown." : ""), "full", CsvUrl()));
+            $"People are shown only where {Ctx.MinGroupSize} or more used an agent. Names and owners come from the agent workbook; an agent it does not list (one since deleted) has the one set in Admin › Reference data, else the audit log's. Select an agent for its detail, an owner for their agents. Credits a month: its billed use, as Agents costing credits estimates it." +
+            (PrivacyMode ? " Privacy mode is on, so owners are not shown." : ""), "full", CsvUrl(), Term: "agents-in-use"));
         CsvTable = t;
     }
 }
@@ -221,7 +222,7 @@ WHERE f.AgentKey = @agent AND f.DateKey BETWEEN @k0 AND @k1 GROUP BY a.App, vn.N
         var few = tot.People > 0 && AtLeastMin(tot.People) is null;
         Kpis.Add(new("People who used it", few ? "—" : Num(tot.People), few ? $"fewer than {Ctx.MinGroupSize} used it in the period" : "used it in the period"));
         Kpis.Add(new("New people", few ? "—" : Num(tot.NewPeople), "first used it in the period"));
-        Kpis.Add(new("Came back", few ? "—" : Pct(Ratio(tot.Returning, tot.People)), "of its people used it on more than one day in the period"));
+        Kpis.Add(new("Came back", few ? "—" : Pct(Ratio(tot.Returning, tot.People)), "in the period"));
         Kpis.Add(new("Interactions", Num(tot.N), tot.People > 0 && !few ? $"{tot.N / (double)tot.People:0.0} per person; includes use by accounts since disabled" : null));
         await BuilderFiguresAsync(key.Value);
 
@@ -230,7 +231,7 @@ WHERE f.AgentKey = @agent AND f.DateKey BETWEEN @k0 AND @k1 GROUP BY a.App, vn.N
         Panels.Add(new("People using it", Chart.Line(Labels(), [new Series("People", buckets.Select(b => PointAtMin(tr.Where(x => x.Bucket == b.Key).Sum(x => x.People))).ToList(), 1)], Fmt.Count, "People using the agent"),
             $"A point where fewer than {Ctx.MinGroupSize} people used it is left out. {TrendNote}", "half"));
         Panels.Add(new("Interactions", Chart.Columns(Labels(), [new Series("Interactions", buckets.Select(b => (double?)tr.Where(x => x.Bucket == b.Key).Sum(x => x.N)).ToList(), 1)], Fmt.Count, "Agent interactions"),
-            $"Interactions with this agent, by anyone, including people since disabled. {TrendNote}", "half"));
+            $"Interactions with this agent, by anyone, including people since disabled. {TrendNote}", "half", Term: "agent-interaction"));
 
         /* The combined row is left out when even it is under the minimum: with every department small, it was
            everyone who used the agent, one or two people. */
@@ -306,13 +307,13 @@ FROM bi.FactInteraction AS f {Ctx.Scope("f.UserKey")} WHERE f.AgentKey = @agent 
         var month = (await creditsTask).Agents.FirstOrDefault(a => a.AgentKey == key)?.Month;
         if (month is { Credits: > 0 } m)
             Kpis.Add(new("Copilot Credits a month (estimate)", Num((long)Math.Round(m.Credits)), $"{CopilotInsights.Data.CostRules.Money(Math.Round(m.Cost), (await creditsTask).Currency)} a month from its billed use",
-                "warn", Href: Open("/agents/credits")));
+                "warn", Href: Open("/agents/credits"), Term: "copilot-credit"));
         if (await ownerTask is { Length: > 0 } owner && !PrivacyMode)
         {
             var name = (await NamesAsync([owner]))(owner) ?? owner;
             var mine = string.Equals(owner, Viewer.Upn, StringComparison.OrdinalIgnoreCase) ? Open("/agents/mine")
                      : Viewer.OrgWide || Viewer.AnyAdmin ? Open("/agents/mine", "owner=" + Uri.EscapeDataString(owner)) : null;
-            Kpis.Add(new("Owner", name, mine is null ? "who built or owns it" : "opens the owner's agents", Href: mine));
+            Kpis.Add(new("Owner", name, mine is null ? null : "opens the owner's agents", Href: mine, Term: "agent-owner"));
         }
     }
 }

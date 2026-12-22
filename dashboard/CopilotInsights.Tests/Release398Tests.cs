@@ -54,7 +54,7 @@ public class Release398Tests
         Assert.Contains("const string sameFlag = \"pi.DateKey = f.DateKey AND pi.UserKey = f.UserKey AND pi.RecordId = f.RecordId\";", flags);
         Assert.Contains("AND EXISTS (SELECT 1 FROM dash.FlaggedItem AS pi WHERE {sameFlag} AND pi.Kind = 'P' AND pi.Item = @policy)", flags);
         Assert.Contains("AND f.HasBlockedResource = 1 AND NOT EXISTS (SELECT 1 FROM dash.FlaggedItem AS pi WHERE {sameFlag} AND pi.Kind = 'P')", flags);
-        Assert.Contains("[\"blocked\"] = (\"Blocked interaction\", \"f.HasBlockedResource = 1\")", flags);
+        Assert.Contains("[\"blocked\"] = (\"Blocked interaction\", \"blocked-interaction\", \"f.HasBlockedResource = 1\")", flags);
         Assert.Contains("[\"any\"] = (\"Any\", \"1 = 1\")", flags);
         /* The filter is in both ways the list is read, so the count above it is the list's. */
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(flags, @"\{\(cases \? Triage\[triage\]\.Sql : ""1 = 1""\)\}\{filter\}").Count);
@@ -85,7 +85,7 @@ public class Release398Tests
         Assert.Contains("new Series(\"Web search\", tr.Select(w => (double?)w.Web).ToList(), 4)", index);
         /* The signals chart keeps its three series, and no total or rate adds web searches. */
         var chart = index[index.IndexOf("Panels.Add(new(\"Flags over time\"", StringComparison.Ordinal)..];
-        chart = chart[..chart.IndexOf("TrendNote}\"));", StringComparison.Ordinal)];
+        chart = chart[..chart.IndexOf("TrendNote}\"", StringComparison.Ordinal)];
         Assert.DoesNotContain("Web", chart);
         Assert.DoesNotContain("+ web", index);
         Assert.DoesNotContain("web +", index);

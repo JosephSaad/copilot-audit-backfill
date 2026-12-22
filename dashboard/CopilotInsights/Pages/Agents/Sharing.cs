@@ -156,8 +156,8 @@ WHERE @root IS NULL OR EXISTS (SELECT 1 FROM dash.OrgClosure AS osc WHERE osc.An
         var (fromName, toName) = (Named(from.MonthStart), Named(to.MonthStart));
         int Count(string change) => rows.Count(r => r.Change == change);
         string Self(string extra) => Ctx.Url(Request.Path, extra: $"from={Iso(from.MonthStart)}&to={Iso(to.MonthStart)}&{extra}");
-        Kpis.Add(new("Agents shared in " + toName, Num(rows.Count(r => r.To?.Shared == true)), one ? "with at least one person or group who can view or edit" : $"{rows.Count(r => r.From?.Shared == true):#,0} in {fromName}"));
-        Kpis.Add(new("Agents not shared in " + toName, Num(rows.Count(r => r.To?.Shared == false)), one ? "no viewer and no editor beyond the owner" : $"{rows.Count(r => r.From?.Shared == false):#,0} in {fromName}"));
+        Kpis.Add(new("Agents shared in " + toName, Num(rows.Count(r => r.To?.Shared == true)), one ? null : $"{rows.Count(r => r.From?.Shared == true):#,0} in {fromName}", Term: "shared-agent"));
+        Kpis.Add(new("Agents not shared in " + toName, Num(rows.Count(r => r.To?.Shared == false)), one ? null : $"{rows.Count(r => r.From?.Shared == false):#,0} in {fromName}", Term: "not-shared-agent"));
         if (!one)
         {
             Kpis.Add(new(NowShared, Num(Count(NowShared)), $"not shared in {fromName}, shared in {toName}", Href: Self("change=now")));

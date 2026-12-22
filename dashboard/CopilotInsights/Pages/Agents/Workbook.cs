@@ -278,14 +278,14 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Environment LIKE @q) 
         Kpis.Add(new(Ctx.Root is null ? "Agents in the workbook" : "Your organization's agents", Num(t0.Agents),
             (Ctx.Root is null ? "" : "owned in it, or used by someone in it in the period; ") + $"{t0.Matched:#,0} of them seen in the audit log", Href: Open(Request.Path)));
         Kpis.Add(new("Used " + inPeriod, Num(t0.Used), Pct(Ratio(t0.Used, t0.Agents)) + " of them", Href: Open(Request.Path, extra: "s=n")));
-        Kpis.Add(new("Not used " + inPeriod, Num(notUsed), "no interaction in the audit log, and not autonomous", notUsed > 0 ? "warn" : null, Open(Request.Path, extra: "only=unused")));
-        Kpis.Add(new("Autonomous", Num(t0.Autonomous), "triggers or flows, with no interaction: they can work with nobody chatting to them"));
+        Kpis.Add(new("Not used " + inPeriod, Num(notUsed), null, notUsed > 0 ? "warn" : null, Open(Request.Path, extra: "only=unused"), Term: "agent-not-used"));
+        Kpis.Add(new("Autonomous", Num(t0.Autonomous), "with no interaction"));
         /* Each opens its view from the full list alone: inside a view the figure counts that view's agents, which the other view does not. */
         string? ViewOf(string show) => ShowParam is null && ShowTabs.Contains("show=" + show, StringComparison.Ordinal) ? Ctx.Url(Request.Path, extra: "show=" + show) : null;
         var unknown = t0.Agents - t0.Shared - t0.Unshared;
-        Kpis.Add(new("Shared with others", Num(t0.Shared), "with at least one person or group who can view or edit", Href: ViewOf("shared")));
-        Kpis.Add(new("Not shared", Num(t0.Unshared), "no viewer and no editor beyond the owner" + (unknown > 0 ? $"; the workbook does not say for {unknown:#,0} more" : ""), Href: ViewOf("unshared")));
-        Kpis.Add(new("In production", Num(t0.Production), "listed as in production in the agent workbook (its AgentsInProd sheet)", Href: ViewOf("production")));
+        Kpis.Add(new("Shared with others", Num(t0.Shared), "who can view or edit", Href: ViewOf("shared")));
+        Kpis.Add(new("Not shared", Num(t0.Unshared), unknown > 0 ? $"the workbook does not say for {unknown:#,0} more" : null, Href: ViewOf("unshared")));
+        Kpis.Add(new("In production", Num(t0.Production), "its AgentsInProd sheet", Href: ViewOf("production")));
 
         var headers = new List<string> { "Agent", "Owner", "Environment" };
         var keys = new List<string?> { "name", "owner", "env" };

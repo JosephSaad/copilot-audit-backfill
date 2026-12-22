@@ -99,7 +99,7 @@ WHERE u.Item IN @keys GROUP BY u.Item, u.Bucket;", Ctx.Args(new { keys }));
         Kpis.Add(new("Interactions", Num(used.Sum(r => r.N)), $"answered by your agents from {Ctx.Start:d MMM} to {Ctx.End:d MMM yyyy}"));
         if (credits is not null && creditOf.Values.Sum(m => m.Credits) > 0)
             Kpis.Add(new($"Copilot Credits a month (estimate)", Num((long)Math.Round(creditOf.Values.Sum(m => m.Credits))),
-                $"{CostRules.Money(Math.Round(creditOf.Values.Sum(m => m.Cost)), credits.Currency)} a month, from their billed use, estimated as Credit use estimates it", "warn", Href: Open("/agents/credits")));
+                $"{CostRules.Money(Math.Round(creditOf.Values.Sum(m => m.Cost)), credits.Currency)} a month, from their billed use, estimated as Credit use estimates it", "warn", Href: Open("/agents/credits"), Term: "copilot-credit"));
         if (listed.Count > 0)
             Kpis.Add(new("Not used in the period", Num(idleListed.Count), $"in the agent list, with no interaction from {Ctx.Start:d MMM} to {Ctx.End:d MMM yyyy}; autonomous agents, which run without a chat, are left out: retire them, or tell people they are there", idleListed.Count > 0 ? "warn" : "good"));
 
@@ -107,6 +107,7 @@ WHERE u.Item IN @keys GROUP BY u.Item, u.Bucket;", Ctx.Args(new { keys }));
         {
             Headers = ["Agent", "Built in", "First used", "People", "Came back", "Interactions", "Interactions per person", "Credits a month (estimate)", "Moving", "Trend (people)"],
             Numeric = new HashSet<int> { 3, 4, 5, 6, 7 }, EmptyText = "None of these agents was used in the period.",
+            Terms = new Dictionary<string, string> { ["Interactions per person"] = "agent-interaction" },
         };
         double? Point(int key, DateTime b) => trendAt.TryGetValue((key, b), out var n) ? n : 0;
         /* Moving (3.4.0): its people in the last week the trend holds against the week before, each day's or week's count
@@ -135,7 +136,7 @@ WHERE u.Item IN @keys GROUP BY u.Item, u.Bucket;", Ctx.Args(new { keys }));
         }
         CsvTable = t;
         Panels.Add(new("Used in the period", WithTrendNote(t.Render()),
-            $"Across the organization. Came back: the share of its people who used it on more than one day. Credits a month: its billed use (people without a license, and Copilot Studio channels) as Agents costing credits estimates it. Moving: its people in the last week the trend holds against the week before (falling: 30% fewer or more). People are shown where {Ctx.MinGroupSize} or more used it. Select an agent for its detail.", "full", CsvUrl()));
+            $"Across the organization. Credits a month: its billed use (people without a license, and Copilot Studio channels) as Agents costing credits estimates it. Moving: its people in the last week the trend holds against the week before (falling: 30% fewer or more). People are shown where {Ctx.MinGroupSize} or more used it. Select an agent for its detail.", "full", CsvUrl()));
         if (used.Count > 0)
             Panels.Add(new("People by agent", Chart.Bars(used.Where(r => AtLeastMin(r.People) is not null).OrderByDescending(r => r.People).Take(12)
                     .Select((r, i) => new Bar(r.AgentName, r.People, Open(AgentDetailPath, $"agent={r.AgentKey}"), Slot: i % 8 + 1)).ToList(), Fmt.Count, "People using each of your agents"),

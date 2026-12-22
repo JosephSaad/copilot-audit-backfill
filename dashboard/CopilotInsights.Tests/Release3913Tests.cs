@@ -102,7 +102,7 @@ public class Release3913Tests
         Assert.Contains("Panels.Add(new(\"Answers by model provider\"", index);
         /* Neither joins the three signals' chart or totals. */
         var chart = index[index.IndexOf("Panels.Add(new(\"Flags over time\"", StringComparison.Ordinal)..];
-        chart = chart[..chart.IndexOf("TrendNote}\"));", StringComparison.Ordinal)];
+        chart = chart[..chart.IndexOf("TrendNote}\"", StringComparison.Ordinal)];
         Assert.DoesNotContain("deferred", chart);
         Assert.DoesNotContain("provider", chart);
     }

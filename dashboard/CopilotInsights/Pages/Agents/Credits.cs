@@ -54,7 +54,7 @@ GROUP BY ag.AgentKey, ag.Owner;", Ctx.Args(), timeout: 300));
 
         var pg = new Paging(Request, Sorts, "credits");
         var charging = v.Agents.Where(a => a.Month.Credits > 0).ToList();
-        Kpis.Add(new("Agents charging credits", Num(charging.Count), $"of {Num(v.Agents.Count)} used: billed use by people without a license, or in a Copilot Studio channel"));
+        Kpis.Add(new("Agents charging credits", Num(charging.Count), $"of {Num(v.Agents.Count)} used: billed use by people without a license, or in a Copilot Studio channel", Term: "copilot-credit"));
         /* Totalled from people, as Credit use totals it, which the figure opens: summed by agent it came out a few
            credits apart, an agent's billed use being split by person, and each part estimated, the other way round.
            CreditData.TotalsAsync adds up each person's estimate, as Credit use does, without reading their names. */
@@ -93,6 +93,8 @@ GROUP BY ag.AgentKey, ag.Owner;", Ctx.Args(), timeout: 300));
             Headers = ["Agent", "Built in", "Owner", "Interactions", "Billed", "People", "People billed", "Credits a month", $"Cost a month ({cur})", $"A person billed a month ({cur})", "Suggestion"],
             Numeric = new HashSet<int> { 3, 4, 5, 6, 7, 8, 9 },
             EmptyText = "No agent was used in the period.",
+            /* Billed here is interactions billed in credits, not what Azure billed. */
+            Terms = new Dictionary<string, string> { ["Owner"] = "agent-owner", ["Interactions"] = "agent-interaction", ["Billed"] = Glossary.None, ["Credits a month"] = "copilot-credit" },
             Server = new(pg, Request, ["name", "source", "owner", "inter", "billed", "people", "users", "credits", "credits", "each", null], new HashSet<int> { 3, 4, 5, 6, 7, 8, 9 }),
         };
         var betterLicensed = Open("/licensing/license-for-credits");
@@ -119,6 +121,6 @@ GROUP BY ag.AgentKey, ag.Owner;", Ctx.Args(), timeout: 300));
             $"Credits a month: each billed answer at {v.Rates.Generative:#,0.##} credits, {v.Rates.Graph:#,0.##} more where it read work data and {v.Rates.Action:#,0.##} where it called another agent, " +
             $"scaled to 30 days, at {v.Rates.CreditPrice:#,0.00##} {cur} a credit (Admin › Targets and assumptions): the same estimate as Licensing › Credit use. It errs high. " +
             $"A person billed a month: the cost over the people billed, against the license's {price:#,0.##} {cur}. People are shown only where {Ctx.MinGroupSize} or more used an agent. " +
-            "Which line of business each agent's environment is charged to is on Leadership › Credit chargeback.", "full", CsvUrl()));
+            "Which credit group each agent's environment is charged to is on Leadership › Credit chargeback.", "full", CsvUrl()));
     }
 }
