@@ -773,7 +773,15 @@ C	copilot	audit.ValueCatalogColumn	U	4	Label	nvarchar(200)	0
 C	copilot	audit.ValueCatalogColumn	U	5	DistinctValues	int	0	D
 C	copilot	audit.ValueCatalogColumn	U	6	Capped	bit	0	D
 C	copilot	audit.ValueCatalogColumn	U	7	UpdatedUtc	datetime2(0)	1	
+C	copilot	audit.WeeklyReportEmail	U	1	WeekEnding	date	0	
+C	copilot	audit.WeeklyReportEmail	U	2	EmailHtml	nvarchar(max)	0	
+C	copilot	audit.WeeklyReportEmail	U	3	Source	varchar(16)	0	
+C	copilot	audit.WeeklyReportEmail	U	4	FileUtc	datetime2(0)	1	
+C	copilot	audit.WeeklyReportEmail	U	5	StoredUtc	datetime2(0)	0	D
 C	copilot	audit.WeeklyReportSend	U	1	WeekEnding	date	0	
+C	copilot	audit.WeeklyReportSend	U	10	GroupCount	varchar(8)	1	
+C	copilot	audit.WeeklyReportSend	U	11	Scheduled	bit	1	
+C	copilot	audit.WeeklyReportSend	U	12	ResentUtc	datetime2(0)	1	
 C	copilot	audit.WeeklyReportSend	U	2	Status	varchar(16)	0	
 C	copilot	audit.WeeklyReportSend	U	3	Attempts	int	0	D
 C	copilot	audit.WeeklyReportSend	U	4	FirstTryUtc	datetime2(0)	0	D
@@ -786,6 +794,8 @@ C	copilot	audit.WeeklyReportSnapshot	U	1	WeekEnding	date	0
 C	copilot	audit.WeeklyReportSnapshot	U	10	WarningsJson	nvarchar(max)	1	
 C	copilot	audit.WeeklyReportSnapshot	U	11	StoriesJson	nvarchar(max)	1	
 C	copilot	audit.WeeklyReportSnapshot	U	12	Source	varchar(16)	1	
+C	copilot	audit.WeeklyReportSnapshot	U	13	HasCharts	bit	1	
+C	copilot	audit.WeeklyReportSnapshot	U	14	HasWorkbook	bit	1	
 C	copilot	audit.WeeklyReportSnapshot	U	2	GroupCount	varchar(8)	0	
 C	copilot	audit.WeeklyReportSnapshot	U	3	Weeks	int	0	
 C	copilot	audit.WeeklyReportSnapshot	U	4	WeekJson	nvarchar(max)	0	
@@ -2534,6 +2544,7 @@ G	copilot	CopilotInsightsApp	SELECT	audit.UserDirectory
 G	copilot	CopilotInsightsApp	SELECT	audit.UserLicenseSku
 G	copilot	CopilotInsightsApp	SELECT	audit.ValueCatalog
 G	copilot	CopilotInsightsApp	SELECT	audit.ValueCatalogColumn
+G	copilot	CopilotInsightsApp	SELECT	audit.WeeklyReportEmail
 G	copilot	CopilotInsightsApp	SELECT	audit.WeeklyReportSend
 G	copilot	CopilotInsightsApp	SELECT	audit.WeeklyReportSnapshot
 G	copilot	CopilotInsightsApp	UPDATE	audit.AIAppResource
@@ -2676,6 +2687,7 @@ O	copilot	audit.UserDirectory	U
 O	copilot	audit.UserLicenseSku	U
 O	copilot	audit.ValueCatalog	U
 O	copilot	audit.ValueCatalogColumn	U
+O	copilot	audit.WeeklyReportEmail	U
 O	copilot	audit.WeeklyReportSend	U
 O	copilot	audit.WeeklyReportSnapshot	U
 O	copilot	audit.fnAIAppResourceGuess	IF

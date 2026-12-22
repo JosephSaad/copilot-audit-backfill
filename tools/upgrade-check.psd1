@@ -6,7 +6,7 @@
 
     # In the Copilot database. Tables and views by name; a column as schema.table.column; a procedure with a text its
     # definition must hold, which says the procedure is this release's and not an older one left in place.
-    Tables     = @('dash.OrgDelegation', 'audit.WeeklyReportSnapshot', 'dash.PersonHistory', 'dash.DirectoryDay', 'dash.AgentSharingMonth', 'dash.WebNode')
+    Tables     = @('dash.OrgDelegation', 'audit.WeeklyReportSnapshot', 'audit.WeeklyReportEmail', 'dash.PersonHistory', 'dash.DirectoryDay', 'dash.AgentSharingMonth', 'dash.WebNode')
     Views      = @('dash.vGovernedGrant', 'dash.vGovernedProfile', 'dash.DirectoryChange')
     Columns    = @('dash.AgentInventory.IsSharedWithAnyone', 'dash.Agent.IsSharedWithAnyone', 'audit.WeeklyReportSnapshot.LineText', 'audit.WeeklyReportSnapshot.StoriesJson')
     Procedures = @(
