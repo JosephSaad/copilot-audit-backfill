@@ -89,9 +89,9 @@ SELECT ISNULL(SUM(CAST(p.Interactions AS BIGINT)), 0), ISNULL(SUM(CAST(p.Premium
 FROM {Ctx.PerPerson()} AS p {Ctx.Scope("p.UserKey")} {ReportContext.EnabledJoin("p.UserKey", left: true)};", Ctx.Args()));
         pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
         var totals = totalRows.Single();
-        Kpis.Add(new("People using Copilot", Num(totals.People), "enabled accounts you can see"));
-        Kpis.Add(new("Premium use", Pct(Ratio(totals.P, totals.I)), $"{totals.P:#,0} of {totals.I:#,0} interactions needed the license"));
-        Kpis.Add(new("Free use", Pct(Ratio(totals.I - totals.P, totals.I)), $"{totals.I - totals.P:#,0} of {totals.I:#,0} interactions needed no license"));
+        Kpis.Add(new("People using Copilot", Num(totals.People), "enabled accounts you can see", Metric: "people-using-copilot"));
+        Kpis.Add(new("Premium use", Pct(Ratio(totals.P, totals.I)), $"{totals.P:#,0} of {totals.I:#,0} interactions needed the license", Metric: "premium-use-share"));
+        Kpis.Add(new("Free use", Pct(Ratio(totals.I - totals.P, totals.I)), $"{totals.I - totals.P:#,0} of {totals.I:#,0} interactions needed no license", Metric: "free-use-share"));
 
         var tabs = string.Join(" · ", By.Select(kv =>
             $"<a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: $"by={kv.Key}&license={license}"))}\"{(kv.Key == by ? " class=\"on\"" : "")}>{kv.Value.Label}</a>"));

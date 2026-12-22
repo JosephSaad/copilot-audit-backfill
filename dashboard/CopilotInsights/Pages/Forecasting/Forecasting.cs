@@ -237,10 +237,10 @@ public sealed class IndexModel(PageServices s) : InsightsPage(s)
         /* "Now" is the last whole week the history ends on, not the period's last day: the licenses held at that
            Friday's end, so it can differ from Licensed on the other pages by the days since. The note says which day. */
         var nowWeek = hist[^1].WeekEnding;
-        Kpis.Add(new($"Copilot licenses held in {horizon} weeks", Num(Math.Round(Ahead(licensed))), $"on the current trend; {nowHeld:#,0} held on {nowWeek:d MMM}, the last whole week's end", Term: "forecast"));
-        Kpis.Add(new($"License holders using Copilot in {horizon} weeks", Num(Math.Round(Ahead(active))), $"in a week; {nowActive:#,0} in the week to {nowWeek:d MMM}", Term: "forecast"));
-        Kpis.Add(new("Weekly adoption then", Pct(Ratio(Ahead(active), Ahead(licensed))), $"in {horizon} weeks; {Pct(Ratio(nowActive, nowHeld))} in the week to {nowWeek:d MMM}"));
-        Kpis.Add(new($"People on Copilot Chat without a license in {horizon} weeks", Num(Math.Round(Ahead(chat))), $"{hist[^1].ChatOnly:#,0} in the week to {nowWeek:d MMM}: demand for a license", Term: "forecast"));
+        Kpis.Add(new($"Copilot licenses held in {horizon} weeks", Num(Math.Round(Ahead(licensed))), $"on the current trend; {nowHeld:#,0} held on {nowWeek:d MMM}, the last whole week's end", Term: "forecast", Metric: "forecast-licenses-held"));
+        Kpis.Add(new($"License holders using Copilot in {horizon} weeks", Num(Math.Round(Ahead(active))), $"in a week; {nowActive:#,0} in the week to {nowWeek:d MMM}", Term: "forecast", Metric: "forecast-holders-using"));
+        Kpis.Add(new("Weekly adoption then", Pct(Ratio(Ahead(active), Ahead(licensed))), $"in {horizon} weeks; {Pct(Ratio(nowActive, nowHeld))} in the week to {nowWeek:d MMM}", Metric: "weekly-adoption-then"));
+        Kpis.Add(new($"People on Copilot Chat without a license in {horizon} weeks", Num(Math.Round(Ahead(chat))), $"{hist[^1].ChatOnly:#,0} in the week to {nowWeek:d MMM}: demand for a license", Term: "forecast", Metric: "forecast-chat-without-license"));
 
         Panels.Add(new("Copilot license holders, and how many use Copilot each week",
             Chart.Projection(labels, hist.Count, [licensed, active], Fmt.Count, "Licenses and active licensed people, forecast"),
@@ -284,12 +284,12 @@ public sealed class OptimizeModel(PageServices s) : InsightsPage(s)
         var change = target - (held + heldDisabled);
         var reassign = Math.Min(idle, demand);
 
-        Kpis.Add(new("Licenses held", Num(held), $"{Pct(Ratio(active, held))} used in the last 30 days" + (heldDisabled > 0 ? $"; {heldDisabled:#,0} more on disabled accounts" : ""), Href: Open("/licensing")));
+        Kpis.Add(new("Licenses held", Num(held), $"{Pct(Ratio(active, held))} used in the last 30 days" + (heldDisabled > 0 ? $"; {heldDisabled:#,0} more on disabled accounts" : ""), Href: Open("/licensing"), Metric: "licenses-held-today"));
         Kpis.Add(new($"Unused for {Ctx.InactiveDays} days or more", Num(idle), $"{Money(idle * price)} a month", idle > 0 ? "crit" : null, Href: Open("/licensing/unused"), Term: "unused-license",
-            Why: await WhyAsync($"Holders with no use at all in {Ctx.InactiveDays} days ({idle:#,0}) × the Copilot license price = {Money(idle * price)} a month. The Revoke list on Upgrade, train or revoke uses the same days, but counts holders with no use that needs the license: some of them used Copilot Chat, which needs none.", "InactiveDays", "LicenseMonthlyCost")));
-        Kpis.Add(new("Heavy users without a license", Num(demand), $"no license held on {Ctx.End:d MMM}; Copilot used on {Ctx.HeavyDays} or more of the last 30 days", Href: Open("/forecasting/actions", extra: "kind=upgrade")));
+            Why: await WhyAsync($"Holders with no use at all in {Ctx.InactiveDays} days ({idle:#,0}) × the Copilot license price = {Money(idle * price)} a month. The Revoke list on Upgrade, train or revoke uses the same days, but counts holders with no use that needs the license: some of them used Copilot Chat, which needs none.", "InactiveDays", "LicenseMonthlyCost"), Metric: "unused-licenses"));
+        Kpis.Add(new("Heavy users without a license", Num(demand), $"no license held on {Ctx.End:d MMM}; Copilot used on {Ctx.HeavyDays} or more of the last 30 days", Href: Open("/forecasting/actions", extra: "kind=upgrade"), Metric: "heavy-users-without-license"));
         Kpis.Add(new("Right size in 13 weeks", Num(target), "licenses to cover forecast use, the spare share and heavy demand; " + (change == 0 ? "as held" : change > 0 ? $"{change:#,0} more than held" : $"{-change:#,0} fewer than held"),
-            Why: heldDisabled > 0 ? await WhyAsync($"Set against every license held today ({held + heldDisabled:#,0}), the {heldDisabled:#,0} on disabled or departed accounts included: they are paid for until reclaimed.") : null));
+            Why: heldDisabled > 0 ? await WhyAsync($"Set against every license held today ({held + heldDisabled:#,0}), the {heldDisabled:#,0} on disabled or departed accounts included: they are paid for until reclaimed.") : null, Metric: "right-size"));
 
         bool Can(string role) => Viewer.Has(role);
         string A(string text, string path, string role, string? extra = null) =>

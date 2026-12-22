@@ -63,12 +63,12 @@ public sealed class SpendLimitsModel(PageServices s, SpendLimitData data) : Insi
         var live = measured.Where(m => m.Limit.GoneUtc is null).ToList();
         var reached = live.Count(m => m.Position?.Reached == true || m.KeysOver > 0 && m.Limit.Kind is "CopilotUser");
         var heading = live.Count(m => m.Position is { Reached: false, ReachedOn: not null });
-        Kpis.Add(new("Limits tracked", Num(live.Count), $"{Count(live.Count(m => m.Limit.Source != "Entered"), "read at its source", "read at their sources")}, {live.Count(m => m.Limit.Source == "Entered"):#,0} entered", "accent"));
+        Kpis.Add(new("Limits tracked", Num(live.Count), $"{Count(live.Count(m => m.Limit.Source != "Entered"), "read at its source", "read at their sources")}, {live.Count(m => m.Limit.Source == "Entered"):#,0} entered", "accent", Metric: "limits-tracked"));
         Kpis.Add(new("Projected to be reached", Num(heading), "before their period ends, at the last seven days' pace", heading > 0 ? "warn" : "good",
-            Why: await WhyAsync("Limits not yet reached whose spend so far plus the average of the last seven complete days for each day left reaches the limit before the period ends.", "SpendLimitAlertDays")));
-        Kpis.Add(new("Reached", Num(reached), "this period: calls over them are refused or billed beyond the limit", reached > 0 ? "crit" : "good"));
+            Why: await WhyAsync("Limits not yet reached whose spend so far plus the average of the last seven complete days for each day left reaches the limit before the period ends.", "SpendLimitAlertDays"), Metric: "limits-projected"));
+        Kpis.Add(new("Reached", Num(reached), "this period: calls over them are refused or billed beyond the limit", reached > 0 ? "crit" : "good", Metric: "limits-reached"));
         var noUnit = live.Count(m => m.Limit.L2Upn is null);
-        Kpis.Add(new("With no business unit", Num(noUnit), "set one below so its alert reaches its executives", noUnit > 0 ? "warn" : null, Term: "business-unit"));
+        Kpis.Add(new("With no business unit", Num(noUnit), "set one below so its alert reaches its executives", noUnit > 0 ? "warn" : null, Term: "business-unit", Metric: "limits-no-business-unit"));
 
         var t = new Table
         {

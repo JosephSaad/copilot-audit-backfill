@@ -72,14 +72,14 @@ WHERE du.UserKey IN (SELECT CAST(value AS INT) FROM STRING_SPLIT(@keys, ','))
         Kpis.Add(new(AllShown ? "Paying in credits" : "Cheaper with a license", Num(rows.Count),
             AllShown ? "people without a license whose agent use billed credits" : $"people whose credits cost {price:#,0.##} {cur} a month or more, a license's price", Term: "pay-as-you-go",
             /* Counted before the search: the list below with the same choice and no search is these people. */
-            Href: rows.Count > 0 ? Ctx.Url(Request.Path, extra: AllShown ? "show=all" : "show=cheaper") + "#p-people" : null));
+            Href: rows.Count > 0 ? Ctx.Url(Request.Path, extra: AllShown ? "show=all" : "show=cheaper") + "#p-people" : null, Metric: "cheaper-with-a-license"));
         Kpis.Add(new($"Cost of their credits a month ({cur})", Num((long)cost), $"{Num((long)Math.Round(rows.Sum(r => r.P.Month.Credits)))} credits a month, the same estimate as Credit use",
             Href: Open("/licensing/credit-use"), Term: "monthly-run-rate",
             Why: await WhyAsync("Each person's billed agent interactions in the period, brought to 30 days, × the credits each costs (an answer, plus grounding in work data, plus actions), × the pay-as-you-go credit's price.",
-                "CreditsPerAnswer", "CreditsPerGrounding", "CreditsPerAction", "Price:COPILOT_STUDIO_PAYG_CREDIT")));
+                "CreditsPerAnswer", "CreditsPerGrounding", "CreditsPerAction", "Price:COPILOT_STUDIO_PAYG_CREDIT"), Metric: "their-credits-cost"));
         if (!AllShown)
             Kpis.Add(new($"Possible saving a month ({cur})", Num((long)Math.Max(0, cost - rows.Count * price)), $"if they were licensed instead, at {price:#,0.##} {cur} a license a month", Term: "possible-saving",
-                Why: await WhyAsync($"Their credits a month ({cost:#,0} {cur}) less a license each ({rows.Count:#,0} × {price:#,0.##} {cur}).", "LicenseMonthlyCost", "CreditsPerAnswer", "CreditsPerGrounding", "Price:COPILOT_STUDIO_PAYG_CREDIT")));
+                Why: await WhyAsync($"Their credits a month ({cost:#,0} {cur}) less a license each ({rows.Count:#,0} × {price:#,0.##} {cur}).", "LicenseMonthlyCost", "CreditsPerAnswer", "CreditsPerGrounding", "Price:COPILOT_STUDIO_PAYG_CREDIT"), Metric: "license-for-credits-saving"));
 
         IEnumerable<Row> shown = rows;
         if (pg.Search is { } q)

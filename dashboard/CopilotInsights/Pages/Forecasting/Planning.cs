@@ -72,14 +72,14 @@ JOIN bi.FactLicensedDay AS ld ON ld.UserKey = du.UserKey AND ld.DateKey = @k1
         var basis = Math.Max(size.Projected, size.Active);
         var spareSeats = (int)Math.Ceiling(basis * (1 + size.SparePercent / 100m)) - basis;
 
-        Kpis.Add(new("Licenses under contract", Num(seats), contracts.Count == 0 ? "no contracts entered yet" : $"{Count(contracts.Count, "contract")}; the tenant shows {bought:#,0} bought"));
+        Kpis.Add(new("Licenses under contract", Num(seats), contracts.Count == 0 ? "no contracts entered yet" : $"{Count(contracts.Count, "contract")}; the tenant shows {bought:#,0} bought", Metric: "licenses-under-contract"));
         Kpis.Add(new("Contract cost", $"{monthly:#,0} {cur}", $"a month; {monthly * 12:#,0} {cur} a year. Other pages price licenses at the license price in Admin",
-            Why: await WhyAsync($"The sum, for each contract below, of its licenses × its price a month: {seats:#,0} licenses, {monthly:#,0} {cur}. The contracts' own prices, not Admin's license price; How figures are calculated says where they differ.", "LicenseCurrency")));
+            Why: await WhyAsync($"The sum, for each contract below, of its licenses × its price a month: {seats:#,0} licenses, {monthly:#,0} {cur}. The contracts' own prices, not Admin's license price; How figures are calculated says where they differ.", "LicenseCurrency"), Metric: "contract-cost"));
         Kpis.Add(new("Next renewal", next is null ? "—" : next.RenewalDate.ToString("d MMM yyyy"),
-            next is null ? null : $"{next.Name}, in {(next.RenewalDate - DateTime.Today).Days} days", next is not null && (next.RenewalDate - DateTime.Today).Days <= 90 ? "warn" : null));
+            next is null ? null : $"{next.Name}, in {(next.RenewalDate - DateTime.Today).Days} days", next is not null && (next.RenewalDate - DateTime.Today).Days <= 90 ? "warn" : null, Metric: "-"));
         Kpis.Add(new("Licenses to renew", Num(keep), seats > 0 ? $"{keep - seats:+#,0;-#,0;0} against the contracts: {(keep - seats) * avgPrice * 12:+#,0;-#,0;0} {cur} a year" : null,
             seats > 0 && keep < seats ? "warn" : null, Href: Open("/forecasting/optimize", null, keepOrg: false),   // the budget is the whole tenant's, whatever team is shown
-            Why: await WhyAsync($"License optimization's right size in 13 weeks ({size.Target:#,0}): the licensed people forecast to use Copilot each week ({size.Projected:#,0}; {size.Active:#,0} in the last 30 days, the larger counts), plus {size.SparePercent:0.##}% kept spare, plus {size.Demand:#,0} heavy users without a license. Less {suiteActive:#,0} who use Copilot through a suite, which covers them.", "SpareSeatPercent")));
+            Why: await WhyAsync($"License optimization's right size in 13 weeks ({size.Target:#,0}): the licensed people forecast to use Copilot each week ({size.Projected:#,0}; {size.Active:#,0} in the last 30 days, the larger counts), plus {size.SparePercent:0.##}% kept spare, plus {size.Demand:#,0} heavy users without a license. Less {suiteActive:#,0} who use Copilot through a suite, which covers them.", "SpareSeatPercent"), Metric: "licenses-to-renew"));
 
         Panels.Add(new("How the renewal figure is made", Chart.Bars(
         [
@@ -212,10 +212,10 @@ SELECT {select} FROM c {tail}";
         var all = waves.Sum(w => w.People);
         /* For every department, the same people Demand for licenses counts, with who uses Copilot Chat and where. */
         Kpis.Add(new("People without a license", Num(all), $"{waves.Sum(w => w.UsingChat):#,0} of them used Copilot in the last 30 days",
-            Href: dept is null ? Open("/licensing/demand") : null));
-        Kpis.Add(new("Rollout waves", Num(waves.Count), $"of up to {size:#,0} people each"));
-        Kpis.Add(new("A wave costs", $"{size * price:#,0} {cur}", "a month in new licenses", Term: "monthly-run-rate", Why: await WhyAsync($"People in a wave ({size:#,0}) × the Copilot license price ({price:#,0.##} {cur}).", "LicenseMonthlyCost")));
-        Kpis.Add(new("Everyone licensed", $"{all * price:#,0} {cur}", "a month more, to license everyone listed", Term: "monthly-run-rate", Why: await WhyAsync($"People without a license ({all:#,0}) × the Copilot license price ({price:#,0.##} {cur}).", "LicenseMonthlyCost")));
+            Href: dept is null ? Open("/licensing/demand") : null, Metric: "people-without-a-license"));
+        Kpis.Add(new("Rollout waves", Num(waves.Count), $"of up to {size:#,0} people each", Metric: "rollout-waves"));
+        Kpis.Add(new("A wave costs", $"{size * price:#,0} {cur}", "a month in new licenses", Term: "monthly-run-rate", Why: await WhyAsync($"People in a wave ({size:#,0}) × the Copilot license price ({price:#,0.##} {cur}).", "LicenseMonthlyCost"), Metric: "wave-cost"));
+        Kpis.Add(new("Everyone licensed", $"{all * price:#,0} {cur}", "a month more, to license everyone listed", Term: "monthly-run-rate", Why: await WhyAsync($"People without a license ({all:#,0}) × the Copilot license price ({price:#,0.##} {cur}).", "LicenseMonthlyCost"), Metric: "everyone-licensed-cost"));
 
         var wt = new Table
         {
@@ -334,11 +334,11 @@ FROM o GROUP BY Kind, Day, ExportedBy ORDER BY Day DESC, Kind;", Ctx.Args());
         /* A person once, however many exports named them: someone exported on two days is one license reclaimed. */
         var reclaimed = await Db.ScalarAsync<int>(Base + "SELECT COUNT(DISTINCT Upn) FROM o WHERE Kind IN ('revoke', 'leaver', 'nonhuman') AND LicensedNow = 0;", Ctx.Args());
         var given = batches.Where(b => b.Kind is "upgrade" or "wave").ToList();
-        Kpis.Add(new("People exported", Num(batches.Sum(b => b.People)), $"in {Count(batches.Count, "export")}"));
-        Kpis.Add(new("Changes applied", Pct(Ratio(batches.Sum(Done), batches.Sum(b => b.People))), "the license is where the export said it should be"));
+        Kpis.Add(new("People exported", Num(batches.Sum(b => b.People)), $"in {Count(batches.Count, "export")}", Metric: "people-exported"));
+        Kpis.Add(new("Changes applied", Pct(Ratio(batches.Sum(Done), batches.Sum(b => b.People))), "the license is where the export said it should be", Metric: "changes-applied"));
         Kpis.Add(new("Licenses reclaimed", Num(reclaimed), $"each person counted once: {reclaimed * price:#,0} {cur} a month saved",
-            Why: await WhyAsync($"Licenses taken back after a revoke, leaver or non-person export ({reclaimed:#,0}) × the Copilot license price ({price:#,0.##} {cur}).", "LicenseMonthlyCost")));
-        Kpis.Add(new("New licenses in use", Pct(Ratio(given.Sum(b => b.UsedSince), given.Sum(b => b.LicensedNow))), "of the people licensed through a Give a Copilot license or wave export, the share who used Copilot since"));
+            Why: await WhyAsync($"Licenses taken back after a revoke, leaver or non-person export ({reclaimed:#,0}) × the Copilot license price ({price:#,0.##} {cur}).", "LicenseMonthlyCost"), Metric: "licenses-reclaimed"));
+        Kpis.Add(new("New licenses in use", Pct(Ratio(given.Sum(b => b.UsedSince), given.Sum(b => b.LicensedNow))), "of the people licensed through a Give a Copilot license or wave export, the share who used Copilot since", Metric: "new-licenses-in-use"));
 
         var t = new Table { Headers = ["Exported", "Action", "Exported by", "People", "Applied", "Share applied", "Used Copilot since", $"Cost change a month ({cur})"], Numeric = new HashSet<int> { 3, 4, 5, 6, 7 } };
         /* Who exported, by name where the directory has them, opening their record; a sign-in it does not know stays as recorded. */

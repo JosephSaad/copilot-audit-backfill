@@ -106,12 +106,12 @@ SELECT x.UserPrincipalName, x.DisplayName, x.LicensedSinceUtc, x.Reason, x.Confi
 
             /* Each figure opens the list below with its own rule chosen and no search, whose count of rows it is. */
             string? Listed(string key, int n) => n > 0 ? Ctx.Url(Request.Path, extra: $"why={key}") + "#" + AccountsId : null;
-            Kpis.Add(new("Licenses on non-person accounts", Num(c.Any), "on the latest license day", c.Any > 0 ? "crit" : null, Href: Listed("all", c.Any)));
-            Kpis.Add(new("Guest accounts", Num(c.Guest), "guests holding a Copilot license", Href: Listed("guest", c.Guest)));
-            Kpis.Add(new("Name reads like an account", Num(c.Name), "service, shared, test, room", Href: Listed("name", c.Name)));   // As the filter and the Why column say it
-            Kpis.Add(new("Outside the org chart", Num(c.Chart), "no manager, and not under the top of the organization", Href: Listed("chart", c.Chart)));
-            if (rules.EmployeeTypes.Count > 0 || rules.Groups.Count > 0) Kpis.Add(new("By employee type or group", Num(c.Type + c.Group), "the employee types and AD groups marked as not a person", Term: "employee-type"));
-            Kpis.Add(new("Confirmed as people", Num(c.Confirmed), "by an administrator, with a reason"));
+            Kpis.Add(new("Licenses on non-person accounts", Num(c.Any), "on the latest license day", c.Any > 0 ? "crit" : null, Href: Listed("all", c.Any), Metric: "licenses-on-non-person-accounts"));
+            Kpis.Add(new("Guest accounts", Num(c.Guest), "guests holding a Copilot license", Href: Listed("guest", c.Guest), Metric: "guest-accounts-holding-license"));
+            Kpis.Add(new("Name reads like an account", Num(c.Name), "service, shared, test, room", Href: Listed("name", c.Name), Metric: "name-reads-like-an-account"));   // As the filter and the Why column say it
+            Kpis.Add(new("Outside the org chart", Num(c.Chart), "no manager, and not under the top of the organization", Href: Listed("chart", c.Chart), Metric: "outside-the-org-chart"));
+            if (rules.EmployeeTypes.Count > 0 || rules.Groups.Count > 0) Kpis.Add(new("By employee type or group", Num(c.Type + c.Group), "the employee types and AD groups marked as not a person", Term: "employee-type", Metric: "non-person-by-type-or-group"));
+            Kpis.Add(new("Confirmed as people", Num(c.Confirmed), "by an administrator, with a reason", Metric: "confirmed-as-people"));
 
             var admin = Viewer.IsAdmin;
             var t = new Table

@@ -93,14 +93,14 @@ public sealed class CreditUseModel(PageServices s, CreditData credits) : Insight
         string M(decimal x) => CostRules.Money(Math.Round(x, x >= 100 ? 0 : 2), cur);
 
         Kpis.Add(new("Credits a month (estimate)", N(total.Credits), $"{M(total.Cost)} at {r.CreditPrice.ToString("0.###", CultureInfo.InvariantCulture)} {cur} a credit",
-            Why: await WhyAsync(CreditRules.Formula(r, cur), "CreditsPerAnswer", "CreditsPerGrounding", "CreditsPerAction", "Price:COPILOT_STUDIO_PAYG_CREDIT")));
+            Why: await WhyAsync(CreditRules.Formula(r, cur), "CreditsPerAnswer", "CreditsPerGrounding", "CreditsPerAction", "Price:COPILOT_STUDIO_PAYG_CREDIT"), Metric: "credits-a-month"));
         /* The list below, as it opens (most credits, every department, no search), is these people. */
         Kpis.Add(new("People using credits", Num(billed.Count), $"whose use billed credits, of the {prep.People.Count:#,0} enabled accounts that used Copilot in the period", Term: "copilot-credit",
-            Href: billed.Count > 0 ? Ctx.Url(Request.Path) + "#p-people" : null));
-        Kpis.Add(new("Credits a person a month", billed.Count == 0 ? "—" : N(Pct(0.5)), billed.Count == 0 ? "nobody billed" : $"the median of the people billed; the top tenth use {N(Pct(0.9))} or more", Term: "copilot-credit"));
+            Href: billed.Count > 0 ? Ctx.Url(Request.Path) + "#p-people" : null, Metric: "people-billed-credits"));
+        Kpis.Add(new("Credits a person a month", billed.Count == 0 ? "—" : N(Pct(0.5)), billed.Count == 0 ? "nobody billed" : $"the median of the people billed; the top tenth use {N(Pct(0.9))} or more", Term: "copilot-credit", Metric: "credits-a-person"));
         Kpis.Add(new("Tokens a month (rough)", CreditRules.Tokens(total.Tokens), "every interaction, at the token sizes set in Admin", Term: "token",
-            Why: await WhyAsync(CreditRules.TokenFormula(r), "TokensPerTurn", "TokensPerResource", "TokensPerAnswer")));
-        if (prep.EnabledCredits > 0) Kpis.Add(new("Top tenth's share", $"{top / prep.EnabledCredits:P0}", "of enabled accounts' credits, used by the tenth of billed people who use most"));
+            Why: await WhyAsync(CreditRules.TokenFormula(r), "TokensPerTurn", "TokensPerResource", "TokensPerAnswer"), Metric: "tokens-a-month"));
+        if (prep.EnabledCredits > 0) Kpis.Add(new("Top tenth's share", $"{top / prep.EnabledCredits:P0}", "of enabled accounts' credits, used by the tenth of billed people who use most", Metric: "top-tenth-credit-share"));
         /* The estimate beside what was billed (the admin center's consumption export), where it is loaded: the rates in
            Admin are right when the two come near each other. */
         if (Ctx.Root is null && await Db.ScalarAsync<int>("SELECT CASE WHEN OBJECT_ID(N'audit.PowerPlatformCreditDay', N'U') IS NULL THEN 0 ELSE 1 END;") == 1)

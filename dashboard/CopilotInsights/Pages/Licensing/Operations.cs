@@ -87,16 +87,16 @@ WHERE ld.DateKey = @k1 AND du.AccountEnabled = 1   -- as Totals.ActiveLicensed c
   AND {CopilotInsights.Data.CopilotSuites.OnlyInSuite("du.UserPrincipalName")}
   AND {licensedUse};", tc.Args()));
         t.ActiveLicensed = Math.Max(0, t.ActiveLicensed - inSuite);
-        Kpis.Add(new("Copilot licenses bought", Num(bought), $"{copilot.Sum(p => p.Warning):#,0} expired, still usable"));
+        Kpis.Add(new("Copilot licenses bought", Num(bought), $"{copilot.Sum(p => p.Warning):#,0} expired, still usable", Metric: "copilot-licenses-bought"));
         Kpis.Add(new("Licenses assigned", Num(assigned), bought > 0 ? $"{Pct(Ratio(assigned, bought))} of those bought" : null,
-            bought > 0 && assigned >= bought * (await S.Settings.IntAsync("PoolWarnPercent", 95)) / 100.0 ? "warn" : null));
+            bought > 0 && assigned >= bought * (await S.Settings.IntAsync("PoolWarnPercent", 95)) / 100.0 ? "warn" : null, Metric: "licenses-assigned"));
         /* The seats kept unassigned on purpose, for joiners and moves, are not idle money. */
         var sparePct = decimal.TryParse(await S.Settings.StringAsync("SpareSeatPercent"), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var sp) ? sp : 10m;
         var spare = CopilotInsights.Data.CostRules.Spare(bought, sparePct);
         var beyond = Math.Max(0, bought - assigned - spare);
         Kpis.Add(new("Bought, not assigned", Num(bought - assigned), beyond > 0 ? $"{beyond * price:#,0} {cur} a month beyond the {spare:#,0} kept spare" : $"within the {spare:#,0} kept spare ({sparePct:0.##}%)",
-            Why: await WhyAsync($"Licenses bought less licenses assigned ({bought:#,0} − {assigned:#,0}); of them, {spare:#,0} ({sparePct:0.##}% of those bought) are kept spare on purpose. Beyond that, each at the Copilot license price ({price:#,0.##} {cur} a month).", "LicenseMonthlyCost", "SpareSeatPercent")));
-        Kpis.Add(new("Used in the last 30 days", Num(t.ActiveLicensed), assigned > 0 ? $"{Pct(Ratio(t.ActiveLicensed, assigned))} of those assigned; enabled accounts only" : "enabled accounts only", Term: "fixed-window"));
+            Why: await WhyAsync($"Licenses bought less licenses assigned ({bought:#,0} − {assigned:#,0}); of them, {spare:#,0} ({sparePct:0.##}% of those bought) are kept spare on purpose. Beyond that, each at the Copilot license price ({price:#,0.##} {cur} a month).", "LicenseMonthlyCost", "SpareSeatPercent"), Metric: "bought-not-assigned"));
+        Kpis.Add(new("Used in the last 30 days", Num(t.ActiveLicensed), assigned > 0 ? $"{Pct(Ratio(t.ActiveLicensed, assigned))} of those assigned; enabled accounts only" : "enabled accounts only", Term: "fixed-window", Metric: "holders-used-last-30-days"));
 
         Panels.Add(new("Where the licenses are", Chart.Bars(
         [
@@ -147,16 +147,16 @@ public sealed class ChargebackModel(PageServices s, Metrics metrics) : InsightsP
         var unallocated = Math.Max(0, await heldTask - licensed);
         /* Named for what it counts; License optimization's Licenses held counts every license, these only the groups'. */
         Kpis.Add(new("Licenses charged to groups", Num(licensed), $"{licensed * price:#,0} {cur} a month", Href: Open("/adoption/by-license"),
-            Why: await WhyAsync($"Licenses held by the accounts enabled today, which the groups below are made of ({licensed:#,0}) × the Copilot license price ({price:#,0.##} {cur}) = {licensed * price:#,0} {cur} a month.", "LicenseMonthlyCost", "LicenseCurrency")));
+            Why: await WhyAsync($"Licenses held by the accounts enabled today, which the groups below are made of ({licensed:#,0}) × the Copilot license price ({price:#,0.##} {cur}) = {licensed * price:#,0} {cur} a month.", "LicenseMonthlyCost", "LicenseCurrency"), Metric: "licenses-charged-to-groups"));
         /* Named for what it counts; the agent pages' Used in the period counts agents. */
-        Kpis.Add(new("Licenses used in the period", Num(used), licensed > 0 ? $"{Pct(Ratio(used, licensed))} of those charged to groups" : null));
+        Kpis.Add(new("Licenses used in the period", Num(used), licensed > 0 ? $"{Pct(Ratio(used, licensed))} of those charged to groups" : null, Metric: "licenses-used-in-period"));
         Kpis.Add(new("Spend on licenses not used in the period", $"{(licensed - used) * price:#,0} {cur}", "a month", licensed - used > 0 ? "warn" : null,
-            Why: await WhyAsync($"(Licenses charged to groups − holders who used Copilot in the period) × price: ({licensed:#,0} − {used:#,0}) × {price:#,0.##} {cur}.", "LicenseMonthlyCost")));
+            Why: await WhyAsync($"(Licenses charged to groups − holders who used Copilot in the period) × price: ({licensed:#,0} − {used:#,0}) × {price:#,0.##} {cur}.", "LicenseMonthlyCost"), Metric: "spend-on-unused-licenses"));
         Kpis.Add(new("Cost per person using it", used > 0 ? $"{licensed * price / used:#,0.##} {cur}" : "—", "a month",
-            Why: await WhyAsync($"The licenses' monthly cost over the holders who used Copilot in the period: {licensed * price:#,0} {cur} ÷ {used:#,0}.", "LicenseMonthlyCost")));
+            Why: await WhyAsync($"The licenses' monthly cost over the holders who used Copilot in the period: {licensed * price:#,0} {cur} ÷ {used:#,0}.", "LicenseMonthlyCost"), Metric: "cost-per-person-using-it"));
         if (unallocated > 0)
             Kpis.Add(new("Charged to no group", Num(unallocated), $"{unallocated * price:#,0} {cur} a month, on disabled or missing accounts", "warn",
-                Why: await WhyAsync($"Copilot licenses held at the period's end ({unallocated + licensed:#,0}) less those held by the accounts enabled today, which the groups below are made of ({licensed:#,0}). Reclaim them: Licensing › Licenses on disabled accounts lists them.", "LicenseMonthlyCost")));
+                Why: await WhyAsync($"Copilot licenses held at the period's end ({unallocated + licensed:#,0}) less those held by the accounts enabled today, which the groups below are made of ({licensed:#,0}). Reclaim them: Licensing › Licenses on disabled accounts lists them.", "LicenseMonthlyCost"), Metric: "charged-to-no-group"));
 
         var choices = string.Join(" · ", By.Select(x => $"<a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: "by=" + x))}\"{(x == by ? " class=\"on\"" : "")}>{Said(x)}</a>"));
         var t = new Table
@@ -212,9 +212,9 @@ public sealed class LeaversModel(PageServices s, OpsData ops) : InsightsPage(s)
         var inGrace = pg.Like is null && pg.Total == rows.Count ? rows.Count(r => r.InGrace) : (await ops.LeaversAsync(Ctx.Root, withGrace: true)).Count(r => r.InGrace);
         var reclaim = (await ops.LeaversAsync(Ctx.Root)).Count;
         Kpis.Add(new("Licenses to reclaim on disabled or departed accounts", Num(reclaim), $"{reclaim * price:#,0} {cur} a month", reclaim > 0 ? "crit" : null,
-            Why: await WhyAsync($"Licenses on disabled or departed accounts past the grace period ({reclaim:#,0}) × the Copilot license price ({price:#,0.##} {cur}).", "LicenseMonthlyCost", "DisabledGraceDays")));
+            Why: await WhyAsync($"Licenses on disabled or departed accounts past the grace period ({reclaim:#,0}) × the Copilot license price ({price:#,0.##} {cur}).", "LicenseMonthlyCost", "DisabledGraceDays"), Metric: "licenses-on-disabled-accounts"));
         Kpis.Add(new("In the grace period", Num(inGrace), grace == 0 ? "no grace period is set" : $"disabled, last used less than {grace} days ago: kept for now",
-            Why: await WhyAsync($"Disabled accounts whose last Copilot use was under {grace} days ago ({inGrace:#,0}): not reclaimable until {grace} days after it.", "DisabledGraceDays")));
+            Why: await WhyAsync($"Disabled accounts whose last Copilot use was under {grace} days ago ({inGrace:#,0}): not reclaimable until {grace} days after it.", "DisabledGraceDays"), Metric: "in-grace-period"));
         var t = new Table
         {
             Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Manager", "Why", "Licensed since", "Last used", "Reclaimable from"], EmptyText = "No licenses on disabled accounts.",

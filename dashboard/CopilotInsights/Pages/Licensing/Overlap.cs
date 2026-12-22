@@ -106,8 +106,8 @@ WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.D
 
         /* Everyone with an overlap is the list below with no license chosen and no search. */
         Kpis.Add(new("People with an overlap", Num(people), "a Copilot license and another Copilot-family one", people > 0 ? "warn" : null,
-            Href: people > 0 && pg.Search is null ? Ctx.Url(Request.Path) + "#p-people" : null));
-        Kpis.Add(new("Overlapping products", Num(bySku.Count), "kinds of license held beside Copilot that may repeat what it gives"));
+            Href: people > 0 && pg.Search is null ? Ctx.Url(Request.Path) + "#p-people" : null, Metric: "people-with-an-overlap"));
+        Kpis.Add(new("Overlapping products", Num(bySku.Count), "kinds of license held beside Copilot that may repeat what it gives", Metric: "overlapping-products"));
 
         var names = await SkuNames.LoadAsync(Db);   // Product names, not part numbers
         var st = new Table

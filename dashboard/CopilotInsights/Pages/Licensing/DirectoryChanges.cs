@@ -199,13 +199,13 @@ FROM x
         {
             var n = counts.GetValueOrDefault(kd);
             /* The figure opens the list below with that kind chosen: its count of rows is this number. */
-            Kpis.Add(new(KindHeadline(kd), Num(n), nothingYet ? NothingYetNote : null, null, n > 0 ? Ctx.Url(Request.Path, extra: "kind=" + kd) + "#p-changes" : null, Tip: tips[kd]));
+            Kpis.Add(new(KindHeadline(kd), Num(n), nothingYet ? NothingYetNote : null, null, n > 0 ? Ctx.Url(Request.Path, extra: "kind=" + kd) + "#p-changes" : null, Tip: tips[kd], Metric: "directory-changes-of-a-kind"));
         }
         /* No link: Licenses on disabled accounts lists every license on a disabled or departed account, whenever it was disabled, which is another number. */
         Kpis.Add(new("Left or disabled, and hold a Copilot license", licDay is null ? "—" : Num(gone), null, licDay is not null && gone > 0 ? "warn" : null, Term: "copilot-license",
             Tip: licDay is null ? "No license data has been loaded yet, so nobody can be said to hold a license. " + began
                 : $"People who hold a Copilot license on {licDay} and have a Left or a Disabled change {days}. Each person counts once, and someone since enabled again or back in the directory still counts. " +
-                  $"Licenses on disabled accounts lists every license on a disabled or departed account today, whenever that happened, so its number is not this one. {part} {began}"));
+                  $"Licenses on disabled accounts lists every license on a disabled or departed account today, whenever that happened, so its number is not this one. {part} {began}", Metric: "left-holding-license"));
 
         if (Ctx.Root is null)
         {

@@ -54,27 +54,27 @@ public sealed class CreditCommitmentModel(PageServices s, CreditChargeData data)
             "Microsoft applies the commitment to eligible Copilot Credit use as it happens; its own figure is in Azure Cost Management. Prepaid capacity packs are paid for apart and draw nothing from it.", "full"));
 
         Kpis.Add(new($"Commitment ({c.Currency})", M(c.Amount), $"{c.StartDate:d MMM yyyy} to {c.EndDate:d MMM yyyy}", Term: "credit-commitment",
-            Why: await WhyAsync($"As recorded below from the purchase: {M(c.Amount)} for {c.StartDate:d MMM yyyy} to {c.EndDate:d MMM yyyy}, one credit drawing {c.DrawRate.ToString("0.######", CultureInfo.InvariantCulture)} {c.Currency}.")));
+            Why: await WhyAsync($"As recorded below from the purchase: {M(c.Amount)} for {c.StartDate:d MMM yyyy} to {c.EndDate:d MMM yyyy}, one credit drawing {c.DrawRate.ToString("0.######", CultureInfo.InvariantCulture)} {c.Currency}."), Metric: "credit-commitment"));
         if (!st.Started)
         {
             /* Nothing to project before the term begins. */
-            Kpis.Add(new("Starts on", c.StartDate.ToString("d MMM yyyy"), $"{Count(Math.Max(0, (c.StartDate - DateTime.Today).Days), "day")} from today"));
+            Kpis.Add(new("Starts on", c.StartDate.ToString("d MMM yyyy"), $"{Count(Math.Max(0, (c.StartDate - DateTime.Today).Days), "day")} from today", Metric: "-"));
             if (Viewer.IsAdmin) await AdminAsync(all);
             return;
         }
         Kpis.Add(new($"Drawn so far ({c.Currency})", M(st.Drawn), $"{Pct((double)(st.Drawn / c.Amount))} drawn; plan to date {M(st.PlanToDate)}",
             st.Variance is > 0.10 ? "warn" : null, Href: Open("/leadership/credit-chargeback", null, keepOrg: false), Term: "credit-commitment",   // the commitment is the whole tenant's
-            Why: await WhyAsync($"The pay-as-you-go credits in the consumption report from {c.StartDate:d MMM yyyy} × what one credit draws ({c.DrawRate.ToString("0.######", CultureInfo.InvariantCulture)} {c.Currency}). Plan to date: the commitment spread evenly over its term. Leadership › Credit chargeback shows each month's credits.")));
+            Why: await WhyAsync($"The pay-as-you-go credits in the consumption report from {c.StartDate:d MMM yyyy} × what one credit draws ({c.DrawRate.ToString("0.######", CultureInfo.InvariantCulture)} {c.Currency}). Plan to date: the commitment spread evenly over its term. Leadership › Credit chargeback shows each month's credits."), Metric: "credit-commitment-drawn"));
         var daysLeft = Math.Max(0, (c.EndDate - DateTime.Today).Days);   // from today, not the last day loaded
         Kpis.Add(new($"Remaining ({c.Currency})", M(st.Remaining), $"{Count(daysLeft, "day")} of the term left", st.Remaining <= 0 ? "crit" : null,
-            Why: await WhyAsync($"The commitment less what is drawn: {M(c.Amount)} − {M(st.Drawn)}. Drawn beyond the commitment is pay-as-you-go.")));
+            Why: await WhyAsync($"The commitment less what is drawn: {M(c.Amount)} − {M(st.Drawn)}. Drawn beyond the commitment is pay-as-you-go."), Metric: "credit-commitment-remaining"));
         var past = st.RunsOut is { } rp && rp <= st.AsOf;
         Kpis.Add(new(past ? "Ran out" : "Runs out", st.RunsOut is { } r ? r.ToString("d MMM yyyy") : "Not at the current rate",
             st.RunsOut is { } r2 && r2 < c.EndDate ? $"{(c.EndDate - r2).Days:#,0} days before the term ends" : $"{M(st.UnusedAtEnd)} unused at the end",
             warning is null ? null : "warn",
             Why: await WhyAsync(past ? $"The day the draw, added up from {c.StartDate:d MMM yyyy}, reached {M(c.Amount)}."
-                : $"The remaining {M(st.Remaining)} at the last 30 days' rate of {M(st.BurnPerDay)} a day. A warning when that falls more than the warning days before the term ends, or leaves more than that many days' worth unused at the even plan.", "CreditCommitmentAlertDays")));
-        if (st.Beyond > 0) Kpis.Add(new($"Pay-as-you-go beyond it ({c.Currency})", M(st.Beyond), "drawn after the commitment was used up", "crit", Term: "pay-as-you-go"));
+                : $"The remaining {M(st.Remaining)} at the last 30 days' rate of {M(st.BurnPerDay)} a day. A warning when that falls more than the warning days before the term ends, or leaves more than that many days' worth unused at the even plan.", "CreditCommitmentAlertDays"), Metric: "credit-commitment-runs-out"));
+        if (st.Beyond > 0) Kpis.Add(new($"Pay-as-you-go beyond it ({c.Currency})", M(st.Beyond), "drawn after the commitment was used up", "crit", Term: "pay-as-you-go", Metric: "payg-beyond-commitment"));
 
         /* Drawn against the plan, week by week over the term so far. */
         var weeks = new List<(DateTime End, decimal Drawn, decimal Plan)>();

@@ -51,13 +51,13 @@ SELECT Department, Tier, InSuite, COUNT(*) FROM marked GROUP BY Department, Tier
         var owners = options[0]; var likely = options[1]; var everyone = options[2];
         var covered = groups.Where(g => g.InSuite).Sum(g => g.People);
 
-        Kpis.Add(new("Must: owners of agents", Num(owners.People), $"{M(owners.Year)} a year at {M(price)} a user a month", "accent", Term: "agent-owner"));
-        Kpis.Add(new("Likely: with delegating users", Num(likely.People), $"{M(likely.Year)} a year: owners, and people whose agents act with their access"));
-        Kpis.Add(new("Recommended: everyone using agents", Num(everyone.People), $"{M(everyone.Year)} a year: Microsoft's broadest recommendation", Term: "agent-interaction"));
+        Kpis.Add(new("Must: owners of agents", Num(owners.People), $"{M(owners.Year)} a year at {M(price)} a user a month", "accent", Term: "agent-owner", Metric: "agent-365-must"));
+        Kpis.Add(new("Likely: with delegating users", Num(likely.People), $"{M(likely.Year)} a year: owners, and people whose agents act with their access", Metric: "agent-365-likely"));
+        Kpis.Add(new("Recommended: everyone using agents", Num(everyone.People), $"{M(everyone.Year)} a year: Microsoft's broadest recommendation", Term: "agent-interaction", Metric: "agent-365-recommended"));
         Kpis.Add(new($"Possible saving a year: who must, and likely ({cur})", M(AgentLicensing.SavingAYear(options, AgentLicensing.Delegating)) + " a year",
-            $"against everyone using agents; {M(AgentLicensing.SavingAYear(options, AgentLicensing.Owner))} a year with owners only", "good", Term: "possible-saving"));
+            $"against everyone using agents; {M(AgentLicensing.SavingAYear(options, AgentLicensing.Owner))} a year with owners only", "good", Term: "possible-saving", Metric: "agent-365-saving"));
         if (covered > 0)
-            Kpis.Add(new("Already licensed in a suite", Num(covered), "hold Microsoft 365 E7, which includes Agent 365: not priced again", Term: "suite"));
+            Kpis.Add(new("Already licensed in a suite", Num(covered), "hold Microsoft 365 E7, which includes Agent 365: not priced again", Term: "suite", Metric: "agent-365-in-suite"));
 
         var ot = new Table
         {

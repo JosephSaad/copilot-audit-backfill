@@ -56,7 +56,7 @@ GROUP BY {Ctx.BucketSql("d")};", Ctx.Args());
            accounts are still paid seats, so they are named beside it, not hidden. */
         var seats = t.LicensedNow + t.LicensedNotEnabled;
         Kpis.Add(new("Licensed at period end", Num(t.LicensedNow), $"on {Ctx.End:d MMM yyyy}; {(t.LicensedNow - start >= 0 ? "+" : "")}{t.LicensedNow - start:#,0} since the start of the period" +
-            (t.LicensedNotEnabled > 0 ? $"; {t.LicensedNotEnabled:#,0} more on disabled accounts" : "")));
+            (t.LicensedNotEnabled > 0 ? $"; {t.LicensedNotEnabled:#,0} more on disabled accounts" : ""), Metric: "copilot-licenses-held"));
         /* The licenses on disabled accounts to take back, as Licenses on disabled accounts counts and lists them: the
            add-ons only. Licensed today's link went there with a different number; this figure has the same one. */
         if (t.LicensedNotEnabled > 0)
@@ -69,13 +69,13 @@ GROUP BY {Ctx.BucketSql("d")};", Ctx.Args());
             Kpis.Add(new("On disabled accounts", Num(leavers),
                 "add-on licenses, to take back" + (held > 0 ? $"; {held:#,0} more still in the grace period after their last use" : "") +
                 (inSuite > 0 ? $"; {inSuite:#,0} more hold Copilot only inside a suite (Licensing › Suite fit)" : ""),
-                leavers > 0 ? "warn" : null, Href: Open("/licensing/leavers")));
+                leavers > 0 ? "warn" : null, Href: Open("/licensing/leavers"), Metric: "licenses-on-disabled-accounts"));
         }
-        Kpis.Add(new("Assigned in the period", Num(added), Href: Open("/licensing/changes"), Term: "license-change"));
-        Kpis.Add(new("Removed in the period", Num(removed), Href: Open("/licensing/changes"), Term: "license-change"));
+        Kpis.Add(new("Assigned in the period", Num(added), Href: Open("/licensing/changes"), Term: "license-change", Metric: "assigned-in-period"));
+        Kpis.Add(new("Removed in the period", Num(removed), Href: Open("/licensing/changes"), Term: "license-change", Metric: "removed-in-period"));
         /* Of every license held, those on disabled accounts included (idle counts them too), the share used. */
-        Kpis.Add(new("Licenses in use", Pct(Ratio(seats - idle, seats)), $"of all {seats:#,0} held; used in the last {Ctx.InactiveDays} days"));
-        Kpis.Add(new($"Unused for {Ctx.InactiveDays} days", Num(unused), "disabled accounts included: candidates to reclaim", unused > 0 ? "crit" : null, Href: Open("/licensing/unused"), Term: "unused-license"));
+        Kpis.Add(new("Licenses in use", Pct(Ratio(seats - idle, seats)), $"of all {seats:#,0} held; used in the last {Ctx.InactiveDays} days", Metric: "licenses-in-use"));
+        Kpis.Add(new($"Unused for {Ctx.InactiveDays} days", Num(unused), "disabled accounts included: candidates to reclaim", unused > 0 ? "crit" : null, Href: Open("/licensing/unused"), Term: "unused-license", Metric: "unused-licenses"));
 
         await BridgeAsync(t.LicensedNow, t.LicensedNotEnabled);
 
@@ -213,7 +213,7 @@ WHERE ld.DateKey = @k1 AND (x.LastKey IS NULL OR x.LastKey < @idleKey)
         CsvTable = t;
         /* The figure is the list's own count, so it opens the list as it stands: the same days chosen, and no link while a search narrows it. */
         Kpis.Add(new($"Unused for {idleDays} days or more", Num(pg.Total), $"licenses held for at least {idleDays} days, so new ones are not counted", pg.Total > 0 ? "crit" : null, Term: "unused-license",
-            Href: pg.Total > 0 && pg.Search is null ? Ctx.Url(Request.Path, extra: $"idle={idleDays}") + "#p-people" : null));
+            Href: pg.Total > 0 && pg.Search is null ? Ctx.Url(Request.Path, extra: $"idle={idleDays}") + "#p-people" : null, Metric: "unused-licenses"));
         var choices = string.Join(" · ", new[] { 7, 14, 30, 60, 90 }.Select(d =>
             $"<a href=\"{System.Net.WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: $"idle={d}"))}\"{(d == idleDays ? " class=\"on\"" : "")}>{d} days</a>"));
         Panels.Add(new("People", new HtmlString($"<p class=\"sub\">Not used for: {choices}</p>" + await ProtectedNoteAsync() + pg.Controls(Request, SortLabels).Value + t.Render().Value),
@@ -283,9 +283,9 @@ GROUP BY l.LicenseType;", Ctx.Args()));
         /* The named list below is for the Licensing role only, and never in privacy mode: the figure opens it where it is shown, and it lists these people. */
         var named = Viewer.Has(Roles.Licensing) && !PrivacyMode;
         Kpis.Add(new("Copilot Chat users without a license", Num(users), $"no license held on {Ctx.End:d MMM yyyy}",
-            Href: named && users > 0 ? Ctx.Url(Request.Path) + "#p-people" : null));
-        Kpis.Add(new("Heavy users without a license", Num(heavy), $"used Copilot on {Heavy} or more of the last 30 days (set in Admin › Targets and assumptions, Heavy user), whatever period is chosen: the same people as the Give a Copilot license list"));
-        Kpis.Add(new("People without a license", Num(depts.Sum(d => d.People)), $"in {Here}, on {Ctx.End:d MMM yyyy}: the same people Rollout waves lists"));
+            Href: named && users > 0 ? Ctx.Url(Request.Path) + "#p-people" : null, Metric: "copilot-chat-users-without-license"));
+        Kpis.Add(new("Heavy users without a license", Num(heavy), $"used Copilot on {Heavy} or more of the last 30 days (set in Admin › Targets and assumptions, Heavy user), whatever period is chosen: the same people as the Give a Copilot license list", Metric: "heavy-users-without-license"));
+        Kpis.Add(new("People without a license", Num(depts.Sum(d => d.People)), $"in {Here}, on {Ctx.End:d MMM yyyy}: the same people Rollout waves lists", Metric: "people-without-a-license"));
 
         Panels.Add(new("Copilot Chat users without a license",
             Chart.Line(Labels(), [new Series("Copilot Chat only", tr.Select(w => (double?)w.ActiveUnlicensed).ToList(), 2)], Fmt.Count, "People without a license using Copilot Chat"),

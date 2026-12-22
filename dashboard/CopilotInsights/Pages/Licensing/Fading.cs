@@ -92,11 +92,11 @@ WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.D
 
         /* The figure is the list's own count, so it opens the list as it stands: the same fall chosen, and no link while a search narrows it. */
         Kpis.Add(new("People with fading use", Num(pg.Total), $"days of use down {drop}% or more", pg.Total > 0 ? "warn" : null,
-            Href: pg.Total > 0 && pg.Search is null ? Ctx.Url(Request.Path, extra: $"drop={drop}") + "#p-people" : null));
+            Href: pg.Total > 0 && pg.Search is null ? Ctx.Url(Request.Path, extra: $"drop={drop}") + "#p-people" : null, Metric: "people-with-fading-use"));
         var price = decimal.TryParse(await S.Settings.StringAsync("LicenseMonthlyCost"), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var p) ? p : 30m;
         var cur = await S.Settings.StringAsync("LicenseCurrency") ?? "USD";
         Kpis.Add(new($"Their licenses a month ({cur})", Num((long)(pg.Total * price)), "at risk of going unused", Term: "monthly-run-rate",
-            Why: await WhyAsync($"People with fading use ({pg.Total:#,0}) × the Copilot license price ({price:#,0.##} {cur}).", "LicenseMonthlyCost")));
+            Why: await WhyAsync($"People with fading use ({pg.Total:#,0}) × the Copilot license price ({price:#,0.##} {cur}).", "LicenseMonthlyCost"), Metric: "fading-licenses-cost"));
 
         var t = new Table
         {

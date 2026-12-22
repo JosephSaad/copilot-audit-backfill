@@ -101,11 +101,11 @@ ORDER BY COALESCE(g.Unit, t.Unit), COALESCE(g.N, t.N);", Ctx.Args(new { k30 }), 
         var cur = await S.Settings.StringAsync("LicenseCurrency") ?? "USD";
         /* Each swap is a row of the list below, for the same match. */
         Kpis.Add(new("Swaps possible", Num(counts.Swaps), $"matched within: {Within[within].Label.ToLowerInvariant()}",
-            Href: counts.Swaps > 0 ? Ctx.Url(Request.Path, extra: $"within={within}") + "#p-pairs" : null));
+            Href: counts.Swaps > 0 ? Ctx.Url(Request.Path, extra: $"within={within}") + "#p-pairs" : null, Metric: "swaps-possible"));
         Kpis.Add(new($"Possible saving a month ({cur})", Num((long)(counts.Swaps * price)), $"{counts.Swaps:#,0} licenses not bought, at {price:#,0.##} {cur} a month", Term: "possible-saving",
-            Why: await WhyAsync($"Licenses with no Premium use handed to someone nearby who wants one ({counts.Swaps:#,0}) × the Copilot license price ({price:#,0.##} {cur}): licenses that need not be bought.", "LicenseMonthlyCost", "InactiveDays")));
-        Kpis.Add(new("Licenses left with no taker", Num(counts.Idle - counts.Swaps), "nobody nearby wants one: revoke them (Upgrade, train or revoke)", Term: "revoke"));
-        Kpis.Add(new("Still wanting a license", Num(counts.Wanting - counts.Swaps), "no license to take back nearby: a license to buy, or a wider match", Term: "give-a-copilot-license"));
+            Why: await WhyAsync($"Licenses with no Premium use handed to someone nearby who wants one ({counts.Swaps:#,0}) × the Copilot license price ({price:#,0.##} {cur}): licenses that need not be bought.", "LicenseMonthlyCost", "InactiveDays"), Metric: "swap-saving"));
+        Kpis.Add(new("Licenses left with no taker", Num(counts.Idle - counts.Swaps), "nobody nearby wants one: revoke them (Upgrade, train or revoke)", Term: "revoke", Metric: "licenses-with-no-taker"));
+        Kpis.Add(new("Still wanting a license", Num(counts.Wanting - counts.Swaps), "no license to take back nearby: a license to buy, or a wider match", Term: "give-a-copilot-license", Metric: "still-wanting-a-license"));
 
         var t = new Table
         {

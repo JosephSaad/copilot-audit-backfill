@@ -272,7 +272,7 @@ LEFT JOIN bi.DimLicenseType AS t ON t.LicenseTypeKey = rec.LicenseTypeKey;", new
             "revoke" => $"a possible saving of {pg.Total * price:#,0} {currency} a month: no Premium use in {Ctx.InactiveDays} days",
             _ => "no change in cost; review again in 30 days",
         };
-        Kpis.Add(new(Kinds[kind].Label, Num(pg.Total), $"people: {effect}", kind == "revoke" && pg.Total > 0 ? "crit" : null));
+        Kpis.Add(new(Kinds[kind].Label, Num(pg.Total), $"people: {effect}", kind == "revoke" && pg.Total > 0 ? "crit" : null, Metric: kind switch { "revoke" => "licenses-to-revoke", "upgrade" => "heavy-users-without-license", _ => null }));
         var tabs = string.Join(" · ", Kinds.Select(kv =>
             $"<a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: "kind=" + kv.Key))}\"{(kv.Key == kind ? " class=\"on\"" : "")}>{kv.Value.Label}</a>"));
         var rule = kind switch

@@ -93,10 +93,10 @@ WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.D
         pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
         var (past, coming) = (await Db.QueryAsync<(int Past, int Coming)>($"{Cte(ad, entra)} SELECT COUNT(CASE WHEN Past = 1 THEN 1 END), COUNT(CASE WHEN Past = 0 THEN 1 END) FROM x;", args)).Single();
 
-        Kpis.Add(new("Past their date", Num(past), "account still enabled, license still held: reclaim now", past > 0 ? "crit" : null));
-        Kpis.Add(new($"Leaving in the next {ahead} days", Num(coming), "reclaim on the last day", Term: "departure"));
+        Kpis.Add(new("Past their date", Num(past), "account still enabled, license still held: reclaim now", past > 0 ? "crit" : null, Metric: "past-their-date"));
+        Kpis.Add(new($"Leaving in the next {ahead} days", Num(coming), "reclaim on the last day", Term: "departure", Metric: "departures-ahead"));
         Kpis.Add(new("Leave dates from", (ad is null ? "" : "AD") + (ad is not null && entra is not null ? " and " : "") + (entra is null ? "" : "Entra"),
-            entra is null ? "Entra's leave date: run the license tool with -IncludeLeaveDates" : null));
+            entra is null ? "Entra's leave date: run the license tool with -IncludeLeaveDates" : null, Metric: "-"));
 
         var t = new Table
         {

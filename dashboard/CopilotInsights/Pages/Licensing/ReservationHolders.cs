@@ -97,7 +97,7 @@ WHERE ld.DateKey = @k AND NOT EXISTS (SELECT 1 FROM dash.CopilotSuiteOnly AS so 
         foreach (var r in rows)
             t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), r.LicensedSinceUtc?.Date, r.LastUsed is null ? "Never" : r.LastUsed.Value.Date, r.Category]);
         CsvTable = t;
-        Kpis.Add(new(name, Num(pg.Total), $"Copilot add-on license holders on {day:d MMM yyyy}", Href: Open("/leadership/reservations")));
+        Kpis.Add(new(name, Num(pg.Total), $"Copilot add-on license holders on {day:d MMM yyyy}", Href: Open("/leadership/reservations"), Metric: "reservation-holders"));
         Panels.Add(new("People", new Microsoft.AspNetCore.Html.HtmlString(pg.Controls(Request, SortLabels).Value + t.Render().Value),
             "Current operational state, not certified. Copilot held only inside a suite (E7) is not counted; an organization's people are everyone under its leader in the org chart, the nearer listed leader first.",
             "full", CsvUrl(), Term: "reservation"));

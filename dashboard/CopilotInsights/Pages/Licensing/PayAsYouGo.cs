@@ -94,11 +94,11 @@ SELECT COUNT(*), ISNULL(SUM(x.Metered), 0) FROM #x AS x;", Ctx.Args(new { q = pg
         var saving = candidates * price - Monthly(allMetered);
         /* Counted before the search, so the figure opens the list with the same share chosen and no search: the same people. */
         Kpis.Add(new("Pay-as-you-go candidates", Num(candidates), max == 0 ? "no Premium use in the period" : $"Premium use {max}% or less of their interactions in the period",
-            Href: candidates > 0 ? Ctx.Url(Request.Path, extra: $"max={max}") + "#p-people" : null));
+            Href: candidates > 0 ? Ctx.Url(Request.Path, extra: $"max={max}") + "#p-people" : null, Metric: "payg-candidates"));
         Kpis.Add(new($"Possible saving a month ({cur})", Num((long)Math.Max(0, saving)), Term: "possible-saving", Note:
             $"{candidates:#,0} licenses at {price:#,0.##} {cur} a month, less what their use would cost in credits",
-            Why: await WhyAsync($"Candidates × the Copilot license price ({candidates:#,0} × {price:#,0.##} {cur}), less their metered interactions × the pay-as-you-go cost of an interaction.", "LicenseMonthlyCost", "PaygInteractionCost")));
-        Kpis.Add(new("Pay-as-you-go cost assumed", $"{rate:#,0.00##} {cur}", "for each Premium or agent interaction (set in Admin › Targets and assumptions)", Term: "pay-as-you-go"));
+            Why: await WhyAsync($"Candidates × the Copilot license price ({candidates:#,0} × {price:#,0.##} {cur}), less their metered interactions × the pay-as-you-go cost of an interaction.", "LicenseMonthlyCost", "PaygInteractionCost"), Metric: "payg-saving"));
+        Kpis.Add(new("Pay-as-you-go cost assumed", $"{rate:#,0.00##} {cur}", "for each Premium or agent interaction (set in Admin › Targets and assumptions)", Term: "pay-as-you-go", Metric: "payg-cost-assumed"));
 
         var names = await SkuNames.LoadAsync(Db);   // Product names, not part numbers
         var t = new Table

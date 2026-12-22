@@ -84,7 +84,7 @@ public sealed partial class ReservationHoldersModel
         }
         CsvTable = Rows(people);
         var shown = Rows(people.Take(Shown));
-        Kpis.Add(new(name, Num(people.Count), "Copilot add-on seats held, from the Workbench's license read-back", Href: figure, Term: "seat"));
+        Kpis.Add(new(name, Num(people.Count), "Copilot add-on seats held, from the Workbench's license read-back", Href: figure, Term: "seat", Metric: "reservation-holders"));
         var back = Open("/leadership/reservations");
         Panels.Add(new("People", new HtmlString(shown.Render().Value +
             (people.Count > Shown ? $"<p class=\"sub\">The first {Shown:#,0} of {people.Count:#,0} by name; the export has them all.</p>" : "") +

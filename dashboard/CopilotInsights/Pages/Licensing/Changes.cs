@@ -53,11 +53,11 @@ WHERE f.DateKey BETWEEN @k0 AND @k1 AND f.Change < 0;", Ctx.Args())).ToList();
         var back = removals.Count(r => r.GivenBack);
 
         Kpis.Add(new("Accounts with a license change", Num(counts.People), "disabled ones included"));
-        Kpis.Add(new("Assigned in the period", Num(counts.Added), "Copilot licenses given to an account", Term: "license-change"));
-        Kpis.Add(new("Licenses removed", Num(counts.Removed), "Copilot licenses taken away in the period"));
-        Kpis.Add(new("Removed while in use", Num(active), removals.Count > 0 ? $"{Pct(Ratio(active, removals.Count))} of removals: the holder used Copilot in the 30 days before" : null, active > 0 ? "warn" : null));
-        Kpis.Add(new("Given back later", Num(back), "removed in the period, then assigned again later"));
-        if (median is not null) Kpis.Add(new("Median time held", $"{median:0} days", "from assignment to removal, where the assignment is in the license history"));
+        Kpis.Add(new("Assigned in the period", Num(counts.Added), "Copilot licenses given to an account", Term: "license-change", Metric: "assigned-in-period"));
+        Kpis.Add(new("Licenses removed", Num(counts.Removed), "Copilot licenses taken away in the period", Metric: "removed-in-period"));
+        Kpis.Add(new("Removed while in use", Num(active), removals.Count > 0 ? $"{Pct(Ratio(active, removals.Count))} of removals: the holder used Copilot in the 30 days before" : null, active > 0 ? "warn" : null, Metric: "removed-while-in-use"));
+        Kpis.Add(new("Given back later", Num(back), "removed in the period, then assigned again later", Metric: "given-back-later"));
+        if (median is not null) Kpis.Add(new("Median time held", $"{median:0} days", "from assignment to removal, where the assignment is in the license history", Metric: "median-time-held"));
 
         if (removals.Count == 0)
         {

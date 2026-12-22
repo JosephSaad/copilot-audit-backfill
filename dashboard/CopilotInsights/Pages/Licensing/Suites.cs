@@ -75,15 +75,15 @@ public sealed class SuitesModel(PageServices s, SuiteData suites) : InsightsPage
         decimal CopyWorth(SuiteRow r) { var (cp, pb) = SuiteData.AddOnCopy(r, today, Ctx.InactiveDays); return (cp ? v.CopilotPrice : 0) + (pb ? v.PowerBiPrice : 0); }
         var copies = prep.Copies;
 
-        Kpis.Add(new("Suite holders", Num(v.Rows.Count), $"{Count(v.Rows.Select(r => r.Holder.Suite.Name).Distinct().Count(), "suite")} held"));
+        Kpis.Add(new("Suite holders", Num(v.Rows.Count), $"{Count(v.Rows.Select(r => r.Holder.Suite.Name).Distinct().Count(), "suite")} held", Metric: "suite-holders"));
         Kpis.Add(new($"Suite moves: possible saving a month ({cur})", Num((long)Math.Round(summary.Saving)), $"{M(summary.Saving * 12)} a year if every move is made; not part of the AI savings on Costs and savings", summary.Saving > 0 ? "good" : null, Term: "possible-saving",
             Why: await WhyAsync("For each holder a lower suite would serve: the suite's price less the lower one's, a month, as set in Suites: E3, E5 and E7. Moves to train save nothing until decided.",
-                [.. v.Suites.Select(su => "Suite:" + su.Pattern).Distinct()])));
+                [.. v.Suites.Select(su => "Suite:" + su.Pattern).Distinct()]), Metric: "suite-moves-saving"));
         Kpis.Add(new($"Licenses held twice, a month ({cur})", Num((long)Math.Round(prep.CopiesWorth)), $"{Count(copies.Count, "person", "people")} with an add-on the suite covers: AI savings on Costs and savings",
             Href: Open(Request.Path, extra: "copy=addon"), Term: "overlapping-license",
             Why: await WhyAsync($"For each holder whose suite already includes an add-on they hold: the Copilot license price ({v.CopilotPrice:#,0.##} {cur}) where it is Copilot, plus Power BI Pro's ({v.PowerBiPrice:#,0.##} {cur}) where it is Power BI.",
-                "LicenseMonthlyCost", "Price:POWER_BI_PRO")));
-        Kpis.Add(new("To train before deciding", Num(moves.Count(r => r.Fit.Move == SuiteMove.Train)), "E7 holders who barely use Copilot", Href: Open(Request.Path, extra: "move=train")));
+                "LicenseMonthlyCost", "Price:POWER_BI_PRO"), Metric: "licenses-held-twice"));
+        Kpis.Add(new("To train before deciding", Num(moves.Count(r => r.Fit.Move == SuiteMove.Train)), "E7 holders who barely use Copilot", Href: Open(Request.Path, extra: "move=train"), Metric: "suite-to-train"));
         /* The suites held, what each costs and includes. */
         var st = new Table
         {
