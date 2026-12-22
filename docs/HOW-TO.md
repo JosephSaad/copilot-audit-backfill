@@ -105,9 +105,19 @@ Copy the address from your browser's address bar and send it. The address carrie
 
 **How it is worked out.** Under a headline figure, **How it is worked out** opens the figure's own formula in words: what is counted, over what, and what it is divided by.
 
-**One meaning for each word.** *Not licensed*, *unused*, *heavy user*, *shared agent*, *blocked* and nine other words mean the same on every page (3.9.17): the same people or things are counted, over the same days. [DASHBOARD.md](DASHBOARD.md#definitions-one-meaning-for-each-word) lists each one with what is counted, over which days, as of when, and the setting an administrator changes.
+**One meaning for each word.** Every word the reports use means the same on every page, in the weekly email and in Power BI. The information icon of a figure, a column or a panel shows the word's meaning first, in a line or two, then anything the page adds. See [Look up what a word means](#look-up-what-a-word-means).
 
 **About these reports.** Under an open section's links in the list, **About these reports** opens a panel of that section's reports, each with the question it answers.
+
+## Look up what a word means
+
+**Terms on this page.** Select **Terms on this page** on a report to open a side panel with the meaning of every word the report uses, and only those. Type in its box to find one. Each term has its meaning in a line or two, then an example, the longer explanation and the terms it is *not the same as*. Selecting a term's information icon on the page opens it in the panel. Escape closes the panel.
+
+**The Glossary page.** Select **Glossary** in the top bar. The glossary is in sections (licenses, use, agents, security and the like), and each section opens on its own page, to read, print or download as a CSV for someone you give the figures to. Type a word you saw on a report in **Find a term**: it finds the term, and also the word it replaced if a report used to say it differently. A term marked **Proposed** is today's rule, waiting for the business owner's decision.
+
+**Ask, suggest or rate.** Everyone signed in can give feedback on a term, a metric or a data source: ask a question, suggest a clearer meaning or a fuller explanation, or rate it **Useful**, **Not useful** or **Vague**. You see the status of what you sent and the reply.
+
+**No one changes a meaning in the dashboard.** The CoE's Glossary manager approves or rejects what people suggest. An approved change is made in the next release, in the glossary and in every report, email and Power BI measure that uses the word together, so they never disagree.
 
 ## Read a chart
 
@@ -160,3 +170,7 @@ Select **?** at the top right. The panel says what the page you are on is for an
 **With Microsoft Entra sign-in**, select **Sign out** at the top right. You are signed out of the dashboard, and the next sign-in asks for your account again, even if the browser is still signed in to Microsoft.
 
 **With Windows sign-in** there is no Sign out: the dashboard knows you by the Windows account you are signed in to the computer with. To stop someone else using the dashboard as you, lock the computer or sign out of Windows.
+
+## Glossary review (CoE)
+
+This section is being written.

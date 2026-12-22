@@ -162,27 +162,27 @@ With several tenants, each has its own pair of databases, and so its own Grafana
 
 ## 6. The main figures
 
-These are the definitions the Copilot Insights dashboard and the Power BI model use. Build yours the same way and the three will agree. The words the dashboard defines once for every page (not licensed, unused, heavy user, shared agent, blocked and nine more, 3.9.17) are in [DASHBOARD.md](DASHBOARD.md#definitions-one-meaning-for-each-word), each with its window of days, its point in time and its setting.
+These are the definitions the Copilot Insights dashboard and the Power BI model use. Build yours the same way and the three will agree. Every word has one meaning, kept in the glossary (`docs/glossary.json`, the dashboard's Glossary page): use its words for your figures. The words whose rule an administrator can move are in [DASHBOARD.md](DASHBOARD.md#definitions-one-meaning-for-each-word), each with its window of days, its point in time and its setting.
 
 | Figure | Definition |
 |---|---|
 | Interactions | Rows of `bi.Interactions` |
 | Prompts | `SUM(PromptCount)` |
 | Active users | `COUNT(DISTINCT UserKey)` over `bi.Interactions` in the period |
-| Licensed users | People with a row in `bi.LicensedDays` on the last day of the period |
-| Active licensed users | People who used Copilot while licensed in the period (`LicenseStatusKey = 1`) and still hold a license on its last day |
-| Adoption % | Active licensed users divided by Licensed users. It cannot pass 100% |
-| Licensed, not using | Licensed users with no interaction in the period |
-| Premium interactions | Rows with `PremiumUse = 1`: licensed use that needed the license |
+| Licensed people | People with a row in `bi.LicensedDays` on the last day of the period |
+| Active licensed people | People who used Copilot while licensed in the period (`LicenseStatusKey = 1`) and still hold a license on its last day |
+| Adoption % | Active licensed people divided by Licensed people. It cannot pass 100% |
+| Licensed, not using | Licensed people with no interaction in the period |
+| Premium interactions | Rows with `PremiumUse = 1`: Premium use, which needed the license |
 | Free interactions | Interactions less Premium interactions |
 | Sessions | Rows of `bi.Sessions` |
 | Prompts per session | `SUM(PromptCount)` over sessions, divided by Sessions |
 | Multi-turn sessions | Sessions with `IsMultiTurn = 1` |
-| Web-grounded interactions | Rows with `UsedWebSearch = 1` |
+| Web searches | Rows with `UsedWebSearch = 1` |
 | Security signals | Rows with `JailbreakDetected`, `PromptInjectionDetected` or `HasBlockedResource` set. `HasBlockedResource` is the dashboard's *Blocked interactions*: a Purview policy stopped Copilot reading at least one item, counted once for the interaction. A web search (`UsedWebSearch`) is use, not a signal, and is not added to them |
 | Blocked interactions by policy (*Blocked resources by policy* before 3.9.17) | `dash.FlaggedItem` rows with `Kind = 'P'` (3.9.8): one per flagged interaction and blocking policy, so an interaction blocked by two policies counts under each. The reference has the query |
 
-**Premium and free use.** Every interaction made with a license either needed it or did not. *Premium*: Copilot inside Word, Excel, PowerPoint, Outlook or Teams; Copilot Chat in work mode; a Microsoft agent; or any chat that read work content. *Free*: web Copilot Chat, Copilot Studio agents, and anything done without a license. The nightly refresh decides it once per interaction and stores it in `PremiumUse`. Read the column; do not work the rule out again.
+**Premium and free use.** Every interaction made with a license either needed it or did not. *Premium*: Copilot inside Word, Excel, PowerPoint, Outlook or Teams; Copilot Chat in work mode; a Microsoft agent; or any chat that read work content. *Free*: web Copilot Chat, Copilot Studio agents, and anything done without a license. The nightly load decides it once per interaction and stores it in `PremiumUse`. Read the column; do not work the rule out again.
 
 **The period's last day** is the last day with data, not today. Take it from the facts:
 
@@ -305,15 +305,15 @@ GROUP BY c.[Date], a.App
 ORDER BY c.[Date];
 ```
 
-**Adoption** (stat panels): licensed users, those active, and the rate, on the last day with data in the range.
+**Adoption** (stat panels): licensed people, those active, and the rate, on the last day with data in the range.
 
 ```sql
 DECLARE @last int = (SELECT MAX(DateKey) FROM bi.LicensedDays WHERE DateKey BETWEEN @from AND @to);
 WITH licensed AS (SELECT UserKey FROM bi.LicensedDays WHERE DateKey = @last),
      active AS (SELECT DISTINCT UserKey FROM bi.Interactions
                 WHERE DateKey BETWEEN @from AND @last AND LicenseStatusKey = 1)
-SELECT COUNT(*) AS [Licensed users],
-       COUNT(a.UserKey) AS [Active licensed users],
+SELECT COUNT(*) AS [Licensed people],
+       COUNT(a.UserKey) AS [Active licensed people],
        CAST(100.0 * COUNT(a.UserKey) / NULLIF(COUNT(*), 0) AS decimal(5, 1)) AS [Adoption %],
        COUNT(*) - COUNT(a.UserKey) AS [Licensed, not using]
 FROM licensed AS l
