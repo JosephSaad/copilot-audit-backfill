@@ -203,8 +203,11 @@
   document.querySelectorAll('input[data-lookup][aria-controls]').forEach(function (box) {
     var list = document.getElementById(box.getAttribute('aria-controls'));
     var min = parseInt(box.getAttribute('data-min'), 10) || 3;
-    var timer = null, asked = '', rows = [], active = -1;
+    // rows are the people offered for the words in shown; asked is the last search sent.
+    var timer = null, asked = '', shown = '', rows = [], active = -1;
     if (!list) return;
+    function words() { return box.value.replace(/\s+/g, ' ').trim(); }
+    function show() { list.hidden = false; box.setAttribute('aria-expanded', 'true'); mark(-1); }
     function close() {
       list.hidden = true; active = -1;
       box.setAttribute('aria-expanded', 'false'); box.removeAttribute('aria-activedescendant');
@@ -224,8 +227,8 @@
       box.value = rows[i].value; asked = box.value;
       close();
     }
-    function offer(found) {
-      rows = found || [];
+    function offer(found, q) {
+      rows = found || []; shown = q;
       while (list.firstChild) list.removeChild(list.firstChild);
       rows.forEach(function (r, i) {
         var o = document.createElement('span');
@@ -243,23 +246,33 @@
         none.className = 'lookup-none'; none.textContent = 'No one found. Try a last name or the start of an email address.';
         list.appendChild(none);
       }
-      list.hidden = false; box.setAttribute('aria-expanded', 'true'); active = -1;
+      show();
     }
+    // Once the words change, the people offered for the old ones go at once, so Enter cannot choose one of them while
+    // the new search is on its way; and a reply is shown only if the box still holds the words it answers.
     box.addEventListener('input', function () {
-      var q = box.value.replace(/\s+/g, ' ').trim();
+      var q = words();
       window.clearTimeout(timer);
-      if (q.replace(/[^0-9A-Za-z\u00C0-\uFFFF]/g, '').length < min) { asked = ''; rows = []; close(); return; }
-      if (q === asked) return;
+      if (q !== shown) { rows = []; shown = ''; close(); }
+      if (q.replace(/[^0-9A-Za-z\u00C0-\uFFFF]/g, '').length < min) { asked = ''; return; }
+      if (q === shown) return;
       timer = window.setTimeout(function () {
         asked = q;
         fetch(box.getAttribute('data-lookup') + '&q=' + encodeURIComponent(q), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
           .then(function (r) { return r.ok ? r.json() : []; })
-          .then(function (found) { if (asked === q && document.activeElement === box) offer(found); })
+          .then(function (found) { if (asked === q && words() === q && document.activeElement === box) offer(found, q); })
           .catch(function () { });
       }, 250);
     });
     box.addEventListener('keydown', function (e) {
-      if (list.hidden) return;
+      // A closed list opens again with the down arrow: the same people if the words are the same, else a new search.
+      if (list.hidden) {
+        if (e.key !== 'ArrowDown') return;
+        e.preventDefault();
+        if (rows.length && words() === shown) show();
+        else { shown = ''; asked = ''; box.dispatchEvent(new Event('input')); }
+        return;
+      }
       if (e.key === 'ArrowDown') { e.preventDefault(); if (rows.length) mark((active + 1) % rows.length); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); if (rows.length) mark(active <= 0 ? rows.length - 1 : active - 1); }
       else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); pick(active); }

@@ -95,8 +95,13 @@ public class Release401Tests
         Assert.Contains("n.textContent = r.name || r.label || r.value;", script);
         Assert.Contains("d.textContent = r.detail;", script);
         Assert.DoesNotContain("innerHTML", script);
-        /* A reply that comes after the box moved on is dropped. */
-        Assert.Contains("if (asked === q && document.activeElement === box) offer(found);", script);
+        /* Once the words change, the people offered for the old ones go at once (Enter cannot choose one while the new
+           search is on its way), and a reply is shown only if the box still holds the words it answers. */
+        Assert.Contains("if (q !== shown) { rows = []; shown = ''; close(); }", script);
+        Assert.Contains("if (asked === q && words() === q && document.activeElement === box) offer(found, q);", script);
+        /* A closed list opens again with the down arrow: the same people for the same words, else a new search. */
+        Assert.Contains("if (rows.length && words() === shown) show();", script);
+        Assert.Contains("else { shown = ''; asked = ''; box.dispatchEvent(new Event('input')); }", script);
         Assert.True(Encoding.UTF8.GetByteCount(script) == script.Length, "site.js stays ASCII");
         /* The group box in Admin keeps the browser's own list. */
         Assert.Contains("<datalist id=\\\"entra-groups\\\"></datalist>", Source("Pages", "Admin", "Admin.cs"));
