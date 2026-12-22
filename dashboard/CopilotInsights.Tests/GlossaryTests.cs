@@ -146,16 +146,87 @@ public class GlossaryTests
         Assert.Contains("var pterm = Glossary.For(p.Term, p.Title);", report);
         var page = Repo("dashboard", "CopilotInsights", "Pages", "InsightsPage.cs");
         Assert.Contains("var term = Glossary.For(Terms is { } terms && terms.TryGetValue(Headers[i], out var key) ? key : null, Headers[i]);", page);
-        Assert.Contains("string? Term = null);", page);
+        Assert.Contains("string? Term = null, string? Metric = null);", page);
         var tip = Repo("dashboard", "CopilotInsights", "Infrastructure", "InfoTip.cs");
         Assert.Contains("data-term=", tip);
         var layout = Repo("dashboard", "CopilotInsights", "Pages", "Shared", "_Layout.cshtml");
         Assert.Contains("<aside id=\"terms\"", layout);
         Assert.Contains("href=\"/glossary\"", layout);
         var js = Repo("dashboard", "CopilotInsights", "wwwroot", "site.js");
-        Assert.Contains("document.querySelectorAll('main [data-term]')", js);
+        Assert.Contains("keysOf('data-term')", js);
         Assert.Contains("open.textContent = 'Terms on this page';", js);
         var targets = Repo("dashboard", "CopilotInsights", "Directory.Build.targets");
         Assert.Contains("LogicalName=\"Glossary.json\"", targets);
+    }
+
+    static Glossary.Catalog All() => Glossary.Parse(Repo("docs", "glossary.json"), Repo("docs", "metrics.json"), Repo("docs", "sources.json"));
+
+    [Fact]
+    public void Each_metric_says_what_it_shows_how_it_is_calculated_who_which_days_and_from_what()
+    {
+        var g = All();
+        Assert.NotEmpty(g.Metrics);
+        Assert.Equal(g.Metrics.Select(m => m.Key), Glossary.Current.Metrics.Select(m => m.Key));   // the build embeds the file as it stands
+        Assert.Empty(g.Metrics.GroupBy(m => m.Key, StringComparer.OrdinalIgnoreCase).Where(x => x.Count() > 1).Select(x => x.Key));
+        var sections = g.Sections.Select(s => s.Key).ToHashSet();
+        Assert.All(g.Metrics, m =>
+        {
+            Assert.Matches("^[a-z0-9]+(-[a-z0-9]+)*$", m.Key);
+            Assert.True(sections.Contains(m.Section), $"{m.Key}: no section {m.Section}");
+            Assert.True(m.Short.Length is > 20 and <= Glossary.ShortMax, $"{m.Key}: {m.Short.Length} characters");
+            Assert.EndsWith(".", m.Short);
+            Assert.False(string.IsNullOrWhiteSpace(m.Calculation), $"{m.Key}: no calculation");
+            Assert.False(string.IsNullOrWhiteSpace(m.Counted), $"{m.Key}: who is counted");
+            Assert.False(string.IsNullOrWhiteSpace(m.Days), $"{m.Key}: which days");
+            Assert.True(m.Sources.Count > 0, $"{m.Key}: no data source");
+            Assert.All(m.Sources, k => Assert.True(g.Source(k) is not null, $"{m.Key}: no source {k}"));
+            Assert.All(m.Terms, k => Assert.True(g.Get(k) is not null, $"{m.Key}: no term {k}"));
+            Assert.True(m.Examples.Count > 0, $"{m.Key}: no example");
+            Assert.DoesNotMatch(@"\b(bi|dash|audit|intg)\.[A-Z]|\bSELECT\b|@k1", m.Short + " " + m.Calculation + " " + m.Counted);
+        });
+        var owner = new Dictionary<string, string>();
+        foreach (var m in g.Metrics)
+            foreach (var w in m.Words)
+            {
+                var n = Glossary.Normal(w);
+                Assert.False(owner.TryGetValue(n, out var other) && other != m.Key, $"\"{w}\" is a word of both {other} and {m.Key}");
+                owner[n] = m.Key;
+            }
+    }
+
+    [Fact]
+    public void Each_data_source_says_how_it_is_captured_where_from_how_fresh_and_how_far_back_and_feeds_a_metric()
+    {
+        var g = All();
+        Assert.NotEmpty(g.Sources);
+        Assert.Empty(g.Sources.GroupBy(d => d.Key, StringComparer.OrdinalIgnoreCase).Where(x => x.Count() > 1).Select(x => x.Key));
+        Assert.All(g.Sources, d =>
+        {
+            Assert.True(d.Short.Length is > 20 and <= Glossary.ShortMax, $"{d.Key}: {d.Short.Length} characters");
+            foreach (var (name, text) in new[] { ("captured", d.Captured), ("from", d.From), ("refresh", d.Refresh), ("history", d.History), ("detail", d.Detail) })
+                Assert.False(string.IsNullOrWhiteSpace(text), $"{d.Key}: no {name}");
+            Assert.True(g.From(d.Key).Any(), $"{d.Key}: no metric is built from it");
+        });
+    }
+
+    [Fact]
+    public void Every_metric_a_page_names_exists_and_a_figure_offers_its_calculation()
+    {
+        var g = All();
+        var root = Path.Combine(RepoRoot(), "dashboard", "CopilotInsights");
+        var named = new Regex(@"\bMetric:\s*""([a-z0-9-]+)""");
+        var missing = new List<string>();
+        foreach (var f in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar)))
+            foreach (Match m in named.Matches(File.ReadAllText(f)))
+                if (m.Groups[1].Value != Glossary.None && g.Metric(m.Groups[1].Value) is null) missing.Add($"{Path.GetFileName(f)}: {m.Groups[1].Value}");
+        Assert.Empty(missing);
+        var report = Repo("dashboard", "CopilotInsights", "Pages", "Shared", "_Report.cshtml");
+        Assert.Contains("var kmetric = Glossary.MetricFor(k.Metric, k.Label);", report);
+        Assert.Contains("class=\"kcalc\" data-metric=\"@kmetric.Key\"", report);
+        var js = Repo("dashboard", "CopilotInsights", "wwwroot", "site.js");
+        Assert.Contains("keysOf('data-metric')", js);
+        Assert.Contains("'Metrics on this page'", js);
+        var page = Repo("dashboard", "CopilotInsights", "Pages", "GlossaryPage.cs");
+        Assert.Contains("new(\"metrics\", \"Metrics\"), new(\"sources\", \"Data sources\")", page);
     }
 }
