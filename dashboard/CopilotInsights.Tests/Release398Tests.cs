@@ -84,7 +84,7 @@ public class Release398Tests
         Assert.Contains("Kpis.Add(new(\"Web searches\", Num(web),", index);
         Assert.Contains("new Series(\"Web search\", tr.Select(w => (double?)w.Web).ToList(), 4)", index);
         /* The signals chart keeps its three series, and no total or rate adds web searches. */
-        var chart = index[index.IndexOf("Panels.Add(new(\"Security signals over time\"", StringComparison.Ordinal)..];
+        var chart = index[index.IndexOf("Panels.Add(new(\"Flags over time\"", StringComparison.Ordinal)..];
         chart = chart[..chart.IndexOf("TrendNote}\"));", StringComparison.Ordinal)];
         Assert.DoesNotContain("Web", chart);
         Assert.DoesNotContain("+ web", index);

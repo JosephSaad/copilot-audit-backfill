@@ -40,7 +40,7 @@ public static class NavViews
         [
             new("Idle deployments", "show=" + CopilotInsights.Data.PlatformRules.Idle, "Model deployments no request has reached lately."),
             new("Deployments retiring soon", "show=" + CopilotInsights.Data.PlatformRules.Retiring, "Deployments whose model retires within the warning period."),
-            new("Reserved capacity under-used", "show=" + CopilotInsights.Data.PlatformRules.PtuLow, "Provisioned deployments using little of the capacity paid for."),
+            new("Provisioned capacity under-used", "show=" + CopilotInsights.Data.PlatformRules.PtuLow, "Provisioned deployments using little of the capacity paid for."),
         ],
         ["/platforms/github/seats"] =
         [

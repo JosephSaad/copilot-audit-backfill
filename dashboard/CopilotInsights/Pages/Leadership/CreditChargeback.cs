@@ -21,7 +21,7 @@ public sealed class CreditChargebackModel(PageServices s, CreditChargeData data)
     public override string Persona => "Leadership";
     public override string? OwnWindow => "a calendar month";
     public override bool UsesFilters => false;
-    public override string Intro => "Each line of business's Copilot Credits a month, by the path its environments are routed to, and what that charges it. Enterprise Shared, and credits from environments not yet routed, are shown apart.";
+    public override string Intro => "Each credit group's Copilot Credits a month, by the path its environments are routed to, and what that charges it. A credit group is the organization an environment's route names by its Org ID. Enterprise Shared, and credits from environments not yet routed, are shown apart.";
 
     static string H(string? s) => WebUtility.HtmlEncode(s ?? "");
     /* A rate as it is kept, to six decimals: money rounds to cents, and 0.012 a credit read as 0.01. */
@@ -78,15 +78,15 @@ public sealed class CreditChargebackModel(PageServices s, CreditChargeData data)
         var shared = v.Lines.Where(l => l.Path == CreditPaths.EnterpriseShared).Sum(l => l.Credits);
         var unrouted = v.Lines.Where(l => l.Path == CreditPaths.Unmapped).ToList();
         var lobCredits = lob.Sum(l => l.Credits);
-        Kpis.Add(new("Copilot Credits", Num((long)Math.Round(v.Credits)), whole ? $"every environment, {v.Month:MMMM yyyy}" : "the lines of business led from inside your part",
+        Kpis.Add(new("Copilot Credits", Num((long)Math.Round(v.Credits)), whole ? $"every environment, {v.Month:MMMM yyyy}" : "the credit groups led from inside your part",
             Href: Open("/licensing/credit-use"),
             Why: await WhyAsync($"Copilot Studio's credits in the Power Platform admin center's consumption report for {v.Month:MMMM yyyy}, loaded to {v.DataTo:d MMM yyyy}, prepaid and pay-as-you-go. AI Builder's credits are not Copilot Credits and are left out. Licensing › Credit use estimates who used them.")));
-        Kpis.Add(new($"Charged to lines of business ({cur})", M(v.Charge(lobCredits)), $"{C(lobCredits)} credits" + (v.Rate is { } r ? $" at {Rate(r, cur)}" : ""),
-            Why: await WhyAsync($"The credits of every environment routed to a line of business (its Productivity, Business Application or sponsored Innovation path: {C(lobCredits)}) × the charge rate" +
+        Kpis.Add(new($"Charged to credit groups ({cur})", M(v.Charge(lobCredits)), $"{C(lobCredits)} credits" + (v.Rate is { } r ? $" at {Rate(r, cur)}" : ""), Term: "credit-chargeback",
+            Why: await WhyAsync($"The credits of every environment routed to a credit group (its Productivity, Business Application or sponsored Innovation path: {C(lobCredits)}) × the charge rate" +
                 (v.Rate is { } r2 ? $" ({Rate(r2, cur)} a credit)." : ", none set yet."), "CreditChargeRate")));
         if (whole)
         {
-            Kpis.Add(new("Enterprise Shared", Num((long)Math.Round(shared)), "credits funded centrally, never charged to a line of business",
+            Kpis.Add(new("Enterprise Shared", Num((long)Math.Round(shared)), "credits funded centrally, never charged to a credit group",
                 Why: await WhyAsync("The credits of every environment routed to Enterprise Shared in the register below: HR, enterprise help, compliance-required and critical employee agents, funded centrally.")));
             var un = unrouted.Sum(l => l.Credits);
             Kpis.Add(new("Not routed", Num((long)Math.Round(un)), $"{Count(unrouted.Count, "environment")} with no route", un > 0 ? "crit" : null,
@@ -97,12 +97,12 @@ public sealed class CreditChargebackModel(PageServices s, CreditChargeData data)
                 Why: await WhyAsync("What Microsoft billed for the metered credits, as the consumption report gives it: what is paid, beside what is charged back.")));
         }
 
-        /* One row for each line of business, its paths side by side; then what is no line of business's. */
+        /* One row for each credit group, its paths side by side; then what is no credit group's. */
         var t = new Table
         {
-            Headers = ["Line of business", "Org ID", "Cost center", "LoB Productivity", "LoB Business Application", "Innovation", "Credits", $"Charge ({cur})"],
+            Headers = ["Credit group", "Org ID", "Cost center", "LoB Productivity", "LoB Business Application", "Innovation", "Credits", $"Charge ({cur})"],
             Numeric = new HashSet<int> { 3, 4, 5, 6, 7 },
-            EmptyText = whole ? "No environment is routed to a line of business yet: an administrator registers them below." : "No line of business led from inside this part of the organization has credits this month.",
+            EmptyText = whole ? "No environment is routed to a credit group yet: an administrator registers them below." : "No credit group led from inside this part of the organization has credits this month.",
         };
         decimal P(IEnumerable<CreditLine> ls, string path) => ls.Where(l => l.Path == path).Sum(l => l.Credits);
         foreach (var g in lob.GroupBy(l => l.OrgId!, StringComparer.OrdinalIgnoreCase).OrderBy(g => g.First().OrgName ?? g.Key))
@@ -112,7 +112,7 @@ public sealed class CreditChargebackModel(PageServices s, CreditChargeData data)
             t.Rows.Add([g.First().OrgName is { } on && orgLink is not null ? new Link(on, orgLink) : (object)(g.First().OrgName ?? (data.ByFundingOwner ? "(not a Workbench funding owner)" : "(not in the reservation register)")), g.Key, string.Join(", ", g.Select(l => l.CostCenter).Where(c => !string.IsNullOrEmpty(c)).Distinct()),
                 C(P(g, CreditPaths.Productivity)), C(P(g, CreditPaths.BusinessApplication)), C(P(g, CreditPaths.Innovation)), C(total), M(v.Charge(total))]);
         }
-        t.Rows.Add([new HtmlString("<b>Lines of business</b>"), "", "", C(P(lob, CreditPaths.Productivity)), C(P(lob, CreditPaths.BusinessApplication)), C(P(lob, CreditPaths.Innovation)), C(lobCredits), M(v.Charge(lobCredits))]);
+        t.Rows.Add([new HtmlString("<b>Credit groups</b>"), "", "", C(P(lob, CreditPaths.Productivity)), C(P(lob, CreditPaths.BusinessApplication)), C(P(lob, CreditPaths.Innovation)), C(lobCredits), M(v.Charge(lobCredits))]);
         if (whole)
         {
             t.Rows.Add(["Enterprise Shared", "", "", "", "", "", C(shared), "Funded centrally"]);
@@ -125,10 +125,10 @@ public sealed class CreditChargebackModel(PageServices s, CreditChargeData data)
             t.Rows.Add([new HtmlString("<b>All credits</b>"), "", "", C(P(v.Lines, CreditPaths.Productivity)), C(P(v.Lines, CreditPaths.BusinessApplication)), C(P(v.Lines, CreditPaths.Innovation)),
                 C(v.Lines.Sum(l => l.Credits)), ""]);
         CsvTable = t;
-        Panels.Add(new(v.IsSnapshot ? $"Lines of business, {v.Month:MMMM yyyy}, as kept" : "Lines of business", t.Render(),
-            "Each environment's Copilot Credits (Copilot Studio's; AI Builder's are not Copilot Credits), charged to the line of business its route names. " +
-            "A route that changed during the month charges each day to the route in effect that day. Enterprise Shared is never charged to a line of business. " +
-            "The charge is the credits × one rate, however Microsoft was paid: prepaid capacity, a commitment, or pay-as-you-go. The lines of business and their Org IDs are Copilot reservations'; a commitment's draw is on Forecasting › Credit commitment.", "full", CsvUrl()));
+        Panels.Add(new(v.IsSnapshot ? $"Credit groups, {v.Month:MMMM yyyy}, as kept" : "Credit groups", t.Render(),
+            "Each environment's Copilot Credits (Copilot Studio's; AI Builder's are not Copilot Credits), charged to the credit group its route names. " +
+            "A route that changed during the month charges each day to the route in effect that day. Enterprise Shared is never charged to a credit group. " +
+            "The charge is the credits × one rate, however Microsoft was paid: prepaid capacity, a commitment, or pay-as-you-go. The credit groups and their Org IDs are Copilot reservations' organizations; a commitment's draw is on Forecasting › Credit commitment.", "full", CsvUrl(), Term: "credit-chargeback"));
 
         EnvironmentsPanel(v, M, C, PrivacyMode ? null : await NamesAsync(v.Lines.Select(l => l.FinancialOwner)));
         if (whole && !v.IsSnapshot) await ExceptionsAsync(unrouted);
@@ -143,11 +143,11 @@ public sealed class CreditChargebackModel(PageServices s, CreditChargeData data)
 
     void EnvironmentsPanel(CreditChargeView v, Func<decimal?, string> M, Func<decimal, string> C, Func<string?, string?>? ownerName)
     {
-        /* A line of business opens Copilot reservations, as in the table above; a financial owner their record. */
+        /* A credit group opens Copilot reservations, as in the table above; a financial owner their record. */
         var reservations = Open("/leadership/reservations");
         var t = new Table
         {
-            Headers = ["Environment", "Path", "Line of business", "Cost center", "Billing policy", "Financial owner", "Credits", "Prepaid", "Pay-as-you-go", "Charge"],
+            Headers = ["Environment", "Path", "Credit group", "Cost center", "Billing policy", "Financial owner", "Credits", "Prepaid", "Pay-as-you-go", "Charge"],
             Numeric = new HashSet<int> { 6, 7, 8, 9 }, EmptyText = "No credits this month.",
         };
         foreach (var l in v.Lines.OrderByDescending(l => l.Credits))
@@ -165,43 +165,44 @@ public sealed class CreditChargebackModel(PageServices s, CreditChargeData data)
         var mis = await data.MisroutedAsync(Ctx);
         var t = new Table { Headers = ["Exception", "How many", "What to do"], Numeric = new HashSet<int> { 1 }, Sortable = false,
             EmptyText = data.ByFundingOwner
-                ? "No exceptions: every environment with credits is routed, every route names a Workbench funding owner, and no agent is built in one line of business's environment by another's people."
-                : "No exceptions: every environment with credits is routed, every route names a line of business in the register, and no agent is built in one line of business's environment by another's people." };
+                ? "No exceptions: every environment with credits is routed, every route names a Workbench funding owner, and no agent is built in one credit group's environment by another's people."
+                : "No exceptions: every environment with credits is routed, every route names a credit group in the register, and no agent is built in one credit group's environment by another's people." };
         void Add(string what, int n, string todo) { if (n > 0) t.Rows.Add([what, n, todo]); }
-        Add("Environments with credits and no route", unrouted.Count, "Register each one's path and line of business: " + string.Join(", ", unrouted.Select(l => l.EnvironmentName).Take(12)) + (unrouted.Count > 12 ? ", ..." : ""));
+        Add("Environments with credits and no route", unrouted.Count, "Register each one's path and credit group: " + string.Join(", ", unrouted.Select(l => l.EnvironmentName).Take(12)) + (unrouted.Count > 12 ? ", ..." : ""));
         var unknown = await data.UnknownOrgsAsync();
         if (data.ByFundingOwner)
             Add("Routes naming an Org ID that is not a Workbench funding owner", unknown.Count, $"Correct the route to the funding owner's code ({Sections.LinesPlace(await global::Governance.Web.Infrastructure.WorkbenchMode.SeatsOnlyAsync(HttpContext))}), or add the funding owner there: " + string.Join(", ", unknown));
         else
-            Add("Routes naming an Org ID not in the reservation register", unknown.Count, "Add the line of business to Copilot reservations (reserved 0 if it reserves no seats), or correct the Org ID: " + string.Join(", ", unknown));
+            Add("Routes naming an Org ID not in the reservation register", unknown.Count, "Add the organization to Copilot reservations (reserved 0 if it reserves no licenses), or correct the Org ID: " + string.Join(", ", unknown));
         if (mis is null)
-            t.Rows.Add(["Agents in another line of business's environment: not checked", "", data.ByFundingOwner
+            t.Rows.Add(["Agents in another credit group's environment: not checked", "", data.ByFundingOwner
                 ? "The check needs the agent inventory (tools\\Import-AgentWorkbook.ps1)."
                 : "The check needs the agent inventory (tools\\Import-AgentWorkbook.ps1) and reservation leaders who cover the agents' owners."]);
-        else Add("Agents built by one line of business in another's environment", mis.Count, "Move the agent to its own line of business's environment, or confirm the route is right: listed below.");
+        else Add("Agents built by one credit group in another's environment", mis.Count, "Move the agent to its own credit group's environment, or confirm the route is right: listed below.");
         Panels.Add(new("Exceptions", t.Render(), data.ByFundingOwner ? "Raised from this month's credits, the Workbench's funding owners, the agent inventory and the seat tracking groups." : "Raised from this month's credits, the register, the agent inventory and the org chart.", "half"));
         if (mis is { Count: > 0 })
         {
             var names = await data.LineNamesAsync();
             string Line(string code) => names.TryGetValue(code, out var n) ? n : code;
             var named = Viewer.Has(Roles.Agents) && !PrivacyMode;
-            var mt = new Table { Headers = named ? ["Agent", "Environment", "Charged to", "Owner", "Owner's line of business"] : ["Agent", "Environment", "Charged to", "Owner's line of business"] };
+            var mt = new Table { Headers = named ? ["Agent", "Environment", "Charged to", "Owner", "Owner's credit group"] : ["Agent", "Environment", "Charged to", "Owner's credit group"] };
             /* The owner by name, opening the agents they own. */
             var agentOwner = named ? await NamesAsync(mis.Select(x => x.Owner)) : null;
             foreach (var x in mis)
                 mt.Rows.Add(named ? [x.Agent, x.Environment, Line(x.EnvOrg), OwnerCell(agentOwner!(x.Owner), x.Owner), Line(x.OwnerOrg)] : [x.Agent, x.Environment, Line(x.EnvOrg), Line(x.OwnerOrg)]);
-            Panels.Add(new("Agents in another line of business's environment", mt.Render(),
+            Panels.Add(new("Agents in another credit group's environment", mt.Render(),
                 (data.ByFundingOwner
-                    ? "From the agent inventory: the environment each agent lives in, and the line of business whose seat tracking group holds its owner's Copilot seat. "
-                    : "From the agent inventory: the environment each agent lives in, and the line of business its owner works in under the reservation register's leaders. ") +
-                "Its credits are charged to the environment's line of business." +
+                    ? "From the agent inventory: the environment each agent lives in, and the credit group whose seat tracking group holds its owner's Copilot seat. "
+                    : "From the agent inventory: the environment each agent lives in, and the credit group its owner works in under the reservation register's leaders. ") +
+                "Its credits are charged to the environment's credit group." +
                 (named ? "" : " Owners are named for the Agents role."), "half"));
         }
     }
 
     void SnapshotsPanel(List<(DateTime Month, DateTime Taken, decimal Credits, decimal ToLoBs, decimal Unrouted, decimal? Rate)> snaps, string cur, DateTime? shown, List<DateTime> months, DateTime month)
     {
-        var t = new Table { Headers = ["Month", "Kept on", "Credits", "Credits charged to lines of business", "Not routed", $"Charge ({cur})", ""], Numeric = new HashSet<int> { 2, 3, 4, 5 }, Sortable = false,
+        var t = new Table { Headers = ["Month", "Kept on", "Credits", "Credits charged to credit groups", "Not routed", $"Charge ({cur})", ""], Numeric = new HashSet<int> { 2, 3, 4, 5 }, Sortable = false,
+            Terms = new Dictionary<string, string> { ["Credits charged to credit groups"] = "credit-chargeback" },
             EmptyText = "No month-end snapshot yet: the nightly run keeps each month once its last day's credits are loaded and the register has a route in effect." };
         foreach (var s in snaps)
             t.Rows.Add([s.Month.ToString("MMMM yyyy", CultureInfo.InvariantCulture), s.Taken.Date, s.Credits.ToString("#,0", CultureInfo.InvariantCulture), s.ToLoBs.ToString("#,0", CultureInfo.InvariantCulture),
@@ -235,8 +236,8 @@ public sealed class CreditChargebackModel(PageServices s, CreditChargeData data)
         Panels.Add(new("Credit routing register", new HtmlString(rt.Render().Value + add + paste),
             $"{routes.Count:#,0} routes over {routes.Select(r => r.EnvironmentName).Distinct(StringComparer.OrdinalIgnoreCase).Count():#,0} environments. The environment is named as the consumption report names it. " +
             (data.ByFundingOwner
-                ? $"LoB Productivity and LoB Business Application name the line of business charged: its code in {Sections.LinesPlace(await global::Governance.Web.Infrastructure.WorkbenchMode.SeatsOnlyAsync(HttpContext))}; Enterprise Shared names none; Innovation may name its sponsor. "
-                : "LoB Productivity and LoB Business Application name the line of business charged (its Org ID in Copilot reservations); Enterprise Shared names none; Innovation may name its sponsor. ") +
+                ? $"LoB Productivity and LoB Business Application name the credit group charged: its code in {Sections.LinesPlace(await global::Governance.Web.Infrastructure.WorkbenchMode.SeatsOnlyAsync(HttpContext))}; Enterprise Shared names none; Innovation may name its sponsor. "
+                : "LoB Productivity and LoB Business Application name the credit group charged (its Org ID in Copilot reservations); Enterprise Shared names none; Innovation may name its sponsor. ") +
             "A change is a new row from its date: the environment's open row is ended the day before, so past months keep their route. Every change is in the audit log.", "full"));
 
         var rate = await S.Settings.StringAsync("CreditChargeRate");
@@ -244,7 +245,7 @@ public sealed class CreditChargebackModel(PageServices s, CreditChargeData data)
         Panels.Add(new("Charge rate", new HtmlString(Form("chargerate",
                 Input("rate", $"Charge a credit ({cur})", rate, 10) + Button("Save")) +
             $"<p class=\"sub\">{(string.IsNullOrWhiteSpace(rate) ? (shown is { } s ? $"Not set: the price list's pay-as-you-go credit, {Rate(s, cur)}, is used." : "Not set, and the price list has no pay-as-you-go credit: charges are Pending Finance Decision.") : "Set by an administrator.")}</p>"),
-            "Finance's rate for one Copilot Credit, after any discount: the same for every line of business, however Microsoft was paid.", "half"));
+            "Finance's rate for one Copilot Credit, after any discount: the same for every credit group, however Microsoft was paid.", "half"));
     }
 
     static string Clip(string? s, int n) => (s ?? "").Trim() is var t && t.Length > n ? t[..n] : (s ?? "").Trim();
@@ -267,8 +268,8 @@ public sealed class CreditChargebackModel(PageServices s, CreditChargeData data)
         if (env.Length == 0) throw new ArgumentException("name the environment, as the consumption report names it.");
         var p = ParsePath(path) ?? throw new ArgumentException("choose the path: LoB Productivity, LoB Business Application, Enterprise Shared or Innovation.");
         var org = Opt(orgId, 64);
-        if (CreditPaths.NeedsOrg(p) && org is null) throw new ArgumentException($"{CreditPaths.Label(p)} is charged to a line of business: give its Org ID.");
-        if (p == CreditPaths.EnterpriseShared && org is not null) throw new ArgumentException("Enterprise Shared is funded centrally and names no line of business: leave the Org ID empty.");
+        if (CreditPaths.NeedsOrg(p) && org is null) throw new ArgumentException($"{CreditPaths.Label(p)} is charged to a credit group: give its Org ID.");
+        if (p == CreditPaths.EnterpriseShared && org is not null) throw new ArgumentException("Enterprise Shared is funded centrally and names no credit group: leave the Org ID empty.");
         if (from is null) throw new ArgumentException("give the date the route applies from.");
         if (to is not null && to < from) throw new ArgumentException("the end date comes after the start.");
         return new(env, p, org, Opt(costCenter, 100), Opt(owner, 256), Opt(policy, 200), from.Value.Date, to?.Date, Opt(note, 400));

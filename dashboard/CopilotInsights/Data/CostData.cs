@@ -483,27 +483,26 @@ GROUP BY w.CapacityId;")
         /* ---- GitHub Copilot ---- */
         if (await ops.HasAsync("audit.GitHubCopilotSeat"))
         {
-            var g = (await db.QueryAsync<(int Seats, int Idle, decimal IdleSpend, decimal SeatSpend, decimal Billed, int BilledDays)>(@"
-WITH s AS (SELECT CASE WHEN PlanType = 'enterprise' THEN @ent ELSE @bus END AS Price,
-                  CASE WHEN (LastActivityUtc IS NULL AND (CreatedUtc IS NULL OR CreatedUtc < DATEADD(DAY, -@idleDays, SYSUTCDATETIME())))
-                         OR LastActivityUtc < DATEADD(DAY, -@idleDays, SYSUTCDATETIME()) THEN 1 ELSE 0 END AS Idle
-           FROM audit.GitHubCopilotSeat)
+            /* Idle as the GitHub pages count it: the unused-after days back from the day the seat list was read. */
+            var g = (await db.QueryAsync<(int Seats, int Idle, decimal IdleSpend, decimal SeatSpend, decimal Billed, int BilledDays)>($@"
+WITH x AS (SELECT CASE WHEN s.PlanType = 'enterprise' THEN @ent ELSE @bus END AS Price,
+                  CASE WHEN {PlatformRules.IdleSeatSql} THEN 1 ELSE 0 END AS Idle
+           FROM audit.GitHubCopilotSeat AS s)
 SELECT COUNT(*), ISNULL(SUM(Idle), 0), ISNULL(SUM(Idle * Price), 0), ISNULL(SUM(Price), 0),
        ISNULL((SELECT SUM(NetAmount) FROM audit.GitHubCopilotCost WHERE UsageDate > DATEADD(DAY, -30, (SELECT MAX(UsageDate) FROM audit.GitHubCopilotCost))), 0),
        ISNULL((SELECT COUNT(DISTINCT UsageDate) FROM audit.GitHubCopilotCost WHERE UsageDate > DATEADD(DAY, -30, (SELECT MAX(UsageDate) FROM audit.GitHubCopilotCost))), 0)
-FROM s;", new { ent = PriceOf("GITHUB_COPILOT_ENTERPRISE", 39), bus = PriceOf("GITHUB_COPILOT_BUSINESS", 19), idleDays })).Single();
+FROM x;", new { ent = PriceOf("GITHUB_COPILOT_ENTERPRISE", 39), bus = PriceOf("GITHUB_COPILOT_BUSINESS", 19), idleDays })).Single();
             if (g.Seats > 0)
             {
                 sources.Add("GitHub Copilot: seats and the bill from GitHub's API");
-                if (CostRules.IdleSeats(g.Seats, g.Idle, g.IdleSpend, cur) is { } o) opps.Add(o);
-                var plans = await db.QueryAsync<(string? Plan, int Seats, int Idle)>(@"
-SELECT PlanType, COUNT(*), SUM(CASE WHEN (LastActivityUtc IS NULL AND (CreatedUtc IS NULL OR CreatedUtc < DATEADD(DAY, -@idleDays, SYSUTCDATETIME())))
-                                     OR LastActivityUtc < DATEADD(DAY, -@idleDays, SYSUTCDATETIME()) THEN 1 ELSE 0 END)
-FROM audit.GitHubCopilotSeat GROUP BY PlanType;", new { idleDays });
+                if (CostRules.IdleSeats(g.Seats, g.Idle, g.IdleSpend, idleDays, cur) is { } o) opps.Add(o);
+                var plans = await db.QueryAsync<(string? Plan, int Seats, int Idle)>($@"
+SELECT s.PlanType, COUNT(*), SUM(CASE WHEN {PlatformRules.IdleSeatSql} THEN 1 ELSE 0 END)
+FROM audit.GitHubCopilotSeat AS s GROUP BY s.PlanType;", new { idleDays });
                 details.Add(new(CostAreas.GitHub, "Seats by plan", ["Plan", "Seats", "Idle", $"Price a seat ({cur})", $"Idle a month ({cur})"],
                     [.. plans.Select(p => { var price = p.Plan == "enterprise" ? PriceOf("GITHUB_COPILOT_ENTERPRISE", 39) : PriceOf("GITHUB_COPILOT_BUSINESS", 19);
                         return new object?[] { p.Plan ?? "(not given)", p.Seats, p.Idle, price, p.Idle * price }; })],
-                    Nums(1, 2, 3, 4), "GitHub's seat list; idle: no Copilot activity in the window, or never since the seat was given."));
+                    Nums(1, 2, 3, 4), $"GitHub's seat list; idle: no Copilot activity in the {idleDays} days (the unused-after days) to the day the list was read, or never since the seat was given."));
                 var spend = g.BilledDays >= 20 ? CostRules.Monthly(g.Billed, g.BilledDays) : g.SeatSpend;
                 areas.Add(new(CostAreas.GitHub, spend, opps.Where(x => x.Area == CostAreas.GitHub).Sum(x => x.Saving), null,
                     g.BilledDays >= 20 ? $"GitHub's bill for the last 30 days; {g.Seats:#,0} seats" : $"{g.Seats:#,0} seats at list price", true));

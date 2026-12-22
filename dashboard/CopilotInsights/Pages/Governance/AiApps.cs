@@ -1,5 +1,6 @@
 using CopilotInsights.Charts;
 using CopilotInsights.Data;
+using CopilotInsights.Infrastructure;
 using Microsoft.AspNetCore.Html;
 using Microsoft.AspNetCore.Mvc;
 
@@ -8,10 +9,10 @@ namespace CopilotInsights.Pages.Governance;
 /// <summary>
 /// AI apps beyond Copilot: calls to Azure AI Foundry and Azure OpenAI from the organization's own apps, as
 /// Purview records them (ConnectedAIAppInteraction), rolled up each night from the activity database into
-/// audit.AIAppUserDay. By resource, line of business and environment, by whether the call carried a person's identity,
+/// audit.AIAppUserDay. By resource, owning team and environment, by whether the call carried a person's identity,
 /// and over time; with what Azure charged for each resource where the Foundry loader is set up. Counts only: a person's
-/// calls are counted, never listed, and a department under the minimum group size is folded away. The resources' line of
-/// business, environment and owner are guessed from their names and set by administrators here.
+/// calls are counted, never listed, and a department under the minimum group size is folded away. The resources' owning
+/// team, environment and owner are guessed from their names and set by administrators here.
 /// </summary>
 public sealed class AiAppsModel(PageServices s) : InsightsPage(s)
 {
@@ -20,7 +21,7 @@ public sealed class AiAppsModel(PageServices s) : InsightsPage(s)
     public override bool UsesTeam => false;
     /* The whole tenant's figures: only for a viewer who sees the whole organization (levels 1 and 2, the Organization or Ad hoc reporting role). */
     public override bool NeedsWholeOrganization => true;
-    public override string Intro => "Calls to Azure AI Foundry and Azure OpenAI from the organization's own apps, as Microsoft Purview records them: which resources, in which line of business and environment, how many carry a person's identity, and how they move over time. The whole organization's, whatever team is chosen.";
+    public override string Intro => "Calls to Azure AI Foundry and Azure OpenAI from the organization's own apps, as Microsoft Purview records them: which resources, which team owns each and in which environment, how many carry a person's identity, and how they move over time. The whole organization's, whatever team is chosen.";
 
     sealed class ResRow
     {
@@ -93,10 +94,10 @@ WHERE [Day] BETWEEN @d0 AND @d1 GROUP BY [Resource], ApplicationName;", Ctx.Args
         int min = Ctx.MinGroupSize;
         string PeopleText(int n) => n == 0 ? "none" : n >= min ? n.ToString("#,0") : $"fewer than {min}";
 
-        Kpis.Add(new("Calls", Num(calls), "messages Purview recorded, each a prompt or a response"));
-        Kpis.Add(new("Conversations", Num(rows.Sum(r => r.Threads)), "conversation threads, a thread counted once on each day it ran"));
+        Kpis.Add(new("Calls", Num(calls), "in the period"));
+        Kpis.Add(new("Conversations", Num(rows.Sum(r => r.Threads)), "in the period"));
         Kpis.Add(new("Resources", Num(rows.Count), $"{rows.Count(r => r.Environment == "Production"):#,0} in production"));
-        Kpis.Add(new("Without a user identity", Pct(Ratio(unattributed, calls)), "the app called with its own key or identity: no person is recorded", Ratio(unattributed, calls) > 0.5 ? "warn" : null));
+        Kpis.Add(new("Without a user identity", Pct(Ratio(unattributed, calls)), "of calls", Ratio(unattributed, calls) > 0.5 ? "warn" : null));
         Kpis.Add(new("People", PeopleText(people), "whose own identity reached a model in the period, disabled accounts included"));
         Kpis.Add(new("Failed", Pct(Ratio(failures, calls)), "of calls the resource reported as failed", Ratio(failures, calls) > 0.05 ? "warn" : null));
 
@@ -109,10 +110,10 @@ WHERE [Day] BETWEEN @d0 AND @d1 GROUP BY [Resource], ApplicationName;", Ctx.Args
                 new Series("Without a user identity", buckets.Select(b => At(b.Key, false)).ToList(), 4)], Fmt.Count, "AI app calls"),
             $"Each message Purview recorded, by whether the app passed on the person's identity. {TrendNote}"));
 
-        /* By line of business and environment, as the resource map says. */
-        Panels.Add(new("By line of business", Chart.Bars(rows.GroupBy(r => r.LineOfBusiness ?? "(not set)").OrderByDescending(g => g.Sum(r => r.Calls))
-                .Select(g => new Bar(g.Key, g.Sum(r => r.Calls), Note: $"{Count(g.Count(), "resource")}")).Take(15).ToList(), Fmt.Count, "Calls by line of business"),
-            "From each resource's line of business: guessed from its name (retail-prod-aif-0147 is Retail) until an administrator sets it below.", "half"));
+        /* By owning team and environment, as the resource map says (the team is kept in its LineOfBusiness column). */
+        Panels.Add(new("By owning team", Chart.Bars(rows.GroupBy(r => r.LineOfBusiness ?? "(not set)").OrderByDescending(g => g.Sum(r => r.Calls))
+                .Select(g => new Bar(g.Key, g.Sum(r => r.Calls), Note: $"{Count(g.Count(), "resource")}")).Take(15).ToList(), Fmt.Count, "Calls by owning team"),
+            "Calls by each resource's team: retail-prod-aif-0147 is Retail until an administrator sets it below.", "half", Term: "owning-team"));
         Panels.Add(new("By environment", Chart.Bars(rows.GroupBy(r => r.Environment ?? "Unknown").OrderByDescending(g => g.Sum(r => r.Calls))
                 .Select(g => new Bar(g.Key, g.Sum(r => r.Calls), Note: $"{Count(g.Count(), "resource")}, {Pct(Ratio(g.Sum(r => r.Unattributed), g.Sum(r => r.Calls)))} without a user identity")).ToList(), Fmt.Count, "Calls by environment"),
             "Production, development and test, from the resource's name (prod, dev, uat ...) or as an administrator set it.", "half"));
@@ -120,8 +121,10 @@ WHERE [Day] BETWEEN @d0 AND @d1 GROUP BY [Resource], ApplicationName;", Ctx.Args
         /* Each resource. */
         var t = new Table
         {
-            Headers = ["Resource", "Line of business", "Environment", "Owner", "Calls", "Prompts", "Conversations", "People", "Without a user identity", "Failed", "Apps named", "First seen", .. (hasCost ? new[] { $"Azure cost ({cur})" } : [])],
+            Headers = ["Resource", "Owning team", "Environment", "Owner", "Calls", "Prompts", "Conversations", "People", "Without a user identity", "Failed", "Apps named", "First seen", .. (hasCost ? new[] { $"Azure cost ({cur})" } : [])],
             Numeric = new HashSet<int> { 4, 5, 6, 8, 9, 12 },
+            /* An Azure resource's environment and an AI app's prompts: not the Power Platform environment, nor a prompt to Copilot. */
+            Terms = new Dictionary<string, string> { ["Environment"] = Glossary.None, ["Prompts"] = Glossary.None },
         };
         var silent = await silentTask;
         if (silent.Count > 0)
@@ -152,18 +155,19 @@ WHERE [Day] BETWEEN @d0 AND @d1 GROUP BY [Resource], ApplicationName;", Ctx.Args
 
     static readonly string[] Environments = ["Production", "Development", "Test", "Unknown"];
 
-    /* The resource map: line of business, environment and owner for each resource, which administrators set. */
+    /* The resource map: owning team, environment and owner for each resource, which administrators set. The team is kept
+       in audit.AIAppResource.LineOfBusiness: the column keeps its name, the pages say owning team. */
     async Task ResourceMapAsync(List<string> seen)
     {
         var map = await Db.QueryAsync<(string Resource, string? Lob, string Env, string? Owner, string? Notes, string SetBy, DateTime? FirstSeen)>(
             "SELECT [Resource], LineOfBusiness, Environment, Owner, Notes, SetBy, FirstSeen FROM audit.AIAppResource ORDER BY [Resource];");
-        var t = new Table { Headers = ["Resource", "Line of business, environment, owner and notes"], Sortable = false, EmptyText = "No resources seen yet: the nightly rollup adds each one the first time it is called." };
+        var t = new Table { Headers = ["Resource", "Owning team, environment, owner and notes"], Terms = new Dictionary<string, string> { ["Owning team, environment, owner and notes"] = "owning-team" }, Sortable = false, EmptyText = "No resources seen yet: the nightly rollup adds each one the first time it is called." };
         foreach (var m in map)
-            t.Rows.Add([m.Resource + (m.SetBy != "Name" ? "" : m.Lob is null && m.Env == "Unknown" ? " (nothing to guess from its name: set it)" : m.Lob is null ? " (environment guessed from its name; set its line of business)" : " (guessed from its name)"), new HtmlString(Form("resource", Hidden("resource", m.Resource) +
-                Input("lob", "Line of business", m.Lob, 14) + Select("env", "Environment", Environments, m.Env) + Input("owner", "Owner", m.Owner, 22) + Input("notes", "Notes", m.Notes, 22) +
+            t.Rows.Add([m.Resource + (m.SetBy != "Name" ? "" : m.Lob is null && m.Env == "Unknown" ? " (nothing to guess from its name: set it)" : m.Lob is null ? " (environment guessed from its name; set its owning team)" : " (guessed from its name)"), new HtmlString(Form("resource", Hidden("resource", m.Resource) +
+                Input("lob", "Owning team", m.Lob, 14) + Select("env", "Environment", Environments, m.Env) + Input("owner", "Owner", m.Owner, 22) + Input("notes", "Notes", m.Notes, 22) +
                 Button("Save", quiet: true)))]);
         Panels.Add(new("Resource map", t.Render(),
-            "Each resource's line of business, environment and owner. A new resource is guessed from its name (retail-prod-aif-0147: Retail, Production); what is saved here is kept, and every change is in the audit log.", "full"));
+            "Each resource's owning team, environment and owner. A new resource is guessed from its name (retail-prod-aif-0147: Retail, Production); what is saved here is kept, and every change is in the audit log.", "full"));
     }
 
     public Task<IActionResult> OnPostResourceAsync(string? resource, string? lob, string? env, string? owner, string? notes) => AdminChangeAsync(async () =>
@@ -173,7 +177,7 @@ WHERE [Day] BETWEEN @d0 AND @d1 GROUP BY [Resource], ApplicationName;", Ctx.Args
         var n = await Db.ExecuteAsync(@"
 UPDATE audit.AIAppResource SET LineOfBusiness = @lob, Environment = @env, Owner = @owner, Notes = @notes, SetBy = 'Admin', UpdatedBy = @by, UpdatedUtc = SYSUTCDATETIME()
 WHERE [Resource] = @resource;", new { resource, lob = Opt(lob, 100), env, owner = Opt(owner, 256), notes = Opt(notes, 400), by = Viewer.Upn ?? Viewer.WindowsName });
-        return n == 0 ? "No such resource." : $"{resource}: {Opt(lob, 100) ?? "no line of business"}, {env}{(Opt(owner, 256) is { } o ? $", owned by {o}" : "")}.";
+        return n == 0 ? "No such resource." : $"{resource}: {Opt(lob, 100) ?? "no owning team"}, {env}{(Opt(owner, 256) is { } o ? $", owned by {o}" : "")}.";
     });
 
     /// <summary>

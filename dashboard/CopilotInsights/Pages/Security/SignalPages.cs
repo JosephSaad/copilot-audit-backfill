@@ -15,7 +15,7 @@ public sealed class ContentModel(PageServices s) : InsightsPage(s)
 {
     public override string Title => "Content signals";
     public override string Persona => "Security";
-    public override string Intro => "The security signals in what Copilot read and wrote, each on its own: answers that carry a sensitivity label of their own, web searches made while labeled content was in hand, and the types and sites of content carrying a prompt injection or blocked by a Purview policy. Totals and sites only: no one is named.";
+    public override string Intro => "What in Copilot's reading and writing is worth a security look, each on its own: answers that carry a sensitivity label of their own, web searches made while labeled content was in hand, and the types and sites of content carrying a prompt injection or blocked by a Purview policy. Totals and sites only: no one is named.";
 
     protected override async Task BuildAsync()
     {
@@ -62,9 +62,9 @@ LEFT JOIN dash.ValueName AS vn ON vn.ColumnId = 31 AND vn.Value = t.ResourceType
         var named = Viewer.Has(Roles.Compliance) && !PrivacyMode;
 
         Kpis.Add(new("Labeled answers", Num(own), (all > 0 ? $"{Pct(Ratio(own, all))} of interactions; " : "") + "the prompt or Copilot's answer carries a sensitivity label of its own"));
-        Kpis.Add(new("Web search with labeled content", Num(webLabeled), "interactions that searched the public web while Copilot had labeled content in hand: a lead to check, not a leak", webLabeled > 0 ? "warn" : null));
-        Kpis.Add(new("Injected resources", Num(injected.Sum(r => r.N)), $"files, emails and pages with a prompt injection, in {injected.Select(r => r.Site).Distinct().Count():#,0} sites; Flagged interactions lists the interactions", injected.Count > 0 ? "crit" : null));
-        Kpis.Add(new("Blocked files", Num(blocked.Sum(r => r.N)), "files and other items a Purview policy stopped Copilot reading in the period, each item counted; one interaction can have several. Blocked interactions, on Security signals and Flagged interactions, counts the interactions"));
+        Kpis.Add(new("Web search with labeled content", Num(webLabeled), "in the period", webLabeled > 0 ? "warn" : null));
+        Kpis.Add(new("Injected resources", Num(injected.Sum(r => r.N)), $"files, emails and pages carrying one, in {injected.Select(r => r.Site).Distinct().Count():#,0} sites; Flagged interactions lists the interactions", injected.Count > 0 ? "crit" : null));
+        Kpis.Add(new("Blocked files", Num(blocked.Sum(r => r.N)), "in the period. Blocked interactions, on Security signals and Flagged interactions, counts the interactions"));
 
         Panels.Add(new("Labeled answers and web searches with labeled content over time",
             Chart.Columns(Labels(), [
@@ -72,22 +72,22 @@ LEFT JOIN dash.ValueName AS vn ON vn.ColumnId = 31 AND vn.Value = t.ResourceType
                 new Series("Web search with labeled content", Buckets().Select(b => (double?)trend.Where(x => x.Bucket == b.Key).Sum(x => x.WebLabeled)).ToList(), 4),
             ], Fmt.Count, "Labeled answers and web searches with labeled content", stacked: false),
             "Labeled answer: the interaction's own sensitivity label (CopilotEventData.SensitivityLabelId in the audit record), usually inherited from the content Copilot used. " +
-            $"Web search with labeled content: Copilot searched the public web in an interaction that also read labeled content; the audit record does not say what the query held. {TrendNote}"));
+            $"Web search with labeled content: Copilot searched the public web in an interaction that also read labeled content; the audit record does not say what the query held. {TrendNote}", Term: "sensitivity-label"));
 
         var ownLabels = await ownTask;
         Panels.Add(new("Labeled answers by label",
             Chart.Bars(ownLabels.OrderByDescending(x => x.Rank).ThenByDescending(x => x.N).Take(12).Select(x => new Bar(x.Label, x.N, Slot: 3)).ToList(), Fmt.Count, "Interactions by their own label"),
-            "Interactions whose prompt or answer carries each label, most sensitive first where Admin › Reference data ranks labels. Compliance › Sensitive content counts the labels on what Copilot read.", "half"));
+            "Interactions whose prompt or answer carries each label, most sensitive first where Admin › Reference data ranks labels. Compliance › Sensitive content counts the labels on what Copilot read.", "half", Term: "sensitivity-label"));
 
         HtmlString Types(List<(string Type, string Site, bool Injected, bool Blocked, int N)> rows, int slot, string title) =>
             Chart.Bars(rows.GroupBy(r => r.Type).Select(g => new Bar(g.Key, g.Sum(r => r.N), Slot: slot)).OrderByDescending(b => b.Value).Take(12).ToList(), Fmt.Count, title);
         Panels.Add(new("Injected content by type", Types(injected, 2, "Resources with a prompt injection, by type"),
-            "Files, emails, messages and web pages Copilot read that carried instructions trying to steer it (XPIADetected in the audit record), by type of content.", "half"));
+            "Files, emails, messages and web pages Copilot read that carried instructions trying to steer it (XPIADetected in the audit record), by type of content.", "half", Term: "prompt-injection"));
         Panels.Add(new("Sites holding injected content",
             Chart.Bars(injected.GroupBy(r => Sites.Show(r.Site, named)).Select(g => new Bar(g.Key, g.Sum(r => r.N), Slot: 2)).OrderByDescending(b => b.Value).Take(12).ToList(), Fmt.Count, "Resources with a prompt injection, by site"),
-            "Where the injected content lives: worth cleaning up at the source." + (named ? "" : PrivacyMode ? " Personal OneDrive sites are grouped: privacy mode is on." : " Personal OneDrive sites are grouped; the Compliance role shows them."), "half"));
-        Panels.Add(new("Blocked content by type", Types(blocked, 7, "Resources a policy blocked, by type"),
-            "Content a Purview policy stopped Copilot reading, by type. Security signals counts the same blocks by policy; Compliance › Sensitive content by site.", "half"));
+            "Where the injected content lives: worth cleaning up at the source." + (named ? "" : PrivacyMode ? " Personal OneDrive sites are grouped: privacy mode is on." : " Personal OneDrive sites are grouped; the Compliance role shows them."), "half", Term: "prompt-injection"));
+        Panels.Add(new("Blocked content by type", Types(blocked, 7, "Files a policy blocked, by type"),
+            "By type of content. Security signals counts the same blocks by policy; Compliance › Sensitive content by site.", "half", Term: "blocked-file"));
     }
 }
 
@@ -101,7 +101,7 @@ public sealed class AgentsModel(PageServices s) : InsightsPage(s)
 {
     public override string Title => "Agent signals";
     public override string Persona => "Security";
-    public override string Intro => "The security signals in how agents are built and run: agents whose sign-in settings changed, agents shared and published, what administrators unblocked, deployed or changed, agents built or changed by guests or accounts now disabled, and the agents most security signals came through.";
+    public override string Intro => "What in how agents are built and run is worth a security look: agents whose sign-in settings changed, agents shared and published, what administrators unblocked, deployed or changed, agents built or changed by guests or accounts now disabled, and the agents most flags came through.";
 
     /// <summary>The admin center's actions on agents and the tenant: the organization's, whatever team is chosen.</summary>
     public const string AdminActions = "'Blocked', 'Unblocked', 'Deployed', 'Removed', 'AdminDeleted', 'AdminUpdated', 'Settings'";
@@ -181,12 +181,12 @@ GROUP BY a.AgentName, a.AgentSource;", Ctx.Args()) : Task.FromResult(new List<(s
         var agents = (await agentsTask).ToDictionary(x => x.Kind, x => x.Agents);
         string Agents(string k) { var a = agents.GetValueOrDefault(k); return a == 1 ? "1 agent" : $"{a:#,0} agents"; }
         var un = (await unaccountableTask).Single();
-        Kpis.Add(new("Sign-in settings changed", Num(N("Sign-in changed")), $"{Agents("Sign-in changed")}: how people sign in to the agent changed, possibly to no sign-in", N("Sign-in changed") > 0 ? "warn" : null));
-        Kpis.Add(new("Agents shared", Num(N("Shared")), $"{Agents("Shared")}: each share widens who can use an agent"));
+        Kpis.Add(new("Sign-in settings changed", Num(N("Sign-in changed")), $"{Agents("Sign-in changed")}; possibly to no sign-in", N("Sign-in changed") > 0 ? "warn" : null));
+        Kpis.Add(new("Sharing changes", Num(N("Shared")), $"{Agents("Shared")}: each share widens who can use an agent"));
         Kpis.Add(new("Agents published", Num(N("Published")), Agents("Published")));
         Kpis.Add(new("Unblocked or deployed", Num(N("Unblocked or deployed")), $"by an administrator in the Microsoft 365 admin center; {N("Blocked"):#,0} blocked", N("Unblocked or deployed") > 0 ? "warn" : null));
         Kpis.Add(new("Tenant agent settings changed", Num(N("Tenant settings")), "changes to the tenant-wide agent settings in the admin center", N("Tenant settings") > 0 ? "warn" : null));
-        Kpis.Add(new("Guest or disabled makers", Num(un.Events), $"changes by guests or accounts now disabled, to {un.Agents:#,0} agents: agents no one in the organization answers for", un.Events > 0 ? "warn" : null));
+        Kpis.Add(new("Guest or disabled makers", Num(un.Events), $"changes by guests or accounts now disabled, to {un.Agents:#,0} agents: agents no one in the organization answers for", un.Events > 0 ? "warn" : null, Term: "maker"));
 
         var buckets = Buckets();
         Series S(string k, int slot) => new(k, buckets.Select(b => (double?)events.Where(x => x.Bucket == b.Key && x.Kind == k).Sum(x => x.N)).ToList(), slot);
@@ -198,15 +198,15 @@ GROUP BY a.AgentName, a.AgentSource;", Ctx.Args()) : Task.FromResult(new List<(s
 
         var byAgent = await byAgentTask;
         if (flagged)
-            Panels.Add(new("Security signals by agent",
+            Panels.Add(new("Flags by agent",
                 Chart.Bars(byAgent.OrderByDescending(a => a.Jb + a.Inj + a.Blk).Take(15)
-                    .Select(a => new Bar($"{a.Agent} ({a.Source})", a.Jb + a.Inj + a.Blk, a.AgentKey is { } k ? Open(AgentDetailPath, $"agent={k}") : null, $"jailbreak {a.Jb:#,0}, injection {a.Inj:#,0}, blocked {a.Blk:#,0}", 8)).ToList(), Fmt.Count, "Security signals by agent"),
-                "The 15 agents with the most jailbreak attempts, prompt injections and blocks by a Purview policy in interactions they answered. Interactions with no agent are left out. Hover for each kind.", "half"));
+                    .Select(a => new Bar($"{a.Agent} ({a.Source})", a.Jb + a.Inj + a.Blk, a.AgentKey is { } k ? Open(AgentDetailPath, $"agent={k}") : null, $"jailbreak {a.Jb:#,0}, injection {a.Inj:#,0}, blocked {a.Blk:#,0}", 8)).ToList(), Fmt.Count, "Flags by agent"),
+                "The 15 agents with the most jailbreak attempts, prompt injections and blocks by a Purview policy in interactions they answered. Interactions with no agent are left out. Hover for each kind.", "half", Term: "flag"));
 
         var named = Viewer.Has(Roles.Security) && !PrivacyMode && Ctx.Root is null;
         var list = await listTask;
         var byName = named ? await NamesAsync(list.Select(e => e.ActorUpn)) : null;
-        var t = new Table { Headers = named ? ["When", "Signal", "Agent", "By"] : ["When", "Signal", "Agent"], EmptyText = "None in the period." };
+        var t = new Table { Headers = named ? ["When", "Change", "Agent", "By"] : ["When", "Change", "Agent"], EmptyText = "None in the period." };
         foreach (var e in list)
         {
             /* The agent by the name the agent lists give it, its schema name beside it as on Build and publish; the name opens Agent detail. */

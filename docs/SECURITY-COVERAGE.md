@@ -45,7 +45,7 @@ Who made each change is shown only to the Security role, for the whole organizat
 |---|---|---|
 | Agent sign-in settings changed; agents shared and published; agents changed by guests or disabled accounts | Figures, *Agent security events over time*, *Agent changes to review* | Sign-in changes are `BotUpdateOperation-BotAuthUpdate`, which says a change was made, not what it was. *Disabled* is the account's state now, not on the day. |
 | Agents unblocked, deployed or blocked by an administrator; tenant agent settings changed | Figures and *Agent changes to review*; Agents › *Build and publish* | The admin center's records (`CopilotAgentManagement`). |
-| Security signals by agent | *Security signals by agent*; *Flagged interactions* | Jailbreaks, injections and blocks on interactions with an agent, from the refresh's list of flagged interactions. |
+| Flags by agent | *Agent signals* › *Flags by agent*; *Flagged interactions* | Jailbreaks, injections and blocks on interactions with an agent, from the refresh's list of flagged interactions. |
 
 ## Not shown, on purpose
 

@@ -19,7 +19,10 @@ public abstract class GitHubPage(PageServices s) : PlatformPage(s)
     }
 
     /// <summary>The SQL that says whether a seat is idle, as Costs and savings counts it (see <see cref="PlatformRules.IsIdleSeat"/>).</summary>
-    protected const string IdleSql = "((s.LastActivityUtc IS NULL AND (s.CreatedUtc IS NULL OR s.CreatedUtc < DATEADD(DAY, -@idleDays, SYSUTCDATETIME()))) OR s.LastActivityUtc < DATEADD(DAY, -@idleDays, SYSUTCDATETIME()))";
+    protected const string IdleSql = PlatformRules.IdleSeatSql;
+
+    /// <summary>The day the seat list was read: idle and "used both" are counted back from it.</summary>
+    protected async Task<DateTime> SeatDayAsync() => await Db.ScalarAsync<DateTime?>($"SELECT {PlatformRules.SeatDaySql};") ?? DateTime.UtcNow.Date;
 
     /// <summary>Each seat's person: the administrator's list first, then the SCIM identity.</summary>
     protected async Task<string> PersonJoinAsync()
@@ -46,6 +49,7 @@ public sealed class GitHubOverviewModel(PageServices s) : GitHubPage(s)
             return;
         }
         var (business, enterprise, idleDays) = await PricesAsync();
+        var seatDay = await SeatDayAsync();
         var args = Ctx.Args(new { idleDays, business, enterprise });
         var seats = (await Db.QueryAsync<(int Seats, int Business, int Enterprise, int Active, int Idle, int Never, decimal IdleSpend)>($@"
 SELECT COUNT(*), SUM(CASE WHEN s.PlanType = 'enterprise' THEN 0 ELSE 1 END), SUM(CASE WHEN s.PlanType = 'enterprise' THEN 1 ELSE 0 END),
@@ -57,24 +61,26 @@ FROM audit.GitHubCopilotSeat AS s;", args)).Single();
         var cur = "USD";
 
         string? Seats(string show) => Open("/platforms/github/seats", $"show={show}");
-        Kpis.Add(new("Seats", Num(seats.Seats), $"{seats.Business:#,0} Business, {seats.Enterprise:#,0} Enterprise", Href: seats.Seats > 0 && Ctx.Root is null ? Open("/platforms/github/seats") : null));
-        Kpis.Add(new("Active", Num(seats.Active), $"used Copilot in the last {idleDays} days"));
-        Kpis.Add(new("Idle seats", Num(seats.Idle), $"{Money(seats.IdleSpend, cur)} a month at list price: no use in {idleDays} days, {seats.Never:#,0} never used", seats.Idle > 0 ? "warn" : null, Href: seats.Idle > 0 ? Seats("idle") : null));
+        Kpis.Add(new("Seats", Num(seats.Seats), $"{seats.Business:#,0} Business, {seats.Enterprise:#,0} Enterprise", Href: seats.Seats > 0 && Ctx.Root is null ? Open("/platforms/github/seats") : null, Term: "github-copilot-seat"));
+        Kpis.Add(new("Active", Num(seats.Active), $"seats used in the {idleDays} days to {seatDay:d MMM}, the day the seat list was read"));
+        Kpis.Add(new("Idle seats", Num(seats.Idle), $"{Money(seats.IdleSpend, cur)} a month at list price; no use in the {idleDays} days to {seatDay:d MMM}; {seats.Never:#,0} never used", seats.Idle > 0 ? "warn" : null, Href: seats.Idle > 0 ? Seats("idle") : null));
         Kpis.Add(new("Code accepted", Pct(Ratio(use.Acceptances, use.Generations)), "of the code Copilot suggested in the period, as GitHub's usage report counts it"));
         Kpis.Add(new($"Billed in the period ({cur})", Money(billed, cur), "GitHub's billing usage for Copilot: seats and AI credits"));
 
-        /* Who holds both: a seat's person (by the identities or the administrator's list) holding Microsoft 365 Copilot on the newest day. */
+        /* Who holds both: a seat's person (by the identities or the administrator's list) holding a Copilot license on the
+           latest license day. Using both: GitHub Copilot in the unused-after days to the day the seat list was read (the
+           idle rule turned round), and Microsoft 365 Copilot in the same number of days to the period's end. */
         if (await HasTableAsync("audit.GitHubIdentity"))
         {
             var both = (await Db.QueryAsync<(int Both, int BothUsing)>($@"
 WITH people AS (SELECT DISTINCT who.Upn, s.LastActivityUtc FROM audit.GitHubCopilotSeat AS s {await PersonJoinAsync()} WHERE who.Upn IS NOT NULL),
 lic AS (SELECT du.UserPrincipalName, du.UserKey FROM bi.FactLicensedDay AS ld JOIN bi.DimUser AS du ON du.UserKey = ld.UserKey
         WHERE ld.DateKey = (SELECT MAX(DateKey) FROM bi.FactLicensedDay)),
-flagged AS (SELECT CASE WHEN p.LastActivityUtc >= DATEADD(DAY, -30, SYSUTCDATETIME())
-                         AND EXISTS (SELECT 1 FROM dash.UserDay AS u WHERE u.UserKey = lic.UserKey AND u.DateKey >= @k30 AND u.Interactions > 0) THEN 1 ELSE 0 END AS UsingBoth
+flagged AS (SELECT CASE WHEN p.LastActivityUtc >= DATEADD(DAY, -@idleDays, {PlatformRules.SeatDaySql})
+                         AND EXISTS (SELECT 1 FROM dash.UserDay AS u WHERE u.UserKey = lic.UserKey AND u.DateKey BETWEEN @kUsed AND @k1 AND u.Interactions > 0) THEN 1 ELSE 0 END AS UsingBoth
             FROM people AS p JOIN lic ON lic.UserPrincipalName = p.Upn)
-SELECT COUNT(*), ISNULL(SUM(UsingBoth), 0) FROM flagged;", Ctx.Args(new { k30 = ReportContext.Key(Ctx.End.AddDays(-29)) }))).Single();
-            Kpis.Add(new("Hold both Copilots", Num(both.Both), $"a GitHub Copilot seat and a Microsoft 365 Copilot license; {both.BothUsing:#,0} used both in the last 30 days"));
+SELECT COUNT(*), ISNULL(SUM(UsingBoth), 0) FROM flagged;", Ctx.Args(new { idleDays, kUsed = ReportContext.Key(Ctx.End.AddDays(1 - idleDays)) }))).Single();
+            Kpis.Add(new("Hold both Copilots", Num(both.Both), $"a GitHub Copilot seat and a Copilot license; {both.BothUsing:#,0} used both in the last {idleDays} days (GitHub Copilot to {seatDay:d MMM}, Microsoft 365 Copilot to {Ctx.End:d MMM})"));
         }
 
         var trend = await Db.QueryAsync<(DateTime Bucket, double Active)>($@"
@@ -89,7 +95,7 @@ WHERE g.[Day] BETWEEN @d0 AND @d1 GROUP BY {Ctx.BucketSql("d")};", Ctx.Args());
         var byOrg = await Db.QueryAsync<(string Org, int Seats, int Idle)>($@"
 SELECT ISNULL(s.Organization, N'(none)'), COUNT(*), SUM(CASE WHEN {IdleSql} THEN 1 ELSE 0 END) FROM audit.GitHubCopilotSeat AS s GROUP BY s.Organization ORDER BY COUNT(*) DESC;", args);
         Panels.Add(new("Seats by organization", Chart.Bars(byOrg.Select(x => new Bar(x.Org, x.Seats, Note: $"{x.Idle:#,0} idle")).ToList(), Fmt.Count, "Seats by organization"),
-            "The organization each seat was given through.", "half"));
+            "The organization each seat was given through.", "half", Term: "github-copilot-seat"));
         var models = await Db.QueryAsync<(string Model, decimal Quantity)>("SELECT Model, SUM(Quantity) FROM audit.GitHubCopilotCost WHERE UsageDate BETWEEN @d0 AND @d1 AND Model IS NOT NULL AND Model <> N'' GROUP BY Model ORDER BY SUM(Quantity) DESC;", Ctx.Args());
         if (models.Count > 0)
             Panels.Add(new("Premium requests by model", Chart.Bars(models.Take(12).Select(x => new Bar(x.Model, (double)x.Quantity)).ToList(), Fmt.Count, "Premium requests by model"),
@@ -146,6 +152,7 @@ public sealed class GitHubSeatsModel(PageServices s) : GitHubPage(s)
             return;
         }
         var (_, _, idleDays) = await PricesAsync();
+        var seatDay = await SeatDayAsync();
         var show = Request.Query["show"].FirstOrDefault() is { } sh && Shows.ContainsKey(sh) ? sh.ToLowerInvariant() : null;
         var pg = new Paging(Request, Sorts, "login");
         var join = await PersonJoinAsync();
@@ -162,12 +169,12 @@ WHERE 1 = 1 {scope} {(show is null ? "" : "AND " + Shows[show].Sql)}
         pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
         Kpis.Add(new(show is null ? "Seats" : Shows[show].Label, Num(pg.Total), show switch
         {
-            "idle" => $"no use in {idleDays} days, or never since given that long ago",
+            "idle" => $"no use in the {idleDays} days to {seatDay:d MMM}, or never since given that long before",
             "never" => "no Copilot activity since the seat was given",
             "left" => "the person is disabled or gone from the directory",
             "unmatched" => "no SCIM identity and not in the administrator's list",
             _ => "in the enterprise",
-        }, show is null ? null : pg.Total > 0 ? "warn" : null));
+        }, show is null ? null : pg.Total > 0 ? "warn" : null, Term: show is null or "idle" ? "github-copilot-seat" : null));
 
         string Filter(string? key, string text) => key == show ? $"<b>{WebUtility.HtmlEncode(text)}</b>"
             : $"<a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path, keepOrg: false, extra: key is null ? null : $"show={key}"))}\">{WebUtility.HtmlEncode(text)}</a>";
@@ -188,7 +195,7 @@ WHERE 1 = 1 {scope} {(show is null ? "" : "AND " + Shows[show].Sql)}
         CsvTable = t;
         Panels.Add(new("Seats", new HtmlString(filters + pg.Controls(Request, new Dictionary<string, string> { ["login"] = "Login", ["name"] = "Person", ["last"] = "Least recently used" }).Value + t.Render().Value),
             "Person: from the enterprise's SCIM identities (managed users), or an administrator's list of logins and people. Left: the person is disabled or gone from the directory. " +
-            $"Idle: no use in the last {idleDays} days (the unused-after days, InactiveDays, the one rule every product uses), as Costs and savings counts it.", "full", CsvUrl()));
+            $"Idle: no use in the {idleDays} days to {seatDay:d MMM}, the day the seat list was read (the unused-after days, the one rule every product uses), as Costs and savings counts it.", "full", CsvUrl(), Term: "github-copilot-seat"));
     }
 }
 

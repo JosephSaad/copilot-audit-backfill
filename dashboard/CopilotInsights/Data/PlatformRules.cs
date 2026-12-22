@@ -59,9 +59,22 @@ public static class PlatformRules
         ];
     }
 
-    /// <summary>A GitHub Copilot seat with no activity in the last <paramref name="idleDays"/> days, or never used since it was given that long ago: as Costs and savings counts it.</summary>
-    public static bool IsIdleSeat(DateTime? lastActivityUtc, DateTime? createdUtc, DateTime nowUtc, int idleDays) =>
-        lastActivityUtc is null ? createdUtc is null || createdUtc < nowUtc.AddDays(-idleDays) : lastActivityUtc < nowUtc.AddDays(-idleDays);
+    /// <summary>
+    /// A GitHub Copilot seat with no activity in the <paramref name="idleDays"/> days (the unused-after days) before
+    /// <paramref name="seatDay"/>, the day the seat list was read, or never used since it was given that long before it:
+    /// as Costs and savings counts it. Counted from the data's last day, not from today, like every unused rule.
+    /// </summary>
+    public static bool IsIdleSeat(DateTime? lastActivityUtc, DateTime? createdUtc, DateTime seatDay, int idleDays) =>
+        lastActivityUtc is null ? createdUtc is null || createdUtc < seatDay.AddDays(-idleDays) : lastActivityUtc < seatDay.AddDays(-idleDays);
+
+    /// <summary>The day the GitHub seat list was read: its rows are replaced whole at each load.</summary>
+    public const string SeatDaySql = "(SELECT MAX(sd.LoadedUtc) FROM audit.GitHubCopilotSeat AS sd)";
+
+    /// <summary>
+    /// <see cref="IsIdleSeat"/> in SQL, for a seat aliased s, with @idleDays: every page and Costs and savings use it,
+    /// so the overview's figure, the seat list and the saving count the same seats.
+    /// </summary>
+    public const string IdleSeatSql = "((s.LastActivityUtc IS NULL AND (s.CreatedUtc IS NULL OR s.CreatedUtc < DATEADD(DAY, -@idleDays, " + SeatDaySql + "))) OR s.LastActivityUtc < DATEADD(DAY, -@idleDays, " + SeatDaySql + "))";
 
     /// <summary>The setting GitHub recommends for an enterprise, where there is one; null for a setting that is a choice.</summary>
     public static string? Recommended(string policy) => policy switch

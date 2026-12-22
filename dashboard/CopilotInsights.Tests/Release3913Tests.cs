@@ -68,7 +68,7 @@ public class Release3913Tests
     {
         var agents = Agents();
         Assert.Contains("var named = Viewer.Has(Roles.Security) && !PrivacyMode && Ctx.Root is null;", agents);
-        Assert.Contains("named ? [\"When\", \"Signal\", \"Agent\", \"By\"] : [\"When\", \"Signal\", \"Agent\"]", agents);
+        Assert.Contains("named ? [\"When\", \"Change\", \"Agent\", \"By\"] : [\"When\", \"Change\", \"Agent\"]", agents);
         /* A maker's change is in a team's view where the maker is in the team; the admin center's are the organization's. */
         Assert.Contains("(e.Action IN ({AdminActions}) OR sc.UserKey IS NOT NULL)", agents);
         Assert.Contains("LEFT JOIN dash.fnScopeUsers(@root) AS sc ON sc.UserKey = e.ActorKey", agents);
@@ -101,7 +101,7 @@ public class Release3913Tests
         Assert.Contains("Kpis.Add(new(\"Data loss checks deferred\"", index);
         Assert.Contains("Panels.Add(new(\"Answers by model provider\"", index);
         /* Neither joins the three signals' chart or totals. */
-        var chart = index[index.IndexOf("Panels.Add(new(\"Security signals over time\"", StringComparison.Ordinal)..];
+        var chart = index[index.IndexOf("Panels.Add(new(\"Flags over time\"", StringComparison.Ordinal)..];
         chart = chart[..chart.IndexOf("TrendNote}\"));", StringComparison.Ordinal)];
         Assert.DoesNotContain("deferred", chart);
         Assert.DoesNotContain("provider", chart);
