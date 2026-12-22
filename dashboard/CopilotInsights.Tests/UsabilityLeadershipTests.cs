@@ -35,7 +35,7 @@ public class UsabilityLeadershipTests
 
     [Theory]
     [InlineData("Adoption/Adoption.cs", "du.ManagerName, du.ManagerUpn, du.LicensedSinceUtc")]
-    [InlineData("Enablement/Enablement.cs", "du.ManagerName, du.ManagerUpn, p.Segment")]
+    [InlineData("Enablement/Enablement.cs", "du.ManagerName, du.ManagerUpn, du.LicensedSinceUtc, p.Segment")]
     [InlineData("Forecasting/Actions.cs", "du.ManagerName, du.ManagerUpn, ISNULL(a.D, 0) AS Days")]
     [InlineData("Forecasting/Planning.cs", "du.ManagerName, du.ManagerUpn, du.JobTitle")]
     public void A_manager_opens_their_own_record_by_the_sign_in_the_list_now_reads(string file, string select)

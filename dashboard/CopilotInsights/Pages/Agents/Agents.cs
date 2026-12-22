@@ -137,6 +137,7 @@ public sealed class DetailModel(PageServices s, CopilotInsights.Data.CreditData 
         /* Ties are broken by name, so a page of the list is the same rows on every visit. */
         ["most"] = "x.N DESC, du.DisplayName, du.UserPrincipalName", ["recent"] = "x.LastKey DESC, du.DisplayName, du.UserPrincipalName", ["name"] = "du.DisplayName", ["dept"] = "du.Department, du.DisplayName",
         ["upn"] = "du.UserPrincipalName", ["days"] = "x.Days DESC, du.DisplayName, du.UserPrincipalName",
+        ["since"] = SinceOrder("du.LicensedSinceUtc", "du.DisplayName, du.UserPrincipalName"),
     };
     static readonly Dictionary<string, string> SortLabels = new() { ["most"] = "Most interactions", ["recent"] = "Most recent", ["name"] = "Name", ["dept"] = "Department" };
 
@@ -145,6 +146,7 @@ public sealed class DetailModel(PageServices s, CopilotInsights.Data.CreditData 
         public string? DisplayName { get; set; }
         public string UserPrincipalName { get; set; } = "";
         public string? Department { get; set; }
+        public DateTime? LicensedSinceUtc { get; set; }
         public long N { get; set; }
         public int Days { get; set; }
         public DateTime Last { get; set; }
@@ -247,18 +249,18 @@ WHERE f.AgentKey = @agent AND f.DateKey BETWEEN @k0 AND @k1 GROUP BY a.App, vn.N
         var rows = await Db.QueryAsync<Row>($@"
 WITH x AS (SELECT u.UserKey, CAST(u.Interactions AS BIGINT) AS N, CAST(u.ActiveDays AS INT) AS Days, u.LastActiveKey AS LastKey
            FROM {Ctx.PerItem('G')} AS u {Ctx.Scope("u.UserKey")} WHERE u.Item = @agent)
-SELECT du.DisplayName, du.UserPrincipalName, du.Department, x.N, x.Days, dl.[Date] AS Last, COUNT(*) OVER () AS TotalRows
+SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.LicensedSinceUtc, x.N, x.Days, dl.[Date] AS Last, COUNT(*) OVER () AS TotalRows
 FROM x JOIN bi.DimUser AS du ON du.UserKey = x.UserKey JOIN bi.DimDate AS dl ON dl.DateKey = x.LastKey
 WHERE du.AccountEnabled = 1   -- a ranking of people: enabled accounts only (3.1.3)
   AND (@q IS NULL OR du.DisplayName LIKE @q OR du.UserPrincipalName LIKE @q OR du.Department LIKE @q)
 {pg.OrderAndPage()};", Ctx.Args(new { agent = key, q = pg.Like }));
         pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
-        var t = new Table { Headers = ["Name", "Sign-in", "Department", "Interactions", "Days", "Last used"], Numeric = new HashSet<int> { 3, 4 },
-            Server = new(pg, Request, ["name", "upn", "dept", "most", "days", "recent"], new HashSet<int> { 3, 4, 5 }) };
-        foreach (var r in rows) t.Rows.Add([PersonRecordCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.N, r.Days, r.Last]);
+        var t = new Table { Headers = ["Name", "Sign-in", "Department", "Licensed since", "Interactions", "Days", "Last used"], Numeric = new HashSet<int> { 4, 5 },
+            Server = new(pg, Request, ["name", "upn", "dept", "since", "most", "days", "recent"], new HashSet<int> { 4, 5, 6 }) };
+        foreach (var r in rows) t.Rows.Add([PersonRecordCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.LicensedSinceUtc?.Date, r.N, r.Days, r.Last]);
         CsvTable = t;
         Panels.Add(new("People who used it", new HtmlString(pg.Controls(Request, SortLabels).Value + t.Render().Value),
-            "Each person who used the agent in the period, enabled accounts only. A name opens the person's record for the period, where you may open Person record (the Compliance or Ad hoc reporting role).", "full", CsvUrl()));
+            "Each person who used the agent in the period, enabled accounts only. A name opens the person's record for the period, where you may open Person record (the Compliance or Ad hoc reporting role). " + LicensedSinceHelp, "full", CsvUrl()));
     }
 
     /// <summary>

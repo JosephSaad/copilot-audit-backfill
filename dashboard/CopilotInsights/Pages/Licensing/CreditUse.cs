@@ -23,7 +23,7 @@ public sealed class CreditUseModel(PageServices s, CreditData credits) : Insight
         + "A licensed person's agents inside Microsoft 365 Copilot, and Copilot Chat without an agent, cost no credits. Tokens are a rough figure for sizing, not a measurement.";
 
     static readonly int[] Caps = [0, 250, 500, 1000, 2500, 5000];
-    static readonly Dictionary<string, string> Sorts = new() { ["credits"] = "credits", ["name"] = "name", ["dept"] = "dept", ["tokens"] = "tokens", ["inter"] = "inter", ["upn"] = "upn" };
+    static readonly Dictionary<string, string> Sorts = new() { ["credits"] = "credits", ["name"] = "name", ["dept"] = "dept", ["tokens"] = "tokens", ["inter"] = "inter", ["upn"] = "upn", ["since"] = "since" };
     static readonly Dictionary<string, string> SortLabels = new() { ["credits"] = "Most credits", ["tokens"] = "Most tokens", ["name"] = "Name", ["dept"] = "Department" };
 
     /// <summary>
@@ -170,6 +170,8 @@ WHERE Product = 'Copilot Studio' AND [Day] > DATEADD(DAY, -30, (SELECT D FROM la
             shown = shown.Where(p => (p.Name ?? "").Contains(q, StringComparison.OrdinalIgnoreCase) || p.Upn.Contains(q, StringComparison.OrdinalIgnoreCase) || (p.Department ?? "").Contains(q, StringComparison.OrdinalIgnoreCase));
         /* The default view (most credits, no department, no search) is the kept list itself; anything else is ordered here. */
         var plain = pg.SortKey == "credits" && dept is null && pg.Search is null;
+        /* Licensed since, one keyed read for the people shown: every one of them when the list is sorted by it. */
+        var since = pg.SortKey == "since" ? await CopilotInsights.Data.LicensedSince.ByKeyAsync(Db, shown.Select(p => p.UserKey)) : null;
         var ordered = plain ? (pg.Reversed ? Enumerable.Reverse(billed).ToList() : billed) : (pg.SortKey switch
         {
             "name" => shown.OrderBy(p => p.Name ?? p.Upn, StringComparer.CurrentCulture),
@@ -177,24 +179,28 @@ WHERE Product = 'Copilot Studio' AND [Day] > DATEADD(DAY, -30, (SELECT D FROM la
             "tokens" => shown.OrderByDescending(p => p.Month.Tokens),
             "inter" => shown.OrderByDescending(p => p.Use.Interactions),
             "upn" => shown.OrderBy(p => p.Upn, StringComparer.OrdinalIgnoreCase),
+            /* Licensed longest first, and people with no license last. */
+            "since" => shown.OrderBy(p => since!.GetValueOrDefault(p.UserKey) is null).ThenBy(p => since!.GetValueOrDefault(p.UserKey)).ThenBy(p => p.Name ?? p.Upn),
             _ => shown.OrderByDescending(p => p.Month.Credits).ThenBy(p => p.Name ?? p.Upn),
         }).ToList();
         if (!plain && pg.Reversed) ordered.Reverse();
+        if (since is not null && pg.Reversed) ordered = [.. ordered.Where(p => since.GetValueOrDefault(p.UserKey) is not null), .. ordered.Where(p => since.GetValueOrDefault(p.UserKey) is null)];   // blanks last both ways
         pg.Total = ordered.Count;
         var page = pg.ForExport ? ordered : ordered.Skip((pg.Page - 1) * Paging.PageSize).Take(Paging.PageSize).ToList();
+        since ??= await CopilotInsights.Data.LicensedSince.ByKeyAsync(Db, page.Select(p => p.UserKey));
         var t = new Table
         {
-            Headers = ["Name", "Sign-in", "Department", "Licensed", "Interactions a month", "Billed agent answers a month", "Credits a month", $"Cost a month ({cur})", "Tokens a month (rough)", $"Over a cap of {cap:#,0}"],
-            Numeric = new HashSet<int> { 4, 5, 6, 7 },
+            Headers = ["Name", "Sign-in", "Department", "Licensed", "Licensed since", "Interactions a month", "Billed agent answers a month", "Credits a month", $"Cost a month ({cur})", "Tokens a month (rough)", $"Over a cap of {cap:#,0}"],
+            Numeric = new HashSet<int> { 5, 6, 7, 8 },
             EmptyText = "Nobody's use billed credits in the period.",
-            Server = new(pg, Request, ["name", "upn", "dept", null, "inter", null, "credits", "credits", "tokens", null], new HashSet<int> { 4, 6, 7, 8 }),
+            Server = new(pg, Request, ["name", "upn", "dept", null, "since", "inter", null, "credits", "credits", "tokens", null], new HashSet<int> { 5, 7, 8, 9 }),
         };
         foreach (var p in page)
-            t.Rows.Add([PersonCell(p.Name, p.Upn), p.Upn, p.Department, p.Licensed ? "Yes" : "No", Math.Round(p.Use.Interactions * scale), Math.Round(p.Use.Billed * scale), Math.Round(p.Month.Credits),
+            t.Rows.Add([PersonCell(p.Name, p.Upn), p.Upn, p.Department, p.Licensed ? "Yes" : "No", since.GetValueOrDefault(p.UserKey)?.Date, Math.Round(p.Use.Interactions * scale), Math.Round(p.Use.Billed * scale), Math.Round(p.Month.Credits),
                 Math.Round(p.Month.Cost, 2), CreditRules.Tokens(p.Month.Tokens), p.Month.Credits > cap ? "Yes" : ""]);
         CsvTable = t;
         Panels.Add(new(dept is null ? "People" : $"People in {dept}", new HtmlString((dept is null ? "" : $"<p class=\"sub\"><a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path))}\">Every department</a></p>") + pg.Controls(Request, SortLabels).Value + t.Render().Value),
             $"Each person with an enabled account whose use billed credits, most first, brought to a month from the {v.Days} days the data covers. Tokens: every interaction at {r.TokensPerTurn:#,0} a turn, {r.TokensPerResource:#,0} a resource read and {r.TokensPerAnswer:#,0} an answer (Admin), a rough figure for sizing. " +
-            "Sort by tokens to see everyone, billed or not. Disabled and departed people are not listed; their credits stay in the totals above.", "full", CsvUrl()) { Id = "p-people" });
+            "Sort by tokens to see everyone, billed or not. Disabled and departed people are not listed; their credits stay in the totals above. " + LicensedSinceHelp, "full", CsvUrl()) { Id = "p-people" });
     }
 }

@@ -486,6 +486,7 @@ ORDER BY AttendedOn DESC;", Ctx.Args(), timeout: 300);
             public string? DisplayName { get; set; }
             public string UserPrincipalName { get; set; } = "";
             public string? JobTitle { get; set; }
+            public DateTime? LicensedSinceUtc { get; set; }
             public int Days { get; set; }
             public int Apps { get; set; }
             public long Interactions { get; set; }
@@ -503,7 +504,7 @@ INTO #p
 FROM {Ctx.PerPerson()} AS pp {Ctx.Scope("pp.UserKey")};   -- each person's sums over the period, from the totals the refresh keeps
 WITH scored AS
 (
-    SELECT ISNULL(NULLIF(u.Department, N''), N'(no department)') AS Dept, u.DisplayName, u.UserPrincipalName, u.JobTitle,
+    SELECT ISNULL(NULLIF(u.Department, N''), N'(no department)') AS Dept, u.DisplayName, u.UserPrincipalName, u.JobTitle, u.LicensedSinceUtc,
            p.Days, p.Apps, p.Interactions, CASE WHEN p.S > 0 THEN CAST(p.MT AS FLOAT) / p.S ELSE 0 END AS MultiTurnShare,
            ROW_NUMBER() OVER (PARTITION BY ISNULL(NULLIF(u.Department, N''), N'(no department)')
                               ORDER BY p.Days DESC, p.Apps DESC, CASE WHEN p.S > 0 THEN CAST(p.MT AS FLOAT) / p.S ELSE 0 END DESC, p.Interactions DESC) AS Rank
@@ -517,10 +518,10 @@ SELECT * FROM scored WHERE Rank <= @per ORDER BY Dept, Rank;", Ctx.Args(new { pe
             if (dept is not null) rows = rows.Where(r => r.Dept == dept).ToList();
             Kpis.Add(new("Departments with candidates", Num(rows.Select(r => r.Dept).Distinct().Count()), "with at least one person who used Copilot in the period"));
             Kpis.Add(new("Champion candidates", Num(rows.Count), $"up to {per} per department (Admin › Targets and assumptions)"));
-            var tb = new Table { Headers = ["Department", "Rank", "Name", "Sign-in", "Job title", "Days active", "Apps used (most in a day)", "Share of sessions with a follow-up", "Interactions"], Numeric = new HashSet<int> { 5, 6, 8 } };
-            foreach (var r in rows) tb.Rows.Add([DepartmentCell(r.Dept), r.Rank, PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.JobTitle, r.Days, r.Apps, Pct(r.MultiTurnShare), r.Interactions]);
+            var tb = new Table { Headers = ["Department", "Rank", "Name", "Sign-in", "Job title", "Licensed since", "Days active", "Apps used (most in a day)", "Share of sessions with a follow-up", "Interactions"], Numeric = new HashSet<int> { 6, 7, 9 } };
+            foreach (var r in rows) tb.Rows.Add([DepartmentCell(r.Dept), r.Rank, PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.JobTitle, r.LicensedSinceUtc?.Date, r.Days, r.Apps, Pct(r.MultiTurnShare), r.Interactions]);
             CsvTable = tb;
-            Panels.Add(new("Candidates by department", tb.Render(), "Ranked within each department by days active, then by apps used, then by the share of their sessions with a follow-up (a second prompt in the same conversation). Only accounts enabled today are suggested.", "full", CsvUrl()));
+            Panels.Add(new("Candidates by department", tb.Render(), "Ranked within each department by days active, then by apps used, then by the share of their sessions with a follow-up (a second prompt in the same conversation). Only accounts enabled today are suggested. " + LicensedSinceHelp, "full", CsvUrl()));
         }
     }
 }
