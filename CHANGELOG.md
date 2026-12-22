@@ -4,6 +4,140 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.0] - 2026-12-22
+
+A release about words. Every figure, column, chart, weekly email row and Power BI measure now has one meaning, written
+once for business readers and shown behind its (i) icon: the same word means the same count everywhere, and a label that
+meant two things was renamed. Behind the words are a **Reporting Directory**: a glossary of 215 terms, a metric
+directory of every figure (how it is calculated, who is counted, which days, from which data) and a data directory of
+the 19 data sources, each entry with a permanent number (T-012, M-210, D-07) and its history. Readers can ask about a
+definition or rate it, and the Center of Excellence reviews what they say in a new **Glossary manager** role; nobody
+changes a definition in the dashboard, so the reports and their definitions cannot drift apart.
+
+**Install over 3.9.19 (or 3.9.18).** One database step, additive: on the job server, with the nightly task disabled,
+run `Install-CopilotAudit.ps1 -Dashboard` (the glossary's feedback tables `dash.GlossaryFeedback`,
+`dash.GlossaryRating` and `dash.GlossaryProposal`, the *Glossary manager* role, the retention step and its setting,
+the grants). The Workbench database does not change. Copy `tools\Send-CopilotWeeklyReport.ps1` to the job server: the
+weekly email takes its new words from the next send. Build and deploy the dashboard to every web server
+(docs\BUILD-FROM-SOURCE.md), or apply the change bundle with Split-ChangeBundle.ps1 and build; the glossary's files
+(`docs\glossary.json`, `docs\metrics.json`, `docs\sources.json`) are built into the dashboard, so the bundle must place
+them before the build. Then run `tools\Test-CopilotUpgrade.ps1`, and open Admin > Health > Web servers to see every web
+server on 4.0.0. Give the Center of Excellence the *Glossary manager* role in Admin > Access. The site's start-up file
+and its project file are not in this release.
+
+### Added
+
+- **The (i) icons say what a word means, in two lines.** Every label with an information icon carries its term: a
+  short meaning, then *More* for the longer explanation and examples. Only the page's own words are offered.
+- **Every headline figure says how it is calculated.** *How it's calculated* under a figure opens its metric: the
+  calculation, who is counted, which days, its data sources and its examples.
+- **Terms on this page.** One button on every report lists the page's metrics, then its terms, then others found by
+  searching; each entry links to the Glossary page.
+- **The Glossary page**, pinned to the top bar: five tabs, *Terms*, *Metrics*, *Data sources*, *Processes* and *What
+  changed*, by section, with search. Typing a number (`M-210`, `metric 210`, `t 12`) finds its entry.
+- **Permanent reference numbers.** Terms T-001 to T-215, metrics M-001 to M-354, data sources D-01 to D-19. A number
+  is never reused; a new entry takes the next number above the highest ever used. They appear on the page, in the panel,
+  in every CSV (*Ref*), in the Word document, in the Power BI measure descriptions and in the file for Claude.
+- **History on each entry.** "First published in 4.0.0", then each change: the release, what it said before, why, and
+  the approved change behind it. *What changed* lists every change by release.
+- **Targets on their metrics.** Adoption, Share of people using Copilot and People using Copilot show the adoption goal
+  set in Admin > Targets and assumptions; Licenses assigned, Bought, not assigned and Provisioned capacity under-used show
+  their thresholds. *Metrics with a target* lists them. Targets are set where they always were.
+- **Ask, suggest and rate.** Under every entry, anyone signed in can answer *Was this clear?* (Useful, Not useful or
+  Vague; one vote a person an entry) and ask a question or suggest a better definition, explanation or example (up to
+  2,000 characters, 20 a day). They see the reply and where their item stands on the Glossary page.
+- **Glossary review, for the Center of Excellence** (`/glossary-review`, the *Glossary manager* role; full
+  administrators have it). Answer or reject questions and suggestions; propose a new wording for any field of an
+  entry; another Glossary manager approves or rejects it (nobody approves their own); *Approved changes* compiles them
+  as a CSV, a printed page and **Download for Claude**, a file a release applies with
+  `tools\dev\glossary\apply_changes.py`; *Mark done in a release* closes them. *Entries by rating* lists the least clear
+  first. Every action is audited; privacy mode hides sign-ins.
+- **Processes.** The steps from a reader's question to a released change, who does each, how to answer "what does
+  M-210 mean", how to add or retire an entry, and what is never done: on the Glossary page, in Help, and as section 4 of
+  the Word document (`docs\REPORTING-DIRECTORY-PROCESS.md`).
+- **REPORTING-DIRECTORY.docx**, built with every release: 1 Definitions and terms, 2 Metrics and targets, 3 Data
+  sources, 4 Processes, then What changed.
+- **A retention setting for readers' questions.** Admin > Privacy and retention > *Retention* > *Keep who sent a
+  settled glossary question*: past the days set, an answered, rejected or done item keeps its text and answer but no
+  longer names who sent it or the page it came from. 0, the default, keeps them.
+
+### Changed
+
+- **Renamed, so one word means one thing** (the old words stay findable in the glossary under *also called*):
+  - *Copilot license* is the license's one name: Premium licenses → **Copilot licenses held**; Upgrade to Premium →
+    **Give a Copilot license**; *Premium use* means use that needs the license. "Seat" stays only in Seat Management and
+    for GitHub: Seats under contract → **Licenses under contract**, Seats to renew → **Licenses to renew**, Price a seat
+    a month → **Contract price a license a month**.
+  - Reservations are one thing in Copilot reservations and Seat Management: Reserved seats → **Reserved licenses**;
+    Seats assigned and Licenses held (allocated) → **Licenses held against reservations**; Seats purchased → **Copilot
+    licenses bought**; Seats over reservation and Allocation over reservation → **Licenses over reservation**; Unused
+    reserved seats and Unused reserved capacity → **Reserved, not held**; Seat chargeback and Monthly chargeback →
+    **Month charge**.
+  - Licensed today → **Licensed at period end** (Licensing, Ad hoc); Unused spend → **Spend on licenses not used in the
+    period**; Licenses to take back → **Licenses to revoke**; Heavy Copilot Chat users → **Heavy users without a
+    license**; Unlicensed Copilot Chat users → **Copilot Chat users without a license**; Policy breaches → **Licenses on
+    non-person accounts**; Licenses assigned (License changes) → **Assigned in the period**; Suite moves: saving a month
+    → **Suite moves: possible saving a month**; New joiners → **New license holders**.
+  - A week is Saturday to Friday, so a rolling week says so: People using Copilot this week and Used Copilot in the last
+    7 days → **Active users, last 7 days**; Interactions this week → **Interactions, last 7 days**; New agents this week
+    → **New agents, last 7 days**; Adoption this week → **Adoption, last 7 days**.
+  - Board pack: one Adoption only, with **People using only Copilot Chat** (was Free-only adoption and Free only);
+    Hours saved (estimate) → **Time saved (estimate)**; Return on the spend → **Return on AI spend**.
+  - Enablement: Not started → **No use in the period** (a saved link with the old segment still opens it);
+    Conversations, not one-off questions → **Sessions with a follow-up**; a training *Session* → **Training session**.
+    Adoption's onboarding: Not started yet → **Not used yet**.
+  - Security and compliance: All signals and With a security signal → **Flagged interactions**; Agents shared →
+    **Sharing changes**; Admin actions on agents → **Agents blocked or deployed by an administrator**; Data-loss check
+    deferred → **Data loss checks deferred**.
+  - Credit chargeback: Charged to lines of business → **Charged to credit groups**, and its line of business is a
+    **Credit group**; the AI apps resource map's Line of business → **Owning team**. *Line of business* is used only in
+    Seat Management, where No LOB → **No line of business**.
+  - Metric names: an agent page's Used and Not used → **Agents used** and **Agents not used**; Interactions through an
+    agent → **Through an agent**; Foundry's Accounts → **Foundry accounts**.
+  - CSV downloads use the new headings: a script or workbook that reads a column by its old heading needs the new one.
+- **The weekly email speaks the glossary's words.** Its heading is **Copilot use and security**; its rows are **People
+  given Copilot**, **Active users**, **Interactions** and **Security flags**; its columns **With a license** and
+  **Without a license**; its charts and the workbook's *Weekly* and *Notes* sheets follow. A line links to the terms
+  (`<DashboardUrl>/weekly-report#terms`) where the dashboard's address is set. It stays as short as it was. Weeks already
+  sent show on the Weekly report page in the words they were sent with, and `-ImportKept` reads both layouts.
+- **Power BI measures renamed** (their lineage tags are kept, so visuals keep them; a report of your own that names a
+  measure in DAX needs the new name): Active licensed users → **Active licensed people**; Licensed users → **Licensed
+  people**; Licensed users not using Copilot → **Licensed people with no use in the period**; Premium share → **Premium
+  use share**; Rank by premium use → **Rank by Premium use**; Web-grounded interactions → **Web searches**; Licenses
+  added → **Licenses assigned in the period**; Resources read → **Files read**; Blocked resources → **Blocked files**;
+  Copilot seats bought → **Copilot licenses bought**; Copilot seats assigned → **Licenses assigned**. Every measure's
+  description is its term's or metric's short meaning, with its number.
+- **Power BI counts license holders as the dashboard does:** *Licensed people*, *Active licensed people*, *Adoption %*
+  and *Licensed people with no use in the period* count accounts enabled in the directory. They counted disabled
+  accounts too, so Power BI's Adoption read lower than the dashboard's.
+- **Unused means one thing for every product:** no use on the data's last day or the unused-after days (28 unless
+  changed) before it, counted in whole days from each product's own data. GitHub Copilot seats count from the day the
+  seat list was read, in whole days (they counted to the hour); Power BI, Power Apps and Power Automate licenses count
+  from their own activity export's day (they counted from the Copilot data's), and a holder with active days but no
+  last-use time is not idle; Costs and savings, License optimization, Suites and the GitHub pages agree.
+- **Ad hoc's Licensed at period end** counts holders on the last day of the dates chosen (it took the latest license
+  day), and its help says the account is enabled today, as every license list counts.
+- **Glossary manager** is a new role in Admin > Access, and a role a profile can carry.
+
+### Fixed
+
+- **A heading that only shared a word with a term borrowed its meaning:** a GitHub team was explained as an org-chart
+  team, an AI gateway's calls as Purview's messages, an Azure resource as an AI app, a budget's period as the page's
+  dates, and Bought and Assigned on every product's license row as Copilot licenses. They show no term, or the right one.
+- **Unused licenses said "today's licenses"** while counting the data's last day; the guide's description of My people's
+  usage said "today" for the license it counts at the end of the dates.
+- **The figure-link check** still looked for Seats to renew.
+
+### Known limits
+
+- Whether an account was enabled is known only for today: a license list for a past period counts holders whose
+  account is enabled today (unchanged; now said on the page).
+- The unused rule compares the data's last day in the reporting time zone with last-use times in UTC, so a use late in
+  the evening near the boundary can fall a day either side.
+- The vote limit (Useful, Not useful, Vague) is counted on each web server, not across them.
+- Not tested: the client's data and directory, a real load balancer, IIS and Kerberos, Power BI Desktop opening the
+  regenerated model, and Word opening REPORTING-DIRECTORY.docx beyond the build's own check.
+
 ## [3.9.19] - 2026-12-21
 
 A release for leaders and the people who help them: *My people's usage* says how each person uses Copilot, not just how
