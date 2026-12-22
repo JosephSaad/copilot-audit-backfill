@@ -199,7 +199,7 @@ WHERE (p.Segment = @seg OR (@seg = @nudge AND p.Segment IN (N'One-off', N'Not st
         pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
         var t = new Table
         {
-            Headers = ["Name", "Sign-in", "Department", "Job title", "Manager", "Licensed since", "Days active", "Interactions", "Sessions with a follow-up", "Last used"],
+            Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Job title", "Manager", "Licensed since", "Days active", "Interactions", "Sessions with a follow-up", "Last used"],
             Numeric = new HashSet<int> { 6, 7, 8 }, EmptyText = "Nobody in this segment.",
             Server = new(pg, Request, ["name", "upn", "dept", "title", "manager", "since", "days", "inter", "mt", "recent"], new HashSet<int> { 6, 7, 8, 9 }),
         };
@@ -210,6 +210,6 @@ WHERE (p.Segment = @seg OR (@seg = @nudge AND p.Segment IN (N'One-off', N'Not st
         var tabs = string.Join(" · ", Segments.Order.Append(Segments.Nudge).Select(sg =>
             $"<a href=\"{System.Net.WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: "seg=" + Uri.EscapeDataString(sg)))}\"{(sg == seg ? " class=\"on\"" : "")}>{sg}</a>"));
         Panels.Add(new("People", new HtmlString($"<p class=\"sub\">Segment: {tabs}</p>" + (nudged ? await ProtectedNoteAsync() : "") + pg.Controls(Request, SortLabels).Value + t.Render().Value),
-            "Segments are defined on the Engagement page. Need a nudge: one-off and not started together, as Engagement counts them. " + LicensedSinceHelp, "full", CsvUrl()));
+            "Segments are defined on the Engagement page. Need a nudge: one-off and not started together, as Engagement counts them.", "full", CsvUrl()));
     }
 }

@@ -146,7 +146,7 @@ public sealed class SuitesModel(PageServices s, SuiteData suites) : InsightsPage
 
         var t = new Table
         {
-            Headers = ["Name", "Sign-in", "Department", "Licensed since", "Suite", "Copilot days (30)", "Power BI", "Move", "To", $"A month ({cur})", "Confidence", "Why, and what to check"],
+            Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Licensed since", "Suite", "Copilot days (30)", "Power BI", "Move", "To", $"A month ({cur})", "Confidence", "Why, and what to check"],
             Numeric = new HashSet<int> { 5, 9 },
             EmptyText = move is null ? "Every holder's suite fits what the data shows of them." : "Nobody for this move.",
             Server = new(pg, Request, ["name", "upn", "dept", "since", "suite", "copilot", null, "move", null, "saving", null, null]),
@@ -164,7 +164,7 @@ public sealed class SuitesModel(PageServices s, SuiteData suites) : InsightsPage
         Panels.Add(new(copy == "addon" ? "People with an add-on their suite covers" : copy == "suite" ? $"People with a second suite{(suite is null ? "" : $" beside {suite}")}" : move is { } m ? $"People to {SuiteRules.Label(m).ToLowerInvariant()}{(suite is null ? "" : $" on {suite}")}" : suite is not null ? $"Every holder of {suite}" : "People whose suite could change",
             new HtmlString(all + pg.Controls(Request, SortLabels).Value + t.Render().Value),
             "Copilot days: days in the last 30 with use that needs the Copilot license, as Upgrade, train or revoke counts them. Power BI: any use in the last 30 days, from the Power Platform activity export. " +
-            "Protected levels (Admin › Access) are never offered a move, nor a copy to drop; a disabled account's licenses are reclaimed whatever its level. Agree each move with the person's manager, and with security and compliance for any move off E5. " + LicensedSinceHelp, "full", CsvUrl()));
+            "Protected levels (Admin › Access) are never offered a move, nor a copy to drop; a disabled account's licenses are reclaimed whatever its level. Agree each move with the person's manager, and with security and compliance for any move off E5.", "full", CsvUrl()));
     }
 
     static string Includes(Suite s) => string.Join(", ", new[] { s.HasCopilot ? "Microsoft 365 Copilot" : null, s.HasPowerBi ? "Power BI Pro" : null }.OfType<string>()) is { Length: > 0 } x ? x : "Neither Copilot nor Power BI Pro";

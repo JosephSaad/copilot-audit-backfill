@@ -190,7 +190,7 @@ public sealed class LeaversModel(PageServices s, OpsData ops) : InsightsPage(s)
 
     static readonly Dictionary<string, string> Sorts = new()
     {
-        ["name"] = "u.DisplayName", ["dept"] = "u.Department, u.DisplayName", ["since"] = "u.LicensedSinceUtc",
+        ["name"] = "u.DisplayName", ["dept"] = "u.Department, u.DisplayName", ["since"] = SinceOrder("u.LicensedSinceUtc", "u.DisplayName"),
         /* Reason and LastUsed are columns of OpsData.LeaversAsync's select list, which its ORDER BY may name. */
         ["upn"] = "u.UserPrincipalName", ["manager"] = "u.ManagerName, u.DisplayName", ["why"] = "Reason, u.DisplayName", ["recent"] = "LastUsed DESC, u.DisplayName, u.UserPrincipalName",
     };
@@ -212,7 +212,7 @@ public sealed class LeaversModel(PageServices s, OpsData ops) : InsightsPage(s)
             Why: await WhyAsync($"Disabled accounts whose last Copilot use was under {grace} days ago ({inGrace:#,0}): not reclaimable until {grace} days after it.", "DisabledGraceDays")));
         var t = new Table
         {
-            Headers = ["Name", "Sign-in", "Department", "Manager", "Why", "Licensed since", "Last used", "Reclaimable from"], EmptyText = "No licenses on disabled accounts.",
+            Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Manager", "Why", "Licensed since", "Last used", "Reclaimable from"], EmptyText = "No licenses on disabled accounts.",
             Server = new(pg, Request, ["name", "upn", "dept", "manager", "why", "since", "recent", "recent"], new HashSet<int> { 6 }),
         };
         foreach (var r in rows) t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), r.Reason, r.LicensedSinceUtc?.Date, r.LastUsed, r.InGrace ? r.GraceEnds : "Now"]);

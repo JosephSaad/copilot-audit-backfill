@@ -30,7 +30,7 @@ namespace CopilotInsights.Pages
 
         static readonly Dictionary<string, string> Sorts = new()
         {
-            ["name"] = "x.DisplayName, x.UserPrincipalName", ["since"] = "x.LicensedSinceUtc, x.DisplayName", ["idle"] = "x.LastKey, x.DisplayName",
+            ["name"] = "x.DisplayName, x.UserPrincipalName", ["since"] = SinceOrder("x.LicensedSinceUtc", "x.DisplayName"), ["idle"] = "x.LastKey, x.DisplayName",
             ["upn"] = "x.UserPrincipalName", ["dept"] = "x.Department, x.DisplayName", ["type"] = "x.EmployeeType, x.DisplayName",
         };
         static readonly Dictionary<string, string> SortLabels = new() { ["name"] = "Name", ["since"] = "Licensed longest", ["idle"] = "Idle longest" };
@@ -116,7 +116,7 @@ SELECT x.UserPrincipalName, x.DisplayName, x.LicensedSinceUtc, x.Reason, x.Confi
             var admin = Viewer.IsAdmin;
             var t = new Table
             {
-                Headers = admin ? ["Name", "Sign-in", "Department", "Employee type", "Why", "Licensed since", "Last used", ""] : ["Name", "Sign-in", "Department", "Employee type", "Why", "Licensed since", "Last used"],
+                Tips = SinceTips, Headers = admin ? ["Name", "Sign-in", "Department", "Employee type", "Why", "Licensed since", "Last used", ""] : ["Name", "Sign-in", "Department", "Employee type", "Why", "Licensed since", "Last used"],
                 EmptyText = type is null ? "No Copilot license on a non-human account." : $"No license holder has employee type {type}.",
                 Server = new(pg, Request, ["name", "upn", "dept", "type", null, "since", "idle", null]),
             };
@@ -147,7 +147,7 @@ SELECT x.UserPrincipalName, x.DisplayName, x.LicensedSinceUtc, x.Reason, x.Confi
             {
                 var ct = new Table
                 {
-                    Zone = Zone, Headers = admin ? ["Name", "Sign-in", "Licensed since", "Why it is a person", "Confirmed by", "When (UTC)", ""] : ["Name", "Sign-in", "Licensed since", "Why it is a person", "Confirmed by", "When (UTC)"],
+                    Zone = Zone, Tips = SinceTips, Headers = admin ? ["Name", "Sign-in", "Licensed since", "Why it is a person", "Confirmed by", "When (UTC)", ""] : ["Name", "Sign-in", "Licensed since", "Why it is a person", "Confirmed by", "When (UTC)"],
                     EmptyText = "No account confirmed as a person.",
                 };
                 /* Who confirmed it, by name where the directory knows them; a Windows name it does not know stays as recorded. */
@@ -161,7 +161,7 @@ SELECT x.UserPrincipalName, x.DisplayName, x.LicensedSinceUtc, x.Reason, x.Confi
                 }
                 Panels.Add(new("Confirmed as people", ct.Render(),
                     /* Full width: a guest's sign-in and the reason do not fit beside another table. */
-                    "Accounts a rule matched that an administrator confirmed are a person, with the reason. They are not breaches and raise no alert. Each change is in the audit log. " + LicensedSinceHelp, "full"));
+                    "Accounts a rule matched that an administrator confirmed are a person, with the reason. They are not breaches and raise no alert. Each change is in the audit log.", "full"));
             }
 
             var tt = new Table { Headers = ["Employee type", "License holders"], Numeric = new HashSet<int> { 1 } };

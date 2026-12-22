@@ -88,7 +88,7 @@ public sealed class Table
     /// </summary>
     public bool KeepFirstColumn { get; init; }
 
-    string Tip(int i) => Tips is { } tips && tips.TryGetValue(Headers[i], out var tip) ? ((HtmlString)InfoTip.Icon(tip, Header(i))).Value ?? "" : "";
+    string Tip(int i) => Tips is { } tips && tips.TryGetValue(Headers[i], out var tip) ? ((HtmlString)InfoTip.Column(tip, Header(i))).Value ?? "" : "";
 
     bool InZone(int i) => Zone is not null && i < Headers.Count && Headers[i].EndsWith("(UTC)", StringComparison.Ordinal);
     string Header(int i) => InZone(i) ? Headers[i][..^"(UTC)".Length] + $"({CopilotInsights.Data.Zones.Label(Zone!)})" : Headers[i];
@@ -1005,10 +1005,14 @@ SELECT DB_NAME(), USER_NAME(), STRING_AGG(n, N'|') FROM (VALUES {names}) AS o(n)
     public const string PersonRecordPath = "/compliance/person";
 
     /// <summary>
-    /// What a list's Licensed since column holds, for the help of the panel it is in. Every list of people has the
-    /// column, read from bi.DimUser.LicensedSinceUtc beside the person's name.
+    /// What a list's Licensed since column holds, shown behind the column's information icon (<see cref="SinceTips"/>).
+    /// Every list of people who may hold a license has the column, read from bi.DimUser.LicensedSinceUtc beside the
+    /// person's name.
     /// </summary>
-    public const string LicensedSinceHelp = "Licensed since: since when the person has held the Microsoft 365 Copilot license they hold today, from the license tool; blank for someone without one.";
+    public const string LicensedSinceHelp = "Since when the person has held the Microsoft 365 Copilot license they hold today, from the license tool; blank for someone without one.";
+
+    /// <summary>The information icon on a list's Licensed since column (<see cref="Table.Tips"/>).</summary>
+    public static readonly IReadOnlyDictionary<string, string> SinceTips = new Dictionary<string, string> { ["Licensed since"] = LicensedSinceHelp };
 
     /// <summary>
     /// The order of a list sorted by Licensed since, for the column given (du.LicensedSinceUtc): licensed longest first,

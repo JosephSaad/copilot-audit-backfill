@@ -118,7 +118,7 @@ WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.D
 
         var t = new Table
         {
-            Headers = ["Name", "Sign-in", "Department", "Licensed since", "Copilot license", "Also holds", "Last used Copilot"],
+            Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Licensed since", "Copilot license", "Also holds", "Last used Copilot"],
             EmptyText = "Nobody holds the Copilot license with another Copilot-family license.",
             /* Last used: Idle longest, the oldest first. */
             Server = new(pg, Request, ["name", "upn", "dept", "since", "copilot", "others", "idle"]),
@@ -131,6 +131,6 @@ WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.D
             new HtmlString(all + pg.Controls(Request, SortLabels).Value + t.Render().Value),
             "From every license the license tool read for each person at its last run. Copilot-family: a license whose part number (SKU) contains COPILOT, or Copilot Studio's (VIRTUAL_AGENT, CCIBOTS). " +
             "Licenses that cost nothing a user are left out: the Copilot Studio user license (VIRTUAL_AGENT_USL), viral sign-ups and trials. " +
-            "Whether the Copilot license covers the other depends on what the person uses it for: check with them or their manager before removing it. " + LicensedSinceHelp, "full", CsvUrl()) { Id = "p-people" });
+            "Whether the Copilot license covers the other depends on what the person uses it for: check with them or their manager before removing it.", "full", CsvUrl()) { Id = "p-people" });
     }
 }

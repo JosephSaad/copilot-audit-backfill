@@ -86,7 +86,8 @@
 .wb .pill-info { background: var(--info-soft); color: var(--info); }
 .wb .alert { border-radius: var(--radius-sm); padding: .75rem 1rem; margin-bottom: 1rem; border: 1px solid transparent; }
 /* What the last action did stays in view where the page was left: a change returns to the place it was made from. */
-/* A form or card the page returns to opens under that message, not behind it. */
+/* A form or card the page returns to opens under that message, not behind it. On a wide window the message is pinned
+   under the top bar, so a jump clears both: the bar by the page's scroll padding, the message by this margin. */
 .wb form[id], .wb .card[id] { scroll-margin-top: 4.5rem; }
 .wb > .alert-ok, .wb > .alert-bad { position: sticky; top: calc(var(--pin, 0px) + 8px); z-index: 5; border-color: currentColor; box-shadow: 0 2px 8px var(--edge, rgba(0, 0, 0, .12)); }
 .wb .alert-ok { background: var(--ok-soft); color: var(--ok); }

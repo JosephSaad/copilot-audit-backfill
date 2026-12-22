@@ -518,10 +518,10 @@ SELECT * FROM scored WHERE Rank <= @per ORDER BY Dept, Rank;", Ctx.Args(new { pe
             if (dept is not null) rows = rows.Where(r => r.Dept == dept).ToList();
             Kpis.Add(new("Departments with candidates", Num(rows.Select(r => r.Dept).Distinct().Count()), "with at least one person who used Copilot in the period"));
             Kpis.Add(new("Champion candidates", Num(rows.Count), $"up to {per} per department (Admin › Targets and assumptions)"));
-            var tb = new Table { Headers = ["Department", "Rank", "Name", "Sign-in", "Job title", "Licensed since", "Days active", "Apps used (most in a day)", "Share of sessions with a follow-up", "Interactions"], Numeric = new HashSet<int> { 6, 7, 9 } };
+            var tb = new Table { Tips = SinceTips, Headers = ["Department", "Rank", "Name", "Sign-in", "Job title", "Licensed since", "Days active", "Apps used (most in a day)", "Share of sessions with a follow-up", "Interactions"], Numeric = new HashSet<int> { 6, 7, 9 } };
             foreach (var r in rows) tb.Rows.Add([DepartmentCell(r.Dept), r.Rank, PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.JobTitle, r.LicensedSinceUtc?.Date, r.Days, r.Apps, Pct(r.MultiTurnShare), r.Interactions]);
             CsvTable = tb;
-            Panels.Add(new("Candidates by department", tb.Render(), "Ranked within each department by days active, then by apps used, then by the share of their sessions with a follow-up (a second prompt in the same conversation). Only accounts enabled today are suggested. " + LicensedSinceHelp, "full", CsvUrl()));
+            Panels.Add(new("Candidates by department", tb.Render(), "Ranked within each department by days active, then by apps used, then by the share of their sessions with a follow-up (a second prompt in the same conversation). Only accounts enabled today are suggested.", "full", CsvUrl()));
         }
     }
 }

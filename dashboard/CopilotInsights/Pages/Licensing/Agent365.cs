@@ -86,9 +86,9 @@ FROM o JOIN dash.Person AS p ON p.Upn = o.Upn {Ctx.PersonScope("p.Upn")}
 LEFT JOIN bi.DimUser AS lu ON lu.UserPrincipalName = p.Upn   -- Licensed since, by the sign-in's unique key
 WHERE p.AccountEnabled = 1
 GROUP BY p.Upn, p.DisplayName, p.Department, lu.LicensedSinceUtc ORDER BY COUNT(DISTINCT o.K) DESC, p.DisplayName;", Ctx.Args());
-            var lt = new Table { Headers = ["Owner", "Sign-in", "Department", "Licensed since", "Agents", "Agent 365 in a suite"], Numeric = new HashSet<int> { 4 }, EmptyText = "No agent has an owner here." };
+            var lt = new Table { Tips = SinceTips, Headers = ["Owner", "Sign-in", "Department", "Licensed since", "Agents", "Agent 365 in a suite"], Numeric = new HashSet<int> { 4 }, EmptyText = "No agent has an owner here." };
             foreach (var o in list) lt.Rows.Add([OwnerCell(o.Name, o.Upn), o.Upn, o.Department, o.Since?.Date, o.Agents, o.InSuite ? "Yes" : "No"]);
-            Panels.Add(new("Owners to license", lt.Render(), "Each owner of an agent and how many they own (the first 500), with whether they already hold Agent 365 in Microsoft 365 E7. My agents shows each one's agents. " + LicensedSinceHelp, "full"));
+            Panels.Add(new("Owners to license", lt.Render(), "Each owner of an agent and how many they own (the first 500), with whether they already hold Agent 365 in Microsoft 365 E7. My agents shows each one's agents.", "full"));
         }
     }
 }

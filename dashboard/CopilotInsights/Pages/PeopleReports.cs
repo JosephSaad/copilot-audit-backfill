@@ -92,13 +92,13 @@ WHERE {guest} AND (@q IS NULL OR du.DisplayName LIKE @q OR du.UserPrincipalName 
             pg.Total = people.FirstOrDefault().Total;
             var pt = new Table
             {
-                Headers = ["Name", "Sign-in", "Home organization", "Licensed since", "Interactions", "Security signals", "Last used"], Numeric = new HashSet<int> { 4, 5 },
+                Tips = SinceTips, Headers = ["Name", "Sign-in", "Home organization", "Licensed since", "Interactions", "Security signals", "Last used"], Numeric = new HashSet<int> { 4, 5 },
                 Server = new(pg, Request, ["name", "upn", "org", "since", "most", "signals", "recent"], new HashSet<int> { 4, 5, 6 }),
             };
             foreach (var r in people) pt.Rows.Add([PersonCell(r.Name, r.Upn), r.Upn, r.Domain, r.Since?.Date, r.I, r.F, r.Last]);
             CsvTable = pt;
             Panels.Add(new("Guests using Copilot", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["most"] = "Most use", ["name"] = "Name" }, Paging.PeopleHint).Value + pt.Render().Value),
-                "Every guest with an interaction in the period, accounts since disabled or removed included. Shown to the Security role only. " + LicensedSinceHelp, "full", CsvUrl()));
+                "Every guest with an interaction in the period, accounts since disabled or removed included. Shown to the Security role only.", "full", CsvUrl()));
         }
     }
 }

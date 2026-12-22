@@ -99,7 +99,7 @@ FROM {Ctx.PerPerson()} AS p {Ctx.Scope("p.UserKey")} {ReportContext.EnabledJoin(
             $"<a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: $"by={by}&license={l.Item1}"))}\"{(l.Item1 == license ? " class=\"on\"" : "")}>{l.Item2}</a>"));
         var t = new Table
         {
-            Headers = ["Rank: general", "Rank: free", "Rank: premium", "Name", "Sign-in", "Department", "Has a license", "Licensed since", "Interactions", "Free interactions", "Premium interactions", "Premium share", "Days used", "Days with Premium use"],
+            Tips = SinceTips, Headers = ["Rank: general", "Rank: free", "Rank: premium", "Name", "Sign-in", "Department", "Has a license", "Licensed since", "Interactions", "Free interactions", "Premium interactions", "Premium share", "Days used", "Days with Premium use"],
             Numeric = new HashSet<int> { 0, 1, 2, 8, 9, 10, 11, 12, 13 },
             EmptyText = "Nobody here used Copilot in the period.",
             /* The chosen ranking's column sorts by "rank", the other two by their own rank; Licensed: Yes first. */
@@ -113,7 +113,7 @@ FROM {Ctx.PerPerson()} AS p {Ctx.Scope("p.UserKey")} {ReportContext.EnabledJoin(
         CsvTable = t;
         Panels.Add(new("Ranking", new HtmlString($"<p class=\"sub\">Rank by: {tabs}</p><p class=\"sub\">Show: {lic}</p>" +
             pg.Controls(Request, new Dictionary<string, string> { ["rank"] = "Rank", ["name"] = "Name" }, Paging.PeopleHint).Value + t.Render().Value),
-            "An interaction is one prompt and Copilot's answer. Ranks are among the enabled accounts you can see with any use in the period (1 is the most); ties share a rank. Disabled and departed people are not ranked, but their use stays in the shares above. Premium: a license holder's interactions inside Word, Excel, PowerPoint, Outlook or Teams, in Copilot Chat in work mode, or that read work content. Free: the rest. The Upgrade, train or revoke page uses the same split. " + LicensedSinceHelp,
+            "An interaction is one prompt and Copilot's answer. Ranks are among the enabled accounts you can see with any use in the period (1 is the most); ties share a rank. Disabled and departed people are not ranked, but their use stays in the shares above. Premium: a license holder's interactions inside Word, Excel, PowerPoint, Outlook or Teams, in Copilot Chat in work mode, or that read work content. Free: the rest. The Upgrade, train or revoke page uses the same split.",
             "full", CsvUrl()));
     }
 }

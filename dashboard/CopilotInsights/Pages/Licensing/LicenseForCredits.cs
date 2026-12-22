@@ -22,7 +22,7 @@ public sealed class LicenseForCreditsModel(PageServices s, CreditData creditData
     /* The keys the list sorts by; it is sorted in memory, as the estimate is worked out per person after the read. */
     static readonly Dictionary<string, string> Sorts = new()
     {
-        ["credits"] = "", ["name"] = "", ["dept"] = "", ["upn"] = "", ["manager"] = "", ["use"] = "", ["agents"] = "", ["work"] = "", ["days"] = "", ["since"] = "",
+        ["credits"] = "", ["name"] = "", ["dept"] = "", ["upn"] = "", ["manager"] = "", ["use"] = "", ["agents"] = "", ["work"] = "", ["days"] = "",
     };
     static readonly Dictionary<string, string> SortLabels = new() { ["credits"] = "Most credits", ["name"] = "Name", ["dept"] = "Department" };
 
@@ -31,11 +31,10 @@ public sealed class LicenseForCreditsModel(PageServices s, CreditData creditData
         public int UserKey { get; set; }
         public string? ManagerName { get; set; }
         public string? ManagerUpn { get; set; }
-        public DateTime? LicensedSinceUtc { get; set; }
         public int Days { get; set; }
     }
 
-    sealed record Row(CreditPerson P, string? Manager, int Days, string? ManagerUpn, DateTime? LicensedSinceUtc = null);
+    sealed record Row(CreditPerson P, string? Manager, int Days, string? ManagerUpn);
 
     /// <summary>
     /// Everyone without a license today, account enabled, whose billed use is estimated at <paramref name="floor"/> or
@@ -54,13 +53,13 @@ public sealed class LicenseForCreditsModel(PageServices s, CreditData creditData
             ? $"(SELECT p.ActiveDays FROM {Ctx.PerPerson()} AS p WHERE p.UserKey = du.UserKey)"
             : "(SELECT COUNT(*) FROM dash.UserDay AS ud WHERE ud.UserKey = du.UserKey AND ud.DateKey BETWEEN @k0 AND @k1 AND ud.Interactions > 0)";
         var who = (await Db.QueryAsync<Who>($@"
-SELECT du.UserKey, du.ManagerName, du.ManagerUpn, du.LicensedSinceUtc, ISNULL({days}, 0) AS Days
+SELECT du.UserKey, du.ManagerName, du.ManagerUpn, ISNULL({days}, 0) AS Days
 FROM bi.DimUser AS du
 WHERE du.UserKey IN (SELECT CAST(value AS INT) FROM STRING_SPLIT(@keys, ','))
   AND du.AccountEnabled = 1   -- 3.1.3: enabled today; a departed person (no AccountEnabled) is not listed
   AND NOT EXISTS (SELECT 1 FROM bi.FactLicensedDay AS ld WHERE ld.UserKey = du.UserKey AND ld.DateKey = @k1);",
             Ctx.Args(new { keys = string.Join(",", billed.Select(p => p.UserKey)) }), timeout: 300)).ToDictionary(w => w.UserKey);
-        return (billed.Where(p => who.ContainsKey(p.UserKey)).Select(p => new Row(p, who[p.UserKey].ManagerName, who[p.UserKey].Days, who[p.UserKey].ManagerUpn, who[p.UserKey].LicensedSinceUtc)).ToList(), price, v.Currency);
+        return (billed.Where(p => who.ContainsKey(p.UserKey)).Select(p => new Row(p, who[p.UserKey].ManagerName, who[p.UserKey].Days, who[p.UserKey].ManagerUpn)).ToList(), price, v.Currency);
     }
 
     bool AllShown => Request.Query["show"].FirstOrDefault() == "all";
@@ -95,26 +94,23 @@ WHERE du.UserKey IN (SELECT CAST(value AS INT) FROM STRING_SPLIT(@keys, ','))
             "agents" => shown.OrderByDescending(r => r.P.Use.Billed).ThenBy(r => r.P.Name ?? r.P.Upn),
             "work" => shown.OrderByDescending(r => r.P.Use.BilledWork).ThenBy(r => r.P.Name ?? r.P.Upn),
             "days" => shown.OrderByDescending(r => r.Days).ThenBy(r => r.P.Name ?? r.P.Upn),
-            /* Licensed longest first, and people with no license last. */
-            "since" => shown.OrderBy(r => r.LicensedSinceUtc is null).ThenBy(r => r.LicensedSinceUtc).ThenBy(r => r.P.Name ?? r.P.Upn),
             _ => shown.OrderByDescending(r => r.P.Month.Cost).ThenBy(r => r.P.Name ?? r.P.Upn),
         }).ToList();
         if (pg.Reversed) ordered.Reverse();
-        if (pg.SortKey == "since" && pg.Reversed) ordered = [.. ordered.Where(r => r.LicensedSinceUtc is not null), .. ordered.Where(r => r.LicensedSinceUtc is null)];   // blanks last both ways
         pg.Total = ordered.Count;
         var page = pg.ForExport ? ordered : ordered.Skip((pg.Page - 1) * Paging.PageSize).Take(Paging.PageSize).ToList();
 
         var t = new Table
         {
-            Headers = ["Name", "Sign-in", "Department", "Manager", "Licensed since", "Interactions", "Billed agent answers", "Of them, read work data", "Days used",
+            Headers = ["Name", "Sign-in", "Department", "Manager", "Interactions", "Billed agent answers", "Of them, read work data", "Days used",
                        "Credits a month", $"Cost a month ({cur})", $"Against the license ({cur})"],
-            Numeric = new HashSet<int> { 5, 6, 7, 8, 9, 10, 11 },
+            Numeric = new HashSet<int> { 4, 5, 6, 7, 8, 9, 10 },
             EmptyText = AllShown ? "Nobody without a license has agent use billed in credits." : "Nobody without a license uses credits worth more than a license.",
             /* Credits, their cost and against the license all follow the estimate: one key. */
-            Server = new(pg, Request, ["name", "upn", "dept", "manager", "since", "use", "agents", "work", "days", "credits", "credits", "credits"], new HashSet<int> { 5, 6, 7, 8, 9, 10, 11 }),
+            Server = new(pg, Request, ["name", "upn", "dept", "manager", "use", "agents", "work", "days", "credits", "credits", "credits"], new HashSet<int> { 4, 5, 6, 7, 8, 9, 10 }),
         };
         foreach (var r in page)
-            t.Rows.Add([PersonCell(r.P.Name, r.P.Upn), r.P.Upn, r.P.Department, PersonCell(r.Manager, r.ManagerUpn), r.LicensedSinceUtc?.Date, r.P.Use.Interactions, r.P.Use.Billed, r.P.Use.BilledWork, r.Days,
+            t.Rows.Add([PersonCell(r.P.Name, r.P.Upn), r.P.Upn, r.P.Department, PersonCell(r.Manager, r.ManagerUpn), r.P.Use.Interactions, r.P.Use.Billed, r.P.Use.BilledWork, r.Days,
                 Math.Round(r.P.Month.Credits), Math.Round(r.P.Month.Cost, 2), Math.Round(r.P.Month.Cost - price, 2)]);
         CsvTable = t;
         var show = string.Join(" · ", new[] { ("cheaper", "Cheaper with a license"), ("all", "Everyone paying in credits") }.Select(o =>
@@ -125,8 +121,7 @@ WHERE du.UserKey IN (SELECT CAST(value AS INT) FROM STRING_SPLIT(@keys, ','))
         Panels.Add(new("People", new HtmlString($"<p class=\"sub\">Show: {show}</p>" + exports + pg.Controls(Request, SortLabels).Value + t.Render().Value),
             "Billed: answers from an agent to people with no Microsoft 365 Copilot license at the time, or in a Copilot Studio channel; Copilot Chat without an agent costs no credits, so it is not counted. " +
             "Interactions, billed answers and days used are for the period. Credits a month: the estimate of Licensing › Credit use, at the rates in Admin › Targets and assumptions, brought to 30 days; it errs high. " +
-            "Listed: no license today, and an enabled account. Against the license: the cost a month less a license's price; above zero, the license is cheaper. " + LicensedSinceHelp +
-            " Here it is blank but for someone given a license after the period.", "full", CsvUrl()));
+            "Listed: no license today, and an enabled account. Against the license: the cost a month less a license's price; above zero, the license is cheaper.", "full", CsvUrl()));
     }
     /* Posted, with the anti-forgery token (see LicenseActions.Button). */
     public Task<IActionResult> OnPostBulkAsync() => ExportAsync(false);

@@ -50,14 +50,14 @@ public sealed class Paging
         /* An export takes every row; OFFSET 0 keeps the ORDER BY legal inside a CTE or derived table too. */
         $"ORDER BY {OrderBy} " + (ForExport ? "OFFSET 0 ROWS" : $"OFFSET {(Page - 1) * PageSize} ROWS FETCH NEXT {PageSize} ROWS ONLY");
 
-    /// <summary>
-    /// An ORDER BY list turned the other way: each term's ASC becomes DESC and the other way
-    /// round, splitting on the commas outside parentheses. A term that ends in <see cref="Kept"/> stays as it is, such
-    /// as blanks last whichever way the list runs. The keys are the page's own, never input.
-    /// </summary>
-    /// <summary>Marks an ORDER BY term that <see cref="Reverse"/> leaves as it is.</summary>
+    /// <summary>Marks an ORDER BY term that <see cref="Reverse"/> leaves as it is, such as blanks last whichever way the list runs.</summary>
     public const string Kept = "/* kept */";
 
+    /// <summary>
+    /// An ORDER BY list turned the other way: each term's ASC becomes DESC and the other way
+    /// round, splitting on the commas outside parentheses. A term that ends in <see cref="Kept"/> stays as it is.
+    /// The keys are the page's own, never input.
+    /// </summary>
     public static string Reverse(string orderBy)
     {
         var terms = new List<string>();
