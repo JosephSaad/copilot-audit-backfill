@@ -92,12 +92,12 @@ public static class WhatsNew
 
     public static readonly IReadOnlyList<Item> Items =
     [
+        new("See how your people use Copilot", "/leadership/my-people", null, "My people's usage now shows licensed since, weeks active, Outlook, Teams, Word, Excel and PowerPoint, agents, a trend and heavy users, and lets you share your organization with one of your people."),
+        new("The weekly report on a page", "/weekly-report", null, "The weekly email's table, charts and notes for any week, exactly as emailed, with every week before it."),
+        new("Your people's agents and their use", "/leadership/my-agents", null, "The agents your people created, own or used, wherever they were built, with how often they used each."),
         new("Names in a list open their details", "/licensing/unused", null, "A person, a manager, an agent, an app or a department named in a list is a link to its own page, and every report ends with See also: the reports most often opened next."),
-        new("Directory changes: joined, left, moved", "/licensing/directory-changes", null, "Who joined, left, was disabled or changed manager, department or job title in the period, and whether they still hold a Copilot license."),
-        new("Which version each web server runs", "/admin/health", null, "Admin, Health, Web servers: every web server's release as it last reported itself, so one missed in an upgrade shows."),
         new("Find a report finds views", "/agents/inventory", "show=unshared", "Type \"not shared\", \"idle\" or \"take back\" in Find a report: views inside a page are now listed under it, such as Agents not shared."),
         new("Agent sharing by month", "/agents/sharing", null, "Who each agent was shared with in one month against another, and its use in each."),
-        new("Onboarded agents, most used first", "/agents/registry", "on=tracker&s=most", "The onboarding tracker's agents ranked by their interactions."),
     ];
 
     /// <summary>
