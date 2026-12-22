@@ -178,11 +178,12 @@ public class UsabilityLeadershipTests
     public void The_average_cards_on_Usage_by_license_are_titled_in_the_unit_they_show()
     {
         var page = Source("Pages", "Adoption", "ByLicense.cs");
-        Assert.Contains("<div class=\\\"klabel\\\">Average hours used: {E(CardApps[i].Name)}</div>", page);
+        /* Each card carries the session term: its minutes are the sessions' spans. */
+        Assert.Contains("<div class=\\\"klabel\\\">{((HtmlString)InfoTip.After($\"Average hours used: {CardApps[i].Name}\", Glossary.Tip(Glossary.For(\"session\", null)", page);
         Assert.DoesNotContain("Average minutes used", page);
         /* The figure is unchanged: hours, with the minutes a person beneath; and the panel keeps its explanation. */
         Assert.Contains("<div class=\\\"kvalue\\\">{(avg is null ? \"—\" : E(Hours(avg.Value)))}</div>", page);
         Assert.Contains("$\"{avg.Value:#,0} min a person · {g!.People:#,0} people\"", page);
-        Assert.Contains("Panels.Add(new(\"Average minutes a person, by app\", new HtmlString(sb.ToString()),\n            \"For each app, the minutes of the conversations", page);
+        Assert.Contains("Panels.Add(new(\"Average minutes a person, by app\", new HtmlString(sb.ToString()),\n            \"For each app, the minutes of the sessions", page);
     }
 }

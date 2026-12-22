@@ -50,7 +50,7 @@ GROUP BY u.Item, u.Bucket;", Ctx.Args());
         var people = await peopleTask;
         var buckets = Buckets();
         var axis = Labels();
-        Kpis.Add(new("Apps in use", Num(rows.Count), "Microsoft 365 apps people used Copilot in"));
+        Kpis.Add(new("Apps in use", Num(rows.Count), "in the period"));
         var widest = rows.OrderByDescending(r => r.People).FirstOrDefault();
         if (widest is not null) Kpis.Add(new("Widest reach", widest.App, $"used by {Pct(Ratio(widest.People, people))} of people using Copilot in the period"));
         var stickiest = rows.Where(r => r.People >= Ctx.MinGroupSize).OrderByDescending(r => r.Returning / (double)r.People).FirstOrDefault();
@@ -58,21 +58,22 @@ GROUP BY u.Item, u.Bucket;", Ctx.Args());
 
         Panels.Add(new("Reach: share of people using Copilot who used it in each app",
             Chart.Bars(rows.OrderByDescending(r => r.People).Select(r => new Bar(r.App, Ratio(r.People, people), Open("/apps/detail", $"app={r.AppKey}"), $"{r.People:#,0} people")).ToList(), Fmt.Percent, "Reach by app", 1),
-            "People who used Copilot in the period, by the apps they used it in. Select an app for its detail.", "half"));
+            "People who used Copilot in the period, by the apps they used it in. Select an app for its detail.", "half", Term: "active-user"));
         Panels.Add(new("Depth: prompts per person",
             Chart.Bars(rows.Where(r => r.People >= Ctx.MinGroupSize).OrderByDescending(r => r.Prompts / (double)r.People).Select(r => new Bar(r.App, r.Prompts / (double)r.People, Open("/apps/detail", $"app={r.AppKey}"), $"{r.Prompts:#,0} prompts")).ToList(), Fmt.Decimal1, "Prompts per person by app"),
-            $"Prompts sent in each app, per person who used Copilot in it in the period. Apps with fewer than {Ctx.MinGroupSize} people are left out.", "half"));
+            $"Prompts sent in each app, per person who used Copilot in it in the period. Apps with fewer than {Ctx.MinGroupSize} people are left out.", "half", Term: "prompt"));
         var t = new Table
         {
             Headers = ["App", "Category", "People", "Came back", "Interactions", "Prompts per person", "Resources read per interaction", "Trend (people)"],
             Numeric = new HashSet<int> { 2, 3, 4, 5, 6 },
+            Terms = new Dictionary<string, string> { ["Prompts per person"] = "prompt", ["Resources read per interaction"] = "interaction" },
         };
         foreach (var r in rows.OrderByDescending(r => r.People))
             t.Rows.Add([AppCell(r.App, r.AppKey), r.AppCategory, r.People, Pct(Ratio(r.Returning, r.People)), r.N,
                         Math.Round(r.Prompts / (double)Math.Max(1, r.People), 1), Math.Round(r.Resources / (double)Math.Max(1, r.N), 2),
                         Chart.Sparkline(axis, buckets.Select(b => (double?)trendAt.GetValueOrDefault((r.AppKey, b.Key))).ToList(), r.App)]);
         CsvTable = t;
-        Panels.Add(new("Every app", WithTrendNote(t.Render()), "People: used Copilot in the app in the period. Came back: of them, the share who used it there on more than one day. Interactions and prompts count all use, including by people since disabled.", "full", CsvUrl()));
+        Panels.Add(new("Every app", WithTrendNote(t.Render()), "People: used Copilot in the app in the period. Interactions and prompts count all use, including by people since disabled.", "full", CsvUrl()));
 
         /* Beside Copilot, from the activity database where it is set up: Teams meeting AI notes (Facilitator), Power BI
            and Power Apps, by the people who used each, in the same period and part of the organization. */
@@ -157,17 +158,17 @@ SELECT ag.AgentName, COUNT_BIG(*), CASE WHEN MIN(ag.AgentKey) = MAX(ag.AgentKey)
 WHERE f.AppKey = @app AND f.DateKey BETWEEN @k0 AND @k1 AND ag.AgentSource <> N'(no agent)' GROUP BY ag.AgentName;", args));
         var buckets = Buckets();
         long n = tr.Sum(x => x.N);
-        Kpis.Add(new("People who used it", Num(people), "used Copilot in this app in the period"));
+        Kpis.Add(new("People who used it", Num(people), "in this app"));
         Kpis.Add(new("Interactions", Num(n), people > 0 ? $"{n / (double)people:0.0} per person who used it; includes use by accounts since disabled" : null));
-        Kpis.Add(new("Searched the web", Pct(Ratio(tr.Sum(x => x.Web), n)), "of this app's interactions"));
-        Panels.Add(new("People using Copilot in it", Chart.Line(Labels(), [new Series("People", buckets.Select(b => (double?)tr.Where(x => x.Bucket == b.Key).Sum(x => x.People)).ToList(), 1)], Fmt.Count, "People by period"), TrendNote, "half"));
+        Kpis.Add(new("Web searches", Pct(Ratio(tr.Sum(x => x.Web), n)), "of this app's interactions"));
+        Panels.Add(new("People using Copilot in it", Chart.Line(Labels(), [new Series("People", buckets.Select(b => (double?)tr.Where(x => x.Bucket == b.Key).Sum(x => x.People)).ToList(), 1)], Fmt.Count, "People by period"), TrendNote, "half", Term: "active-user"));
 
         Panels.Add(new("What Copilot read in it", Chart.Bars(types.OrderByDescending(t => t.N).Take(10).Select(t => new Bar(t.Type, t.N)).ToList(), Fmt.Count, "Resources by type"), "The resources Copilot read to answer in this app in the period, by type: the ten most read.", "half"));
 
         var shown = FoldSmall(depts, d => d.People, small => ("Smaller departments", small.Sum(x => x.People)), out _);
         Panels.Add(new("By department", Chart.Bars(shown.OrderByDescending(d => d.People).Take(15).Select(d => new Bar(d.Dept, d.People, (DepartmentCell(d.Dept) as Link)?.Href)).ToList(), Fmt.Count, "People by department"),
-            $"Departments with fewer than {Ctx.MinGroupSize} people using it are combined.", "half"));
+            $"Departments with fewer than {Ctx.MinGroupSize} people using it are combined.", "half", Term: "department"));
         Panels.Add(new("Agents used in it", Chart.Bars(agents.OrderByDescending(a => a.N).Take(10).Select(a => new Bar(a.Agent, a.N, a.AgentKey is { } ak ? Open(AgentDetailPath, $"agent={ak}") : null)).ToList(), Fmt.Count, "Agents in the app"),
-            agents.Count == 0 ? "No agents ran in this app in the period." : "Interactions with each agent in this app in the period: the ten busiest.", "half"));
+            agents.Count == 0 ? "No agents ran in this app in the period." : "Interactions with each agent in this app in the period: the ten busiest.", "half", Term: "agents-in-use"));
     }
 }

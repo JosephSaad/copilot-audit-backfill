@@ -15,7 +15,7 @@ namespace CopilotInsights.Pages.Adhoc;
 public class UserUsageModel(PageServices s) : AdhocPage(s)
 {
     public override string Title => "User usage";
-    public override string Intro => "Everyone in a manager's organization, a line of business or an AD group, with their Copilot use between two dates: interactions, those in Copilot Chat, premium interactions, sessions, days and weeks active, use in Outlook, Teams, Word, Excel and PowerPoint and with agents, first and last use, whether their use is rising or falling, and who is a heavy user. Show those who used Copilot or those who did not, those who hold a Copilot license today or not, and those picking Copilot up or dropping off.";
+    public override string Intro => "Everyone in a manager's organization, a line of business or an AD group, with their Copilot use between two dates: interactions, those in Copilot Chat, premium interactions, sessions, days and weeks active, use in Outlook, Teams, Word, Excel and PowerPoint and with agents, first and last use, whether their use is rising or falling, and who is a heavy user. Show those who used Copilot or those who did not, those licensed at the period's end or not, and those picking Copilot up or dropping off.";
 
     protected override IReadOnlyList<string> OwnKeys => ["usage", "license", "trend", "q", "s"];
 
@@ -25,7 +25,7 @@ public class UserUsageModel(PageServices s) : AdhocPage(s)
 
     protected override string OwnBoxes() =>
         Sel("usage", "Use", Usage, ("all", "Everyone"), ("used", "Used Copilot"), ("none", "No use")) +
-        Sel("license", "Copilot license today", License, ("all", "Either"), ("licensed", "Licensed"), ("unlicensed", "Not licensed")) +
+        Sel("license", "Licensed at period end", License, ("all", "Either"), ("licensed", "Licensed"), ("unlicensed", "Not licensed")) +
         Sel("trend", "Trend", TrendKey, [.. TrendChoices.Select(c => (c.Key, c.Text))]);
 
     /* ---- Trend: active days in the second half of the dates against the first ------------------------------- */
@@ -91,6 +91,12 @@ public class UserUsageModel(PageServices s) : AdhocPage(s)
         public IReadOnlyList<DateTime> LastWeeks(int max) =>
             [.. Enumerable.Range(0, Math.Min(max, Weeks)).Select(i => LastFriday.AddDays(-7 * i)).Reverse()];
     }
+
+    /// <summary>
+    /// The day Licensed at period end is counted on: the last day of the dates, or the latest complete day where they
+    /// run past it or are blank. The period's last day, as every other report counts a license holder. Pure, for the tests.
+    /// </summary>
+    public static DateTime LicenseDay(int lastKey, DateTime end) => lastKey >= ReportContext.Key(end) ? end : ReportContext.Day(lastKey);
 
     /// <summary>The CSV's column of the whole weeks in the period, beside Weeks active (the page shows the two as "n of N").</summary>
     public const string WholeWeeks = "Whole weeks in the period";
@@ -377,7 +383,8 @@ WHERE p.Upn IN (SELECT Upn FROM #x WHERE {matches});";
         var (a0, a1) = Scope.Keys();
         /* The days the weeks and the halves are counted over: the dates, cut to the days loaded. */
         var firstKey = await Db.ScalarAsync<int?>("SELECT MIN(DateKey) FROM dash.UserDay;") ?? Ctx.EndKey;
-        var span = new Span(ReportContext.Day(Math.Max(a0, firstKey)), a1 >= Ctx.EndKey ? Ctx.End : ReportContext.Day(a1));
+        var licenseDay = LicenseDay(a1, Ctx.End);
+        var span = new Span(ReportContext.Day(Math.Max(a0, firstKey)), licenseDay);
         var weeks = span.Weeks;
         /* The sums from a period the refresh keeps, where the dates are one. */
         var period = Ctx.Rollups ? Built(Ctx.RolledDays, a0, a1, firstKey) : null;
@@ -390,6 +397,7 @@ WHERE p.Upn IN (SELECT Upn FROM #x WHERE {matches});";
         scope.Args.Add("tlo", trend.From);
         scope.Args.Add("thi", trend.To);
         scope.Args.Add("k1", Ctx.EndKey);
+        scope.Args.Add("lk", ReportContext.Key(licenseDay));
         scope.Args.Add("h0", ReportContext.Key(Ctx.End.AddDays(-29)));
         scope.Args.Add("heavy", Ctx.HeavyDays);
         /* A half or the weeks that do not exist count nothing: a range no day falls in. */
@@ -422,8 +430,8 @@ WHERE x.UserKey IN (SELECT UserKey FROM #people WHERE UserKey IS NOT NULL)
 GROUP BY x.UserKey;
 SELECT p.Upn, COALESCE(dp.DisplayName, du.DisplayName, p.Upn) AS Name, COALESCE(dp.Department, du.Department) AS Department,
        COALESCE(m.DisplayName, dp.ManagerUpn) AS Manager, COALESCE(dp.AccountEnabled, du.AccountEnabled) AS Enabled,
-       CAST(CASE WHEN ld.UserKey IS NULL THEN 0 ELSE 1 END AS BIT) AS Licensed,
-       CASE WHEN ld.UserKey IS NOT NULL THEN du.LicensedSinceUtc END AS LicensedSince,
+       CAST(CASE WHEN ld.UserKey IS NOT NULL AND du.AccountEnabled = 1 THEN 1 ELSE 0 END AS BIT) AS Licensed,
+       CASE WHEN ld.UserKey IS NOT NULL AND du.AccountEnabled = 1 THEN du.LicensedSinceUtc END AS LicensedSince,
        CAST(ISNULL(t.Interactions, 0) AS BIGINT) AS Interactions, CAST(ISNULL(t.ChatInteractions, 0) AS BIGINT) AS ChatInteractions,
        CAST(ISNULL(t.PremiumInteractions, 0) AS BIGINT) AS PremiumInteractions,
        CAST(ISNULL(t.Sessions, 0) AS BIGINT) AS Sessions, CAST(ISNULL(t.MultiTurnSessions, 0) AS BIGINT) AS MultiTurnSessions, ISNULL(t.ActiveDays, 0) AS ActiveDays, t.FirstKey, t.LastKey,
@@ -436,7 +444,8 @@ FROM #people AS p
 LEFT JOIN dash.Person AS dp ON dp.Upn = p.Upn
 LEFT JOIN dash.Person AS m ON m.Upn = dp.ManagerUpn
 LEFT JOIN bi.DimUser AS du ON du.UserKey = p.UserKey
-LEFT JOIN bi.FactLicensedDay AS ld ON ld.UserKey = p.UserKey AND ld.DateKey = @endKey
+/* Licensed at the period's end: a license on the dates' last day (@lk), with the account enabled, as every report counts it. */
+LEFT JOIN bi.FactLicensedDay AS ld ON ld.UserKey = p.UserKey AND ld.DateKey = @lk
 LEFT JOIN #t AS t ON t.UserKey = p.UserKey
 LEFT JOIN #o AS o ON o.UserKey = p.UserKey
 LEFT JOIN #w AS w ON w.UserKey = p.UserKey
@@ -468,13 +477,13 @@ WHERE {matches}
         string Open(string extra) => Link(extra, "usage", "license", "trend");
         Kpis.Add(new("People", Num(t0.People), scope.Label, Href: Link(null, "usage", "license", "trend", "s")));
         Kpis.Add(new("Used Copilot", Num(t0.Used), $"{Pct(Ratio(t0.Used, t0.People))} of them, {Scope.Dates}", Href: Open("usage=used")));
-        Kpis.Add(new("Licensed, no use", Num(t0.LicensedNoUse), $"holding a license today and no use {Scope.Dates}", t0.LicensedNoUse > 0 ? "warn" : null, Open("license=licensed&usage=none")));
-        Kpis.Add(new("Licensed today", Num(t0.Licensed), "holding a Microsoft 365 Copilot license on the latest day loaded", Href: Open("license=licensed")));
-        Kpis.Add(new("No use", Num(t0.People - t0.Used), Scope.Dates, t0.People > t0.Used ? "warn" : null, Open("usage=none")));
-        Kpis.Add(new("Interactions", Num(t0.Interactions), $"{t0.ChatInteractions:#,0} in Copilot Chat and {t0.PremiumInteractions:#,0} premium, which overlap", Href: Link("usage=used&s=n", "usage", "license", "trend", "s")));
+        Kpis.Add(new("Licensed, no use", Num(t0.LicensedNoUse), $"licensed on {licenseDay:d MMM yyyy}, no use {Scope.Dates}", t0.LicensedNoUse > 0 ? "warn" : null, Open("license=licensed&usage=none"), Term: "no-use-in-period"));
+        Kpis.Add(new("Licensed at period end", Num(t0.Licensed), $"on {licenseDay:d MMM yyyy}", Href: Open("license=licensed")));
+        Kpis.Add(new("No use", Num(t0.People - t0.Used), Scope.Dates, t0.People > t0.Used ? "warn" : null, Open("usage=none"), Term: "inactive-person"));
+        Kpis.Add(new("Interactions", Num(t0.Interactions), $"{t0.ChatInteractions:#,0} in Copilot Chat and {t0.PremiumInteractions:#,0} Premium interactions, which overlap", Href: Link("usage=used&s=n", "usage", "license", "trend", "s")));
         Kpis.Add(new("Sessions", Num(t0.Sessions), Scope.Dates, Href: Link("usage=used&s=sessions", "usage", "license", "trend", "s")));
 
-        string[] headers = ["Person", "Sign-in", "Department", "Manager", "Account", "Licensed today", "Licensed since", "Interactions", "Copilot Chat interactions", "Premium interactions",
+        string[] headers = ["Person", "Sign-in", "Department", "Manager", "Account", "Licensed at period end", "Licensed since", "Interactions", "Copilot Chat interactions", "Premium interactions",
             "Sessions", "Multi-turn sessions", "Active days", "Weeks active", "Active days per week", "Interactions per active day", "Interactions per week",
             .. AppColumns.Select(a => a.Name), "Agent interactions", "Trend", "Heavy user", "First use", "Last use"];
         string?[] keys = ["name", null, "dept", null, null, null, "since", "n", "chat", "premium", "sessions", "multi", "days", "weeks", "perweek", "perday", "ipw",
@@ -487,6 +496,7 @@ WHERE {matches}
             Numeric = numeric,
             EmptyText = "Nobody here matches.",
             Tips = tips,
+            Terms = ColumnTerms,
             KeepFirstColumn = true,
             Server = new(pg, Request, keys, new HashSet<int>([.. Enumerable.Range(7, 16), 24, 26])),
         };
@@ -516,44 +526,46 @@ WHERE {matches}
         CsvTable = csv;
         var choices = new Dictionary<string, string> { ["n"] = "Most interactions", ["name"] = "Name", ["last"] = "Last used", ["trend"] = "Trend: new and rising first" };
         Panels.Add(new($"Each person: {scope.Label}", new HtmlString(pg.Controls(Request, choices, Paging.PeopleHint).Value + t.Render().Value),
-            $"Use {Scope.Dates}, from each person's daily totals (the reporting time zone's days). Copilot Chat interactions are those in Copilot Chat's apps; premium interactions are those made with a Microsoft 365 Copilot license that needed it. " +
-            "The two overlap and are not parts of Interactions, so they need not add up to it: Copilot Chat in work mode with a license counts in both, " +
+            $"Use {Scope.Dates}, from each person's daily totals (the reporting time zone's days). Copilot Chat interactions are those in Copilot Chat's apps; Premium interactions are those that needed a Copilot license. " +
+            "The two overlap and are not parts of Interactions, so they need not add up to it: Copilot Chat at work with a license counts in both, " +
             "and Copilot Studio agents or Copilot in the apps on days without a license in neither. " +
             $"Weeks are whole Saturday-to-Friday weeks inside the dates ({(weeks == 0 ? "none here" : $"{weeks:#,0} here")}); the trend compares the active days in the second half of the dates with the first{(halves is { } hh ? $" ({hh.From:d MMM yyyy} to {hh.To:d MMM yyyy} against {hh.From2:d MMM yyyy} to {hh.To2:d MMM yyyy})" : "")}. " +
             $"The download (CSV) gives weeks active and the whole weeks in the period as two numbers, and also has a column for each whole week, the last {CsvWeeks} at most, with the person's active days that week, headed by the day the week starts. " +
-            $"A name opens {PersonOpens}. A session of several turns had more than one prompt. Licensed today: holding a Microsoft 365 Copilot license on the latest day loaded. Everyone in {Who} is listed, with no use too, and people who have left are shown as not in the directory.",
+            $"A name opens {PersonOpens}. Licensed at period end is counted on {licenseDay:d MMM yyyy}, the last day of the dates. Everyone in {Who} is listed, with no use too, and people who have left are shown as not in the directory.",
             "full", CsvUrl()));
     }
 
-    /// <summary>What each column counts, behind its information icon.</summary>
+    /// <summary>The glossary term of each column whose heading has more words than the term's own.</summary>
+    static readonly Dictionary<string, string> ColumnTerms = new()
+    {
+        ["Active days per week"] = "active-day", ["Interactions per active day"] = "interaction", ["Interactions per week"] = "interaction",
+    };
+
+    /// <summary>What each column counts, behind its information icon, after its term's meaning.</summary>
     Dictionary<string, string> ColumnTips(Span span, int weeks)
     {
         var dataDays = span.Any ? $"{span.From:d MMM yyyy} to {span.To:d MMM yyyy}" : "no day loaded";
         var tips = new Dictionary<string, string>
         {
             ["Person"] = $"The person's name in the directory. It opens {PersonOpens}.",
-            ["Sign-in"] = "The person's sign-in (UPN).",
-            ["Department"] = "The person's department in the directory today.",
-            ["Manager"] = "The person's manager in the directory today.",
             ["Account"] = "Whether the account is enabled or disabled in the directory today; Not in the directory for someone who has left.",
-            ["Licensed today"] = "Yes: holds a Microsoft 365 Copilot license on the latest day loaded.",
-            ["Licensed since"] = "The first day of the person's current Microsoft 365 Copilot license, as the license lists (Unused licenses, Upgrade, train or revoke) show it. Blank for someone without a license today, or where the license data does not give the day.",
-            ["Interactions"] = "Every Copilot interaction between the dates: a prompt and Copilot's answer, in any app or agent.",
+            ["Licensed at period end"] = $"Yes: on {span.To:d MMM yyyy}, the last day of the dates.",
+            ["Licensed since"] = "As the license lists (Unused licenses; train or revoke) show it. Blank for someone not licensed at the period's end, or where the license data does not give the day.",
+            ["Interactions"] = "Between the dates, in any app or agent.",
             ["Copilot Chat interactions"] = "Interactions in Copilot Chat's apps (those Apps puts in the Copilot Chat category).",
-            ["Premium interactions"] = "Interactions made with a Microsoft 365 Copilot license that needed it: Copilot in Word, Excel, PowerPoint, Outlook or Teams, Copilot Chat in work mode, or work content read.",
-            ["Sessions"] = "Conversations with Copilot that started between the dates.",
-            ["Multi-turn sessions"] = "Sessions with more than one prompt.",
-            ["Active days"] = "Days between the dates with at least one interaction.",
+            ["Sessions"] = "Sessions that started between the dates.",
+            ["Multi-turn sessions"] = "Between the dates.",
+            ["Active days"] = "Between the dates.",
             ["Weeks active"] = $"Whole Saturday-to-Friday weeks with at least one active day, out of the whole weeks between the dates ({weeks:#,0}). Days outside a whole week are not counted. Blank when the dates hold no whole week. The CSV gives the two numbers in two columns, Weeks active and Whole weeks in the period.",
             ["Active days per week"] = "Active days in the whole weeks, divided by the number of whole weeks, to one decimal: 5 is every working day. Blank when the dates hold no whole week.",
             ["Interactions per active day"] = "Interactions divided by active days, to one decimal. Blank with no active day.",
             ["Interactions per week"] = "Interactions in the whole weeks, divided by the number of whole weeks, to one decimal. Blank when the dates hold no whole week.",
-            ["Agent interactions"] = "Interactions an agent answered rather than Copilot itself (Copilot Studio, SharePoint and Microsoft's own agents), as Agents counts them.",
+            ["Agent interactions"] = "Copilot Studio, SharePoint and Microsoft's own agents, as Agents counts them.",
             ["Trend"] = $"Active days in the second half of the dates against the first half (the days loaded between the dates: {dataDays}; an odd day in the middle is left out). " +
                         "New: none in the first half, some in the second. Stopped: some in the first, none in the second. Rising: up 25% or more. Falling: down 25% or more. Steady: in between. Blank: no use in either half.",
-            ["Heavy user"] = $"Yes: used Copilot on {Ctx.HeavyDays} or more of the last 30 days loaded, whatever the dates chosen. The same rule as Demand for licenses and the Upgrade list (Admin › Targets and assumptions, Heavy user).",
-            ["First use"] = "The first day between the dates with an interaction.",
-            ["Last use"] = "The last day between the dates with an interaction.",
+            ["Heavy user"] = $"Yes: {Ctx.HeavyDays} or more active days in the last 30 days loaded, whatever the dates chosen. The same rule as Demand for licenses and Give a Copilot license (Admin › Targets and assumptions, Heavy user).",
+            ["First use"] = "Between the dates.",
+            ["Last use"] = "Between the dates.",
         };
         foreach (var (name, apps) in AppColumns)
             tips[name] = $"Interactions with Copilot in {name} between the dates: the app{(apps.Length > 1 ? "s" : "")} {string.Join(" and ", apps)} in the audit data, or one Admin › Value names calls {name}, as Apps counts {(apps.Length > 1 ? "them" : "it")}.";

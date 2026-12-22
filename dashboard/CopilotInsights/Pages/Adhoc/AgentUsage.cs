@@ -202,16 +202,16 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Creator LIKE @q OR En
         if (OwnedOnly)
         {
             Kpis.Add(new("Agents", Num(t0.Agents), inventory ? $"created or owned by {scope.Label}, as the agent workbook names them" : "no agent workbook is loaded", Href: Link(null, "s")));
-            Kpis.Add(new("Interactions", Num(t0.N), $"{Whose}, with these agents, {Scope.Dates}", Href: Link("s=n", "s")));
+            Kpis.Add(new("Interactions", Num(t0.N), $"{Whose}, with these agents, {Scope.Dates}", Href: Link("s=n", "s"), Term: "agent-interaction"));
         }
         else
         {
             Kpis.Add(new("Agents", Num(t0.Agents), $"created, owned or used by {scope.Label}", Href: Link(null, "rel", "s")));
             Kpis.Add(new("Created or owned", Num(t0.Owned), inventory ? $"by someone in {Who}, as the agent workbook names them" : "no agent workbook is loaded", Href: Open("rel=owned")));
-            Kpis.Add(new("Used", Num(t0.Used), $"by someone in {Who}, {Scope.Dates}", Href: Open("rel=used")));
+            Kpis.Add(new("Used", Num(t0.Used), $"by someone in {Who}, {Scope.Dates}", Href: Open("rel=used"), Term: "agents-in-use"));
             Kpis.Add(new("Created or owned, and used", Num(t0.Both), $"{Whose} own agents that it used", Href: Open("rel=both")));
-            Kpis.Add(new("Created or owned, not used", Num(t0.Owned - t0.Both), $"{Whose} own agents nobody in it used {Scope.Dates}", t0.Owned > t0.Both ? "warn" : null, Open("rel=idle")));
-            Kpis.Add(new("Interactions", Num(t0.N), $"{Whose}, with these agents, {Scope.Dates}", Href: Link("rel=used&s=n", "rel", "s")));
+            Kpis.Add(new("Created or owned, not used", Num(t0.Owned - t0.Both), $"{Whose} own agents nobody in it used {Scope.Dates}", t0.Owned > t0.Both ? "warn" : null, Open("rel=idle"), Term: "agent-not-used"));
+            Kpis.Add(new("Interactions", Num(t0.N), $"{Whose}, with these agents, {Scope.Dates}", Href: Link("rel=used&s=n", "rel", "s"), Term: "agent-interaction"));
         }
 
         var owners = await NamesAsync(rows.SelectMany(r => new[] { r.Owner, r.Creator }));
@@ -233,6 +233,7 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Creator LIKE @q OR En
             ["First use"] = $"The first day between the dates someone in {Who} used the agent.",
             ["Last use"] = $"The last day between the dates someone in {Who} used the agent.",
         };
+        var terms = new Dictionary<string, string> { ["Creator"] = "maker", ["Owner"] = "agent-owner", ["Interactions"] = "agent-interaction", [$"Users in {Who}"] = "active-user" };
         /* Created or owned in the scope: left out where every row is. */
         var t = OwnedOnly
             ? new Table
@@ -241,6 +242,7 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Creator LIKE @q OR En
                 Numeric = new HashSet<int> { 6, 7 },
                 EmptyText = "No agent here matches.",
                 Tips = tips,
+                Terms = terms,
                 Server = new(pg, Request, ["name", "type", null, "owner", "env", "created", "users", "n", "first", "last"], new HashSet<int> { 5, 6, 7, 9 }),
             }
             : new Table
@@ -249,6 +251,7 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Creator LIKE @q OR En
                 Numeric = new HashSet<int> { 7, 8 },
                 EmptyText = "No agent here matches.",
                 Tips = tips,
+                Terms = terms,
                 Server = new(pg, Request, ["name", "type", null, "owner", "env", "created", null, "users", "n", "first", "last"], new HashSet<int> { 5, 7, 8, 10 }),
             };
         /* An agent's own page is in the Agents section: linked for those who have it. */

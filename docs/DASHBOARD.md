@@ -76,7 +76,7 @@ Pages without a role mark show aggregates only: counts, rates and trends for the
 | | Retention by license month | Of the people licensed each month, the share active in weeks 1 to 12 after; time from license to first use | Monthly cohorts | No |
 | | Departments | How many departments, and the highest and lowest adoption among those large enough to rank (2.7.4); licensed, active and adoption per AD department; small departments combined; each department's figure, bar and name opens the page on it (2.7.5); every department, division, country or office ranked by adoption against the period before, with the most improved: the Leaderboard, part of this page since 2.7.6, whose address opens it | Department; attribute | No |
 | | Targets | Each adoption target against where it started, where it is now and where it should be by now | Target | No |
-| | New joiners | Days from getting a license (or joining, with an Entra hire date) to first use; how many have not started; by department | Scope, department | No |
+| | New license holders | Days from getting a license (or joining, with an Entra hire date) to first use; how many have not started; by department | Scope, department | No |
 | | Drops and spikes | Days in the last two weeks when a department's use was far from its usual level for that weekday | Department, day | No |
 | | Not started | People licensed 14 days or more who have never used Copilot | Person | **Adoption** |
 | Licensing | License inventory | Licenses held over time, assigned and removed, by product, unused licenses by unit, and the bridge from add-on licenses bought to licenses held (2.7.1) | Scope, product, unit | No |

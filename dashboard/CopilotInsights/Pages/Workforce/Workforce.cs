@@ -7,7 +7,7 @@ public sealed class IndexModel(PageServices s, Metrics m) : InsightsPage(s)
 {
     public override string Title => "Workforce";
     public override string Persona => "People";
-    public override string Intro => "Adoption across the workforce, from Active Directory: employees and contractors, managers and individual contributors, job titles and levels. Adoption: of the license holders with an enabled account, the share who used Copilot with the license in the period.";
+    public override string Intro => "Adoption across the workforce, from Active Directory: employees and contractors, managers and individual contributors, job titles and levels.";
 
     protected override async Task BuildAsync()
     {
@@ -22,14 +22,14 @@ public sealed class IndexModel(PageServices s, Metrics m) : InsightsPage(s)
         GroupRow? Find(IEnumerable<GroupRow> r, string n) => r.FirstOrDefault(x => x.Name == n);
         var mgr = Find(roles, "Managers"); var ic = Find(roles, "Individual contributors");
         /* Adoption only where the license holders reach the minimum group size, as the charts below rank it. */
-        if (mgr is not null) Kpis.Add(new("Managers' adoption", AdoptionAtMin(mgr.ActiveLicensed, mgr.Licensed), $"{mgr.Licensed:#,0} licensed managers"));
-        if (ic is not null) Kpis.Add(new("Individual contributors' adoption", AdoptionAtMin(ic.ActiveLicensed, ic.Licensed), $"{ic.Licensed:#,0} licensed"));
+        if (mgr is not null) Kpis.Add(new("Managers' adoption", AdoptionAtMin(mgr.ActiveLicensed, mgr.Licensed), $"{mgr.Licensed:#,0} licensed managers", Term: "adoption"));
+        if (ic is not null) Kpis.Add(new("Individual contributors' adoption", AdoptionAtMin(ic.ActiveLicensed, ic.Licensed), $"{ic.Licensed:#,0} licensed", Term: "adoption"));
         foreach (var t in types.Where(t => t.Name != "Smaller groups").OrderByDescending(t => t.People).Take(2))
-            Kpis.Add(new($"{t.Name}: adoption", AdoptionAtMin(t.ActiveLicensed, t.Licensed), $"{t.People:#,0} people, {Pct(Ratio(t.Licensed, t.People))} licensed"));
+            Kpis.Add(new($"{t.Name}: adoption", AdoptionAtMin(t.ActiveLicensed, t.Licensed), $"{t.People:#,0} people, {Pct(Ratio(t.Licensed, t.People))} licensed", Term: "adoption"));
 
-        Panels.Add(new("By employee type", Groups.AdoptionBars(types, "Adoption by employee type", Ctx.MinGroupSize), "The employee type recorded for each person in Active Directory.", "half"));
+        Panels.Add(new("By employee type", Groups.AdoptionBars(types, "Adoption by employee type", Ctx.MinGroupSize), "Adoption of each employee type.", "half", Term: "employee-type"));
         Panels.Add(new("Managers and individual contributors", Groups.AdoptionBars(roles, "Adoption by role", Ctx.MinGroupSize),
-            "A manager is anyone with someone reporting to them.", "half"));
+            "A manager is anyone with someone reporting to them.", "half", Term: "individual-contributor"));
         /* Levels in their order, each with at least the minimum group size of license holders; the rest one bar
            at the end, as Chart.Adoption ranks them, and none when even that is under the minimum. Every level was drawn,
            so level 1, the top alone, was one person's use. */
@@ -89,20 +89,20 @@ GROUP BY m.Upn, m.DisplayName;", Ctx.Args());
         var withLic = teams.Where(t => t.Licensed > 0).ToList();
         double Rate(IEnumerable<TeamRow> r) { var l = r.Sum(x => x.Licensed); return l > 0 ? r.Sum(x => x.ActiveLicensed) / (double)l : 0; }
         var on = withLic.Where(t => t.ManagerActive).ToList(); var off = withLic.Where(t => !t.ManagerActive).ToList();
-        Kpis.Add(new("Adoption where the manager uses Copilot", Pct(Rate(on)), $"of licensed direct reports, across {on.Count:#,0} teams"));
-        Kpis.Add(new("Adoption where the manager does not", Pct(Rate(off)), $"of licensed direct reports, across {off.Count:#,0} teams"));
-        Kpis.Add(new("Managers using Copilot", Pct(Ratio(teams.Count(t => t.ManagerActive), teams.Count)), $"of {Count(teams.Count, "manager")} in {Here}", Href: Open("/workforce/managers")));
+        Kpis.Add(new("Adoption where the manager uses Copilot", Pct(Rate(on)), $"of licensed direct reports, across {on.Count:#,0} teams", Term: "adoption"));
+        Kpis.Add(new("Adoption where the manager does not", Pct(Rate(off)), $"of licensed direct reports, across {off.Count:#,0} teams", Term: "adoption"));
+        Kpis.Add(new("Managers using Copilot", Pct(Ratio(teams.Count(t => t.ManagerActive), teams.Count)), $"of {Count(teams.Count, "manager")} in {Here}", Href: Open("/workforce/managers"), Term: "share-active"));
 
         Panels.Add(new("Team adoption, by whether the manager uses Copilot",
             Chart.Bars([new Bar("Manager uses Copilot", Rate(on), Note: $"{on.Sum(t => t.ActiveLicensed):#,0} of {on.Sum(t => t.Licensed):#,0} licensed direct reports", Slot: 3),
                         new Bar("Manager does not", Rate(off), Note: $"{off.Sum(t => t.ActiveLicensed):#,0} of {off.Sum(t => t.Licensed):#,0}", Slot: 2)], Fmt.Percent, "Team adoption by manager use", 1),
-            "Adoption among each manager's licensed direct reports. A manager uses Copilot if they had at least one interaction in the period, with a license or without. A gap suggests managers set the pace, though it is a correlation, not proof.", "half"));
+            "Adoption among each manager's licensed direct reports. A manager uses Copilot if they had at least one interaction in the period, with a license or without. A gap suggests managers set the pace, though it is a correlation, not proof.", "half", Term: "adoption"));
         var bands = new[] { (0.0, 0.25, "0-25%"), (0.25, 0.5, "25-50%"), (0.5, 0.75, "50-75%"), (0.75, 1.01, "75-100%") };
         Panels.Add(new("Teams by adoption",
             Chart.Columns(bands.Select(b => b.Item3).ToList(), [
                 new Series("Manager uses Copilot", bands.Select(b => (double?)on.Count(t => t.ActiveLicensed / (double)t.Licensed >= b.Item1 && t.ActiveLicensed / (double)t.Licensed < b.Item2)).ToList(), 3),
                 new Series("Manager does not", bands.Select(b => (double?)off.Count(t => t.ActiveLicensed / (double)t.Licensed >= b.Item1 && t.ActiveLicensed / (double)t.Licensed < b.Item2)).ToList(), 2),
             ], Fmt.Count, "Teams by adoption band", stacked: false),
-            "How many teams fall in each band of adoption among their licensed direct reports.", "half"));
+            "How many teams fall in each band of adoption among their licensed direct reports.", "half", Term: "adoption"));
     }
 }

@@ -27,20 +27,20 @@ namespace CopilotInsights.Pages.Adoption
             }
             Kpis.Add(new("Targets set", Num(mine.Count), "for the part of the organization you see"));
             Kpis.Add(new("Met or on track", Num(mine.Count(t => t.Status is "Met" or "On track")), "at or ahead of where a straight line to the target says they should be"));
-            Kpis.Add(new("Targets behind", Num(mine.Count(t => t.Status == "Behind")), null, mine.Any(t => t.Status == "Behind") ? "warn" : null));
-            Kpis.Add(new("Targets missed", Num(mine.Count(t => t.Status == "Missed")), null, mine.Any(t => t.Status == "Missed") ? "crit" : null));
+            Kpis.Add(new("Targets behind", Num(mine.Count(t => t.Status == "Behind")), null, mine.Any(t => t.Status == "Behind") ? "warn" : null, Term: "target"));
+            Kpis.Add(new("Targets missed", Num(mine.Count(t => t.Status == "Missed")), null, mine.Any(t => t.Status == "Missed") ? "crit" : null, Term: "target"));
             string Unit(TargetRow t) => t.Metric == "ActivePeople" ? "" : "%";
             Panels.Add(new("Progress", Chart.Bars(mine.Select(t => new Bar($"{Label(t.Metric)}: {t.RootName ?? "Whole organization"}",
                 t.TargetValue > 0 && t.Current is not null ? t.Current / (double)t.TargetValue : null,
                 Note: $"{t.Current:#,0.#}{Unit(t)} of {t.TargetValue:#,0.#}{Unit(t)} by {t.DueDate:d MMM yyyy}; {t.Status}",
                 Slot: t.Status switch { "Met" or "On track" => 3, "Behind" => 5, "Missed" => 6, _ => 1 })).ToList(), Fmt.Percent, "Progress to each target", 1),
-                "How far each target has come: where it stands now, over its goal."));
+                "How far each target has come: where it stands now, over its goal.", Term: "target"));
             var tb = new Table { Headers = ["Target", "For", "Before it started", "Now", "Should be by now", "Goal", "Due", "Status", "Note"], Numeric = new HashSet<int> { 2, 3, 4, 5 } };
             foreach (var t in mine)
                 tb.Rows.Add([Label(t.Metric), For(t.RootName, t.RootUpn), Round(t.Baseline), Round(t.Current), Round(t.Expected), (double)t.TargetValue,
                              t.DueDate, new HtmlString($"<span class=\"status-{(t.Status is "Met" or "On track" ? "ok" : t.Status == "Behind" ? "warn" : t.Status == "Missed" ? "bad" : "warn")}\">{E(t.Status)}</span>"), t.Note]);
             CsvTable = tb;
-            Panels.Add(new("Every target", tb.Render(), "Adoption: licensed people who used Copilot, over people licensed. Share of people active: people who used Copilot, over everyone in the directory. People active: the number of people who used Copilot. People are accounts enabled today. Before it started: where the measure stood when the target was set. Should be by now: where a straight line from there to the goal would be today.", "full", CsvUrl()));
+            Panels.Add(new("Every target", tb.Render(), "People are accounts enabled today. Before it started: where the measure stood when the target was set. Should be by now: where a straight line from there to the goal would be today.", "full", CsvUrl()));
         }
 
         /// <summary>Whose part of the organization a target is for: the manager at its head, by name, opening their record; in privacy mode as text.</summary>
@@ -50,10 +50,10 @@ namespace CopilotInsights.Pages.Adoption
         public static string Label(string metric) => metric switch { "Adoption" => "Adoption", "ActiveShare" => "Share of people active", _ => "People active" };
     }
 
-    /// <summary>New joiners: how long from getting a license (or joining) to first using Copilot.</summary>
+    /// <summary>New license holders: how long from getting a license (or joining) to first using Copilot.</summary>
     public sealed class OnboardingModel(PageServices s) : InsightsPage(s)
     {
-        public override string Title => "New joiners";
+        public override string Title => "New license holders";
         public override string Persona => "Adoption";
         public override string Intro => "People licensed in the period, and people hired in it where Entra has a hire date: how many days until they first used Copilot, and how many have not yet.";
 
@@ -102,18 +102,18 @@ GROUP BY h.UserKey, h.Dept, h.Since;", Ctx.Args());
                 return;
             }
             var started = licensed.Where(r => r.Days is not null).Select(r => r.Days!.Value).OrderBy(d => d).ToList();
-            Kpis.Add(new("Licensed in the period", Num(licensed.Count), "people whose Copilot license began in the period, with the account enabled today"));
+            Kpis.Add(new("Licensed in the period", Num(licensed.Count), null));
             Kpis.Add(new("Have used it", Num(started.Count), licensed.Count > 0 ? Pct(Ratio(started.Count, licensed.Count)) : null));
             Kpis.Add(new("Median days to first use", started.Count >= Ctx.MinGroupSize ? $"{started[started.Count / 2]}" : "—", "from the license"));
-            Kpis.Add(new("Not started yet", Num(licensed.Count - started.Count), "licensed in the period, no interaction since", licensed.Count - started.Count > 0 ? "warn" : null));
+            Kpis.Add(new("Not used yet", Num(licensed.Count - started.Count), null, licensed.Count - started.Count > 0 ? "warn" : null));
 
             List<Bar> Dist(List<Row> rows) => Bands.Select(b => new Bar(b.Label, rows.Count(r => r.Days is int d && d >= b.Lo && d <= b.Hi), Slot: 3))
                 .Append(new Bar("Not yet", rows.Count(r => r.Days is null), Slot: 5)).ToList();
             Panels.Add(new("From license to first use", Chart.Bars(Dist(licensed), Fmt.Count, "Days from license to first use"),
-                "People licensed in the period, by how soon they first used Copilot. The Adoption role sees who has not started (Adoption › Not started).", "half"));
+                "People licensed in the period, by how soon they first used Copilot. The Adoption role sees who has not started (Adoption › Not started).", "half", Term: "first-use"));
             if (hired.Count > 0)
                 Panels.Add(new("From hire to first use", Chart.Bars(Dist(hired), Fmt.Count, "Days from hire to first use"),
-                    "People whose hire date in Entra falls in the period. Entra's hire date is filled in by HR systems; where it is empty, nobody is counted here.", "half"));
+                    "People whose hire date in Entra falls in the period. Entra's hire date is filled in by HR systems; where it is empty, nobody is counted here.", "half", Term: "first-use"));
 
             var depts = licensed.GroupBy(r => r.Dept).Select(g => (Name: g.Key, People: g.Count(), Started: g.Count(r => r.Days is not null),
                     Median: g.Where(r => r.Days is not null).Select(r => r.Days!.Value).OrderBy(d => d).ToList())).ToList();
@@ -123,7 +123,7 @@ GROUP BY h.UserKey, h.Dept, h.Since;", Ctx.Args());
             foreach (var d in shown) tb.Rows.Add([DepartmentCell(d.Name), d.People, d.Started, d.Median.Count >= Ctx.MinGroupSize ? d.Median[d.Median.Count / 2] : null]);
             tb.KeepLast = folded > 0 ? 1 : 0;
             CsvTable = tb;
-            Panels.Add(new("By department", tb.Render(), folded > 0 ? FoldNote(folded, "department") : null, "full", CsvUrl()));
+            Panels.Add(new("By department", tb.Render(), folded > 0 ? FoldNote(folded, "department") : null, "full", CsvUrl(), Term: "department"));
         }
     }
 
@@ -141,13 +141,13 @@ GROUP BY h.UserKey, h.Dept, h.Since;", Ctx.Args());
             var spike = await S.Settings.IntAsync("AnomalySpikePercent", 200);
             var series = await ops.DepartmentDaysAsync(Ctx.End.AddDays(-41), Ctx.End, Ctx.MinGroupSize, Ctx.Root);
             var found = Anomalies.Find(series, Ctx.End.AddDays(-13), drop, spike);
-            Kpis.Add(new("Departments watched", Num(series.Count), $"with at least {Ctx.MinGroupSize} people"));
+            Kpis.Add(new("Departments watched", Num(series.Count), $"with at least {Ctx.MinGroupSize} people", Term: "department"));
             Kpis.Add(new("Drops in use", Num(found.Count(a => a.Kind == "Drop")), $"{drop}% or more below usual", found.Any(a => a.Kind == "Drop") ? "warn" : null));
             Kpis.Add(new("Spikes in use", Num(found.Count(a => a.Kind == "Spike")), $"{spike}% or more above usual"));
-            var tb = new Table { Headers = ["Day", "Department", "Drop or spike", "Interactions", "Usual for the weekday", "Change"], Numeric = new HashSet<int> { 3, 4 }, EmptyText = "Nothing stood out in the last two weeks." };
+            var tb = new Table { Headers = ["Day", "Department", "Drop or spike", "Interactions", "Usual for the weekday", "Change"], Numeric = new HashSet<int> { 3, 4 }, EmptyText = "Nothing stood out in the last two weeks.", Terms = new Dictionary<string, string> { ["Drop or spike"] = "drop-or-spike" } };
             foreach (var a in found) tb.Rows.Add([a.Day, DepartmentCell(a.Unit), a.Kind, a.Value, Math.Round(a.Baseline), $"{a.Change:+0%;-0%}"]);
             CsvTable = tb;
-            Panels.Add(new("Days that stood out", tb.Render(), $"The thresholds are set in Admin › Alerts and digests, which can also email them. Up to {Ctx.End:d MMM yyyy}.", "full", CsvUrl()));
+            Panels.Add(new("Days that stood out", tb.Render(), $"The thresholds are set in Admin › Alerts and digests, which can also email them. Up to {Ctx.End:d MMM yyyy}.", "full", CsvUrl(), Term: "drop-or-spike"));
             var top = found.Select(a => a.Unit).Distinct().Take(8).ToList();
             if (top.Count > 0)
             {
@@ -157,7 +157,7 @@ GROUP BY h.UserKey, h.Dept, h.Since;", Ctx.Args());
                     for (var j = 0; j < days.Count; j++)
                         cells[i, j] = series[top[i]].TryGetValue(days[j], out var v) ? v : null;
                 Panels.Add(new("Six weeks of the departments that stood out", Chart.Heatmap(top, days.Select(d => d.ToString("d/M")).ToList(), cells, Fmt.Count, "Daily interactions by department", unit: "interactions", unitOne: "interaction"),
-                    "Darker is busier. Weekends are usually light."));
+                    "Darker is busier. Weekends are usually light.", Term: "drop-or-spike"));
             }
         }
     }
@@ -181,21 +181,25 @@ namespace CopilotInsights.Pages.Leadership
             var value = v.ByApp.Sum(x => x.Value);
             var whole = Licensing.Price.MonthsCharged(Ctx.Start, Ctx.End).Count > 0;
             var licenseCost = Licensing.Price.ForLicenseMonths(months, price);
-            Kpis.Add(new("Hours saved (estimate)", Num(hours), $"{v.DefaultMinutes:0.#} minutes an interaction unless set per app",
+            Kpis.Add(new("Time saved (estimate)", Num(hours), $"hours, at {v.DefaultMinutes:0.#} minutes an interaction unless set per app",
                 Why: await WhyAsync($"Each app's interactions × the minutes one saves there ({v.DefaultMinutes:0.#} unless set for the app) ÷ 60.", "MinutesSavedDefault", "AppMinutes")));
             Kpis.Add(new($"Estimated value ({cur})", Num((double)value), $"at {v.HourlyCost:#,0.##} {cur} an hour",
-                Why: await WhyAsync($"Hours saved ({hours:#,0}) × what an hour is worth ({v.HourlyCost:#,0.##} {cur}).", "MinutesSavedDefault", "AppMinutes", "HourlyCost")));
-            Kpis.Add(new("Per person using Copilot", t.Active > 0 ? $"{hours / t.Active:0.#} h" : "—", "hours saved in the period, per person with an account enabled today who used Copilot"));
+                Why: await WhyAsync($"Time saved ({hours:#,0} hours) × what an hour is worth ({v.HourlyCost:#,0.##} {cur}).", "MinutesSavedDefault", "AppMinutes", "HourlyCost"), Term: "estimated-value"));
+            Kpis.Add(new("Per person using Copilot", t.Active > 0 ? $"{hours / t.Active:0.#} h" : "—", "time saved in the period, per person with an account enabled today who used Copilot", Term: "time-saved"));
             Kpis.Add(new("Return on license cost", licenseCost > 0 ? $"{value / licenseCost:0.0}×" : "—", whole ? $"license cost in the period: {licenseCost:#,0} {cur}" : "choose 30 days or more",
                 Why: await WhyAsync($"Estimated value ({value:#,0} {cur}) ÷ the license cost of the period: each calendar month the period charges, for everyone who held a license on at least one day of it, at the Copilot license price ({months:#,0} license-months × {price:#,0.##} {cur} = {licenseCost:#,0} {cur}). {(whole ? $"The period charges the calendar months whose last day falls inside it ({string.Join(", ", Licensing.Price.MonthsCharged(Ctx.Start, Ctx.End).Select(m => new DateTime(m / 100, m % 100, 1).ToString("MMM yyyy")))}), each whole." : "No month ends inside a period this short, so none is charged and no return is shown: choose 30 days or more.")}", "HourlyCost", "MinutesSavedDefault", "LicenseMonthlyCost")));
-            Panels.Add(new("Hours saved by app", Chart.Bars(v.ByApp.Take(12).Select(a => new Bar(a.Name, a.Hours, Note: $"{a.Interactions:#,0} interactions")).ToList(), Fmt.Count, "Hours saved by app"),
-                "Set the minutes each app saves in Admin › Targets and assumptions.", "half"));
+            Panels.Add(new("Time saved by app", Chart.Bars(v.ByApp.Take(12).Select(a => new Bar(a.Name, a.Hours, Note: $"{a.Interactions:#,0} interactions")).ToList(), Fmt.Count, "Time saved by app, in hours"),
+                "In hours. Set the minutes each app saves in Admin › Targets and assumptions.", "half", Term: "time-saved"));
             var shown = FoldSmall(v.ByDepartment, d => d.People, OpsReports.CombineValue, out var folded);
-            var tb = new Table { Headers = ["Department", "People using Copilot", "Interactions", "Hours saved", $"Estimated value ({cur})", "Hours per person"], Numeric = new HashSet<int> { 1, 2, 3, 4, 5 } };
+            var tb = new Table
+            {
+                Headers = ["Department", "People using Copilot", "Interactions", "Time saved (hours)", $"Estimated value ({cur})", "Time saved per person (hours)"], Numeric = new HashSet<int> { 1, 2, 3, 4, 5 },
+                Terms = new Dictionary<string, string> { ["Time saved (hours)"] = "time-saved", [$"Estimated value ({cur})"] = "estimated-value", ["Time saved per person (hours)"] = "time-saved" },
+            };
             foreach (var d in shown) tb.Rows.Add([DepartmentCell(d.Name), d.People, d.Interactions, Math.Round(d.Hours), Math.Round(d.Value), d.People > 0 ? Math.Round(d.Hours / d.People, 1) : null]);
             tb.KeepLast = folded > 0 ? 1 : 0;
             CsvTable = tb;
-            Panels.Add(new("By department", tb.Render(), folded > 0 ? FoldNote(folded, "department") : null, "half", CsvUrl()));
+            Panels.Add(new("By department", tb.Render(), folded > 0 ? FoldNote(folded, "department") : null, "half", CsvUrl(), Term: "department"));
         }
     }
 }
@@ -259,21 +263,25 @@ ORDER BY s.People DESC, s.Reads DESC;", Ctx.Args());
             Kpis.Add(new("Sites Copilot read from", Num(rows.Count), "SharePoint and OneDrive sites, the 200 reached by most people"));
             Kpis.Add(new("Reached by many people", Num(wide.Count), $"sites {Ctx.MinGroupSize} or more people reached through Copilot"));
             Kpis.Add(new("Of those, mostly unlabeled", Num(wide.Count(r => r.Reads > 0 && r.Labeled < r.Reads * 0.1)), "under 10% of what was read carried a label",
-                wide.Any(r => r.Reads > 0 && r.Labeled < r.Reads * 0.1) ? "warn" : null));
-            Kpis.Add(new("With blocked content", Num(rows.Count(r => r.Blocked > 0)), "sites where Copilot was blocked from some of what it tried to read"));
+                wide.Any(r => r.Reads > 0 && r.Labeled < r.Reads * 0.1) ? "warn" : null, Term: "sensitivity-label"));
+            Kpis.Add(new("With blocked content", Num(rows.Count(r => r.Blocked > 0)), "sites with at least one blocked file", Term: "blocked-file"));
             /* A personal OneDrive's address names its owner: in privacy mode it is not shown. */
             string Site(Row r) => r.IsPersonal && PrivacyMode ? "OneDrive (personal site)" : r.Site;
             Panels.Add(new("The widest-reaching sites", Chart.Bars(wide.Take(15).Select(r => new Bar(Short(Site(r)), r.People,
                 Note: $"{r.Reads:#,0} reads, {Pct(Ratio(r.Labeled, r.Reads))} labeled{(r.TopLabel is null ? "" : $", up to {r.TopLabel}")}", Slot: r.Labeled < r.Reads * 0.1 ? 5 : 1)).ToList(),
-                Fmt.Count, "People reaching each site through Copilot"), "Orange: under 10% of what Copilot read there carried a label.", "half"));
-            var tb = new Table { Headers = ["Site", "A person's OneDrive", "People who reached it", "Times read", "Share labeled", "Most sensitive label", "Times blocked"], Numeric = new HashSet<int> { 2, 3, 5 } };
+                Fmt.Count, "People reaching each site through Copilot"), "Orange: under 10% of what Copilot read there carried a label.", "half", Term: "site-reach"));
+            var tb = new Table
+            {
+                Headers = ["Site", "A person's OneDrive", "People who reached it", "Times read", "Share labeled", "Most sensitive label", "Times blocked"], Numeric = new HashSet<int> { 2, 3, 5 },
+                Terms = new Dictionary<string, string> { ["People who reached it"] = "site-reach", ["Share labeled"] = "sensitivity-label", ["Most sensitive label"] = "sensitivity-label", ["Times blocked"] = "blocked-file" },
+            };
             foreach (var r in rows)
                 tb.Rows.Add([Site(r), r.IsPersonal ? "Yes" : "", r.People < Ctx.MinGroupSize ? null : r.People, r.Reads, Pct(Ratio(r.Labeled, r.Reads)),
                              r.TopLabel ?? (r.TopRank is not null ? "(unnamed label)" : null), r.Blocked]);
             CsvTable = tb;
             Panels.Add(new("Every site (the 200 most reached)", tb.Render(),
                 $"People are shown only where {Ctx.MinGroupSize} or more reached the site, and include accounts since disabled. Times read: resources Copilot read from the site. Name labels and set their order in Admin › Reference data." +
-                (PrivacyMode ? " Privacy mode is on, so a personal OneDrive is not shown by its address, which names its owner." : ""), "full", CsvUrl()));
+                (PrivacyMode ? " Privacy mode is on, so a personal OneDrive is not shown by its address, which names its owner." : ""), "full", CsvUrl(), Term: "site-reach"));
         }
 
         static string Short(string url) => url.Replace("https://", "");
@@ -374,18 +382,18 @@ WHERE a.AgentSource <> N'(no agent)' AND {Workbook.InScope(Ctx, "a.Owner", "a.Ag
 ORDER BY a.FirstSeenUtc DESC;", Ctx.Args());
             Kpis.Add(new("Agents seen", Num(rows.Count), "every agent the audit log has shown in your part of the organization"));
             Kpis.Add(new("New in the period", Num(rows.Count(r => r.FirstSeenUtc >= Ctx.Start)), "first seen in the audit log in the period"));
-            Kpis.Add(new("Used in the period", Num(rows.Count(r => r.Interactions > 0)), "with at least one interaction in the period"));
+            Kpis.Add(new("Used in the period", Num(rows.Count(r => r.Interactions > 0)), "with at least one interaction in the period", Term: "agents-in-use"));
             Kpis.Add(new("Without an owner", Num(rows.Count(r => r.Owner is null)), "set one in Admin › Reference data", rows.Any(r => r.Owner is null) ? "warn" : null));
             var bySource = rows.GroupBy(r => r.AgentSource).Select(g => new Bar(g.Key, g.Count(), Note: $"{g.Count(r => r.Interactions > 0)} used in the period")).OrderByDescending(b => b.Value).ToList();
             Panels.Add(new("By where they were built", Chart.Bars(bySource, Fmt.Count, "Agents by source"), null, "half"));
-            var tb = new Table { Headers = ["Agent", "Built in", "Owner", "First used", "Last used", "People in the period", "Interactions in the period"], Numeric = new HashSet<int> { 5, 6 } };
+            var tb = new Table { Headers = ["Agent", "Built in", "Owner", "First used", "Last used", "People in the period", "Interactions in the period"], Numeric = new HashSet<int> { 5, 6 }, Terms = new Dictionary<string, string> { ["Owner"] = "agent-owner" } };
             var ownerName = await NamesAsync(rows.Select(r => r.Owner));   // Owners by name
             foreach (var r in rows)
                 /* The name opens Agent detail, as on every other list of agents. */
                 tb.Rows.Add([new Link(r.AgentName + (r.Named ? "" : " (unnamed)"), Ctx.Url("/agents/detail", extra: $"agent={r.AgentKey}")), r.AgentSource, OwnerCell(ownerName(r.Owner), r.Owner), r.FirstSeenUtc.Date, r.LastUsed,
                              r.People == 0 ? 0 : AtLeastMin(r.People), r.Interactions]);
             CsvTable = tb;
-            Panels.Add(new("Every agent", tb.Render(), $"People are left out where fewer than {Ctx.MinGroupSize} used an agent; named users are on Agents › Agent detail for the Agents role.", "full", CsvUrl()));
+            Panels.Add(new("Every agent", tb.Render(), $"People are left out where fewer than {Ctx.MinGroupSize} used an agent; named users are on Agents › Agent detail for the Agents role.", "full", CsvUrl(), Term: "agents-in-use"));
         }
     }
 }
@@ -451,24 +459,29 @@ ORDER BY AttendedOn DESC;", Ctx.Args(), timeout: 300);
             {
                 Notice = rows.Count == 0
                     ? "No training records yet with 28 days after them. An administrator uploads attendance in Admin › Training records."
-                    : $"No session had {Ctx.MinGroupSize} or more attendees you may see, so none is shown.";
+                    : $"No training session had {Ctx.MinGroupSize} or more attendees you may see, so none is shown.";
                 return;
             }
             var effect = shown.Select(r => (r.DaysAfter - r.DaysBefore) - (r.OthersAfter - r.OthersBefore)).ToList();
             Kpis.Add(new("Sessions measured", Num(shown.Count), "with 28 days after them and enough attendees you may see"));
-            Kpis.Add(new("People trained", Num(shown.Sum(r => r.Attendees)), "attendees of the sessions measured, with the account enabled today"));
-            Kpis.Add(new("Average effect", $"{effect.Average():+0.0;-0.0} days", "active days in 28, against colleagues who did not attend", effect.Average() < 0 ? "warn" : null));
-            Panels.Add(new("Effect by session", Chart.Bars(shown.Zip(effect).Select(x => new Bar($"{x.First.Session} ({x.First.AttendedOn:d MMM})", x.Second, Slot: x.Second >= 0 ? 3 : 5)).ToList(),
-                Fmt.Decimal1, "Change in active days against colleagues"), "Active days in the 28 days after, less the 28 before, less the same change for colleagues in the same departments.", "half"));
+            Kpis.Add(new("People trained", Num(shown.Sum(r => r.Attendees)), "attendees of the training sessions measured"));
+            Kpis.Add(new("Average effect", $"{effect.Average():+0.0;-0.0} days", $"over the {shown.Count:#,0} training sessions measured", effect.Average() < 0 ? "warn" : null));
+            Panels.Add(new("Effect by training session", Chart.Bars(shown.Zip(effect).Select(x => new Bar($"{x.First.Session} ({x.First.AttendedOn:d MMM})", x.Second, Slot: x.Second >= 0 ? 3 : 5)).ToList(),
+                Fmt.Decimal1, "Change in active days against colleagues"), "Colleagues: people in the same departments who did not attend.", "half", Term: "training-effect"));
             var tb = new Table
             {
-                Headers = ["Session", "Date", "Attendees", "Attendees' active days before", "Attendees' active days after", "Colleagues' active days before", "Colleagues' active days after", "Colleagues compared", "Effect (days)"],
+                Headers = ["Training session", "Date", "Attendees", "Attendees' active days before", "Attendees' active days after", "Colleagues' active days before", "Colleagues' active days after", "Colleagues compared", "Effect (days)"],
                 Numeric = new HashSet<int> { 2, 3, 4, 5, 6, 7, 8 },
+                Terms = new Dictionary<string, string>
+                {
+                    ["Attendees' active days before"] = "active-day", ["Attendees' active days after"] = "active-day", ["Colleagues' active days before"] = "active-day",
+                    ["Colleagues' active days after"] = "active-day", ["Effect (days)"] = "training-effect", ["Attendees"] = "people-trained",
+                },
             };
             foreach (var (r, e) in shown.Zip(effect))
                 tb.Rows.Add([r.Session, r.AttendedOn, r.Attendees, Math.Round(r.DaysBefore, 1), Math.Round(r.DaysAfter, 1), Math.Round(r.OthersBefore, 1), Math.Round(r.OthersAfter, 1), r.Others, Math.Round(e, 1)]);
             CsvTable = tb;
-            Panels.Add(new("Every session", tb.Render(), $"Active days before and after: the average active days per person in the 28 days before the session and the 28 days after it, for the attendees and for colleagues in the same departments who did not attend. Colleagues compared: how many colleagues that is. Effect: the attendees' change less the colleagues' change. People are accounts enabled today. Sessions with fewer than {Ctx.MinGroupSize} attendees you may see are left out.", "full", CsvUrl()));
+            Panels.Add(new("Every training session", tb.Render(), $"Active days before and after: the average active days per person in the 28 days before the training session and the 28 days after it, for the attendees and for colleagues in the same departments who did not attend. Colleagues compared: how many colleagues that is. People are accounts enabled today. Training sessions with fewer than {Ctx.MinGroupSize} attendees you may see are left out.", "full", CsvUrl(), Term: "training-session"));
         }
     }
 
@@ -478,7 +491,7 @@ ORDER BY AttendedOn DESC;", Ctx.Args(), timeout: 300);
         public override string Title => "Champions";
         public override string Persona => "Enablement";
         public override string? RequiredRole => Roles.Enablement;
-        public override string Intro => "The people in each department who use Copilot most regularly and most broadly, as candidates for a champions network: days active, apps used and conversations that went back and forth. Ask them; this only suggests.";
+        public override string Intro => "The people in each department who use Copilot most regularly and most broadly, as candidates for a champions network: days active, apps used and sessions with a follow-up. Ask them; this only suggests.";
 
         sealed class Row
         {
@@ -514,14 +527,14 @@ WITH scored AS
 SELECT * FROM scored WHERE Rank <= @per ORDER BY Dept, Rank;", Ctx.Args(new { per }));
             /* One department's candidates, or every department's (the default). */
             var (dept, picker) = DepartmentFilter(rows.Select(r => r.Dept));
-            Panels.Add(new("Choose a department", picker));
+            Panels.Add(new("Choose a department", picker, Term: "department"));
             if (dept is not null) rows = rows.Where(r => r.Dept == dept).ToList();
-            Kpis.Add(new("Departments with candidates", Num(rows.Select(r => r.Dept).Distinct().Count()), "with at least one person who used Copilot in the period"));
+            Kpis.Add(new("Departments with candidates", Num(rows.Select(r => r.Dept).Distinct().Count()), "with at least one person who used Copilot in the period", Term: "champion"));
             Kpis.Add(new("Champion candidates", Num(rows.Count), $"up to {per} per department (Admin › Targets and assumptions)"));
-            var tb = new Table { Tips = SinceTips, Headers = ["Department", "Rank", "Name", "Sign-in", "Job title", "Licensed since", "Days active", "Apps used (most in a day)", "Share of sessions with a follow-up", "Interactions"], Numeric = new HashSet<int> { 6, 7, 9 } };
+            var tb = new Table { Tips = SinceTips, Headers = ["Department", "Rank", "Name", "Sign-in", "Job title", "Licensed since", "Days active", "Apps used (most in a day)", "Share of sessions with a follow-up", "Interactions"], Numeric = new HashSet<int> { 6, 7, 9 }, Terms = new Dictionary<string, string> { ["Apps used (most in a day)"] = "app" } };
             foreach (var r in rows) tb.Rows.Add([DepartmentCell(r.Dept), r.Rank, PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.JobTitle, r.LicensedSinceUtc?.Date, r.Days, r.Apps, Pct(r.MultiTurnShare), r.Interactions]);
             CsvTable = tb;
-            Panels.Add(new("Candidates by department", tb.Render(), "Ranked within each department by days active, then by apps used, then by the share of their sessions with a follow-up (a second prompt in the same conversation). Only accounts enabled today are suggested.", "full", CsvUrl()));
+            Panels.Add(new("Candidates by department", tb.Render(), "Ranked within each department by days active, then by apps used, then by the share of their sessions with a follow-up. Only accounts enabled today are suggested.", "full", CsvUrl(), Term: "champion"));
         }
     }
 }
