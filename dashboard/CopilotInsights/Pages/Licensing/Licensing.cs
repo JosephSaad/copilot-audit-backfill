@@ -9,7 +9,7 @@ public sealed class IndexModel(PageServices s, Metrics m, OpsData ops) : Insight
 {
     public override string Title => "License inventory";
     public override string Persona => "Licensing";
-    public override string Intro => "How many Microsoft 365 Copilot (Premium) licenses are held, how that changed in the period, and how many are in use.";
+    public override string Intro => "How many Copilot licenses are held, how that changed in the period, and how many are in use.";
 
     protected override async Task BuildAsync()
     {
@@ -55,8 +55,8 @@ GROUP BY {Ctx.BucketSql("d")};", Ctx.Args());
         /* Licensed today and the trend are accounts enabled today (3.1.3); the licenses on disabled or departed
            accounts are still paid seats, so they are named beside it, not hidden. */
         var seats = t.LicensedNow + t.LicensedNotEnabled;
-        Kpis.Add(new("Licensed today", Num(t.LicensedNow), $"enabled accounts; {(t.LicensedNow - start >= 0 ? "+" : "")}{t.LicensedNow - start:#,0} since the start of the period" +
-            (t.LicensedNotEnabled > 0 ? $"; {t.LicensedNotEnabled:#,0} more on disabled accounts" : "")));
+        Kpis.Add(new("Licensed at period end", Num(t.LicensedNow), $"on {Ctx.End:d MMM yyyy}; {(t.LicensedNow - start >= 0 ? "+" : "")}{t.LicensedNow - start:#,0} since the start of the period" +
+            (t.LicensedNotEnabled > 0 ? $"; {t.LicensedNotEnabled:#,0} more on disabled accounts" : ""), Metric: "copilot-licenses-held"));
         /* The licenses on disabled accounts to take back, as Licenses on disabled accounts counts and lists them: the
            add-ons only. Licensed today's link went there with a different number; this figure has the same one. */
         if (t.LicensedNotEnabled > 0)
@@ -67,15 +67,15 @@ GROUP BY {Ctx.BucketSql("d")};", Ctx.Args());
             var held = all.Count - leavers;
             var inSuite = t.LicensedNotEnabled - all.Count;
             Kpis.Add(new("On disabled accounts", Num(leavers),
-                "add-on licenses on disabled or departed accounts, to take back" + (held > 0 ? $"; {held:#,0} more still in the grace period after their last use" : "") +
+                "add-on licenses, to take back" + (held > 0 ? $"; {held:#,0} more still in the grace period after their last use" : "") +
                 (inSuite > 0 ? $"; {inSuite:#,0} more hold Copilot only inside a suite (Licensing › Suite fit)" : ""),
-                leavers > 0 ? "warn" : null, Href: Open("/licensing/leavers")));
+                leavers > 0 ? "warn" : null, Href: Open("/licensing/leavers"), Metric: "licenses-on-disabled-accounts"));
         }
-        Kpis.Add(new("Assigned in the period", Num(added), Href: Open("/licensing/changes")));
-        Kpis.Add(new("Removed in the period", Num(removed), Href: Open("/licensing/changes")));
+        Kpis.Add(new("Assigned in the period", Num(added), Href: Open("/licensing/changes"), Term: "license-change", Metric: "assigned-in-period"));
+        Kpis.Add(new("Removed in the period", Num(removed), Href: Open("/licensing/changes"), Term: "license-change", Metric: "removed-in-period"));
         /* Of every license held, those on disabled accounts included (idle counts them too), the share used. */
-        Kpis.Add(new("Licenses in use", Pct(Ratio(seats - idle, seats)), $"of all {seats:#,0} held, disabled accounts included, whose holder used Copilot in the last {Ctx.InactiveDays} days"));
-        Kpis.Add(new($"Unused for {Ctx.InactiveDays} days", Num(unused), $"held {Ctx.InactiveDays} days or more with no Copilot use, disabled accounts included: candidates to reclaim", unused > 0 ? "crit" : null, Href: Open("/licensing/unused")));
+        Kpis.Add(new("Licenses in use", Pct(Ratio(seats - idle, seats)), $"of all {seats:#,0} held; used in the last {Ctx.InactiveDays} days", Metric: "licenses-in-use"));
+        Kpis.Add(new($"Unused for {Ctx.InactiveDays} days", Num(unused), "disabled accounts included: candidates to reclaim", unused > 0 ? "crit" : null, Href: Open("/licensing/unused"), Term: "unused-license", Metric: "unused-licenses"));
 
         await BridgeAsync(t.LicensedNow, t.LicensedNotEnabled);
 
@@ -87,20 +87,20 @@ GROUP BY {Ctx.BucketSql("d")};", Ctx.Args());
                 new Series("Assigned", buckets.Select(b => (double?)changes.Where(c => c.Bucket == b.Key).Sum(c => c.Added)).ToList(), 1),
                 new Series("Removed", buckets.Select(b => (double?)changes.Where(c => c.Bucket == b.Key).Sum(c => c.Removed)).ToList(), 2),
             ], Fmt.Count, "Licenses assigned and removed", stacked: false),
-            "Copilot licenses assigned and removed each day or week, from the license history, disabled accounts included. A person moved from one Copilot product to another counts once in each.", "half"));
+            "Copilot licenses assigned and removed each day or week, from the license history, disabled accounts included. A person moved from one Copilot product to another counts once in each.", "half", Term: "license-change"));
 
         var skus = await skusTask;
         var names = await namesTask;   // Product names, not part numbers
         Panels.Add(new("Licenses by product", Chart.Bars(skus.Select(k => new Bar(names.Name(k.Sku), k.N, Note: names.Knows(k.Sku) ? k.Sku : null)).ToList(), Fmt.Count, "Licenses by product"),
-            "Copilot licenses held on the period's last day, by product, disabled accounts included; the product's part number (SKU) on hover. A product shown only by its part number can be named in Admin › Value names.", "half"));
+            "Copilot licenses held on the period's last day, by product, disabled accounts included; the product's part number (SKU) on hover. A product shown only by its part number can be named in Admin › Value names.", "half", Term: "copilot-license"));
 
         var units = FoldSmall(await unitsTask, u => u.People, r => Metrics.Combine(r, "Smaller groups"), out var folded)
             .Where(u => u.Licensed > 0).OrderByDescending(u => u.Licensed - u.ActiveLicensed).ToList();
         Panels.Add(new("License holders who did not use Copilot, by unit",
             Chart.Bars(units.Take(20).Select(u => new Bar(u.Name, u.Licensed - u.ActiveLicensed, u.Drillable ? Ctx.Url(Request.Path, org: u.Unit) : null,
                 $"{u.Licensed - u.ActiveLicensed:#,0} of {u.Licensed:#,0} licensed", 2)).ToList(), Fmt.Count, "License holders who did not use Copilot, by unit"),
-            "Licenses held today on enabled accounts whose holder did not use Copilot in the period, for each unit one level down the organization. Licenses on disabled accounts are listed on Licenses on disabled accounts." +
-            (folded > 0 ? " " + FoldNote(folded, "unit") : ""), "half"));
+            "Licenses held at the period's end on enabled accounts whose holder did not use Copilot in the period, for each unit one level down the organization. Licenses on disabled accounts are listed on Licenses on disabled accounts." +
+            (folded > 0 ? " " + FoldNote(folded, "unit") : ""), "half", Term: "no-use-in-period"));
     }
 
     /// <summary>
@@ -112,7 +112,7 @@ GROUP BY {Ctx.BucketSql("d")};", Ctx.Args());
     {
         if (Ctx.Root is not null)
         {
-            Panels.Add(new("From licenses bought to licenses held", new HtmlString("<p class=\"sub\">Licenses are bought for the whole tenant, so this is shown only with the whole organization in view.</p>"), null, "half"));
+            Panels.Add(new("From licenses bought to licenses held", new HtmlString("<p class=\"sub\">Licenses are bought for the whole tenant, so this is shown only with the whole organization in view.</p>"), null, "half", Term: "bought"));
             return;
         }
         /* The add-on as Costs and savings and Copilot reservations count it: not a suite's Copilot, not Copilot Studio's. */
@@ -122,7 +122,7 @@ GROUP BY {Ctx.BucketSql("d")};", Ctx.Args());
 SELECT COUNT(DISTINCT ld.UserKey) FROM dash.CopilotSuiteOnly AS cso
 JOIN bi.DimUser AS du ON du.UserPrincipalName = cso.Upn
 JOIN bi.FactLicensedDay AS ld ON ld.UserKey = du.UserKey AND ld.DateKey = @k1;", Ctx.Args()) : 0;
-        /* The seats held, disabled and departed accounts' included, to the enabled holders Licensed today counts. */
+        /* The licenses held, disabled and departed accounts' included, to the enabled holders Licensed at period end counts. */
         var rest = held + notEnabled - assigned - suiteOnly;
         var bars = new List<Bar>
         {
@@ -133,22 +133,22 @@ JOIN bi.FactLicensedDay AS ld ON ld.UserKey = du.UserKey AND ld.DateKey = @k1;",
         };
         if (rest != 0) bars.Add(new(rest > 0 ? "Plus: the rest of the difference" : "Less: the rest of the difference", rest, Slot: 8));
         if (notEnabled > 0) bars.Add(new("Less: on disabled accounts", -notEnabled, Href: Viewer.Has(Roles.Licensing) ? "/licensing/leavers" : null, Slot: 8));
-        bars.Add(new("Licensed today", held, Slot: 7));
+        bars.Add(new("Licensed at period end", held, Slot: 7));
         Panels.Add(new("From licenses bought to licenses held", Chart.Bars(bars, Fmt.Count, "From bought to held"),
             "Starts from the tenant's Copilot add-on licenses bought and assigned today, as License pool counts them. Adds the people who get Copilot only " +
-            "through a suite (E7, or another suite the price list marks), takes away the licenses on disabled or departed accounts, and ends at Licensed today: enabled accounts holding a license on the license history's last day. " +
+            "through a suite (E7, or another suite the price list marks), takes away the licenses on disabled or departed accounts, and ends at Licensed at period end: enabled accounts holding a license at the end of the period's last day. " +
             "The rest of the difference is licenses assigned or removed since that day, and accounts the history does not hold. " +
-            "Chargeback charges the licenses held on enabled accounts; Copilot reservations counts them less those a suite covers.", "half"));
+            "Chargeback charges the licenses held on enabled accounts; Copilot reservations counts them less those a suite covers.", "half", Term: "bought"));
     }
 }
 
 public sealed class UnusedModel(PageServices s) : InsightsPage(s)
 {
-    public override string? OwnWindow => "today's licenses";
+    public override string? OwnWindow => "the licenses on the data's last day";
     public override string Title => "Unused licenses";
     public override string Persona => "Licensing";
     public override string? RequiredRole => Roles.Licensing;
-    public override string Intro => "People holding a Microsoft 365 Copilot license who have not used Copilot for the number of days chosen below: candidates to reclaim or to follow up. " +
+    public override string Intro => "People holding a Copilot license who have not used Copilot for the number of days chosen below: candidates to reclaim or to follow up. " +
         "Disabled accounts are included once their grace period after their last use has passed (Admin › Targets and assumptions, default 90 days).";
 
     static readonly Dictionary<string, string> Sorts = new()
@@ -212,12 +212,12 @@ WHERE ld.DateKey = @k1 AND (x.LastKey IS NULL OR x.LastKey < @idleKey)
                         r.LastUsed is null ? "Never" : r.LastUsed.Value.Date, r.LastUsed is null ? null : (Ctx.End - r.LastUsed.Value.Date).Days]);
         CsvTable = t;
         /* The figure is the list's own count, so it opens the list as it stands: the same days chosen, and no link while a search narrows it. */
-        Kpis.Add(new($"Unused for {idleDays} days or more", Num(pg.Total), $"licenses held for at least {idleDays} days, so new ones are not counted", pg.Total > 0 ? "crit" : null,
-            Href: pg.Total > 0 && pg.Search is null ? Ctx.Url(Request.Path, extra: $"idle={idleDays}") + "#p-people" : null));
+        Kpis.Add(new($"Unused for {idleDays} days or more", Num(pg.Total), $"licenses held for at least {idleDays} days, so new ones are not counted", pg.Total > 0 ? "crit" : null, Term: "unused-license",
+            Href: pg.Total > 0 && pg.Search is null ? Ctx.Url(Request.Path, extra: $"idle={idleDays}") + "#p-people" : null, Metric: "unused-licenses"));
         var choices = string.Join(" · ", new[] { 7, 14, 30, 60, 90 }.Select(d =>
             $"<a href=\"{System.Net.WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: $"idle={d}"))}\"{(d == idleDays ? " class=\"on\"" : "")}>{d} days</a>"));
         Panels.Add(new("People", new HtmlString($"<p class=\"sub\">Not used for: {choices}</p>" + await ProtectedNoteAsync() + pg.Controls(Request, SortLabels).Value + t.Render().Value),
-            $"Licenses held today whose holder has not used Copilot for the days chosen. Never: no Copilot use on record. A disabled account last used under {grace} days ago is left out until its grace period ends.", "full", CsvUrl()));
+            $"Licenses held at the period's end whose holder has not used Copilot for the days chosen. Never: no Copilot use on record. A disabled account last used under {grace} days ago is left out until its grace period ends.", "full", CsvUrl()));
     }
 }
 
@@ -225,7 +225,7 @@ public sealed class DemandModel(PageServices s, Metrics m) : InsightsPage(s)
 {
     public override string Title => "Demand for licenses";
     public override string Persona => "Licensing";
-    public override string Intro => "People without a Microsoft 365 Copilot license who use Copilot Chat, which needs no license: where demand for a license is.";
+    public override string Intro => "People without a Copilot license who use Copilot Chat or agents, which need none: where demand for a license is.";
 
     sealed class Row
     {
@@ -282,10 +282,10 @@ GROUP BY l.LicenseType;", Ctx.Args()));
         var heavy = depts.Sum(d => d.Heavy);
         /* The named list below is for the Licensing role only, and never in privacy mode: the figure opens it where it is shown, and it lists these people. */
         var named = Viewer.Has(Roles.Licensing) && !PrivacyMode;
-        Kpis.Add(new("Unlicensed Copilot Chat users", Num(users), $"accounts enabled today with no Copilot license held on {Ctx.End:d MMM yyyy}, that used Copilot in the period with none of that use under a license",
-            Href: named && users > 0 ? Ctx.Url(Request.Path) + "#p-people" : null));
-        Kpis.Add(new("Heavy users without a license", Num(heavy), $"used Copilot on {Heavy} or more of the last 30 days (set in Admin › Targets and assumptions, Heavy user), whatever period is chosen: the strongest candidates, the same people as the Upgrade list"));
-        Kpis.Add(new("People without a license", Num(depts.Sum(d => d.People)), $"accounts enabled today in {Here} with no Copilot license held on {Ctx.End:d MMM yyyy}, whether they used Copilot or not: the same people Rollout waves lists"));
+        Kpis.Add(new("Copilot Chat users without a license", Num(users), $"no license held on {Ctx.End:d MMM yyyy}",
+            Href: named && users > 0 ? Ctx.Url(Request.Path) + "#p-people" : null, Metric: "copilot-chat-users-without-license"));
+        Kpis.Add(new("Heavy users without a license", Num(heavy), $"used Copilot on {Heavy} or more of the last 30 days (set in Admin › Targets and assumptions, Heavy user), whatever period is chosen: the same people as the Give a Copilot license list", Metric: "heavy-users-without-license"));
+        Kpis.Add(new("People without a license", Num(depts.Sum(d => d.People)), $"in {Here}, on {Ctx.End:d MMM yyyy}: the same people Rollout waves lists", Metric: "people-without-a-license"));
 
         Panels.Add(new("Copilot Chat users without a license",
             Chart.Line(Labels(), [new Series("Copilot Chat only", tr.Select(w => (double?)w.ActiveUnlicensed).ToList(), 2)], Fmt.Count, "People without a license using Copilot Chat"),
@@ -293,12 +293,12 @@ GROUP BY l.LicenseType;", Ctx.Args()));
         var byDept = FoldSmall(depts, d => d.People, small => ("Smaller departments", small.Sum(x => x.People), small.Sum(x => x.Users), small.Sum(x => x.Heavy)), out _)
             .Where(d => d.Users > 0).OrderByDescending(d => d.Heavy).ThenByDescending(d => d.Users).Take(20).ToList();
         Panels.Add(new("Where the demand is",
-            Chart.Bars(byDept.Select(d => new Bar(d.Dept, d.Heavy, Note: $"{d.Users:#,0} used it; {d.Heavy:#,0} heavy users; {d.People:#,0} unlicensed people", Slot: 2)).ToList(), Fmt.Count, "Heavy unlicensed users by department"),
-            $"Heavy users without a license (Copilot used on {Heavy} or more of the last 30 days), by department.", "half"));
+            Chart.Bars(byDept.Select(d => new Bar(d.Dept, d.Heavy, Note: $"{d.Users:#,0} used it; {d.Heavy:#,0} heavy users; {d.People:#,0} people without a license", Slot: 2)).ToList(), Fmt.Count, "Heavy users without a license, by department"),
+            $"Heavy users without a license (Copilot used on {Heavy} or more of the last 30 days), by department.", "half", Term: "demand"));
 
         Panels.Add(new("License type Copilot recorded",
             Chart.Bars(recorded.OrderByDescending(r => r.N).Select(r => new Bar(r.LicenseType, r.People, Note: $"{r.N:#,0} interactions", Slot: r.LicenseType == "Premium" ? 1 : 2)).ToList(), Fmt.Count, "People by recorded license type"),
-            "People with an enabled account, by the license type Copilot wrote into each of their interaction records: Premium for a Microsoft 365 Copilot license, Starter for Copilot Chat. This is Copilot's view at the moment of use, and can differ from the license history. A person who used both appears under each. The interaction counts on hover include disabled and departed accounts.", "half"));
+            "People with an enabled account, by the license type Copilot wrote into each of their interaction records: Premium for a Copilot license, Starter for Copilot Chat without one. This is Copilot's view at the moment of use, and can differ from the license history. A person who used both appears under each. The interaction counts on hover include disabled and departed accounts.", "half"));
 
         if (!named) return;   // the named list is for the Licensing role only, and never in privacy mode
         var pg = new Paging(Request, Sorts, "days");
@@ -318,7 +318,7 @@ WHERE NOT EXISTS (SELECT 1 FROM bi.FactLicensedDay AS hl WHERE hl.UserKey = du.U
         foreach (var r in rows) t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), r.ActiveDays, r.Interactions]);
         CsvTable = t;
         Panels.Add(new("People without a license using Copilot Chat", new HtmlString(pg.Controls(Request, SortLabels).Value + t.Render().Value),
-            $"People with an enabled account and no Copilot license held on {Ctx.End:d MMM yyyy} who used Copilot in the period, none of it under a license.", "full", CsvUrl()) { Id = "p-people" });
+            $"No Copilot license held on {Ctx.End:d MMM yyyy}.", "full", CsvUrl(), Term: "chat-user-without-license") { Id = "p-people" });
     }
 
     int Heavy => Ctx.HeavyDays;

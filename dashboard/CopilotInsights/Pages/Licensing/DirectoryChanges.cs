@@ -199,26 +199,31 @@ FROM x
         {
             var n = counts.GetValueOrDefault(kd);
             /* The figure opens the list below with that kind chosen: its count of rows is this number. */
-            Kpis.Add(new(KindHeadline(kd), Num(n), nothingYet ? NothingYetNote : null, null, n > 0 ? Ctx.Url(Request.Path, extra: "kind=" + kd) + "#p-changes" : null, Tip: tips[kd]));
+            Kpis.Add(new(KindHeadline(kd), Num(n), nothingYet ? NothingYetNote : null, null, n > 0 ? Ctx.Url(Request.Path, extra: "kind=" + kd) + "#p-changes" : null, Tip: tips[kd], Metric: "directory-changes-of-a-kind"));
         }
         /* No link: Licenses on disabled accounts lists every license on a disabled or departed account, whenever it was disabled, which is another number. */
-        Kpis.Add(new("Left or disabled, and hold a Copilot license", licDay is null ? "—" : Num(gone), null, licDay is not null && gone > 0 ? "warn" : null,
+        Kpis.Add(new("Left or disabled, and hold a Copilot license", licDay is null ? "—" : Num(gone), null, licDay is not null && gone > 0 ? "warn" : null, Term: "copilot-license",
             Tip: licDay is null ? "No license data has been loaded yet, so nobody can be said to hold a license. " + began
                 : $"People who hold a Copilot license on {licDay} and have a Left or a Disabled change {days}. Each person counts once, and someone since enabled again or back in the directory still counts. " +
-                  $"Licenses on disabled accounts lists every license on a disabled or departed account today, whenever that happened, so its number is not this one. {part} {began}"));
+                  $"Licenses on disabled accounts lists every license on a disabled or departed account today, whenever that happened, so its number is not this one. {part} {began}", Metric: "left-holding-license"));
 
         if (Ctx.Root is null)
         {
             var compared = await Db.QueryAsync<(DateTime Day, int People, int Enabled, int Added, int Changed, int Left)>(
                 "SELECT [Day], People, Enabled, Added, Changed, [Left] FROM dash.DirectoryDay WHERE [Day] BETWEEN @dayFrom AND @to;", args);
-            var dt = new Table { Headers = ["Day", "People in the directory", "Accounts enabled", "Added", "Changed", "Left", "Note"], Numeric = new HashSet<int> { 1, 2, 3, 4, 5 } };
+            var dt = new Table
+            {
+                Headers = ["Day", "People in the directory", "Accounts enabled", "Added", "Changed", "Left", "Note"], Numeric = new HashSet<int> { 1, 2, 3, 4, 5 },
+                /* As the directory stood each day, every account in it: the directory's, not the people counted today. */
+                Terms = new Dictionary<string, string> { ["People in the directory"] = "directory", ["Added"] = "joined", ["Changed"] = "directory-change", ["Left"] = "left-directory" },
+            };
             foreach (var l in DayLines(from, to, firstKept, compared))
                 dt.Rows.Add([l.Day, l.People, l.Enabled, l.Added, l.Changed, l.Left, l.Note]);
             Panels.Add(new("The directory day by day", dt.Render(),
                 $"What each nightly comparison found, {days}, across the whole directory. People in the directory and Accounts enabled: as the directory stood that day. " +
                 "Added: new to the directory, or back in it. Changed: people with a manager, department, title, status or other kept value changed. Left: no longer in the directory. " +
                 $"{BaselineNote}, on {firstKept:d MMM yyyy}. {NotComparedNote}: no refresh ran that day, or the directory was empty, so a change first seen after it happened somewhere in those days. " +
-                "These are the directory's own counts on each day, shown as history: no other page's figure is worked out from them. " + began, "full"));
+                "These are the directory's own counts on each day, shown as history: no other page's figure is worked out from them. " + began, "full", Term: "directory-change"));
         }
         else
             Panels.Add(new("The directory day by day", new HtmlString("<p class=\"muted\">The day-by-day counts are of the whole directory, so they are shown when the whole organization is.</p>"),
@@ -249,6 +254,6 @@ FROM x
             "Day first seen: the day the nightly comparison first saw the change. Name and Department: as the directory had them that day. " +
             "What changed: Joined, Left, Disabled, Enabled again, Manager, Department or Job title. From and To: the value before and after; for a manager, their name. " +
             (licDay is null ? "Holds a Copilot license: blank, as no license data has been loaded. " : $"Holds a Copilot license: whether the person holds one on {licDay}, not on the day of the change. ") +
-            $"{seen} {part} {began}", "full", CsvUrl()) { Id = "p-changes" });
+            $"{seen} {part} {began}", "full", CsvUrl(), Term: "directory-change") { Id = "p-changes" });
     }
 }

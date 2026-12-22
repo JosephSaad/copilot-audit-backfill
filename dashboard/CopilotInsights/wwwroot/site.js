@@ -28,15 +28,19 @@
       }
     }
     // An information icon's text sits under the icon, not under the pointer.
-    if (t && t.classList.contains('infob')) { if (tip.hidden || tip.textContent !== t.getAttribute('data-tip')) showAt(t); }
+    if (t && t.classList.contains('infob')) { if (tip.hidden || tip.textContent !== tipText(t)) showAt(t); }
     else if (t) show(e, t.getAttribute('data-tip'));
     else if (!(e.target.closest && e.target.closest('nav.side [data-what]'))) tip.hidden = true;   // the navigation shows its own
   });
   document.addEventListener('mouseleave', function () { tip.hidden = true; });
 
   // Information icons: the same tip on keyboard focus or a tap, under the icon and inside the window.
+  // A glossary term's icon says, under the meaning, that selecting it gives the longer explanation and an example.
+  function tipText(b) {
+    return b.getAttribute('data-tip') + (b.hasAttribute('data-term') ? '\nSelect the icon for more and an example.' : '');
+  }
   function showAt(b) {
-    tip.textContent = b.getAttribute('data-tip');
+    tip.textContent = tipText(b);
     tip.hidden = false;
     var r = b.getBoundingClientRect(), t = tip.getBoundingClientRect();
     var x = Math.max(8, Math.min(r.left, window.innerWidth - t.width - 8));
@@ -608,5 +612,373 @@
       window.addEventListener('keydown', stop, { once: true });
       window.addEventListener('load', function () { if (!moved) { put(); setTimeout(function () { if (!moved) put(); }, 0); } });
     }
+  })();
+  // ---- Terms on this page ----------------------------------------------------------------------
+  // The page's glossary terms (its information icons with data-term) and its metrics (figures with data-metric), and no
+  // others, so a reader is never handed the whole glossary; typing finds any other term, metric or data source. A
+  // term's icon shows its meaning on hover or focus; selecting it, or a figure's "How it's calculated", opens the entry
+  // here, with its longer explanation, its examples and, for a metric, its calculation and the data it comes from.
+  (function () {
+    var panel = document.getElementById('terms');
+    if (!panel) return;
+    var list = document.getElementById('terms-list'), box = document.getElementById('terms-q'), csv = document.getElementById('terms-csv');
+    var data = null, terms = {}, metrics = {}, sources = {}, opener = null;
+    function keysOf(attr) {
+      var out = [];
+      document.querySelectorAll('main [' + attr + ']').forEach(function (b) {
+        var k = b.getAttribute(attr);
+        if (out.indexOf(k) < 0) out.push(k);
+      });
+      return out;
+    }
+    var termKeys = keysOf('data-term'), metricKeys = keysOf('data-metric');
+    if (csv) csv.href = csv.getAttribute('href').split('&')[0] + '&keys=' + encodeURIComponent(termKeys.join(',')) +
+      '&metrics=' + encodeURIComponent(metricKeys.join(','));
+    var head = document.querySelector('.page-head .ph-title') || document.querySelector('.page-head') || document.querySelector('main h1');
+    // Not on the Glossary page itself: it shows every entry already, and its own icons are no report's terms.
+    var glossary = panel.getAttribute('data-glossary') || '';
+    var onGlossary = glossary.length > 0 && (location.pathname === glossary || location.pathname.indexOf(glossary + '/') === 0);
+    if ((termKeys.length || metricKeys.length) && head && !onGlossary) {
+      var open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'terms-open';
+      open.textContent = 'Terms on this page';
+      open.setAttribute('aria-controls', 'terms');
+      open.addEventListener('click', function () { show(null, open); });
+      head.appendChild(open);
+    }
+
+    function load(done) {
+      if (data) { done(); return; }
+      list.textContent = 'Reading the glossary...';
+      fetch(panel.getAttribute('data-src'), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+        .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+        .then(function (d) {
+          data = d;
+          (d.terms || []).forEach(function (t) { terms[t.key] = t; });
+          (d.metrics || []).forEach(function (m) { metrics[m.key] = m; });
+          (d.sources || []).forEach(function (x) { sources[x.key] = x; });
+          // The reader's own votes, so each entry shows the one they picked. The entries show without them if they cannot be read.
+          return fetch(panel.getAttribute('data-src') + '?mine=1', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .catch(function () { return null; });
+        })
+        .then(function (m) { votes = (m && m.ratings) || {}; done(); })
+        .catch(function () { list.textContent = 'The glossary could not be read. The information icons still show each term.'; });
+    }
+    // ---- What the reader tells the glossary's owner -------------------------------------------------------------
+    // Under each term: "Was this clear?" (one vote a person a term; the same vote again takes it back), and a question
+    // or suggestion. Both are sent with the page's form token to data-post (GlossaryTermsModel), which answers in words
+    // to show as they are. After Not useful or Vague the form opens, started at the kind that fits.
+    var post = panel.getAttribute('data-post') || panel.getAttribute('data-src');
+    var tokenBox = panel.querySelector('input[name="__RequestVerificationToken"]');
+    var votes = {};
+    var RATINGS = [['Useful', 'Useful'], ['NotUseful', 'Not useful'], ['Vague', 'Vague']];
+    var KINDS = [['Question', 'A question'], ['Definition', 'A better definition'], ['Explanation', 'More explanation'], ['Example', 'An example']];
+    var NOT_SENT = 'It was not sent. Try again in a minute.';
+    function send(handler, fields) {
+      var token = tokenBox ? tokenBox.value : '';
+      var body = new URLSearchParams();
+      Object.keys(fields).forEach(function (k) { body.append(k, fields[k]); });
+      body.append('__RequestVerificationToken', token);
+      return fetch(post + (post.indexOf('?') < 0 ? '?' : '&') + 'handler=' + handler, {
+        method: 'POST', credentials: 'same-origin', body: body,
+        headers: { 'Accept': 'application/json', 'RequestVerificationToken': token }
+      }).then(function (r) { return r.json().catch(function () { return { ok: false, message: NOT_SENT }; }); })
+        .catch(function () { return { ok: false, message: NOT_SENT }; });
+    }
+    function icon(label, text) {
+      var b = el('button', 'infob', 'i');
+      b.type = 'button';
+      b.setAttribute('data-tip', text);
+      b.setAttribute('aria-label', label + ': ' + text);
+      b.addEventListener('focus', function () { showAt(b); });
+      b.addEventListener('blur', function () { tip.hidden = true; });
+      b.addEventListener('click', function (e) { e.preventDefault(); if (tip.hidden) showAt(b); else tip.hidden = true; });
+      return b;
+    }
+    // subject: Term, Metric or Source (a data source); the same under each kind of entry.
+    function feedback(t, subject) {
+      subject = subject || 'Term';
+      var id = subject + ':' + t.key;
+      var box = el('div', 'tfb');
+      var row = el('div', 'tfb-rate');
+      row.appendChild(el('span', 'tfb-q', 'Was this clear?'));
+      var said = el('p', 'tfb-said');
+      said.setAttribute('role', 'status');
+      var buttons = [];
+      var ask = el('button', 'linkish tfb-ask', 'Ask a question or suggest a change');
+      ask.type = 'button';
+      var form = el('form', 'tfb-form');
+      form.hidden = true;
+      form.noValidate = true;
+      var kindLabel = el('label', null, 'What is it ');
+      kindLabel.appendChild(icon('What is it', 'What you are sending: a question about the term, a definition you find clearer, a request for more explanation, or an example from your own work.'));
+      var kind = el('select');
+      kind.name = 'kind';
+      KINDS.forEach(function (k) { var o = el('option', null, k[1]); o.value = k[0]; kind.appendChild(o); });
+      kindLabel.appendChild(kind);
+      var textLabel = el('label', null, 'Your words ');
+      textLabel.appendChild(icon('Your words', 'In your own words, 3 to 2,000 characters. The glossary\'s owner reads it and answers on the Glossary page, under Your questions and suggestions.'));
+      var area = el('textarea');
+      area.name = 'text';
+      area.rows = 4;
+      area.maxLength = 2000;
+      textLabel.appendChild(area);
+      var note = el('p', 'tfb-note');
+      note.setAttribute('role', 'alert');
+      var go = el('button', 'btn', 'Send');
+      go.type = 'submit';
+      var cancel = el('button', 'linkish', 'Cancel');
+      cancel.type = 'button';
+      var acts = el('div', 'tfb-acts');
+      acts.appendChild(go);
+      acts.appendChild(cancel);
+      form.appendChild(kindLabel);
+      form.appendChild(textLabel);
+      form.appendChild(note);
+      form.appendChild(acts);
+      function openForm(k) {
+        if (k) kind.value = k;
+        form.hidden = false;
+        ask.hidden = true;
+        note.textContent = '';
+        area.focus();
+      }
+      function closeForm() { form.hidden = true; ask.hidden = false; ask.focus(); }
+      RATINGS.forEach(function (r) {
+        var b = el('button', 'tfb-r', r[1]);
+        b.type = 'button';
+        b.setAttribute('data-r', r[0]);
+        b.setAttribute('aria-pressed', votes[id] === r[0] ? 'true' : 'false');
+        b.addEventListener('click', function () {
+          buttons.forEach(function (x) { x.disabled = true; });
+          send('rate', { subject: subject, key: t.key, rating: r[0], page: location.pathname }).then(function (d) {
+            buttons.forEach(function (x) { x.disabled = false; });
+            said.textContent = d.message || NOT_SENT;
+            if (!d.ok) return;
+            if (d.rating) votes[id] = d.rating; else delete votes[id];
+            buttons.forEach(function (x) { x.setAttribute('aria-pressed', x.getAttribute('data-r') === d.rating ? 'true' : 'false'); });
+            if (d.ask) openForm(d.ask);
+          });
+        });
+        buttons.push(b);
+        row.appendChild(b);
+      });
+      ask.addEventListener('click', function () { openForm(null); });
+      cancel.addEventListener('click', closeForm);
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var text = area.value.trim();
+        if (text.length < 3) { note.textContent = 'Write at least 3 characters.'; area.focus(); return; }
+        go.disabled = true;
+        send('ask', { subject: subject, key: t.key, kind: kind.value, text: text, page: location.pathname }).then(function (d) {
+          go.disabled = false;
+          if (!d.ok) { note.textContent = d.message || NOT_SENT; return; }
+          area.value = '';
+          form.hidden = true;
+          ask.hidden = false;
+          said.textContent = d.message;
+        });
+      });
+      box.appendChild(row);
+      box.appendChild(said);
+      box.appendChild(ask);
+      box.appendChild(form);
+      return box;
+    }
+    function el(tag, cls, text) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text != null) e.textContent = text;
+      return e;
+    }
+    function line(d, label, text) {
+      if (!text) return;
+      var p = el('p', 'tline');
+      p.appendChild(el('span', 'texl', label + ' '));
+      p.appendChild(document.createTextNode(text));
+      d.appendChild(p);
+    }
+    function links(d, label, items, kind) {
+      if (!items || !items.length) return;
+      var n = el('p', 'tnot', label + ' ');
+      items.forEach(function (o, i) {
+        if (i) n.appendChild(document.createTextNode(', '));
+        var b = el('button', 'linkish', o.name);
+        b.type = 'button';
+        b.addEventListener('click', function () { show({ kind: kind, key: o.key }); });
+        n.appendChild(b);
+      });
+      n.appendChild(document.createTextNode('.'));
+      d.appendChild(n);
+    }
+    // An entry's history: the release that first published it, then each change a release made (newest first),
+    // folded when there is more than one. Who approved a change is on the Glossary page.
+    function history(d, t) {
+      var h = el('div', 'thist');
+      h.appendChild(el('p', null, 'First published in ' + (t.since || '4.0.0') + '.'));
+      var changes = t.changes || [];
+      var host = h;
+      if (changes.length > 1) {
+        host = el('details');
+        host.appendChild(el('summary', null, changes.length + ' changes since'));
+        h.appendChild(host);
+      }
+      changes.forEach(function (c) {
+        var was = String(c.was || '').replace(/\n/g, ' / ').trim();
+        host.appendChild(el('p', null, 'Changed in ' + c.release + ': ' + c.what + ' was "' + was + (/[.!?]$/.test(was) ? '"' : '."') +
+          (c.why ? ' Why: ' + c.why.replace(/\.\s*$/, '') + '.' : '')));
+      });
+      d.appendChild(h);
+    }
+    // A number typed in the search: T-012, M210, "m 210", "metric 210", D-03; a bare number names every kind.
+    var REF = /^\s*(t|terms?|m|metrics?|d|data\s*sources?|sources?)?\s*[-#:.]?\s*(\d{1,4})\s*$/i;
+    function refNumber(r) { return r ? parseInt(r.slice(r.indexOf('-') + 1), 10) : 0; }
+    function byRef(q) {
+      var m = REF.exec(q);
+      if (!m) return null;
+      var n = parseInt(m[2], 10), k = (m[1] || '').toLowerCase();
+      if (!n) return null;
+      var want = !k ? null : k.charAt(0) === 't' ? 'term' : k.charAt(0) === 'm' ? 'metric' : 'source';
+      var out = [];
+      [['term', terms], ['metric', metrics], ['source', sources]].forEach(function (p) {
+        if (want && want !== p[0]) return;
+        Object.keys(p[1]).forEach(function (key) { if (refNumber(p[1][key].ref) === n) out.push({ kind: p[0], entry: p[1][key] }); });
+      });
+      return out;
+    }
+    function item(kind, t, openIt) {
+      var d = el('details', 'term ' + kind);
+      d.id = 'g' + kind[0] + '-' + t.key;
+      if (openIt) d.open = true;
+      var s = el('summary');
+      var name = el('b');
+      if (t.ref) { name.appendChild(el('span', 'gref', t.ref)); name.appendChild(document.createTextNode(' ')); }
+      name.appendChild(document.createTextNode(t.name));
+      s.appendChild(name);
+      if (t.proposed) s.appendChild(el('span', 'proposed', 'Proposed'));
+      s.appendChild(el('span', 'tshort', t.short));
+      d.appendChild(s);
+      if (kind === 'term') {
+        if (t.more) d.appendChild(el('p', null, t.more));
+      } else if (kind === 'metric') {
+        line(d, "How it's calculated:", t.calculation);
+        line(d, 'Who is counted:', t.counted);
+        line(d, 'Days:', t.days);
+        line(d, 'Changed by:', t.setting);
+        line(d, 'Target:', t.target);
+      } else {
+        line(d, 'How it is captured:', t.captured);
+        line(d, 'Comes from:', t.from);
+        line(d, 'How fresh:', t.refresh);
+        line(d, 'Goes back:', t.history);
+        line(d, 'One record is:', t.detail);
+        line(d, 'Kept:', t.kept);
+        line(d, 'What it cannot tell:', t.limits);
+      }
+      (t.examples || []).forEach(function (x) { line(d, 'Example:', x); });
+      if (kind === 'term') links(d, 'Not the same as', t.notSameAs, 'term');
+      if (kind === 'metric') {
+        links(d, 'Terms:', t.terms, 'term');
+        links(d, 'Data from:', t.sources, 'source');
+      }
+      if (t.proposed) d.appendChild(el('p', 'tnote', 'Proposed: this is today\'s rule, waiting for the business owner\'s decision.'));
+      history(d, t);
+      d.appendChild(feedback(t, kind === 'term' ? 'Term' : kind === 'metric' ? 'Metric' : 'Source'));
+      return d;
+    }
+    function has(q, t) {
+      return t.name.toLowerCase().indexOf(q) >= 0 || (t.short || '').toLowerCase().indexOf(q) >= 0 || (t.ref || '').toLowerCase() === q ||
+        (t.alsoCalled || []).some(function (a) { return a.toLowerCase().indexOf(q) >= 0; });
+    }
+    function group(title, kind, entries, focus) {
+      if (!entries.length) return;
+      list.appendChild(el('h3', 'tother', title));
+      entries.forEach(function (t) { list.appendChild(item(kind, t, focus && focus.kind === kind && focus.key === t.key)); });
+    }
+    // A term only a figure's card carries, beside that figure's metric of the same name or one that names the term,
+    // is the metric's: it is listed once, as the metric, whose entry links the term. A term the page uses anywhere
+    // else stays in the list.
+    function folded(key) {
+      var nodes = document.querySelectorAll('main [data-term]');
+      var seen = false;
+      for (var i = 0; i < nodes.length; i++) {
+        if (nodes[i].getAttribute('data-term') !== key) continue;
+        seen = true;
+        var card = nodes[i].closest('.kpi');
+        var calc = card && card.querySelector('[data-metric]');
+        var m = calc && metrics[calc.getAttribute('data-metric')];
+        if (!m) return false;
+        var same = m.name.toLowerCase() === (terms[key] ? terms[key].name.toLowerCase() : '');
+        var names = (m.terms || []).some(function (x) { return x.key === key; });
+        if (!same && !names) return false;
+      }
+      return seen;
+    }
+    function render(focus) {
+      list.textContent = '';
+      var q = (box.value || '').trim().toLowerCase();
+      var hits = q.length ? byRef(q) : null;
+      if (hits) {
+        list.appendChild(el('h3', 'tother', 'Found by its number'));
+        hits.forEach(function (h) { list.appendChild(item(h.kind, h.entry, true)); });
+        if (!hits.length) list.appendChild(el('p', 'tnone', 'No term, metric or data source has that number.'));
+        return;
+      }
+      var pm = metricKeys.filter(function (k) { return metrics[k]; }).map(function (k) { return metrics[k]; });
+      var pt = termKeys.filter(function (k) { return terms[k] && !folded(k); }).map(function (k) { return terms[k]; });
+      var shown = {};
+      pm.forEach(function (t) { shown['metric:' + t.key] = 1; });
+      pt.forEach(function (t) { shown['term:' + t.key] = 1; });
+      var extra = [];
+      if (focus) {
+        var f = focus.kind === 'term' ? terms[focus.key] : focus.kind === 'metric' ? metrics[focus.key] : sources[focus.key];
+        if (f && !(focus.kind !== 'source' && shown[focus.kind + ':' + f.key])) extra.push(f);
+      }
+      if (q.length) { pm = pm.filter(function (t) { return has(q, t); }); pt = pt.filter(function (t) { return has(q, t); }); }
+      if (extra.length) group(focus.kind === 'source' ? 'Data source' : focus.kind === 'metric' ? 'Metric' : 'Term', focus.kind, extra, focus);
+      group('Metrics on this page', 'metric', pm, focus);
+      group('Terms on this page', 'term', pt, focus);
+      if (q.length >= 2) {
+        var other = function (all, kind) {
+          return Object.keys(all).map(function (k) { return all[k]; })
+            .filter(function (t) { return !shown[kind + ':' + t.key] && has(q, t); }).slice(0, 6);
+        };
+        group('Other terms', 'term', other(terms, 'term'), null);
+        group('Other metrics', 'metric', other(metrics, 'metric'), null);
+        group('Data sources', 'source', other(sources, 'source'), null);
+      }
+      if (!list.firstChild) list.appendChild(el('p', 'tnone', 'Nothing in the glossary has that word.'));
+      if (focus) {
+        var at = document.getElementById('g' + focus.kind[0] + '-' + focus.key);
+        if (at) at.scrollIntoView({ block: 'nearest' });
+      }
+    }
+    function show(focus, from) {
+      if (from !== undefined || panel.hidden) opener = from || document.activeElement;
+      tip.hidden = true;
+      panel.hidden = false;
+      document.documentElement.classList.add('terms-on');
+      load(function () { render(focus); });
+      if (!focus) box.focus();
+      else { var x = panel.querySelector('.terms-x'); if (x) x.focus(); }
+    }
+    function hide() {
+      panel.hidden = true;
+      document.documentElement.classList.remove('terms-on');
+      if (opener && opener.focus) opener.focus();
+    }
+    panel.querySelector('.terms-x').addEventListener('click', hide);
+    panel.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
+    box.addEventListener('input', function () { if (data) render(null); });
+    // A term's icon opens the term (its hover and focus still show the meaning); a figure's button opens its metric.
+    document.querySelectorAll('button.infob[data-term]').forEach(function (b) {
+      b.addEventListener('click', function (e) { e.stopImmediatePropagation(); show({ kind: 'term', key: b.getAttribute('data-term') }, b); }, true);
+    });
+    document.querySelectorAll('button.kcalc[data-metric]').forEach(function (b) {
+      b.addEventListener('click', function () { show({ kind: 'metric', key: b.getAttribute('data-metric') }, b); });
+    });
+    if (location.hash === '#terms' && (termKeys.length || metricKeys.length)) show(null);
   })();
 })();

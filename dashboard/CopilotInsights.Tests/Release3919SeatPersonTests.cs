@@ -356,7 +356,7 @@ public class Release3919SeatPersonTests
         Assert.IsAssignableFrom<CopilotInsights.Pages.Compliance.PersonModel>(m);
         /* Person record's compliance columns and card come only with ComplianceItems (LeadershipPeopleTweaksTests). */
         var person = Source("Pages", "PeopleReports.cs");
-        Assert.Contains("if (ComplianceItems)\n                Kpis.Add(new(\"With a security signal\"", person);
+        Assert.Contains("if (ComplianceItems)\n                Kpis.Add(new(\"Flagged interactions\"", person);
         Assert.Contains("@page \"/workbench/Registry/Seats/Person\"", Source("Pages", "Workbench", "Registry", "SeatPerson.cshtml"));
         Assert.Equal("/workbench/Registry/Seats/Person", SeatPersonModel.PagePath);
     }

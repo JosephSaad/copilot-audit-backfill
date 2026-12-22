@@ -36,7 +36,7 @@
         @if (j != Journeys.SeatReservation)
         {
         <div class="field">
-            <label asp-for="Input.FundingOwnerId" class="req">Funding owner <help k="req.fundingowner">The LOB or Enterprise Shared unit that pays for this and whose business owner is accountable. One funding owner at a time (A2). @(Model.AttributionBasis is null ? "" : "Prefilled from " + Model.AttributionBasis + ".")</help></label>
+            <label asp-for="Input.FundingOwnerId" class="req">Funding owner <help k="req.fundingowner">The line of business or Enterprise Shared unit that pays for this and whose business owner is accountable. One funding owner at a time (A2). @(Model.AttributionBasis is null ? "" : "Prefilled from " + Model.AttributionBasis + ".")</help></label>
             <select asp-for="Input.FundingOwnerId" asp-items="Sel(Model.FundingOwners, Model.Input.FundingOwnerId?.ToString())"><option value="">Choose one</option></select>
             @if (Model.AttributionBasis is not null) { <span class="hint">Prefilled from @Model.AttributionBasis. Change it if this work is funded elsewhere.</span> }
         </div>
@@ -268,17 +268,17 @@
         var windowOpen = Governance.Application.Seats.SeatPolicy.IsTrueDownWindowOpen(ss, DateTime.UtcNow);
         <h2 class="mt">The seat reservation</h2>
         <div class="alert alert-info">Copilot seats are the paid per-user Microsoft 365 Copilot license, counted in seats, never in credits.
-            Your LOB pays for its whole reservation every month, and for any seats assigned above it.
+            Your line of business pays for its whole reservation every month, and for any seats held above it.
             You can ask for more seats at any time. Seats can only be given back at the EA anniversary on @anniv.ToString("d MMMM yyyy"):
             @(windowOpen ? "the window for decreases is open now." : $"a decrease asked for now is held until {opens:d MMMM yyyy} and does not change the reservation before the anniversary.")
-            People get their seat through their LOB's OIM role, not through this request.</div>
+            People get their seat through their line of business's OIM role, not through this request.</div>
         @if (Model.SeatLobs.Count == 0)
         {
-            <div class="alert alert-warn">You hold no LOB role (business owner, delegated approver, finance partner or product owner) that can change a seat reservation.</div>
+            <div class="alert alert-warn">You hold no line-of-business role (business owner, delegated approver, finance partner or product owner) that can change a seat reservation.</div>
         }
         <div class="form-grid">
             <div class="field">
-                <label asp-for="Input.FundingOwnerId" class="req">LOB <help>The line of business whose reservation changes. Only LOBs where you are the business owner, a delegated approver, the finance partner or a product owner are listed.</help></label>
+                <label asp-for="Input.FundingOwnerId" class="req">Line of business <help>The line of business whose reservation changes. Only lines of business where you are the business owner, a delegated approver, the finance partner or a product owner are listed.</help></label>
                 <select asp-for="Input.FundingOwnerId" id="seatLob">
                     <option value="">Choose one</option>
                     @foreach (var l in Model.SeatLobs)
@@ -288,16 +288,16 @@
                 </select>
             </div>
             <div class="field">
-                <label>Today <help>The reservation in effect today, and the people in the LOB's tracking group who hold a Copilot seat at the last read-back. The request records the reservation in effect when you submit, not a number you type.</help></label>
+                <label>Today <help>The reservation in effect today, and the people in the line of business's tracking group who hold a Copilot seat at the last read-back. The request records the reservation in effect when you submit, not a number you type.</help></label>
                 <div id="seatNow" class="hint">
                     @foreach (var l in Model.SeatLobs.Where(l => l.FundingOwnerId == Model.Input.FundingOwnerId))
                     {
-                        <span>@(l.ReservedSeats ?? 0) seats reserved; @(l.AssignedSeats?.ToString() ?? "not read yet") assigned (@(l.TrackingGroup ?? "no tracking group mapped")).</span>
+                        <span>@(l.ReservedSeats ?? 0) licenses reserved; @(l.AssignedSeats?.ToString() ?? "not read yet") seats held (@(l.TrackingGroup ?? "no tracking group mapped")).</span>
                     }
                 </div>
             </div>
             <div class="field">
-                <label asp-for="Input.RequestedSeats" class="req">New total reservation (seats) <help>The LOB's whole reservation after the change, not the difference. More than today is an increase (any time); less is a true-down (only at the EA anniversary). Digital Workplace and Finance check unallocated seats, approved pending demand and the operational buffer first.</help></label>
+                <label asp-for="Input.RequestedSeats" class="req">New total reservation (seats) <help>The line of business's whole reservation after the change, not the difference. More than today is an increase (any time); less is a true-down (only at the EA anniversary). Digital Workplace and Finance check unallocated seats, approved pending demand and the operational buffer first.</help></label>
                 <input asp-for="Input.RequestedSeats" type="number" min="0" step="1" />
             </div>
             <div class="field full">

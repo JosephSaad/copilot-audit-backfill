@@ -27,7 +27,7 @@ SELECT g.Bucket, CASE WHEN mo.ModelKey IS NULL THEN NULL WHEN mo.ModelName = N''
 FROM g LEFT JOIN bi.DimModel AS mo ON mo.ModelKey = g.ModelKey
 LEFT JOIN dash.ValueName AS vn ON vn.ColumnId = 16 AND vn.Value = mo.ModelName
 GROUP BY g.Bucket, CASE WHEN mo.ModelKey IS NULL THEN NULL WHEN mo.ModelName = N'' THEN N'(not recorded)' ELSE mo.ModelProvider + N' ' + COALESCE(vn.Name, mo.ModelName) END;", Ctx.Args());
-        /* Flag 1: memory updated, 2: called another agent, 3: data-loss check deferred. */
+        /* Flag 1: memory updated, 2: called another agent, 3: data loss check deferred. */
         var flagsTask = Db.QueryAsync<(DateTime Bucket, int Flag, long N)>($@"
 SELECT u.Bucket, u.Item, SUM(CAST(u.Interactions AS BIGINT))
 FROM {Ctx.PerItemPoint('F')} AS u {Ctx.Scope("u.UserKey")}
@@ -52,18 +52,18 @@ GROUP BY a.AgentSource;", Ctx.Args());
         var agents = await agentsTask;
         var buckets = Buckets();
 
-        Kpis.Add(new("Searched the web", Pct(Ratio(tr.Sum(w => w.Web), all)), "of interactions used web search"));
-        Kpis.Add(new("In Copilot Chat", Pct(Ratio(tr.Sum(w => w.Chat), all)), "of interactions were in the Copilot Chat app; the rest in Copilot inside the apps"));
-        Kpis.Add(new("Through an agent", Pct(Ratio(tr.Sum(w => w.Agent), all)), "of interactions were answered by an agent"));
-        Kpis.Add(new("Models seen", Num(models.Select(x => x.Model).Distinct().Count()), "different models named in the period's audit records"));
-        /* Memory updates, calls to another agent and deferred data-loss checks at each point; their totals are the period's. */
+        Kpis.Add(new("Web searches", Pct(Ratio(tr.Sum(w => w.Web), all)), "of interactions", Metric: "web-search-share"));
+        Kpis.Add(new("In Copilot Chat", Pct(Ratio(tr.Sum(w => w.Chat), all)), "of interactions were in the Copilot Chat app; the rest in Copilot inside the apps", Metric: "copilot-chat-share"));
+        Kpis.Add(new("Through an agent", Pct(Ratio(tr.Sum(w => w.Agent), all)), "of interactions", Metric: "agent-share"));
+        Kpis.Add(new("Models seen", Num(models.Select(x => x.Model).Distinct().Count()), "different models named in the period's audit records", Metric: "models-seen"));
+        /* Memory updates, calls to another agent and deferred data loss checks at each point; their totals are the period's. */
         var controls = points.GroupBy(x => x.Bucket)
             .Select(g => (Bucket: g.Key, N: g.Sum(x => x.N), Memory: flagged.GetValueOrDefault((g.Key, 1)),
                           AgentCalls: flagged.GetValueOrDefault((g.Key, 2)), Dlp: flagged.GetValueOrDefault((g.Key, 3)))).ToList();
         var flags = (N: controls.Sum(x => x.N), Memory: controls.Sum(x => x.Memory), AgentCalls: controls.Sum(x => x.AgentCalls), Dlp: controls.Sum(x => x.Dlp));
-        Kpis.Add(new("Updated Copilot memory", Pct(Ratio(flags.Memory, flags.N)), "of interactions saved something to memory"));
-        Kpis.Add(new("Called another agent", Pct(Ratio(flags.AgentCalls, flags.N)), "of interactions in which an agent handed work to another agent (Agents › Agent hand-offs)"));
-        Kpis.Add(new("Data-loss check deferred", Num(flags.Dlp), "interactions whose data loss prevention (DLP) check Copilot marked as deferred"));
+        Kpis.Add(new("Updated Copilot memory", Pct(Ratio(flags.Memory, flags.N)), "of interactions saved something to memory", Metric: "copilot-memory-share"));
+        Kpis.Add(new("Called another agent", Pct(Ratio(flags.AgentCalls, flags.N)), "of interactions (Agents › Agent hand-offs)", Metric: "hand-off-share"));
+        Kpis.Add(new("Data loss checks deferred", Num(flags.Dlp), "interactions whose data loss prevention (DLP) check Copilot marked as deferred", Metric: "data-loss-checks-deferred"));
 
         var top = models.GroupBy(x => x.Model).OrderByDescending(g => g.Sum(x => x.N)).Select(g => g.Key).Take(6).ToList();
         var series = top.Select((mdl, i) => new Series(mdl, buckets.Select(b =>
@@ -72,30 +72,30 @@ GROUP BY a.AgentSource;", Ctx.Args());
             return Ratio(models.Where(x => x.Model == mdl && x.Bucket == b.Key).Sum(x => x.N), total);
         }).ToList(), i + 1)).ToList();
         Panels.Add(new("Model mix", Chart.Line(Labels(), series, Fmt.Percent, "Share of interactions by model", 1),
-            $"Each model's share of interactions, from the audit record's model details. A step change is usually a Microsoft rollout. {TrendNote}"));
+            $"Each model's share of interactions, from the audit record's model details. A step change is usually a Microsoft rollout. {TrendNote}", Term: "model"));
 
         Panels.Add(new("Interactions that searched the web",
-            Chart.Line(Labels(), [new Series("Searched the web", tr.Select(w => Ratio(w.Web, w.Interactions)).ToList(), 1)], Fmt.Percent, "Share of interactions that searched the web"),
-            "The share of interactions in which Copilot searched the public web. Worth watching if web search should be off for some people.", "half"));
+            Chart.Line(Labels(), [new Series("Web searches", tr.Select(w => Ratio(w.Web, w.Interactions)).ToList(), 1)], Fmt.Percent, "Share of interactions that searched the web"),
+            "The share of interactions in which Copilot searched the public web. Worth watching if web search should be off for some people.", "half", Term: "web-search"));
         Panels.Add(new("Copilot Chat and Copilot in the apps",
             Chart.Line(Labels(), [
                 new Series("Copilot Chat", tr.Select(w => Ratio(w.Chat, w.Interactions)).ToList(), 1),
                 new Series("In the apps", tr.Select(w => Ratio(w.Interactions - w.Chat, w.Interactions)).ToList(), 2),
-            ], Fmt.Percent, "Chat and in-app share", 1), "Where Copilot was used, not which license: Copilot Chat is the chat app, In the apps is Copilot inside Word, Excel, Outlook, Teams and the others. Which app is which is set in Admin › Reference data.", "half"));
+            ], Fmt.Percent, "Chat and in-app share", 1), "Where Copilot was used, not which license: Copilot Chat is the chat app, In the apps is Copilot inside Word, Excel, Outlook, Teams and the others. Which app is which is set in Admin › Reference data.", "half", Term: "copilot-chat"));
 
         /* The controls over time and web search by unit: Governance › Copilot controls was a page of its own for these,
            beside this page's figures for the same three things. */
         Panels.Add(new("Interactions that updated Copilot memory",
             Chart.Line(Labels(), [new Series("Updated memory", buckets.Select(b => { var r = controls.FirstOrDefault(x => x.Bucket == b.Key); return Ratio(r.Memory, r.N); }).ToList(), 5)], Fmt.Percent, "Share of interactions that updated Copilot memory"),
-            $"The share of interactions in which Copilot saved something to its memory of the person. {TrendNote}", "half"));
-        Panels.Add(new("Deferred data-loss checks",
-            Chart.Columns(Labels(), [new Series("Deferred", buckets.Select(b => (double?)controls.FirstOrDefault(x => x.Bucket == b.Key).Dlp).ToList(), 4)], Fmt.Count, "Data-loss checks deferred"),
+            $"The share of interactions in which Copilot saved something to its memory of the person. {TrendNote}", "half", Term: "copilot-memory"));
+        Panels.Add(new("Data loss checks deferred",
+            Chart.Columns(Labels(), [new Series("Deferred", buckets.Select(b => (double?)controls.FirstOrDefault(x => x.Bucket == b.Key).Dlp).ToList(), 4)], Fmt.Count, "Data loss checks deferred"),
             $"Interactions whose data loss prevention (DLP) check the Copilot audit record marks as deferred. Microsoft sets the mark; a rising count is worth raising with Microsoft. {TrendNote}", "half"));
         var web = SmallGroups.Shown(await unitsTask, u => u.People, Ctx.MinGroupSize).Where(u => u.Interactions > 0)
             .OrderByDescending(u => u.Web / (double)u.Interactions).ToList();
         Panels.Add(new("Web search by unit",
             Chart.Bars(web.Take(15).Select(u => new Bar(u.Name, u.Web / (double)u.Interactions, u.Drillable ? Ctx.Url(Request.Path, org: u.Unit) : null, $"{u.Web:#,0} of {u.Interactions:#,0}")).ToList(), Fmt.Percent, "Share of interactions that searched the web, by unit", 1),
-            $"The share of each unit's interactions that searched the web, for each part of the organization one level below; units under {Ctx.MinGroupSize} people are left out. Select a name to look inside it."));
+            $"The share of each unit's interactions that searched the web, for each part of the organization one level below; units under {Ctx.MinGroupSize} people are left out. Select a name to look inside it.", Term: "web-search"));
 
         var sources = agents.Select(a => a.Source).Distinct().OrderBy(x => x).ToList();
         Panels.Add(new("Agents in use",
@@ -110,7 +110,7 @@ GROUP BY a.AgentSource;", Ctx.Args());
         /* Every agent the tenant has: shown only to a viewer who sees the whole organization. */
         if (Ctx.Root is null) Panels.Add(new("Every agent seen, by where it was built",
             Chart.Bars(born.OrderByDescending(b => b.N).Select(b => new Bar(b.Source, b.N, Note: $"{b.New:#,0} first used in the period")).ToList(), Fmt.Count, "Agents known"),
-            "Every agent the audit log has seen, whoever used it. A growing count with few users each is agent sprawl. This panel covers the whole organization whatever you are looking at: an agent does not belong to a part of the org chart.", "half"));
+            "Every agent the audit log has seen, whoever used it. A growing count with few users each is agent sprawl. This panel covers the whole organization whatever you are looking at: an agent does not belong to a part of the org chart.", "half", Term: "agents-in-use"));
     }
 
     /* Copilot by product, from the app each interaction names (its AppHost) and the agent behind it: Security

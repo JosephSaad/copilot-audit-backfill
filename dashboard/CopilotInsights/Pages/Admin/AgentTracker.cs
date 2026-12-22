@@ -33,12 +33,13 @@ public sealed class AgentTrackerModel(PageServices s) : AdminPage(s)
         var settings = await S.Settings.AllAsync();
         var missing = new HashSet<string>(load?.MissingColumns() ?? [], StringComparer.OrdinalIgnoreCase);
 
-        Kpis.Add(new("Last load", load is null ? "Never" : When(load.LoadedUtc), load is null ? "the nightly read has not loaded the tracker" : load.Source == "File" ? "from the list's file" : "read from SharePoint"));
+        Kpis.Add(new("Last load", load is null ? "Never" : When(load.LoadedUtc), load is null ? "the nightly read has not loaded the tracker" : load.Source == "File" ? "from the list's file" : "read from SharePoint",
+            Term: "nightly-load", Metric: CopilotInsights.Infrastructure.Glossary.None));
         if (load is not null)
         {
             Kpis.Add(new("Rows read", Num(load.RowsRead), load.RowsSkipped > 0 ? $"{load.RowsSkipped:#,0} skipped" : null));
-            Kpis.Add(new("Matched to an agent", Num(load.MatchedById + load.MatchedByName), $"{load.MatchedById:#,0} by agent ID, {load.MatchedByName:#,0} by name"));
-            Kpis.Add(new("No agent found", Num(load.Unmatched + load.Ambiguous), $"{load.Ambiguous:#,0} with a name several agents share", load.Unmatched + load.Ambiguous > 0 ? "warn" : null));
+            Kpis.Add(new("Matched to an agent", Num(load.MatchedById + load.MatchedByName), $"{load.MatchedById:#,0} by agent ID, {load.MatchedByName:#,0} by name", Term: "agent-registry"));
+            Kpis.Add(new("No agent found", Num(load.Unmatched + load.Ambiguous), $"{load.Ambiguous:#,0} with a name several agents share", load.Unmatched + load.Ambiguous > 0 ? "warn" : null, Term: "agent-registry"));
             Kpis.Add(new("Columns not found", Num(missing.Count), missing.Count == 0 ? "the list has every column mapped" : "marked below", missing.Count > 0 ? "warn" : null));
         }
         Panels.Add(new("Last load", new HtmlString($"<p>{E(load is null ? TrackerText.NeverLoaded : TrackerText.LoadSentence(load, When(load.LoadedUtc), false))}</p>"),

@@ -124,6 +124,6 @@ public static class SuiteRules
     {
         SuiteMove.Reclaim => "Take back", SuiteMove.DropDuplicate => "Remove the copy", SuiteMove.Train => "Train first",
         SuiteMove.Downgrade => "Move down", SuiteMove.DowngradeWithCopilot => "Move down, add Copilot",
-        SuiteMove.DowngradeWithPowerBi => "Move down, add Power BI Pro", SuiteMove.CutSeats => "Cut unassigned seats", _ => "Keep",
+        SuiteMove.DowngradeWithPowerBi => "Move down, add Power BI Pro", SuiteMove.CutSeats => "Cut unassigned licenses", _ => "Keep",
     };
 }

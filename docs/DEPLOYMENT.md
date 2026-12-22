@@ -531,20 +531,20 @@ Active users = DISTINCTCOUNT ( Interactions[UserKey] )
 // The period's last day the data covers, one day for every row and the total alike:
 // Calendar[IsLoaded] is worked out at refresh, so no person filter changes it.
 Period end = CALCULATE ( MAX ( Calendar[Date] ), KEEPFILTERS ( Calendar[IsLoaded] = TRUE () ) )
-Licensed users =
+Licensed people =
     VAR EndDate = [Period end]
     RETURN CALCULATE ( DISTINCTCOUNT ( LicensedDays[UserKey] ), Calendar[Date] = EndDate )
 // Used it with a license in the period, and still hold one at its end: always part of
-// [Licensed users], so adoption can't pass 100% when licenses are removed mid-period.
-Active licensed users =
+// [Licensed people], so adoption can't pass 100% when licenses are removed mid-period.
+Active licensed people =
     VAR EndDate = [Period end]
     VAR HeldAtEnd = CALCULATETABLE ( VALUES ( LicensedDays[UserKey] ), Calendar[Date] = EndDate )
     RETURN CALCULATE ( [Active users], LicenseStatuses[LicenseStatus] = "Licensed",
                        KEEPFILTERS ( TREATAS ( HeldAtEnd, Interactions[UserKey] ) ) )
-Adoption % = DIVIDE ( [Active licensed users], [Licensed users] )
+Adoption % = DIVIDE ( [Active licensed people], [Licensed people] )
 Premium interactions = CALCULATE ( [Interactions], Interactions[PremiumUse] = TRUE () )
-Premium share = DIVIDE ( [Premium interactions], [Interactions] )
-Rank by premium use = IF ( HASONEVALUE ( Users[UserPrincipalName] ) && [Interactions] > 0,
+Premium use share = DIVIDE ( [Premium interactions], [Interactions] )
+Rank by Premium use = IF ( HASONEVALUE ( Users[UserPrincipalName] ) && [Interactions] > 0,
     RANKX ( FILTER ( ALLSELECTED ( Users[UserPrincipalName] ), [Interactions] > 0 ), [Premium interactions] ) )
 ```
 
@@ -644,7 +644,7 @@ Licenses
   there is no record either way; never count it as Not licensed.
 - Users[CopilotLicenseToday] is today's license only. Use it for "who has a
   license now", not for past periods.
-- Licensed users on a date come from the LicensedDays table. [Adoption %] is
+- Licensed people on a date come from the LicensedDays table. [Adoption %] is
   the people licensed at the end of the period who used Copilot while licensed,
   divided by everyone licensed then. It never passes 100%.
 - "Licensed but not using Copilot" means people in LicensedDays for the period

@@ -37,7 +37,7 @@ $RelatedLinks = @(
     '/licensing/license-for-credits|Cost of their credits',     # their credits' cost -> how credits are worked out (Credit use)
     '/licensing/credit-use|Billed by the admin center',         # credits -> what they cost
     '/forecasting/credit-commitment|Drawn so far',              # money since the start -> each month's credits
-    '/forecasting/budget|Seats to renew'                        # right size less a suite's -> the right size
+    '/forecasting/budget|Licenses to renew'                        # right size less a suite's -> the right size
 )
 
 # HttpClient with the Windows sign-in: a dashboard on http://localhost answers Negotiate, which Invoke-WebRequest only sends

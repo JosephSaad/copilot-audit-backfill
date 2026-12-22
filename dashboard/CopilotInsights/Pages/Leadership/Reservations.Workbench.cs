@@ -18,7 +18,7 @@ public sealed partial class ReservationsModel
         "the Workbench's lines of business are the Copilot seat record, so the reservation register, its rate, the purchase gate and the Technology pool are kept as they are and no longer changed here. " +
         "Record reservations on the Copilot seats page and the groups behind them in Admin › Seat management setup › Seat groups.";
 
-    const string LinesOfBusinessIntro = "Each line of business's reserved Microsoft 365 Copilot seats, from the Workbench, against the seats its tracking group holds, and the monthly chargeback FinOps certified: reserved, assigned, unused, over and charged.";
+    const string LinesOfBusinessIntro = "Each line of business's reserved Copilot licenses, from the Workbench, against the licenses its tracking group's people hold, and the month charge FinOps certified: reserved, held, reserved and not held, over and charged.";
 
     /// <summary>The purchase gate, the true-down window and Finance's choices in plain sentences (SeatPolicy).</summary>
     internal static string SeatRulesHtml(global::Governance.Application.Seats.SeatSettings rules, global::Governance.Application.Queries.SeatSummary s, bool admin) =>
@@ -76,29 +76,29 @@ public sealed partial class ReservationsModel
         if (s is not null && v.Settings is { } rules) Panels.Add(new("Seat rules", new HtmlString(SeatRulesHtml(rules, s, Viewer.IsAdmin)),
             $"The Workbench's seat policy, the one rule set: the same sentences show on {Sections.SeatsPlace(await global::Governance.Web.Infrastructure.WorkbenchMode.SeatsOnlyAsync(HttpContext))}. Its settings are in Admin › Seat management setup › Seat groups.", "half"));
 
-        Kpis.Add(new("Reserved seats", Num(v.Reserved), $"{Count(v.Charged.Count(), "line of business", "lines of business")}, in effect today", Href: links.Seats));
-        Kpis.Add(new("Seats assigned", Num(v.Assigned), "Copilot add-on seats held, by the tracking groups' members and outside them", Href: links.Seats));
-        Kpis.Add(new("Unused reserved seats", Num(v.Unused), "reserved seats nobody holds: still paid until a true-down", v.Unused > 0 ? "warn" : null, links.Seats));
-        Kpis.Add(new("Seats over reservation", Num(v.Over), "assigned above a line of business's reservation: charged on top", v.Over > 0 ? "warn" : null, links.Seats));
+        Kpis.Add(new("Reserved licenses", Num(v.Reserved), $"{Count(v.Charged.Count(), "line of business", "lines of business")}, in effect today", Href: links.Seats, Metric: "reserved-licenses"));
+        Kpis.Add(new("Licenses held against reservations", Num(v.Assigned), "by the tracking groups' members and outside them", Href: links.Seats, Term: "reservation", Metric: "licenses-held-against-reservations"));
+        Kpis.Add(new("Reserved, not held", Num(v.Unused), "still paid until a true-down", v.Unused > 0 ? "warn" : null, links.Seats, Metric: "reserved-not-held"));
+        Kpis.Add(new("Licenses over reservation", Num(v.Over), "charged on top", v.Over > 0 ? "warn" : null, links.Seats, Metric: "licenses-over-reservation"));
         if (whole && v.NoLob is { } none)
             Kpis.Add(new("No line of business", Num(none.AssignedSeats), "seats no tracking group claims: nobody is charged", none.AssignedSeats > 0 ? "crit" : null, links.NoLob));
         if (s is not null)
         {
-            Kpis.Add(new("Seats purchased", s.Purchased is { } p ? Num(p) : "Not read", "Copilot add-on units the tenant owns", Href: links.Seats));
-            Kpis.Add(new("Free to reserve", s.Unallocated is { } u ? Num(u) : "Not read", $"purchased, less reserved, less a buffer of {s.BufferSeats:#,0}, less increases asked for",
+            Kpis.Add(new("Copilot licenses bought", s.Purchased is { } p ? Num(p) : "Not read", "the tenant's Copilot add-on licenses", Href: links.Seats, Metric: "copilot-licenses-bought"));
+            Kpis.Add(new("Free to reserve", s.Unallocated is { } u ? Num(u) : "Not read", $"bought, less reserved, less a buffer of {s.BufferSeats:#,0}, less increases asked for",
                 s.Unallocated < 0 ? "crit" : null, links.Seats));
         }
         var last = v.LastCertified;
-        Kpis.Add(new("Monthly chargeback", last is null ? "Not certified yet" : M(last.Amount),
+        Kpis.Add(new("Month charge", last is null ? "Not certified yet" : M(last.Amount),
             last is null ? "no month certified by the FinOps lead yet" : $"{last.Month:MMMM yyyy}, certified: {last.Charged:#,0} seats charged",
-            Href: last is null ? null : links.Month(last.Month)));
+            Href: last is null ? null : links.Month(last.Month), Term: "seat-chargeback", Metric: "month-charge"));
 
         /* A count opens its people where that list counts the same people: the whole organization's. */
         var holders = Ctx.Root is null ? Open("/licensing/reservation-holders") : null;
         var byLob = last?.Rows.Where(x => x.FundingOwnerId is not null).ToDictionary(x => x.FundingOwnerId!.Value, x => x.Amount) ?? [];
         var t = new Table
         {
-            Headers = ["Line of business", "Code", "Tracking group", "Reserved", "Assigned", "Over reservation", "Unused reserved", "Inactive", "Asked for", "Open findings",
+            Headers = ["Line of business", "Code", "Tracking group", "Reserved", "Seats held", "Over reservation", "Reserved, not held", "Inactive", "Asked for", "Open findings",
                        last is null ? "Certified chargeback" : $"Chargeback, {last.Month:MMM yyyy}"],
             Numeric = new HashSet<int> { 3, 4, 5, 6, 7, 8, 9, 10 },
             EmptyText = "No line of business has Copilot seats yet.",
@@ -120,9 +120,9 @@ public sealed partial class ReservationsModel
             v.Lobs.Sum(l => l.PendingSeats), v.Lobs.Sum(l => l.OpenFindings), last is null ? "" : M(byLob.Values.Sum())]);
         CsvTable = t;
         Panels.Add(new("Lines of business", t.Render(),
-            "Reserved: the line of business's reservation in effect today. Assigned: its tracking group's members who hold the Copilot add-on. Over: assigned above the reservation. " +
+            "Reserved: the line of business's reservation in effect today. Seats held: its tracking group's members who hold the Copilot add-on. Over reservation: held above the reservation. " +
             "Inactive: holders with no Copilot use in the usage report period. Asked for: extra seats in open reservation requests. " +
-            "Select a line of business for its Workbench page" + (holders is null ? "." : ", or its assigned count for its people."), "full", CsvUrl()));
+            "Select a line of business for its Workbench page" + (holders is null ? "." : ", or its seats held for its people."), "full", CsvUrl()));
 
         ExceptionsPanel(v);
         MonthsPanel(v, links);
@@ -146,12 +146,12 @@ public sealed partial class ReservationsModel
     void MonthsPanel(SeatPosition v, SeatLinks links)
     {
         var cur = v.Currency;
-        var t = new Table { Headers = ["Month", "Status", "Reserved", "Assigned", "Charged seats", $"Charged to lines of business ({cur})", ""], Numeric = new HashSet<int> { 2, 3, 4, 5 }, Sortable = false,
+        var t = new Table { Headers = ["Month", "Status", "Reserved", "Seats held", "Charged seats", $"Charged to lines of business ({cur})", ""], Numeric = new HashSet<int> { 2, 3, 4, 5 }, Sortable = false,
             EmptyText = "No month kept yet: the Workbench takes a draft after each month ends, and the FinOps lead certifies it." };
         foreach (var m in v.Months)
             t.Rows.Add([m.Month.ToString("MMMM yyyy", System.Globalization.CultureInfo.CurrentCulture), m.Certified ? "Certified" : "Draft", m.Reserved, m.Assigned, m.Charged,
                 Math.Round(m.Amount, MidpointRounding.AwayFromZero), links.Month(m.Month) is { } h ? new Link("View", h) : ""]);
-        Panels.Add(new("Monthly seat chargeback", t.Render(),
+        Panels.Add(new("Month charges", t.Render(),
             $"Each month's reservation plus the seats over it, at one rate a seat ({CostRules.Money(v.Rate, cur)} a month now). A certified month never changes; a draft can be taken again.", "half"));
     }
 

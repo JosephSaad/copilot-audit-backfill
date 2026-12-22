@@ -336,6 +336,9 @@ jobs:
           pwsh -NoProfile -File tools/dev/schema/Build-ReportingReference.ps1 -OutFile reporting/REPORTING-REFERENCE.md
           python -m pip install --quiet --disable-pip-version-check python-docx==1.2.0
           python tools/dev/schema/build_docx.py reporting
+          # The Reporting Directory, from docs/glossary.json, metrics.json, sources.json and REPORTING-DIRECTORY-PROCESS.md:
+          # the terms, metrics and targets, data sources and processes, each entry with its permanent number.
+          python tools/dev/glossary/build_glossary.py reporting "${GITHUB_REF_NAME#v}"
           ls -l reporting
 
       - name: Extract the changelog entry
@@ -378,4 +381,5 @@ jobs:
             "${WORKER}.zip.sha256" \
             reporting/REPORTING-REFERENCE.md \
             reporting/REPORTING-REFERENCE.docx \
-            reporting/REPORTING.docx
+            reporting/REPORTING.docx \
+            reporting/REPORTING-DIRECTORY.docx

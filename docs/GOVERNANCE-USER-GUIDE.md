@@ -49,41 +49,41 @@ it.
 
 ## LOB delegated approver
 
-- **Start here:** My work: routine approvals for your LOB.
+- **Start here:** My work: routine approvals for your line of business.
 - **You do:** approve within your delegation and the envelope, or decline with the reason and the evidence
   needed. Every approval has an expiry or a review date.
-- **Seat reports:** the same as your LOB's seat admins, read only.
+- **Seat reports:** the same as your line of business's seat admins, read only.
 - **Never here:** decide your own request; approve above your delegated limit (it escalates to the business
   owner).
 
 ## LOB business owner (or shared-service owner)
 
-- **Start here:** My work and the LOB summary.
+- **Start here:** My work and the line of business summary.
 - **You do:** approve envelopes and delegations, authorize overage, accept production and continuity,
-  recertify and retire your workloads. You are the last escalation step for your LOB's approvals.
-- **Copilot seats:** Ownership registry › Copilot seats › your LOB shows the reservation against actual seats.
+  recertify and retire your workloads. You are the last escalation step for your line of business's approvals.
+- **Copilot seats:** Ownership registry › Copilot seats › your line of business shows the reservation against actual seats.
   Answer the **Seats proposed for reclaim** list: Keep, or Reclaim with a reason (a delegated approver can
   answer too). Reclaim opens an ITSM task to remove the person's OIM role; the seat shows as removed after the
-  next license read. Name the LOB's first seat admin in the **People for this line of business** panel. When you
-  leave the role, hand the LOB over there to the person taking over; only the Platform Owner leaves an LOB with no
+  next license read. Name the line of business's first seat admin in the **People for this line of business** panel. When you
+  leave the role, hand the line of business over there to the person taking over; only the Platform Owner leaves a line of business with no
   owner, and FinOps no longer changes it.
-- **Your seat reports:** the same as your LOB's seat admins (below): only the rows about your LOB.
+- **Your seat reports:** the same as your line of business's seat admins (below): only the rows about your line of business.
 - **Never here:** configure Microsoft settings; record a risk acceptance or purchase on a request where you
   recorded the budget decision.
 
 ## LOB seat admin
 
-- **Start here:** Ownership registry › Copilot seats, then your LOB.
-- **You do:** track your LOB's Copilot seat reservation against the seats people actually hold: reserved,
-  assigned, over the reservation (charged on top), unused reserved seats (still charged until the April EA
+- **Start here:** Ownership registry › Copilot seats, then your line of business.
+- **You do:** track your line of business's reserved Copilot licenses against the seats people actually hold: reserved,
+  held, over the reservation (charged on top), reserved licenses not held (still charged until the April EA
   anniversary), inactive holders and the month-by-month chart. Ask for a change with **Change the
-  reservation**. Name other seat admins for your LOB in the **LOB seat admins** panel (type a name and pick
+  reservation**. Name other seat admins for your line of business in the **Seat admins** panel (type a name and pick
   it), or end one.
 - **Each week:** a week runs Saturday to Friday, like the weekly Copilot report. From the Monday after it, certify
-  your LOB's week in the **Weekly reservation** panel of its seats page (or on Ownership registry › Weekly
-  reservation, which lists your LOB's weeks). The LOB pays the larger of its peak seats in the week and its
+  your line of business's week in the **Weekly reservation** panel of its seats page (or on Ownership registry › Weekly
+  reservation, which lists your line of business's weeks). The line of business pays the larger of its peak seats in the week and its
   reservation, at the weekly rate (the monthly rate times 12, over 52). A certified week never changes; only the
-  Platform Owner reopens one. Your LOB's business owner certifies it too. The months stay on Reservation summary.
+  Platform Owner reopens one. Your line of business's business owner certifies it too. The months stay on Reservation summary.
 - **People and their use:** the **People in the tracking group** list shows each person's Copilot interactions
   and active days over the last 4, 13 or 26 whole weeks (pick them above the list), sorts by either, and puts
   both in the CSV. **Inactive** is a seat with no Copilot use in those weeks; **Low use** is a seat with some use
@@ -95,13 +95,13 @@ it.
   that read's day (or an earlier license state date), not the day it was first assigned. It sorts, and is in the CSV.
   The Copilot Studio people lists, Duplicate review and the Detailed audit with its Exception and New hire reports
   show the same column, with the same meaning, read for the people on the page shown.
-- **Your seat reports:** Exception report and Detailed audit list the people in your LOB's tracking group who
-  should not be, and the people in another LOB's group who may belong in yours. New hire report lists your new
-  hires and the new hires elsewhere who report up to your LOB's leader. Duplicate review lists the people in two or
-  more groups where one is yours. Reservation summary shows your LOB's months and weeks. Each row from another LOB
+- **Your seat reports:** Exception report and Detailed audit list the people in your line of business's tracking group who
+  should not be, and the people in another line of business's group who may belong in yours. New hire report lists your new
+  hires and the new hires elsewhere who report up to your line of business's leader. Duplicate review lists the people in two or
+  more groups where one is yours. Reservation summary shows your line of business's months and weeks. Each row from another line of business
   says why it is on your list. Hierarchy audit, Hierarchy mapping, Seat management roles and Sync and freshness are
   the Platform Owner's.
-- **Never here:** see other LOBs; give any other role; name yourself; remove yourself when you are the last
+- **Never here:** see other lines of business; give any other role; name yourself; remove yourself when you are the last
   seat admin (name another one first, or ask the business owner). People get or lose a seat through the OIM
   role "<LOB> Copilot license role", not here.
 
@@ -111,9 +111,9 @@ The dashboard shows the same seats: Leadership › Copilot reservations, by line
 
 ## LOB finance partner
 
-- **Start here:** your LOB's cost centers and envelopes.
+- **Start here:** your line of business's cost centers and envelopes.
 - **You do:** validate cost centers and envelopes; answer consults.
-- **Seat reports:** the same as your LOB's seat admins, read only.
+- **Seat reports:** the same as your line of business's seat admins, read only.
 
 ## Intake analyst (Governance)
 
@@ -148,14 +148,14 @@ The dashboard shows the same seats: Leadership › Copilot reservations, by line
   Commercial.
 - **You do:** review forecasts and overages, manage envelopes and cost-center mapping, prepare commercial
   recommendations (J8), close commitments at retirement.
-- **Copilot seats:** Ownership registry › Copilot seats shows purchased, reserved, buffer and the seats still
-  free to reserve. Record each LOB's first reservation on its page (once; every later change is a seat
+- **Copilot seats:** Ownership registry › Copilot seats shows the licenses bought, reserved, kept as buffer and still
+  free to reserve. Record each line of business's first reservation on its page (once; every later change is a seat
   reservation request). The FinOps lead certifies each month in Governance operations › Seat chargeback:
   check the draft (reserved, assigned, over, charged seats at one rate), then **Certify this month**. A
-  certified month never changes. The "No LOB" row is seats nobody is charged for: get them attributed through
+  certified month never changes. The "No line of business" row is seats nobody is charged for: get them attributed through
   the right OIM role.
 - **Seat reports:** Reservation summary, Exception report, New hire report, Detailed audit and Duplicate review for
-  every LOB. A LOB's business owner is changed by that owner or the Platform Owner, not FinOps.
+  every line of business. A line of business's business owner is changed by that owner or the Platform Owner, not FinOps.
 - **Never here:** buy or renew anything; forecasts never trigger purchases.
 
 ## Commercial approver and sourcing agent (Governance)
@@ -169,7 +169,7 @@ The dashboard shows the same seats: Leadership › Copilot reservations, by line
   (two different people); open intake once setup is done. You reach Admin › Workbench setup › RACI, Intake switch,
   Workbench roles, Wording and Seat groups without the Admin role.
 - **With Copilot seats only:** only the Platform Owner opens Hierarchy audit, Hierarchy mapping, Seat management roles
-  and Sync and freshness, and changes or clears any LOB's business owner (an owner hands over their own).
+  and Sync and freshness, and changes or clears any line of business's business owner (an owner hands over their own).
 - **If nobody can give the role:** an account the site's configuration makes an administrator (`Insights:BootstrapAdmins`)
   always holds Platform Owner and can give the roles again. See [OPERATIONS.md](OPERATIONS.md), *The way back into
   Copilot Seat Management*.

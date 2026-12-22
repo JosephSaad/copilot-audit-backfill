@@ -72,7 +72,7 @@ public static class Nav
             new("Board pack", "/leadership/boardpack"), new("How figures are calculated", "/leadership/assumptions")], Key: Sections.Leadership),
         new("Adoption", "Copilot program leads", [
             new("Funnel and trend", "/adoption"), new("Usage by license", "/adoption/by-license", Roles.Adoption), new("Departments", "/adoption/departments"),
-            new("Retention and habit", "/adoption/retention"), new("Retention by license month", "/adoption/cohorts"), new("New joiners", "/adoption/onboarding"), new("Not started", "/adoption/not-started", Roles.Adoption),
+            new("Retention and habit", "/adoption/retention"), new("Retention by license month", "/adoption/cohorts"), new("New license holders", "/adoption/onboarding"), new("Not started", "/adoption/not-started", Roles.Adoption),
             new("Targets", "/adoption/targets"), new("Drops and spikes", "/adoption/anomalies")], Roles.Adoption, Sections.Adoption),
         new("Licensing", "Licensing, IT asset management and FinOps", [
             new("License inventory", "/licensing"), new("License pool", "/licensing/pool", WholeOrg: true), new("License changes", "/licensing/changes"),

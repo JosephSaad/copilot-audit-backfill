@@ -3745,6 +3745,19 @@ $left = (Invoke-SqlText -As Table -Sql "SELECT (SELECT COUNT(*) FROM dash.AuditL
 Assert-That ([int] $left.OldAudit -eq 0 -and [int] $left.NewAudit -eq 1 -and [int] $left.OldNote -eq 0) "retention deletes the audit-log and notification rows past their days, and nothing newer ($ret)"
 Assert-That ($ret -like '*JSON kept*') 'and refuses to clear JSON with retention under 200 days'
 Invoke-SqlText -Sql "UPDATE dash.Setting SET Value = N'0' WHERE Name = 'JsonRetentionDays';"
+# A settled glossary question older than the days set no longer names who sent it; an open one, or a newer one, does.
+$gloss = [string] (Invoke-SqlText -As Scalar -Sql @"
+INSERT INTO dash.GlossaryFeedback (Subject, EntryKey, Kind, Text, PagePath, Upn, CreatedUtc, Status, ReviewedUtc) VALUES
+    ('Term', N'session', 'Question', N'old settled', N'/adoption', N'old@contoso.com', DATEADD(DAY, -100, SYSUTCDATETIME()), 'Answered', DATEADD(DAY, -90, SYSUTCDATETIME())),
+    ('Term', N'session', 'Question', N'old open', N'/adoption', N'open@contoso.com', DATEADD(DAY, -100, SYSUTCDATETIME()), 'New', NULL),
+    ('Term', N'session', 'Question', N'new settled', N'/adoption', N'new@contoso.com', SYSUTCDATETIME(), 'Rejected', SYSUTCDATETIME());
+UPDATE dash.Setting SET Value = N'30' WHERE Name = 'GlossaryFeedbackRetentionDays';
+DECLARE @r TABLE (m NVARCHAR(400)); INSERT INTO @r EXEC dash.usp_ApplyRetention;
+UPDATE dash.Setting SET Value = N'0' WHERE Name = 'GlossaryFeedbackRetentionDays';
+SELECT STRING_AGG(CONCAT(Text, N'=', Upn, N'|', ISNULL(PagePath, N'-')), N';') WITHIN GROUP (ORDER BY Text) FROM dash.GlossaryFeedback WHERE Text IN (N'old settled', N'old open', N'new settled');
+DELETE FROM dash.GlossaryFeedback WHERE Text IN (N'old settled', N'old open', N'new settled');
+"@)
+Assert-That ($gloss -eq 'new settled=new@contoso.com|/adoption;old open=open@contoso.com|/adoption;old settled=(removed)|-') "a settled glossary question past its days loses its sender and page, nothing else ($gloss)"
 # The audit log is kept at least a year whatever the stored value says (0 keeps it). Only the admin form held
 # that floor, so 30 set in SQL deleted the log past 30 days.
 $keptAudit = [string] (Invoke-SqlText -As Scalar -Sql @"

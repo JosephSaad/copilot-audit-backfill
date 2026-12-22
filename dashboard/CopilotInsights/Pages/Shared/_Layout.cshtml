@@ -56,6 +56,8 @@
                 </select>
             }
             <span class="scope-pill">@(page?.ViewingFor is { } sharedView && page.Denied is null && !page.PrivacyMode ? $"Viewing {sharedView.Leader}'s organization" : !viewer.Admitted ? (viewer.AnyAdmin ? "Admin pages only" : "No access") : viewer.OrgWide ? "Whole organization" : viewer.InDirectory ? (viewer.PeopleBelow > 0 ? $"You and {viewer.PeopleBelow:#,0} people under you" : "Your own use") : "Not in the directory")</span>
+            @* The glossary: what each word on the reports means, a section at a time, pinned for everyone signed in. *@
+            <a class="toplink @(path.StartsWith(CopilotInsights.Pages.GlossaryModel.Address, StringComparison.OrdinalIgnoreCase) ? "here" : null)" href="/glossary" title="What each word on the reports means"><span aria-hidden="true">A–Z</span><span class="pt">Glossary</span></a>
             @* Help: a question mark at the top right, for everyone the dashboard lets in. It opens on what the page shown
                is for, with a search of the Help articles (/help) and their list. A disclosure with a form, so it works
                without script; the report it describes is one in this person's own menu. *@
@@ -318,6 +320,20 @@
     </main>
 </div>
 <div id="tip" role="tooltip" hidden></div>
+@* Terms on this page (site.js): the glossary terms of the page's information icons, and no others, with their longer
+   explanations and examples. Built in the browser from the icons, so it always matches what the page shows. *@
+@* Under each term, "Was this clear?" and a question or suggestion for the glossary's owner, from anyone signed in:
+   site.js posts them to data-post with this form's token (GlossaryTermsModel). *@
+<aside id="terms" class="terms" hidden aria-labelledby="terms-h" data-src="@Url.Content("~/glossary-terms")" data-glossary="@Url.Content("~/glossary")" data-post="@(Url.Content("~/glossary-terms"))@(Tenants.FormQuery is { } tq ? "?" + tq : "")">
+    @Html.AntiForgeryToken()
+    <div class="terms-head">
+        <h2 id="terms-h">Terms on this page</h2>
+        <button type="button" class="terms-x" aria-label="Close the terms">&times;</button>
+    </div>
+    <input type="search" id="terms-q" class="terms-q" placeholder="Find a term, or a number such as M-210" aria-label="Find a term, a metric or a data source, by its words or its number" autocomplete="off" maxlength="60" />
+    <div id="terms-list" class="terms-list" aria-live="polite"></div>
+    <p class="terms-foot"><a id="terms-csv" href="@Url.Content("~/glossary-terms")?format=csv" download>Download these terms (CSV)</a> · <a href="@Url.Content("~/glossary")">Glossary</a></p>
+</aside>
 <script src="~/site.js" asp-append-version="true"></script>
 @if (wb) { <script src="~/workbench.js" asp-append-version="true"></script> }
 </body>

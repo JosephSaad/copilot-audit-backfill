@@ -15,7 +15,7 @@ public sealed class RankingModel(PageServices s) : InsightsPage(s)
     public override string Title => "Use ranking";
     public override string Persona => "Licensing";
     public override string? RequiredRole => Roles.Licensing;
-    public override string Intro => "Everyone you can see with an enabled account, ranked three ways by their interactions in the period: all their Copilot use; free use, which needs no license (Copilot Chat on the web, and agents); and Premium use, which needs the Microsoft 365 Copilot license (Copilot in Word, Excel, PowerPoint, Outlook and Teams, or Copilot Chat over work files, mail and sites). A license holder low on the Premium ranking is paying for what they do not use; someone without a license high on the free ranking is ready for one.";
+    public override string Intro => "Everyone you can see with an enabled account, ranked three ways by their interactions in the period: all their Copilot use; free use, which needs no license (Copilot Chat on the web, and agents); and Premium use, which needs the Copilot license (Copilot in Word, Excel, PowerPoint, Outlook and Teams, or Copilot Chat over work files, mail and sites). A license holder low on the Premium ranking is paying for what they do not use; someone without a license high on the free ranking is ready for one.";
 
     internal static readonly Dictionary<string, (string Label, string Order)> By = new()
     {
@@ -89,9 +89,9 @@ SELECT ISNULL(SUM(CAST(p.Interactions AS BIGINT)), 0), ISNULL(SUM(CAST(p.Premium
 FROM {Ctx.PerPerson()} AS p {Ctx.Scope("p.UserKey")} {ReportContext.EnabledJoin("p.UserKey", left: true)};", Ctx.Args()));
         pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
         var totals = totalRows.Single();
-        Kpis.Add(new("People using Copilot", Num(totals.People), "enabled accounts you can see that used it in the period"));
-        Kpis.Add(new("Premium use", Pct(Ratio(totals.P, totals.I)), $"{totals.P:#,0} of {totals.I:#,0} interactions needed the license"));
-        Kpis.Add(new("Free use", Pct(Ratio(totals.I - totals.P, totals.I)), "of interactions: Copilot Chat on the web, agents, and all use without a license"));
+        Kpis.Add(new("People using Copilot", Num(totals.People), "enabled accounts you can see", Metric: "people-using-copilot"));
+        Kpis.Add(new("Premium use", Pct(Ratio(totals.P, totals.I)), $"{totals.P:#,0} of {totals.I:#,0} interactions needed the license", Metric: "premium-use-share"));
+        Kpis.Add(new("Free use", Pct(Ratio(totals.I - totals.P, totals.I)), $"{totals.I - totals.P:#,0} of {totals.I:#,0} interactions needed no license", Metric: "free-use-share"));
 
         var tabs = string.Join(" · ", By.Select(kv =>
             $"<a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: $"by={kv.Key}&license={license}"))}\"{(kv.Key == by ? " class=\"on\"" : "")}>{kv.Value.Label}</a>"));
@@ -102,6 +102,7 @@ FROM {Ctx.PerPerson()} AS p {Ctx.Scope("p.UserKey")} {ReportContext.EnabledJoin(
             Tips = SinceTips, Headers = ["Rank: general", "Rank: free", "Rank: premium", "Name", "Sign-in", "Department", "Has a license", "Licensed since", "Interactions", "Free interactions", "Premium interactions", "Premium share", "Days used", "Days with Premium use"],
             Numeric = new HashSet<int> { 0, 1, 2, 8, 9, 10, 11, 12, 13 },
             EmptyText = "Nobody here used Copilot in the period.",
+            Terms = new Dictionary<string, string> { ["Rank: free"] = "free-use", ["Rank: premium"] = "premium-use", ["Has a license"] = "licensed", ["Premium share"] = "premium-use" },
             /* The chosen ranking's column sorts by "rank", the other two by their own rank; Licensed: Yes first. */
             Server = new(pg, Request, [by == "general" ? "rank" : "general", by == "free" ? "rank" : "free", by == "premium" ? "rank" : "premium",
                                        "name", "upn", "dept", "licensed", "since", "use", "freeuse", "premiumuse", "share", "days", "pdays"],

@@ -8,7 +8,7 @@ public sealed class IndexModel(PageServices s, Metrics m) : InsightsPage(s)
     public override string Title => "Overview";
     public override string Persona => "Leadership";
     public override string Intro => "Is Copilot being used, by how many of the people who have it, and where, over the period chosen at the top. "
-        + "Premium is the paid Microsoft 365 Copilot license; without it people can still use the free Copilot Chat. Totals only: no one is named.";
+        + "Without a Copilot license, people can still use Copilot Chat. Totals only: no one is named.";
 
     protected override async Task BuildAsync()
     {
@@ -26,33 +26,34 @@ public sealed class IndexModel(PageServices s, Metrics m) : InsightsPage(s)
         var x = Labels();
 
         Kpis.Add(new("People using Copilot", Num(t.Active), t.People > 0 ? $"had an interaction in the period, of {t.People:#,0} people in {Here}" : "had an interaction in the period", Href: Open("/licensing/ranking")));
-        Kpis.Add(new("Premium licenses", Num(t.LicensedNow), (t.People > 0 ? $"{Pct(Ratio(t.LicensedNow, t.People))} of people; " : "") + LicensesAsOf(t), Href: Open("/licensing")));
-        Kpis.Add(new("Adoption", Pct(Ratio(t.ActiveLicensed, t.LicensedNow)), "of Premium license holders used Copilot with the license in the period", Href: Open("/adoption")));
-        Kpis.Add(new("Active in the last 7 days", Num(t.ActiveLast7), $"people who used Copilot in the 7 days to {Ctx.End:d MMM}, licensed or not", Href: Open("/adoption")));
+        Kpis.Add(new("Copilot licenses held", Num(t.LicensedNow), (t.People > 0 ? $"{Pct(Ratio(t.LicensedNow, t.People))} of people; " : "") + LicensesAsOf(t), Href: Open("/licensing"), Term: "licensed", Metric: "copilot-licenses-held"));
+        Kpis.Add(new("Adoption", Pct(Ratio(t.ActiveLicensed, t.LicensedNow)), $"{t.ActiveLicensed:#,0} of {t.LicensedNow:#,0} license holders", Href: Open("/adoption")));
+        Kpis.Add(new("Active users, last 7 days", Num(t.ActiveLast7), $"in the 7 days to {Ctx.End:d MMM}", Href: Open("/adoption"), Term: "active-user", Metric: "active-users-last-7-days"));
         Kpis.Add(new("Interactions", Num(t.Interactions), t.Active > 0 ? $"{t.Interactions / (double)t.Active:#,0.0} per person using Copilot; includes use by accounts since disabled" : null, Href: Open("/leadership/mix")));
 
         Panels.Add(new("People using Copilot",
             Chart.Line(x, [
-                new Series("Premium license holders", tr.Select(w => (double?)w.Licensed).ToList(), 1, ToEnd: true),
-                new Series("Used Copilot with a Premium license", tr.Select(w => (double?)w.ActiveLicensed).ToList(), 3),
-                new Series("Free Copilot Chat only", tr.Select(w => (double?)w.ActiveUnlicensed).ToList(), 2),
-            ], Fmt.Count, "Premium license holders, how many of them used Copilot, and people on the free Copilot Chat"),
-            $"Premium license holders: holding a Premium Copilot license at the end of the day or week. {ToEndNote} Used Copilot with a Premium license: holders who used it with the license that day or week. Free Copilot Chat only: people without the license who used the free Copilot Chat. {TrendNote}"));
-        Panels.Add(new("Adoption rate: Premium license holders",
-            Chart.Line(x, [new Series("Adoption", tr.Select(w => Ratio(adopted.GetValueOrDefault(w.Bucket), w.Licensed)).ToList(), 1)], Fmt.Percent, "Adoption rate of Premium license holders"),
-            $"Premium license holders only. Of the people holding a Premium license at each point, the share who used Copilot in the {Metrics.AdoptionDays} days up to it. " +
-            $"A rolling {Metrics.AdoptionDays} days, so weekends and holidays do not dip it; how many used it each day is in People using Copilot. " +
-            $"The first {Metrics.AdoptionDays} days of the data read low, with less than {Metrics.AdoptionDays} days behind them.", "half"));
+                new Series("License holders", tr.Select(w => (double?)w.Licensed).ToList(), 1, ToEnd: true),
+                new Series("Used Copilot with a Copilot license", tr.Select(w => (double?)w.ActiveLicensed).ToList(), 3),
+                new Series("Used Copilot without a license", tr.Select(w => (double?)w.ActiveUnlicensed).ToList(), 2),
+            ], Fmt.Count, "License holders, how many of them used Copilot, and people without a license who used Copilot"),
+            $"License holders: holding a Copilot license at the end of the day or week. {ToEndNote} Used Copilot with a Copilot license: holders who used it with the license that day or week. Used Copilot without a license: people without one who used Copilot Chat. {TrendNote}"));
+        /* The one rolling figure: named for its window, so it is not taken for the period's Adoption. */
+        var rolling = $"Adoption, rolling {Metrics.AdoptionDays} days";
+        Panels.Add(new(rolling,
+            Chart.Line(x, [new Series(rolling, tr.Select(w => Ratio(adopted.GetValueOrDefault(w.Bucket), w.Licensed)).ToList(), 1)], Fmt.Percent, rolling),
+            $"Rolling, so weekends and holidays do not dip it; how many used it each day is in People using Copilot. " +
+            $"The first {Metrics.AdoptionDays} days of the data read low, with less than {Metrics.AdoptionDays} days behind them.", "half", Term: "adoption-rolling"));
         Panels.Add(new("Interactions",
             Chart.Columns(x, [new Series("Interactions", tr.Select(w => (double?)w.Interactions).ToList(), 1)], Fmt.Count, "Interactions"),
-            $"An interaction is one prompt to Copilot and its answer. Counts all use, licensed or not, including by people whose accounts are now disabled. {TrendNote}", "half"));
+            $"Counts all use, licensed or not, including by people whose accounts are now disabled. {TrendNote}", "half"));
 
         var units = FoldSmall(await unitsTask, u => u.People, r => Metrics.Combine(r, "Smaller groups"), out var folded);
         Panels.Add(new(Ctx.Root is null && Ctx.OrgTopUpn is null ? "Adoption by division" : "Adoption in each part of the organization",
             Chart.Adoption(units.Select(u => new Chart.AdoptionGroup(u.Name, u.ActiveLicensed, u.Licensed, u.Drillable ? Ctx.Url(Request.Path, org: u.Unit) : null)),
                 Ctx.MinGroupSize, "Adoption by unit", 40),
-            $"The share of Premium license holders who used Copilot with the license in the period, for each part of the organization one level below. Parts with fewer than {Ctx.MinGroupSize} license holders are combined in the last bar. Select a name to look inside it. " +
-            FoldNote(folded, "unit")));
+            $"For each part of the organization one level below. Parts with fewer than {Ctx.MinGroupSize} license holders are combined in the last bar. Select a name to look inside it. " +
+            FoldNote(folded, "unit"), Term: "adoption"));
     }
 }
 
@@ -83,14 +84,15 @@ public sealed class OrgModel(PageServices s, Metrics m) : InsightsPage(s)
         {
             /* Each opens that unit, as its name in the table does. */
             string? Inside(UnitRow u) => u.Drillable ? Ctx.Url(Request.Path, org: u.Unit) : null;
-            Kpis.Add(new("Unit with the highest adoption", ranked[0].Name, $"{Pct(Ratio(ranked[0].ActiveLicensed, ranked[0].Licensed))} of its license holders used Copilot in the period", Href: Inside(ranked[0])));
-            Kpis.Add(new("Unit with the lowest adoption", ranked[^1].Name, $"{Pct(Ratio(ranked[^1].ActiveLicensed, ranked[^1].Licensed))} of its license holders used Copilot in the period", Href: Inside(ranked[^1])));
+            Kpis.Add(new("Unit with the highest adoption", ranked[0].Name, $"Adoption {Pct(Ratio(ranked[0].ActiveLicensed, ranked[0].Licensed))}", Href: Inside(ranked[0]), Term: "adoption", Metric: "adoption"));
+            Kpis.Add(new("Unit with the lowest adoption", ranked[^1].Name, $"Adoption {Pct(Ratio(ranked[^1].ActiveLicensed, ranked[^1].Licensed))}", Href: Inside(ranked[^1]), Term: "adoption", Metric: "adoption"));
         }
 
         var t = new Table
         {
             Headers = ["Unit", "Department", "People", "License holders", "Used Copilot", "Adoption", "Days active per person", "Interactions per active person", "Sessions with a follow-up", "Trend (people using Copilot)"],
             Numeric = new HashSet<int> { 2, 3, 4, 5, 6, 7, 8 },
+            Terms = new Dictionary<string, string> { ["Days active per person"] = "active-day", ["Interactions per active person"] = "interaction", ["Trend (people using Copilot)"] = "active-user" },
         };
         foreach (var u in shown)
         {
@@ -105,7 +107,6 @@ public sealed class OrgModel(PageServices s, Metrics m) : InsightsPage(s)
         t.KeepLast = folded > 0 ? 1 : 0;
         CsvTable = t;
         Panels.Add(new("Units", WithTrendNote(t.Render()),
-            "Used Copilot: people who had an interaction in the period. Adoption: the share of license holders who used Copilot with the license. " +
             "Interactions per active person counts all use, including by people since disabled." + (folded > 0 ? " " + FoldNote(folded, "unit") : ""), "full", CsvUrl()));
 
         var big = shown.Where(u => u.Unit != "~small").ToList();
@@ -126,7 +127,7 @@ public sealed class MixModel(PageServices s, Metrics m) : InsightsPage(s)
 {
     public override string Title => "Apps and agents";
     public override string Persona => "Leadership";
-    public override string Intro => "Where people use Copilot: which Microsoft 365 apps, the Copilot Chat app or inside other apps, and how much through agents. Copilot Chat here is the chat app, with a Premium license or without one.";
+    public override string Intro => "Where people use Copilot: which Microsoft 365 apps, the Copilot Chat app or inside other apps, and how much through agents. Copilot Chat here is the chat app, with a Copilot license or without one.";
 
     protected override async Task BuildAsync()
     {
@@ -176,7 +177,7 @@ GROUP BY g.Bucket, COALESCE(vn.Name, a.App);", Ctx.Args());
         if (rows.Any(r => !top.Contains(r.App)))
             series.Add(new Series("Other apps", buckets.Select(b => (double?)rows.Where(r => !top.Contains(r.App) && r.Bucket == b.Key).Sum(r => r.N)).ToList(), 8));
         Panels.Add(new("Interactions by app", Chart.Columns(x, series, Fmt.Count, "Interactions by app"),
-            $"The six busiest apps; the rest are combined. An app shown by a code instead of a name can be named by an administrator in Admin › Value names. {TrendNote}"));
+            $"The six busiest apps; the rest are combined. An app shown by a code instead of a name can be named by an administrator in Admin › Value names. {TrendNote}", Term: "interaction"));
 
         var tr = await trTask;
         Panels.Add(new("Copilot Chat and agents, share of interactions",
@@ -184,15 +185,15 @@ GROUP BY g.Bucket, COALESCE(vn.Name, a.App);", Ctx.Args());
                 new Series("Copilot Chat", tr.Select(w => Ratio(w.Chat, w.Interactions)).ToList(), 1),
                 new Series("Through an agent", tr.Select(w => Ratio(w.Agent, w.Interactions)).ToList(), 2),
             ], Fmt.Percent, "Copilot Chat and agent share"),
-            $"Copilot Chat: interactions in the Copilot Chat app, with a Premium license or without. Through an agent: interactions an agent answered. {TrendNote}", "half"));
+            $"Copilot Chat: interactions in the Copilot Chat app, with a Copilot license or without. Through an agent: interactions an agent answered. {TrendNote}", "half", Term: "copilot-chat"));
 
         /* A bar opens the app's or the agent's detail, where the name is one app's or one agent's and the viewer may open it. */
         var byApp = rows.GroupBy(r => r.App).Select(g => new Bar(g.Key, g.Sum(r => r.N),
             g.Select(r => r.AppKey).Distinct().ToList() is [{ } appKey] ? Open("/apps/detail", $"app={appKey}") : null)).OrderByDescending(b => b.Value).ToList();
-        Panels.Add(new("Interactions by app, whole period", Chart.Bars(byApp, Fmt.Count, "Interactions by app"), null, "half"));
+        Panels.Add(new("Interactions by app, whole period", Chart.Bars(byApp, Fmt.Count, "Interactions by app"), null, "half", Term: "interaction"));
 
         var agents = await agentsTask;
         Panels.Add(new("Most-used agents", Chart.Bars(agents.Take(10).Select(a => new Bar(a.AgentName, a.N, a.AgentKey is { } agentKey ? Open(AgentDetailPath, $"agent={agentKey}") : null, AgentPeople(a.People))).ToList(), Fmt.Count, "Interactions by agent"),
-            $"Each bar is an agent's interactions in the period. Agents' friendly names come from Admin › Reference data. How many people used an agent is shown only where it is {Ctx.MinGroupSize} or more."));
+            $"Each bar is an agent's interactions in the period. Agents' friendly names come from Admin › Reference data. How many people used an agent is shown only where it is {Ctx.MinGroupSize} or more.", Term: "agent"));
     }
 }

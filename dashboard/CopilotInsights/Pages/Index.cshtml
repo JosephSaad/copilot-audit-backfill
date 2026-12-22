@@ -141,8 +141,10 @@
                 </a>
                 <a class="hstart" href="@first.Path">Start with: <b>@first.Title</b></a>
             </div>
+            @* An area named by a glossary word (Adoption, Agents) carries the word's meaning, as a report's heading does. *@
+            var gterm = CopilotInsights.Infrastructure.Glossary.For(null, g.Persona);
             <dialog class="hdialog" id="@id" aria-label="@g.Persona reports">
-                <div class="phead"><h2>@g.Persona</h2><p>@g.Who</p><button type="button" class="pclose" aria-label="Close">×</button></div>
+                <div class="phead"><h2>@CopilotInsights.Infrastructure.InfoTip.After(g.Persona, CopilotInsights.Infrastructure.Glossary.Tip(gterm, null), null, gterm?.Key)</h2><p>@g.Who</p><button type="button" class="pclose" aria-label="Close">×</button></div>
                 @foreach (var sub in NavText.Sub(g.Pages))
                 {
                     @if (sub.Heading is not null) { <h3>@sub.Heading</h3> }

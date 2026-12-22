@@ -69,12 +69,13 @@ public sealed class ModelTokensModel(PageServices s, GatewayTokens data) : Insig
             var rest = months.Select(m => (double?)Math.Round(lines.Where(l => l.Month == m && (l.L2Upn is null || top.All(t => t.Upn != l.L2Upn))).Sum(l => l.Total) / 1e6, 1)).ToList();
             if (rest.Any(v => v > 0)) series.Add(new Series("Others and no unit", rest, top.Count + 1));
             Panels.Add(new("Tokens by L2 unit, by month (millions)", Chart.Columns(months.Select(m => m.ToString("MMM yyyy", CultureInfo.InvariantCulture)).ToList(), series, Fmt.Count, "Model tokens by L2 executive's unit, by month, in millions"),
-                "The months of the period chosen; a month not over, or cut by the period, is part of a month.", "full"));
+                "The months of the period chosen; a month not over, or cut by the period, is part of a month.", "full", Term: "token"));
         }
 
         var t = new Table
         {
             Headers = ["L2 executive", "L3 executive", "Prompt tokens", "Completion tokens", "Tokens", "Share", "Calls", "Models"],
+            Terms = new Dictionary<string, string> { ["Prompt tokens"] = "prompt", ["Completion tokens"] = "token", ["Calls"] = Glossary.None },
             Numeric = new HashSet<int> { 2, 3, 4, 5, 6 }, EmptyText = "No tokens reached a business unit in the period.",
         };
         foreach (var u in units.OrderByDescending(g => g.Sum(l => l.Total)))
@@ -88,7 +89,7 @@ public sealed class ModelTokensModel(PageServices s, GatewayTokens data) : Insig
         CsvTable = t;
         Panels.Add(new("By business unit", t.Render(),
             "Each L2 and L3 executive pair's tokens: a value routed to an L2 alone counts for the whole of the L2's unit. A value that is a person's sign-in counts for their own L2 and L3; " +
-            "the L2 and L3 executives themselves count in their own units. Counts only, as the gateway measures them.", "full", CsvUrl()));
+            "the L2 and L3 executives themselves count in their own units. Counts only, as the gateway measures them.", "full", CsvUrl(), Term: "business-unit"));
 
         var mt = new Table { Headers = ["Model", "Tokens", "Share", "Business units"], Numeric = new HashSet<int> { 1, 2, 3 }, EmptyText = "No model is stamped." };
         foreach (var g in lines.GroupBy(l => l.Model).OrderByDescending(g => g.Sum(l => l.Total)))
@@ -113,7 +114,7 @@ public sealed class ModelTokensModel(PageServices s, GatewayTokens data) : Insig
                     new HtmlString(InlineForm("route", Hidden("value", g.Key.Value) + Input("l2", "L2 executive (sign-in)", null, 22) + Input("l3", "L3 executive (optional)", null, 22) +
                         Hidden("from", from) + Button("Route", quiet: true)))]);
             Panels.Add(new("Values in no business unit", ut.Render(),
-                "The gateway's business-unit values with no route in effect that are nobody's sign-in. Route each to its L2 executive, and L3 within it where it is one L3's, from the start of the period shown.", "full"));
+                "The gateway's business-unit values with no route in effect that are nobody's sign-in. Route each to its L2 executive, and L3 within it where it is one L3's, from the start of the period shown.", "full", Term: "business-unit"));
         }
         var routes = await data.RoutesAsync();
         var rt = new Table { Headers = ["Value", "L2 executive", "L3 executive", "From", "To", "Note", ""], EmptyText = "No route yet: values that are sign-ins need none." };
@@ -127,7 +128,7 @@ public sealed class ModelTokensModel(PageServices s, GatewayTokens data) : Insig
             Input("to", "To (optional)", null, 10, "date") + Input("note", "Note", null, 20) + Button("Add"));
         Panels.Add(new("Business unit routes", new HtmlString(rt.Render().Value + add),
             "Which unit each value the gateway stamps belongs to, from a date: a change is a new row, and the value's open route is ended the day before, so past months keep theirs. " +
-            "A value that is a person's sign-in needs no route: the org chart gives their L2 and L3. Every change is in the audit log.", "full"));
+            "A value that is a person's sign-in needs no route: the org chart gives their L2 and L3. Every change is in the audit log.", "full", Term: "business-unit"));
     }
 
     public Task<IActionResult> OnPostRouteAsync(string? value, string? l2, string? l3, DateTime? from, DateTime? to, string? note) => AdminChangeAsync(async () =>

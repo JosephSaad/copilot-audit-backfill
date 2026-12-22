@@ -71,9 +71,9 @@ else
     </div>
 
     <div class="grid grid-4 mt">
-        <div class="stat"><div class="stat-label">Charged to lines of business <help>Each line's larger of its peak seats in the week and its reservation, at the weekly rate. Central cost and No LOB are charged to nobody.</help></div><div class="stat-value">@Money(charged.Sum(l => l.Charge))</div><div class="stat-note">@Ui.Num(charged.Sum(l => l.ChargeSeats)) seats</div></div>
+        <div class="stat"><div class="stat-label">Charged to lines of business <help>Each line's larger of its peak seats in the week and its reservation, at the weekly rate. Central cost and No line of business are charged to nobody.</help></div><div class="stat-value">@Money(charged.Sum(l => l.Charge))</div><div class="stat-note">@Ui.Num(charged.Sum(l => l.ChargeSeats)) seats</div></div>
         <div class="stat"><div class="stat-label">Overage this week <help>What the peaks added above the reservations, at the weekly rate.</help></div><div class="stat-value @(charged.Sum(l => l.Overage) > 0 ? "text-bad" : "")">@Money(charged.Sum(l => l.Overage))</div><div class="stat-note">@charged.Count(l => l.Overage > 0) over their reservation</div></div>
-        <div class="stat"><div class="stat-label">Reserved <help>The reservations in effect on the Friday (today for the week in progress).</help></div><div class="stat-value">@Ui.Num(charged.Sum(l => l.Reserved))</div><div class="stat-note">seats</div></div>
+        <div class="stat"><div class="stat-label">Reserved licenses <help term="reservation">The reservations in effect on the Friday (today for the week in progress).</help></div><div class="stat-value">@Ui.Num(charged.Sum(l => l.Reserved))</div><div class="stat-note">licenses</div></div>
         <div class="stat"><div class="stat-label">Certified <help>Lines of business whose week is certified, of those you see.</help></div><div class="stat-value">@(lines.Count - open.Count) of @lines.Count</div><div class="stat-note">@(open.Count == 0 ? "all certified" : $"{open.Count} still a draft")</div></div>
     </div>
 
@@ -82,7 +82,7 @@ else
             <table class="stack resv sortable">
                 <thead><tr>
                     <partial name="_Th" model='("", "Line of business", "Opens its seats page.")' />
-                    <partial name="_Th" model='("", "Reserved", "The reservation in effect on the Friday (today for the week in progress).")' />
+                    <partial name="_ThT" model='("", "Reserved", "The reservation in effect on the Friday (today for the week in progress).", "reservation")' />
                     <partial name="_Th" model='("", "Peak", "The most seats on any day measured in the week.")' />
                     <partial name="_Th" model='("", "Low", "The fewest seats on any day measured in the week.")' />
                     <partial name="_Th" model='("", "Average", "The average over the days measured.")' />
@@ -99,7 +99,7 @@ else
                 {
                     var state = !l.Charged ? "" : l.PeakSeats > l.Reserved ? "cost-over" : l.PeakSeats < l.Reserved ? "cost-under" : "cost-even";
                     <tr class="@(l.IsNoLob ? "row-warn sort-last" : "")">
-                        <td data-label="Line of business">@if (l.PublicId is Guid g) { <a href="/workbench/Registry/Seats/@g">@l.Name</a> } else if (l.IsNoLob) { <a href="/workbench/Registry/Seats?show=nolob#nolob">No LOB</a> } else { @l.Name }
+                        <td data-label="Line of business">@if (l.PublicId is Guid g) { <a href="/workbench/Registry/Seats/@g">@l.Name</a> } else if (l.IsNoLob) { <a href="/workbench/Registry/Seats?show=nolob#nolob">No line of business</a> } else { @l.Name }
                             @if (l.IsCentralCost) { <span class="pill">Central cost</span> }
                             @if (l.TrackingGroup is not null) { <div class="small muted mono">@l.TrackingGroup</div> }</td>
                         <td data-label="Reserved" class="num">@(l.IsNoLob ? "" : Ui.Num(l.Reserved))</td>

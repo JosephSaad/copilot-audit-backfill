@@ -128,7 +128,7 @@ WHEN NOT MATCHED THEN INSERT (Name, Value, Description, UpdatedBy)
                 Input("CopilotLicenseGroup", "Microsoft 365 Copilot license group (DOMAIN\\group)", V("CopilotLicenseGroup"), 34) +
                 Input("CopilotChatGroup", "Copilot Chat group (DOMAIN\\group)", V("CopilotChatGroup"), 34) + "</div>" + Button("Save"))),
                 "Every read of users or groups from Active Directory goes to this domain: the nightly load of users, the groups that grant roles or mark " +
-                "non-human accounts, the two groups the weekly Copilot report counts as Users Enabled, and the dashboard's lookup of who is signed in. " +
+                "non-human accounts, the two groups the weekly Copilot report counts as People given Copilot, and the dashboard's lookup of who is signed in. " +
                 "Set it when the dashboard or the job server is in another domain than the users. Empty: TargetDomain, CopilotLicenseGroup and " +
                 "CopilotChatGroup in copilot-audit.settings.psd1 on the job server. A value here wins over the file. It applies from the next nightly load, or from a load asked for beside this. " +
                 "Other users' domains: more domains whose people the nightly load reads too, for users split between domains, where an account there " +
@@ -225,12 +225,13 @@ GROUP BY du.JobTitle HAVING COUNT(*) >= @min ORDER BY COUNT(*) DESC;", new { min
             var cases = await Db.QueryAsync<(int RuleId, string AppPattern, bool? WebGrounded, bool? WithAgent, string UseCase, int Priority)>(
                 "SELECT RuleId, AppPattern, WebGrounded, WithAgent, UseCase, Priority FROM dash.UseCaseRule ORDER BY Priority, RuleId;");
             static string T(bool? b) => b is null ? "Either" : b.Value ? "Yes" : "No";
-            var ct = new Table { Headers = ["Priority", "App pattern", "Searched the web", "With an agent", "Use case", ""], Numeric = new HashSet<int> { 0 }, Sortable = false };
+            var ct = new Table { Headers = ["Priority", "App pattern", "Web search", "With an agent", "Use case", ""], Numeric = new HashSet<int> { 0 }, Sortable = false,
+                Terms = new Dictionary<string, string> { ["With an agent"] = "agent-interaction", ["Use case"] = "use-case" } };
             foreach (var c in cases)
                 ct.Rows.Add([c.Priority, c.AppPattern, T(c.WebGrounded), T(c.WithAgent), c.UseCase, new HtmlString(Form("delcase", Hidden("id", c.RuleId) + Button("Remove", quiet: true)))]);
             var apps = await Db.QueryAsync<string>("SELECT App FROM bi.DimApp ORDER BY App;");
             Panels.Add(new("Use cases", new HtmlString(ct.Render().Value + "<h3>Add a rule</h3>" + Form("usecase",
-                Input("app", "App pattern (% is any app)", "%", 16) + Select("web", "Searched the web", Tri, "Either") + Select("agent", "With an agent", Tri, "Either") +
+                Input("app", "App pattern (% is any app)", "%", 16) + Select("web", "Web search", Tri, "Either") + Select("agent", "With an agent", Tri, "Either") +
                 Input("usecase", "Use case", null, 24) + Input("priority", "Priority (lower first)", "50", 5, "number") + Button("Add")) +
                 Form("resetcases", Button("Put back the default rules", "Replace every use-case rule with the defaults?", quiet: true)) +
                 $"<p class=\"sub\">Apps in the data: {E(string.Join(", ", apps))}.</p>"),

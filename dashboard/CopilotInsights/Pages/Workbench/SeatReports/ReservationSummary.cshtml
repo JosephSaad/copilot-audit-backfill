@@ -97,9 +97,9 @@ else if (!monthly)
             <table class="stack resv sortable">
                 <thead><tr>
                     <partial name="_Th" model='("", "Line of business", "Opens its seats page.")' />
-                    <partial name="_Th" model='("", "Reserved licenses", "The reservation in effect today.")' />
-                    <partial name="_Th" model='("", "Allocated licenses", "Seats held today by people in its tracking group.")' />
-                    <partial name="_Th" model='("", "Remaining licenses", "Reserved less allocated. In brackets: allocated above the reservation.")' />
+                    <partial name="_ThT" model='("", "Reserved licenses", "The reservation in effect today.", "reservation")' />
+                    <partial name="_ThT" model='("", "Allocated licenses", "Seats held today by people in its tracking group.", "seat")' />
+                    <partial name="_Th" model='("", "Remaining licenses", "Reserved less allocated: reserved, not held. In brackets: licenses over reservation.")' />
                     <partial name="_Th" model='("", "Over / (under) reservation", "Allocated less reserved.")' />
                     <partial name="_Th" model='("", "Monthly reserved cost", "Reserved licenses at the rate.")' />
                     <partial name="_Th" model='("", "Monthly actual cost", "The reservation, or the seats held when more, at the rate.")' />
@@ -180,7 +180,7 @@ else
     </div>
 
     <div class="grid grid-4 mt">
-        <div class="stat"><div class="stat-label">Charged to lines of business <help>Each line's larger of peak seats and reservation, at the rate. Central cost and No LOB are charged to nobody.</help></div><div class="stat-value">@Money(chargedToLobs)</div><div class="stat-note">@Ui.Num(charged.Sum(l => l.ChargeSeats)) seats</div></div>
+        <div class="stat"><div class="stat-label">Charged to lines of business <help>Each line's larger of peak seats and reservation, at the rate. Central cost and No line of business are charged to nobody.</help></div><div class="stat-value">@Money(chargedToLobs)</div><div class="stat-note">@Ui.Num(charged.Sum(l => l.ChargeSeats)) seats</div></div>
         <div class="stat"><div class="stat-label">Overage this month <help>What the peaks added above the reservations.</help></div><div class="stat-value @(charged.Sum(l => l.Overage) > 0 ? "text-bad" : "")">@Money(charged.Sum(l => l.Overage))</div><div class="stat-note">@charged.Count(l => l.Overage > 0) over their reservation</div></div>
         <div class="stat"><div class="stat-label">Cumulative overage <help>Every month's overage since the last reset (Seats.CumulativeResetDate), this month included.</help></div><div class="stat-value">@Money(charged.Sum(l => l.CumulativeOverage))</div><div class="stat-note">since the last reset</div></div>
         <div class="stat"><div class="stat-label">Adjustments <help>Corrections to certified months charged in this month, after a reservation change dated inside them.</help></div><div class="stat-value">@Money(Model.MonthLines.Sum(l => l.Adjustments))</div><div class="stat-note">from certified months</div></div>
@@ -191,13 +191,13 @@ else
             <table class="stack resv sortable">
                 <thead><tr>
                     <partial name="_Th" model='("", "Line of business", "Opens its seats page.")' />
-                    <partial name="_Th" model='("", "Reserved", "The reservation in effect on the last day of the month (today for this month).")' />
+                    <partial name="_ThT" model='("", "Reserved", "The reservation in effect on the last day of the month (today for this month).", "reservation")' />
                     <partial name="_Th" model='("", "Peak", "The most seats on any day measured.")' />
                     <partial name="_Th" model='("", "Low", "The fewest seats on any day measured.")' />
                     <partial name="_Th" model='("", "Average", "The average over the days measured.")' />
                     <partial name="_Th" model='("", "Month-end", "Seats on the last day measured.")' />
                     <partial name="_Th" model='("", "Charged seats", "The larger of the peak and the reservation.")' />
-                    <partial name="_Th" model='("", "Monthly charge", "Charged seats at the rate. Red: the peak went over the reservation; green: under; yellow: exactly at it.")' />
+                    <partial name="_ThT" model='("", "Month charge", "Red: the peak went over the reservation; green: under; yellow: exactly at it.", "month-charge")' />
                     <partial name="_Th" model='("", "Overage", "The peak above the reservation, at the rate.")' />
                     <partial name="_Th" model='("", "Cumulative overage", "The overage of every month since the last reset, this one included.")' />
                     <partial name="_Th" model='("", "Adjustments", "Corrections to certified months charged in this month.")' />
@@ -208,7 +208,7 @@ else
                 {
                     var state = !l.Charged ? "" : l.PeakSeats > l.Reserved ? "cost-over" : l.PeakSeats < l.Reserved ? "cost-under" : "cost-even";
                     <tr class="@(l.IsNoLob ? "row-warn sort-last" : "")">
-                        <td data-label="Line of business">@if (l.PublicId is Guid g && seatsOpen) { <a href="/workbench/Registry/Seats/@g">@l.Name</a> } else if (l.IsNoLob && seatsOpen) { <a href="/workbench/Registry/Seats?show=nolob#nolob">No LOB</a> } else if (l.IsNoLob) { <text>No LOB</text> } else { @l.Name }
+                        <td data-label="Line of business">@if (l.PublicId is Guid g && seatsOpen) { <a href="/workbench/Registry/Seats/@g">@l.Name</a> } else if (l.IsNoLob && seatsOpen) { <a href="/workbench/Registry/Seats?show=nolob#nolob">No line of business</a> } else if (l.IsNoLob) { <text>No line of business</text> } else { @l.Name }
                             @if (l.IsCentralCost) { <span class="pill">Central cost</span> }
                             @if (l.TrackingGroup is not null) { <div class="small muted mono">@l.TrackingGroup</div> }</td>
                         <td data-label="Reserved" class="num">@(l.IsNoLob ? "" : Ui.Num(l.Reserved))</td>
@@ -217,7 +217,7 @@ else
                         <td data-label="Average" class="num">@l.AvgSeats.ToString("N1")</td>
                         <td data-label="Month-end" class="num">@Ui.Num(l.MonthEndSeats)</td>
                         <td data-label="Charged seats" class="num">@(l.Charged ? Ui.Num(l.ChargeSeats) : "")</td>
-                        <td data-label="Monthly charge" class="num @state">@if (l.Charged) { <strong>@Money(l.Charge)</strong> } else { <span class="small muted">@(l.IsNoLob ? "charged to nobody" : "central cost") · @Money(l.Cost(v.Rate))</span> }</td>
+                        <td data-label="Month charge" class="num @state">@if (l.Charged) { <strong>@Money(l.Charge)</strong> } else { <span class="small muted">@(l.IsNoLob ? "charged to nobody" : "central cost") · @Money(l.Cost(v.Rate))</span> }</td>
                         <td data-label="Overage" class="num overage">@if (l.Overage > 0 && maxOver > 0) { <span class="overage-bar" style="width:@((int)Math.Max(4, Math.Round(l.Overage / maxOver * 100)))%" aria-hidden="true"></span> }<span class="overage-value">@(l.Charged ? Money(l.Overage) : "")</span></td>
                         <td data-label="Cumulative overage" class="num">@(l.Charged ? Money(l.CumulativeOverage) : "")</td>
                         <td data-label="Adjustments" class="num">@(l.Adjustments != 0 ? Money(l.Adjustments) : "")</td>
@@ -256,7 +256,7 @@ else
                     <tr><th scope="row">Licenses bought@(v.Purchased is int p ? $" ({p:N0})" : "") at the rate</th><td class="num">@(v.Invoice is decimal i ? Money(i) : "not read yet")</td></tr>
                     <tr><th scope="row">Charged to lines of business</th><td class="num">@Money(v.ChargedToLobs)</td></tr>
                     <tr><th scope="row">Central cost (peak seats)</th><td class="num">@Money(v.CentralCost)</td></tr>
-                    <tr><th scope="row">No LOB, charged to nobody (peak seats)</th><td class="num">@Money(v.NoLobCost)</td></tr>
+                    <tr><th scope="row">No line of business, charged to nobody (peak seats)</th><td class="num">@Money(v.NoLobCost)</td></tr>
                     <tr><th scope="row">Rest: licenses not held, or counted twice</th><td class="num @(v.Remainder < 0 ? "text-bad" : "")"><strong>@(v.Remainder is decimal r ? Money(r) : "–")</strong></td></tr>
                 </tbody>
             </table>

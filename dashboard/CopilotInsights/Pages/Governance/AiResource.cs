@@ -1,6 +1,7 @@
 using System.Net;
 using CopilotInsights.Charts;
 using CopilotInsights.Data;
+using CopilotInsights.Infrastructure;
 using Microsoft.AspNetCore.Html;
 
 namespace CopilotInsights.Pages.Governance;
@@ -137,21 +138,21 @@ WHERE dp.Account = @res ORDER BY u.Requests DESC, dp.Deployment;", Args())
         /* What the resource is: as the resource map has it, and where Azure has it. */
         var facts = new List<string>
         {
-            $"Line of business: {map.Lob ?? "(not set)"}", $"Environment: {map.Env ?? "Unknown"}", $"Owner: {map.Owner ?? "(not set)"}",
+            $"Owning team: {map.Lob ?? "(not set)"}", $"Environment: {map.Env ?? "Unknown"}", $"Owner: {map.Owner ?? "(not set)"}",
         };
         if (map.FirstSeen is { } fs) facts.Add($"First seen {fs:d MMM yyyy}");
         if (!string.IsNullOrEmpty(map.Subs)) facts.Add($"Subscription {map.Subs}");
-        Notice = string.Join(" · ", facts) + (map.SetBy == "Admin" ? "" : ". Line of business and environment are guessed from the name until an administrator sets them on AI apps beyond Copilot.");
+        Notice = string.Join(" · ", facts) + (map.SetBy == "Admin" ? "" : ". Owning team and environment are guessed from the name until an administrator sets them on AI apps beyond Copilot.");
 
-        Kpis.Add(new("Calls", Num(calls), "messages Purview recorded, each a prompt or a response"));
-        Kpis.Add(new("Apps", Num(apps.Count(a => a.App.Length > 0)), apps.Any(a => a.App.Length == 0) ? "named by the calls; some calls name no app" : "named by the calls"));
-        Kpis.Add(new("People", PeopleText(await peopleTask), "whose own identity reached it in the period"));
-        Kpis.Add(new("Without a user identity", Pct(Ratio(unattributed, calls)), "the app called with its own key or identity", Ratio(unattributed, calls) > 0.5 ? "warn" : null));
-        Kpis.Add(new("Failed", Pct(Ratio(failures, calls)), "of calls the resource reported as failed", Ratio(failures, calls) > 0.05 ? "crit" : null));
+        Kpis.Add(new("Calls", Num(calls), "in the period", Metric: "ai-app-calls"));
+        Kpis.Add(new("Apps", Num(apps.Count(a => a.App.Length > 0)), apps.Any(a => a.App.Length == 0) ? "named by the calls; some calls name no app" : "named by the calls", Metric: "ai-resource-apps"));
+        Kpis.Add(new("People", PeopleText(await peopleTask), "whose own identity reached it in the period", Metric: "ai-app-people"));
+        Kpis.Add(new("Without a user identity", Pct(Ratio(unattributed, calls)), "of calls", Ratio(unattributed, calls) > 0.5 ? "warn" : null, Metric: "without-user-identity-share"));
+        Kpis.Add(new("Failed", Pct(Ratio(failures, calls)), "of calls the resource reported as failed", Ratio(failures, calls) > 0.05 ? "crit" : null, Metric: "ai-app-failed"));
         if (cost is { } c)
         {
-            Kpis.Add(new($"Azure cost ({cur})", Num((long)Math.Round(c)), "what Cost Management charged this account in the period"));
-            if (calls > 0) Kpis.Add(new($"Cost per 1,000 calls ({cur})", (c * 1000 / calls).ToString("#,0.00", System.Globalization.CultureInfo.InvariantCulture), "the period's cost over its calls"));
+            Kpis.Add(new($"Azure cost ({cur})", Num((long)Math.Round(c)), "what Cost Management charged this account in the period", Metric: "ai-resource-cost"));
+            if (calls > 0) Kpis.Add(new($"Cost per 1,000 calls ({cur})", (c * 1000 / calls).ToString("#,0.00", System.Globalization.CultureInfo.InvariantCulture), "the period's cost over its calls", Metric: "cost-per-1000-calls"));
         }
 
         /* Over time: calls with and without a person, and the share that failed. */
@@ -171,6 +172,8 @@ WHERE dp.Account = @res ORDER BY u.Requests DESC, dp.Deployment;", Args())
         {
             Headers = ["App", "Calls", "Prompts", "Conversations", "People", "Without a user identity", "Failed", "First day", "Last day", .. (cost is null ? Array.Empty<string>() : [$"Estimated cost ({cur})"])],
             Numeric = new HashSet<int> { 1, 2, 3, 5, 6, 9 },
+            /* An AI app's prompts, not prompts to Copilot. */
+            Terms = new Dictionary<string, string> { ["Prompts"] = Glossary.None },
         };
         foreach (var a in apps)
             t.Rows.Add([a.App.Length == 0 ? "(no app named)" : a.App, a.Calls, a.Prompts, a.Threads, PeopleText(a.People), Pct(Ratio(a.Unattributed, a.Calls)), Pct(Ratio(a.Failures, a.Calls)),
@@ -193,11 +196,12 @@ WHERE dp.Account = @res ORDER BY u.Requests DESC, dp.Deployment;", Args())
         var deployments = await deployTask;
         if (deployments.Count > 0)
         {
-            var dt = new Table { Headers = ["Deployment", "Model", "Version", "SKU", "Capacity", "Requests", "Input tokens", "Output tokens", "Last used"], Numeric = new HashSet<int> { 4, 5, 6, 7 } };
+            var dt = new Table { Headers = ["Deployment", "Model", "Version", "SKU", "Capacity", "Requests", "Input tokens", "Output tokens", "Last used"], Numeric = new HashSet<int> { 4, 5, 6, 7 },
+                Terms = new Dictionary<string, string> { ["Input tokens"] = "token", ["Output tokens"] = "token" } };
             foreach (var d in deployments)
                 dt.Rows.Add([d.Deployment, d.Model, d.Version, d.Sku, d.Capacity, d.Requests, d.InputTokens, d.OutputTokens, d.LastUsed is { } lu ? lu : "not in the period"]);
             Panels.Add(new("Deployments", dt.Render(),
-                "Each model deployment on this account, from Azure: its model, SKU and capacity, and the requests and tokens Azure Monitor counted in the period. A deployment with no requests still costs money when its capacity is reserved (provisioned)."));
+                "Each model deployment on this account, from Azure: its model, SKU and capacity, and the requests and tokens Azure Monitor counted in the period. A deployment with no requests still costs money when it runs on provisioned capacity.", Term: "foundry-deployment"));
         }
         if (cost is not null)
         {

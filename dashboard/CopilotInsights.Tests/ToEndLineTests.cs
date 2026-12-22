@@ -67,7 +67,7 @@ public sealed class ToEndLineTests
     }
 
     [Theory]
-    [InlineData("Pages/Leadership/Leadership.cs", "\"Premium license holders\", tr.Select(w => (double?)w.Licensed).ToList(), 1, ToEnd: true")]
+    [InlineData("Pages/Leadership/Leadership.cs", "\"License holders\", tr.Select(w => (double?)w.Licensed).ToList(), 1, ToEnd: true")]
     [InlineData("Pages/Adoption/Adoption.cs", "\"License holders\", tr.Select(w => (double?)w.Licensed).ToList(), 1, ToEnd: true")]
     [InlineData("Pages/Licensing/Licensing.cs", "\"Licensed\", tr.Select(w => (double?)w.Licensed).ToList(), 1, ToEnd: true")]
     [InlineData("Pages/InsightsPage.cs", "LastDay = Ctx.Daily ? null : Ctx.End.ToString(\"d MMM\")")]

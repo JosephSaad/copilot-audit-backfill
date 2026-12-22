@@ -585,7 +585,7 @@ SELECT COUNT(*)                                   AS Interactions,
        COUNT(DISTINCT i.UserKey)                  AS [Active users],
        SUM(CAST(i.PremiumUse AS int))             AS [Premium interactions],
        COUNT(*) - SUM(CAST(i.PremiumUse AS int))  AS [Free interactions],
-       SUM(CAST(i.UsedWebSearch AS int))          AS [Web-grounded interactions],
+       SUM(CAST(i.UsedWebSearch AS int))          AS [Web searches],
        COUNT(DISTINCT CASE WHEN i.PremiumUse = 1 THEN i.UserKey END) AS [Premium users]
 FROM bi.Interactions AS i
 WHERE i.DateKey BETWEEN @from AND @to;
@@ -593,7 +593,7 @@ WHERE i.DateKey BETWEEN @from AND @to;
 
 ### Adoption
 
-Licensed users are counted on one day, the last day of the period that has data. Active licensed users are people who used Copilot with a license in the period and still hold one on that day, so the rate cannot pass 100% when licenses are removed during the period.
+Licensed people are counted on one day, the last day of the period that has data. Active licensed people are those who used Copilot with a license in the period and still hold one on that day, so the rate cannot pass 100% when licenses are removed during the period.
 
 ```sql
 DECLARE @from int = 20260901, @to int = 20260930;
@@ -601,15 +601,15 @@ DECLARE @last int = (SELECT MAX(DateKey) FROM bi.LicensedDays WHERE DateKey BETW
 WITH licensed AS (SELECT UserKey FROM bi.LicensedDays WHERE DateKey = @last),
      active AS (SELECT DISTINCT UserKey FROM bi.Interactions
                 WHERE DateKey BETWEEN @from AND @last AND LicenseStatusKey = 1)
-SELECT COUNT(*)                         AS [Licensed users],
-       COUNT(a.UserKey)                 AS [Active licensed users],
+SELECT COUNT(*)                         AS [Licensed people],
+       COUNT(a.UserKey)                 AS [Active licensed people],
        CAST(100.0 * COUNT(a.UserKey) / NULLIF(COUNT(*), 0) AS decimal(5, 1)) AS [Adoption %],
        COUNT(*) - COUNT(a.UserKey)      AS [Licensed, not using]
 FROM licensed AS l
 LEFT JOIN active AS a ON a.UserKey = l.UserKey;
 ```
 
-*Licensed, not using* here leaves out people who used Copilot only before they were licensed. The Power BI measure *Licensed users not using Copilot* counts any interaction in the period, licensed or not; drop `AND LicenseStatusKey = 1` to match it.
+*Licensed, not using* here leaves out people who used Copilot only before they were licensed. The Power BI measure *Licensed people with no use in the period* counts any interaction in the period, licensed or not; drop `AND LicenseStatusKey = 1` to match it.
 
 ### Sessions
 
@@ -655,7 +655,7 @@ ORDER BY COUNT(*) DESC;
 
 ```sql
 DECLARE @from int = 20260901, @to int = 20260930;
-SELECT SUM(CASE WHEN lc.Change = 1 THEN 1 ELSE 0 END)   AS [Licenses added],
+SELECT SUM(CASE WHEN lc.Change = 1 THEN 1 ELSE 0 END)   AS [Licenses assigned],
        SUM(CASE WHEN lc.Change = -1 THEN 1 ELSE 0 END)  AS [Licenses removed],
        SUM(lc.Change)                                   AS [Net change]
 FROM bi.LicenseChanges AS lc

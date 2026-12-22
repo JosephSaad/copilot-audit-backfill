@@ -78,8 +78,9 @@ public sealed class EmailModel(PageServices s, Mailer mailer, SecretStore secret
         var (host, port, tls) = cfg.Endpoint();
 
         Kpis.Add(new("Email sent through", cfg.Mode switch { MailMode.ExchangeOnline => "Exchange Online", MailMode.Smtp => "SMTP server", _ => "Off" },
-            cfg.Mode == MailMode.Off ? null : $"{host}:{port}, {tls}", cfg.Mode == MailMode.Off ? "warn" : null));
-        Kpis.Add(new("Ready to send", problems.Count == 0 ? "Yes" : "No", problems.Count == 0 ? null : string.Join(" ", problems), problems.Count == 0 ? null : "warn"));
+            cfg.Mode == MailMode.Off ? null : $"{host}:{port}, {tls}", cfg.Mode == MailMode.Off ? "warn" : null, Term: "subscription", Metric: Glossary.None));
+        Kpis.Add(new("Ready to send", problems.Count == 0 ? "Yes" : "No", problems.Count == 0 ? null : string.Join(" ", problems), problems.Count == 0 ? null : "warn",
+            Term: "subscription", Metric: Glossary.None));
 
         if (OnTab("setup"))
         {
@@ -127,7 +128,8 @@ public sealed class EmailModel(PageServices s, Mailer mailer, SecretStore secret
                     : $"<h3>The last test, {E(When(last.AtUtc))}: {E(last.Status == "Sent" ? "sent" : "not sent")}</h3><pre class=\"log whole\">{E(last.Detail)}</pre>")),
                 "The password is never in a conversation, nor the message itself."));
 
-            var t = new Table { Zone = Zone, Headers = ["When (UTC)", "Kind", "Subject", "To", "Result", "Why not", "Conversation"], EmptyText = "Nothing sent yet." };
+            var t = new Table { Zone = Zone, Headers = ["When (UTC)", "Kind", "Subject", "To", "Result", "Why not", "Conversation"], EmptyText = "Nothing sent yet.",
+                Terms = new Dictionary<string, string> { ["Conversation"] = Glossary.None } };
             foreach (var l in log)
                 t.Rows.Add([l.AtUtc, l.Kind, l.Subject, l.Recipients, new HtmlString($"<span class=\"{(l.Status == "Sent" ? "status-ok" : "status-warn")}\">{E(l.Status)}</span>"), l.Error,
                     l.Detail is null ? null : new HtmlString($"<details><summary>show</summary><pre class=\"log\">{E(l.Detail)}</pre></details>")]);
@@ -208,7 +210,7 @@ public sealed class NotificationsModel(PageServices s, Notifier notifier, OpsRep
 
     static readonly (string Key, string Label)[] Recipients =
     [
-        ("AlertAdminTo", "Pipeline failures and stale data"), ("AlertSecurityTo", "Security signals"),
+        ("AlertAdminTo", "Pipeline failures and stale data"), ("AlertSecurityTo", "Security flags"),
         ("AlertLicensingTo", "License pool running out; licenses on disabled accounts; AI budgets forecast to go over"), ("AlertAdoptionTo", "Drops and spikes in use"),
         ("AlertAgentsTo", "Agents used for the first time"),
     ];
@@ -260,7 +262,7 @@ public sealed class NotificationsModel(PageServices s, Notifier notifier, OpsRep
                 $"<label><input type=\"checkbox\" name=\"AiBudgetAlert\" value=\"1\"{(V("AiBudgetAlert") != "0" ? " checked" : "")}/> Alert, once a week, on an AI budget in Azure forecast to go over (to the licensing addresses)</label>" +
                 $"<label><input type=\"checkbox\" name=\"EventLogAlerts\" value=\"1\"{(V("EventLogAlerts") != "0" ? " checked" : "")}/> Also write alerts to the Windows Application log (source Copilot Insights)</label>" +
                 Button("Save"))),
-                "A security signal (jailbreak attempts, prompt injections, blocked interactions, sensitive labeled content) alerts when a day's count reaches its threshold, or when the day is the spike factor times its 28-day daily average. Drops and spikes in use are those on Adoption › Drops and spikes. Label order is set in Admin › Reference data. " +
+                "A security flag (jailbreak attempts, prompt injections, blocked interactions, sensitive labeled content) alerts when a day's count reaches its threshold, or when the day is the spike factor times its 28-day daily average. Drops and spikes in use are those on Adoption › Drops and spikes. Label order is set in Admin › Reference data. " +
                 "Defaults: stale after 36 hours; 1 jailbreak attempt, 1 prompt injection and 25 blocked-resource interactions a day; 1 sensitive labeled interaction a day, with no label order set (off); spike factor 3; a drop at 50% below usual, a spike at 200% above; the pool at 95% assigned; the certificate 30 days before it expires; both boxes ticked.", "half"));
         }
 
@@ -318,17 +320,17 @@ IF OBJECT_ID(N'audit.ReportGroupDay', N'U') IS NOT NULL AND HAS_PERMS_BY_NAME(N'
             var gt = new Table { Zone = Zone, Headers = ["Column", "AD group", "All members", "Enabled", "Disabled", "Counted (UTC)"],
                 EmptyText = "Not counted yet: name the two groups and the users' domain on Admin › Directory quality (or in copilot-audit.settings.psd1); the next nightly load counts them." };
             foreach (var g in groups)
-                gt.Rows.Add([g.Role == "CopilotLicense" ? "M365 Copilot" : "Copilot Chat", g.GroupName, g.Members, g.EnabledMembers, g.Members - g.EnabledMembers, g.LoadedUtc]);
+                gt.Rows.Add([g.Role == "CopilotLicense" ? "With a license" : "Without a license", g.GroupName, g.Members, g.EnabledMembers, g.Members - g.EnabledMembers, g.LoadedUtc]);
             Panels.Add(new("Weekly Copilot report", new HtmlString(Form("weekly",
-                Select("WeeklyReportGroupCount", "Users Enabled and Active Users count", [("Enabled", "Accounts enabled today only"), ("All", "Everyone, disabled accounts and leavers included")],
+                Select("WeeklyReportGroupCount", "People given Copilot and Active users count", [("Enabled", "Accounts enabled today only"), ("All", "Everyone, disabled accounts and people who left included")],
                     V("WeeklyReportGroupCount") is "All" ? "All" : "Enabled") +
                 (CopilotInsights.Data.SuccessStories.Offered
                     ? Input("StoriesPerReport", "Success stories quoted", V("StoriesPerReport") ?? "3", 3, "number") +
                       Input("StoriesReminderTo", "Remind the curators at", V("StoriesReminderTo"), 40)
                     : "") + Button("Save")) + gt.Render().Value),
-                "Which people the report's two people rows count. Users Enabled is the members of the two AD groups, as the nightly AD load counted them; Active Users the people who used Copilot in the week. " +
+                "Which people the report's two people rows count. People given Copilot is the members of the two AD groups, as the nightly AD load counted them, not license holders; Active users the people who used Copilot in the week. " +
                 "Accounts enabled today only leaves out members and users whose AD account is disabled or gone; everyone includes them. It applies to the next report and to every week in its trend. " +
-                "Actions taken and security alerts count every interaction either way. Send-CopilotWeeklyReport.ps1 -IncludeDisabled counts everyone for one run. " +
+                "Interactions and Security flags count every interaction either way. Send-CopilotWeeklyReport.ps1 -IncludeDisabled counts everyone for one run. " +
                 (CopilotInsights.Data.SuccessStories.Offered
                     ? "Success stories quoted: how many of the stories curators ticked on the Success stories page the report quotes in In their words (0 to 10; 0 leaves them out). " +
                       "Remind the curators at: addresses, separated by ;, that get one email the day before the report when stories wait for review or none is ticked (empty: no reminder)."
@@ -693,7 +695,7 @@ public sealed class AssumptionsModel(PageServices s) : AdminPage(s)
                 Button("Save settings")) +
                 Fold("What each setting does", "<ul class=\"tips sub\">" +
                 "<li><b>Default period.</b> The period every report opens with, until the viewer chooses another at the top of the page. Default 30 days.</li>" +
-                "<li><b>Unused after.</b> The one rule for unused and idle. A Copilot license counts as unused when its holder has no Copilot use in this many days up to the last day with data, and has held it at least that long; the revoke list, Costs and savings and Suite fit count the same people. A GitHub Copilot seat and a Foundry deployment count as idle by the same number of days (a premium Power Platform license also needs no active day in Microsoft's own 30-day count). Copilot Seat Management keeps its own number (Seats.InactiveDays, among its seat settings on Seat groups): Targets and assumptions warns when the two differ. 7 to 180; default 28.</li>" +
+                "<li><b>Unused after.</b> The one rule for unused and idle. A Copilot license counts as unused when its holder has no Copilot use in this many days up to the last day with data, and has held it at least that long; the revoke list, Costs and savings and Suite fit count the same people. A GitHub Copilot seat, a Foundry deployment and another product's license (Power BI Pro, Power Apps and the like) count as idle by the same number of days, counted from the last day with data, as does Hold both Copilots on GitHub Copilot. Copilot Seat Management keeps its own number (Seats.InactiveDays, among its seat settings on Seat groups): Targets and assumptions warns when the two differ. 7 to 180; default 28.</li>" +
                 "<li><b>Heavy user.</b> Someone who used Copilot on this many or more of the last 30 days with data, whatever period a page shows. Without a license they are on the upgrade list and counted on Demand for licenses; with one, License optimization and Budget and renewal keep their license. 1 to 30; default 6.</li>" +
                 "<li><b>Disabled accounts: reclaim after.</b> A license on a disabled account counts as reclaimable only once this many days have passed since its last Copilot use, so someone on leave or disabled by mistake keeps it meanwhile. A license never used, or on an account gone from the directory, is reclaimable at once. 0 to 365; default 90.</li>" +
                 "<li><b>License cost a month, and currency.</b> The price of one Microsoft 365 Copilot license a month, after any discount, used wherever a cost or a saving is shown. Default 30 USD.</li>" +
@@ -725,10 +727,10 @@ public sealed class AssumptionsModel(PageServices s) : AdminPage(s)
             Input("start", "From", DateTime.Today.ToString("yyyy-MM-dd"), 10, "date") + Input("due", "Due", DateTime.Today.AddMonths(3).ToString("yyyy-MM-dd"), 10, "date") +
             Input("note", "Note", null, 30) + Button("Add"))),
             "Adoption: license holders who used Copilot, as a share of all license holders. Share of people active: everyone who used Copilot, as a share of everyone. " +
-            "People active: a number of people, not a share. Progress is on Adoption › Targets."));
+            "People active: a number of people, not a share. Progress is on Adoption › Targets.", Term: "target"));
 
         var apps = await Db.QueryAsync<(string App, decimal? Minutes)>("SELECT a.App, ts.Minutes FROM bi.DimApp AS a LEFT JOIN dash.TimeSaving AS ts ON ts.App = a.App ORDER BY a.App;");
-        var at = new Table { Headers = ["App", "Minutes saved per interaction"] };
+        var at = new Table { Headers = ["App", "Minutes saved per interaction"], Terms = new Dictionary<string, string> { ["Minutes saved per interaction"] = "time-saved" } };
         foreach (var a in apps)
             at.Rows.Add([a.App, new HtmlString(Form("minutes", $"<input type=\"hidden\" name=\"app\" value=\"{E(a.App)}\"/>" +
                 Input("minutes", "Minutes (empty: the default)", a.Minutes?.ToString("0.##", CultureInfo.InvariantCulture), 5) + Button("Save", quiet: true)))]);
@@ -741,26 +743,26 @@ public sealed class AssumptionsModel(PageServices s) : AdminPage(s)
             Input("LicenseGroupId", "Object id of the Entra group that assigns Copilot licenses (empty if licenses are assigned directly)", V("LicenseGroupId"), 38) +
             Input("ChampionsPerDepartment", "Champions to suggest per department", V("ChampionsPerDepartment"), 4, "number") +
             Input("RolloutWaveSize", "People in a rollout wave", V("RolloutWaveSize"), 6, "number") + Button("Save"))),
-            "With a group, the license exports add and remove its members; without one, they assign or remove the license itself. The license price is under General.", "half"));
+            "With a group, the license exports add and remove its members; without one, they assign or remove the license itself. The license price is under General.", "half", Term: "champion"));
         }
         if (!OnTab("costs")) return;
 
         /* What Leadership › Costs and savings prices and values with. */
         if (await Db.ScalarAsync<int>("SELECT CASE WHEN OBJECT_ID(N'dash.CostPrice', N'U') IS NULL THEN 0 ELSE 1 END;") == 1)
         {
-            /* With each price, its volume price and the Dataverse capacity a seat brings, where the columns are installed. */
+            /* With each price, its volume price and the Dataverse capacity a license brings, where the columns are installed. */
             var tiers = await Db.ScalarAsync<int>("SELECT CASE WHEN COL_LENGTH(N'dash.CostPrice', N'SparePercent') IS NULL THEN 0 ELSE 1 END;") == 1;
             var prices = await Db.QueryAsync<(string Item, string Area, string Name, string Unit, decimal MonthlyPrice, int? TierFrom, decimal? TierPrice, decimal? DbGb, decimal? FileGb, decimal? Spare, bool? ForCapacity)>(tiers
                 ? "SELECT Item, Area, Name, Unit, MonthlyPrice, TierFromSeats, TierPrice, DatabaseGbPerSeat, FileGbPerSeat, SparePercent, ForCapacity FROM dash.CostPrice ORDER BY Area, Name;"
                 : "SELECT Item, Area, Name, Unit, MonthlyPrice, CAST(NULL AS INT), CAST(NULL AS DECIMAL(19, 4)), CAST(NULL AS DECIMAL(9, 3)), CAST(NULL AS DECIMAL(9, 3)), CAST(NULL AS DECIMAL(5, 2)), CAST(NULL AS BIT) FROM dash.CostPrice ORDER BY Area, Name;");
             static string D(decimal? v, string f = "0.####") => v?.ToString(f, CultureInfo.InvariantCulture) ?? "";
-            var pt = new Table { Headers = ["Area", "What", "Item (SKU part number)", "Per", $"Price ({V("LicenseCurrency")})" + (tiers ? ", volume price, and Dataverse capacity a seat brings" : "")] };
+            var pt = new Table { Headers = ["Area", "What", "Item (SKU part number)", "Per", $"Price ({V("LicenseCurrency")})" + (tiers ? ", volume price, and Dataverse capacity a license brings" : "")] };
             foreach (var p in prices)
                 pt.Rows.Add([p.Area, p.Name, p.Item, p.Unit, new HtmlString(Form("price", Hidden("item", p.Item) +
                     Input("price", $"Price a {p.Unit}", p.MonthlyPrice.ToString("0.####", CultureInfo.InvariantCulture), 7) +
                     (tiers && p.Unit == "user"
-                        ? Input("tierFrom", "From seats (volume)", p.TierFrom?.ToString(CultureInfo.InvariantCulture), 6, "number") + Input("tierPrice", "Volume price", D(p.TierPrice), 6) +
-                          Input("dbGb", "Database GB a seat", D(p.DbGb, "0.###"), 5) + Input("fileGb", "File GB a seat", D(p.FileGb, "0.###"), 5) +
+                        ? Input("tierFrom", "From licenses (volume)", p.TierFrom?.ToString(CultureInfo.InvariantCulture), 6, "number") + Input("tierPrice", "Volume price", D(p.TierPrice), 6) +
+                          Input("dbGb", "Database GB a license", D(p.DbGb, "0.###"), 5) + Input("fileGb", "File GB a license", D(p.FileGb, "0.###"), 5) +
                           Input("spare", "Spare kept (%; empty: the default)", D(p.Spare, "0.##"), 5) +
                           Select("capacity", "Bought for capacity or the volume price", [("0", "No"), ("1", "Yes")], p.ForCapacity == true ? "1" : "0")
                         : "") +
@@ -769,12 +771,12 @@ public sealed class AssumptionsModel(PageServices s) : AdminPage(s)
                 Input("FabricReservedDiscount", "Fabric reservation discount, as a fraction (0.41 is 41%)", V("FabricReservedDiscount"), 6) +
                 Input("FlowMinutesPerRun", "Minutes one flow run saves (default)", V("FlowMinutesPerRun"), 5) +
                 Input("PowerBiCopilotMinutes", "Minutes one Copilot in Power BI request saves", V("PowerBiCopilotMinutes"), 5) +
-                Input("SpareSeatPercent", "Spare seats kept unassigned (% of those bought)", V("SpareSeatPercent"), 4) + Button("Save")) + pt.Render().Value),
+                Input("SpareSeatPercent", "Spare licenses kept unassigned (% of those bought)", V("SpareSeatPercent"), 4) + Button("Save")) + pt.Render().Value),
                 "What Leadership › Costs and savings counts with. The prices are list prices in USD when installed: put in what your agreement pays, a month for a license or a GB, " +
                 "and per credit for a credit. A license is matched to Graph's license pool by its SKU part number. Hourly cost is under Time saved, above. " +
-                "Volume price: from that many seats every seat costs the volume price (Power Apps Premium: 12 from 2,000), so a cut under it is counted at what it really saves. " +
-                "Dataverse capacity a seat brings: what each seat adds to the tenant's Dataverse pool (Power Apps and Power Automate Premium: 0.25 GB of database, 2 GB of file); a cut that would take the pool under what is used costs add-on capacity, taken off its saving. " +
-                "Spare seats: unassigned seats kept on purpose for joiners and moves are not a saving; the default share is above, and a license can set its own. Bought for capacity or the volume price: its unassigned and idle seats are never counted as money back."));
+                "Volume price: from that many licenses every license costs the volume price (Power Apps Premium: 12 from 2,000), so a cut under it is counted at what it really saves. " +
+                "Dataverse capacity a license brings: what each license adds to the tenant's Dataverse pool (Power Apps and Power Automate Premium: 0.25 GB of database, 2 GB of file); a cut that would take the pool under what is used costs add-on capacity, taken off its saving. " +
+                "Spare licenses: unassigned licenses kept on purpose for joiners and moves are not a possible saving; the default share is above, and a license can set its own. Bought for capacity or the volume price: its unassigned and unused licenses are never counted as money back."));
         }
 
         /* What Licensing › Credit use estimates credits and tokens with. */
@@ -787,7 +789,7 @@ public sealed class AssumptionsModel(PageServices s) : AdminPage(s)
             Input("TokensPerAnswer", "Tokens an answer gives back", V("TokensPerAnswer"), 7, "number") +
             Input("Agent365MonthlyPrice", "Agent 365, a user a month", V("Agent365MonthlyPrice") ?? CopilotInsights.Data.AgentLicensing.DefaultPrice.ToString(CultureInfo.InvariantCulture), 6) + Button("Save"))),
             "What Licensing › Credit use estimates with. Credits: Microsoft's list rates are 2 for a generative answer, 10 more for grounding in the organization's data, 5 for an action; " +
-            "a credit's price is the Copilot Credit, pay-as-you-go, under Costs and savings. Tokens are a rough figure (Microsoft reports none for Microsoft 365 Copilot): what a turn takes before grounding, what each file or mail read adds, and an answer. Agent 365: its price a user a month, for Licensing › Agent 365 sizing.", "half"));
+            "a credit's price is the Copilot Credit, pay-as-you-go, under Costs and savings. Tokens are a rough figure (Microsoft reports none for Microsoft 365 Copilot): what a turn takes before grounding, what each file or mail read adds, and an answer. Agent 365: its price a user a month, for Licensing › Agent 365 sizing.", "half", Term: "copilot-credit"));
 
         /* The suites, their price, what they include, and on or off. */
         if (await Db.ScalarAsync<int>("SELECT CASE WHEN OBJECT_ID(N'dash.CostSuite', N'U') IS NULL THEN 0 ELSE 1 END;") == 1)
@@ -800,7 +802,7 @@ public sealed class AssumptionsModel(PageServices s) : AdminPage(s)
                     Input("price", "Price", s.MonthlyPrice.ToString("0.##", CultureInfo.InvariantCulture), 6) +
                     Input("includes", "Includes (COPILOT, POWER_BI_PRO)", s.Includes, 22) +
                     Select("enabled", "Counted", [("1", "On"), ("0", "Off")], s.Enabled ? "1" : "0") + Button("Save", quiet: true)))]);
-            Panels.Add(new("Suites: E3, E5 and E7", st.Render(),
+            Panels.Add(new("Suites: E3, E5 and E7", Term: "suite", Body: st.Render(), Sub:
                 "The suites people hold, matched to Graph's license pool by SKU part number (% matches anything). Includes: what of the priced items a suite already includes, so a standalone one on its holder is paid twice, " +
                 "and Copilot or Power BI Pro inside it is not counted again as AI spend: COPILOT for Microsoft 365 Copilot, POWER_BI_PRO for Power BI Pro. The price is what Licensing › Suite fit compares a move down with; " +
                 "set your agreement's. Off leaves a suite out of both pages. The E7 rows are Microsoft's announced part numbers' likely forms: check License pool for yours, and the license lookup's -CopilotSuiteSku with it."));
@@ -893,7 +895,7 @@ IF @@ROWCOUNT = 0 INSERT INTO dash.Setting (Name, Value, UpdatedBy) VALUES (@n, 
             ["FabricReservedDiscount"] = Num(FabricReservedDiscount, "the reservation discount", 0, 0.9m).ToString(CultureInfo.InvariantCulture),
             ["FlowMinutesPerRun"] = Num(FlowMinutesPerRun, "the minutes a flow run saves", 0, 240).ToString(CultureInfo.InvariantCulture),
             ["PowerBiCopilotMinutes"] = Num(PowerBiCopilotMinutes, "the minutes a Copilot in Power BI request saves", 0, 240).ToString(CultureInfo.InvariantCulture),
-            ["SpareSeatPercent"] = Num(string.IsNullOrWhiteSpace(SpareSeatPercent) ? "10" : SpareSeatPercent, "the spare seats' share", 0, 100).ToString(CultureInfo.InvariantCulture),
+            ["SpareSeatPercent"] = Num(string.IsNullOrWhiteSpace(SpareSeatPercent) ? "10" : SpareSeatPercent, "the spare licenses' share", 0, 100).ToString(CultureInfo.InvariantCulture),
         }));
     });
 
@@ -903,7 +905,7 @@ IF @@ROWCOUNT = 0 INSERT INTO dash.Setting (Name, Value, UpdatedBy) VALUES (@n, 
         var name = await Db.ScalarAsync<string?>("SELECT Name FROM dash.CostPrice WHERE Item = @item;", new { item }) ?? throw new ArgumentException("no such price.");
         await Db.ExecuteAsync("UPDATE dash.CostPrice SET MonthlyPrice = @p, UpdatedBy = @by, UpdatedUtc = SYSUTCDATETIME() WHERE Item = @item;", new { p, item, by = Viewer.Upn ?? Viewer.WindowsName });
         var also = "";
-        /* The volume price and the capacity a seat brings, where the form has them (a per-user license's row). */
+        /* The volume price and the capacity a license brings, where the form has them (a per-user license's row). */
         if (tierFrom is not null || tierPrice is not null || dbGb is not null || fileGb is not null || spare is not null || capacity is not null)
         {
             var (tf, tp, db, fl) = PriceExtras(tierFrom, tierPrice, dbGb, fileGb);
@@ -911,23 +913,23 @@ IF @@ROWCOUNT = 0 INSERT INTO dash.Setting (Name, Value, UpdatedBy) VALUES (@n, 
                 : decimal.TryParse(spare, NumberStyles.Number, CultureInfo.InvariantCulture, out var s) && s >= 0 && s <= 100 ? s : throw new ArgumentException("the spare share is a percentage, 0 to 100.");
             var fc = capacity == "1";
             await Db.ExecuteAsync("UPDATE dash.CostPrice SET TierFromSeats = @tf, TierPrice = @tp, DatabaseGbPerSeat = @db, FileGbPerSeat = @fl, SparePercent = @sp, ForCapacity = @fc WHERE Item = @item;", new { tf, tp, db, fl, sp, fc, item });
-            also = (tf is null ? ", no volume price" : $", {tp!.Value.ToString("0.####", CultureInfo.InvariantCulture)} from {tf:#,0} seats") +
-                   (db is null && fl is null ? "" : $", {db ?? 0:0.###} GB database and {fl ?? 0:0.###} GB file a seat") +
+            also = (tf is null ? ", no volume price" : $", {tp!.Value.ToString("0.####", CultureInfo.InvariantCulture)} from {tf:#,0} licenses") +
+                   (db is null && fl is null ? "" : $", {db ?? 0:0.###} GB database and {fl ?? 0:0.###} GB file a license") +
                    (sp is null ? "" : $", {sp:0.##}% kept spare") + (fc ? ", bought for capacity or the volume price" : "");
         }
         return $"{name}: {p.ToString("0.####", CultureInfo.InvariantCulture)}{also}.";
     });
 
-    /// <summary>The volume price and the Dataverse capacity a seat brings, from the price form: both of a tier or neither. Pure, for the tests.</summary>
+    /// <summary>The volume price and the Dataverse capacity a license brings, from the price form: both of a tier or neither. Pure, for the tests.</summary>
     public static (int? TierFrom, decimal? TierPrice, decimal? DatabaseGb, decimal? FileGb) PriceExtras(string? tierFrom, string? tierPrice, string? dbGb, string? fileGb)
     {
         static decimal? Dec(string? v, string what, decimal max) => string.IsNullOrWhiteSpace(v) ? null
             : decimal.TryParse(v, NumberStyles.Number, CultureInfo.InvariantCulture, out var d) && d >= 0 && d <= max ? d : throw new ArgumentException($"{what} is a number from 0 to {max}.");
         int? tf = string.IsNullOrWhiteSpace(tierFrom) ? null
-            : int.TryParse(tierFrom, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n >= 1 && n <= 10_000_000 ? n : throw new ArgumentException("the volume price's seats are a whole number.");
+            : int.TryParse(tierFrom, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n >= 1 && n <= 10_000_000 ? n : throw new ArgumentException("the licenses the volume price starts from are a whole number.");
         var tp = Dec(tierPrice, "the volume price", 1_000_000);
-        if ((tf is null) != (tp is null)) throw new ArgumentException("give both the seats the volume price starts from and the price, or neither.");
-        return (tf, tp, Dec(dbGb, "the database GB a seat", 100), Dec(fileGb, "the file GB a seat", 1000));
+        if ((tf is null) != (tp is null)) throw new ArgumentException("give both the licenses the volume price starts from and the price, or neither.");
+        return (tf, tp, Dec(dbGb, "the database GB a license", 100), Dec(fileGb, "the file GB a license", 1000));
     }
 
     public Task<IActionResult> OnPostTargetAsync(string? root, string? metric, string? value, DateTime? start, DateTime? due, string? note) => AdminChangeAsync(async () =>
@@ -996,19 +998,21 @@ public sealed class PrivacyModel(PageServices s) : AdminPage(s)
         var set = await S.Settings.AllAsync();
         string V(string k) => set.GetValueOrDefault(k) ?? "";
         var on = await S.Settings.PrivacyModeAsync();
-        Kpis.Add(new("Privacy mode", on ? "On" : "Off", on ? "nobody is named but the viewer themselves" : null));
+        Kpis.Add(new("Privacy mode", on ? "On" : "Off", on ? "nobody is named but the viewer themselves" : null, Metric: Glossary.None));
         Panels.Add(new("Privacy mode", new HtmlString(Form("privacy",
             Select("mode", "Privacy mode", ["Off", "Pseudonymize"], on ? "Pseudonymize" : "Off") + Button("Save", "Change privacy mode? It applies to every viewer and to Power BI at its next refresh."))),
             "Pseudonymize: every page, export, digest and API call that names people is refused, and Power BI's Users table shows a salted hash instead of names, sign-ins and managers, the same for the same person, so counts and org slicing still work. " +
             "Units, named after their managers, go by their department, and no report is narrowed to a manager's part of the organization. Aggregates keep the minimum group size (Admin › Access). " +
             "If the setting cannot be read, privacy mode counts as on until it can. Default: Off."));
 
-        Panels.Add(new("Retention", new HtmlString(Form("retention",
+        /* "Data retention": how long logs are kept, not the glossary's Retention (people coming back to Copilot). */
+        Panels.Add(new("Data retention", new HtmlString(Form("retention",
             Input("AuditLogRetentionDays", $"Keep the dashboard's audit log (days; 0 keeps it; at least {MinAuditLogDays})", V("AuditLogRetentionDays"), 6, "number") +
             Input("NotificationRetentionDays", "Keep the notification log (days; 0 keeps it)", V("NotificationRetentionDays"), 6, "number") +
+            Input("GlossaryFeedbackRetentionDays", "Keep who sent a settled glossary question (days; 0 keeps it)", V("GlossaryFeedbackRetentionDays") ?? "0", 6, "number") +
             Input("JsonRetentionDays", "Clear the stored JSON of records older than (days; 0 keeps it; at least 200)", V("JsonRetentionDays"), 6, "number") +
             Button("Save")) + Form("apply", Button("Apply retention now", "Delete what is past retention now?", quiet: true))),
-            "Applied each night after a successful run. Clearing the JSON keeps every report working (the flattened table has the fields); it cannot be fetched again once Purview's own 180 days have passed, hence the 200-day floor. Defaults: audit log 730 days, notification log 365 days, JSON kept (0)."));
+            "Applied each night after a successful run. Clearing the JSON keeps every report working (the flattened table has the fields); it cannot be fetched again once Purview's own 180 days have passed, hence the 200-day floor. Defaults: audit log 730 days, notification log 365 days, JSON kept (0).", Term: Glossary.None));
 
         Panels.Add(new("Data API", new HtmlString(Form("api",
             $"<label><input type=\"checkbox\" name=\"ApiEnabled\" value=\"1\"{(V("ApiEnabled") != "0" ? " checked" : "")}/> Answer the read-only data API at /api/v1</label>" + Button("Save"))),
@@ -1035,7 +1039,7 @@ public sealed class PrivacyModel(PageServices s) : AdminPage(s)
         : jsonDays is > 0 and < 200 ? "JSON retention is 0 (keep) or at least 200 days: past Purview's 180 days it cannot be fetched again."
         : null;
 
-    public Task<IActionResult> OnPostRetentionAsync(string? AuditLogRetentionDays, string? NotificationRetentionDays, string? JsonRetentionDays) => AdminChangeAsync(false, async () =>
+    public Task<IActionResult> OnPostRetentionAsync(string? AuditLogRetentionDays, string? NotificationRetentionDays, string? JsonRetentionDays, string? GlossaryFeedbackRetentionDays) => AdminChangeAsync(false, async () =>
     {
         var json = SettingWriter.Int(JsonRetentionDays, "JSON retention", 0, 36500);
         var audit = SettingWriter.Int(AuditLogRetentionDays, "Audit-log retention", 0, 36500);
@@ -1046,6 +1050,7 @@ public sealed class PrivacyModel(PageServices s) : AdminPage(s)
             ["AuditLogRetentionDays"] = audit.ToString(CultureInfo.InvariantCulture),
             ["NotificationRetentionDays"] = SettingWriter.Int(NotificationRetentionDays, "Notification-log retention", 0, 36500).ToString(CultureInfo.InvariantCulture),
             ["JsonRetentionDays"] = json.ToString(CultureInfo.InvariantCulture),
+            ["GlossaryFeedbackRetentionDays"] = SettingWriter.Int(GlossaryFeedbackRetentionDays ?? "0", "Glossary question retention", 0, 36500).ToString(CultureInfo.InvariantCulture),
         }, showValues: true));
     });
 
@@ -1256,16 +1261,16 @@ public sealed class TrainingRecordsModel(PageServices s) : AdminPage(s)
         ShowDone();
         var sessions = await Db.QueryAsync<(string Session, DateTime AttendedOn, int People, DateTime Imported)>(
             "SELECT Session, AttendedOn, COUNT(*), MAX(ImportedUtc) FROM dash.TrainingAttendance GROUP BY Session, AttendedOn ORDER BY AttendedOn DESC;");
-        var t = new Table { Zone = Zone, Headers = ["Session", "Date", "Attendees", "Imported (UTC)", ""], Numeric = new HashSet<int> { 2 }, EmptyText = "No training records yet." };
+        var t = new Table { Zone = Zone, Headers = ["Training session", "Date", "Attendees", "Imported (UTC)", ""], Numeric = new HashSet<int> { 2 }, EmptyText = "No training records yet." };
         foreach (var x in sessions)
             t.Rows.Add([x.Session, x.AttendedOn, x.People, x.Imported, new HtmlString(Form("remove",
                 $"<input type=\"hidden\" name=\"session\" value=\"{E(x.Session)}\"/><input type=\"hidden\" name=\"date\" value=\"{x.AttendedOn:yyyy-MM-dd}\"/>" +
                 Button("Remove", $"Remove the {x.People} attendance records of {x.Session} on {x.AttendedOn:yyyy-MM-dd}?", quiet: true)))]);
         var upload = $"<form class=\"admin\" method=\"post\" enctype=\"multipart/form-data\" action=\"{E(Request.Path + "?handler=upload" + TenantQuery)}\">{Token()}" +
-                     "<label>Attendance CSV: UPN, session, date (yyyy-MM-dd)<input type=\"file\" name=\"file\" accept=\".csv,text/csv\"/></label>" + Button("Upload") + "</form>" +
+                     "<label>Attendance CSV: UPN, training session, date (yyyy-MM-dd)<input type=\"file\" name=\"file\" accept=\".csv,text/csv\"/></label>" + Button("Upload") + "</form>" +
                      $"<p class=\"sub\"><a href=\"{E(Request.Path + "?handler=mapping")}\">Download the mapping file</a>: every attendance record held, in the same columns, to add to and upload back. " +
                      $"Or <a href=\"{E(Request.Path + "?handler=template")}\">download an empty template</a>. A header row is fine; a record already there is skipped.</p>";
-        Panels.Add(new("Sessions", new HtmlString(upload + t.Render().Value), "The effect is measured 28 days after each session, so a session shows on Enablement › Training effect four weeks after it."));
+        Panels.Add(new("Training sessions", new HtmlString(upload + t.Render().Value), "The effect is measured 28 days after each training session, so a training session shows on Enablement › Training effect four weeks after it."));
     }
 
     public Task<IActionResult> OnPostUploadAsync(IFormFile? file) => AdminChangeAsync(false, async () =>

@@ -1,13 +1,15 @@
-/// One row per Copilot SKU added to (+1) or removed from (-1) a person, from the directory audit log.
+/// One row per Copilot license assigned to (+1) or removed from (-1) a person, from the directory audit log.
 table LicenseChanges
 	lineageTag: 0e69e79b-4a65-567c-afd1-5afb80933a35
 
-	/// Copilot SKUs assigned in the period.
-	measure 'Licenses added' = CALCULATE ( COUNTROWS ( LicenseChanges ), LicenseChanges[Change] = 1 )
+	/// T-108: A Copilot license assigned to, or removed from, an account in the period.
+	/// Here: the licenses assigned only.
+	measure 'Licenses assigned in the period' = CALCULATE ( COUNTROWS ( LicenseChanges ), LicenseChanges[Change] = 1 )
 		formatString: #,0
 		lineageTag: a61bc91d-f57b-5667-9f51-308aacbbf64e
 
-	/// Copilot SKUs removed in the period.
+	/// T-108: A Copilot license assigned to, or removed from, an account in the period.
+	/// Here: the licenses removed only.
 	measure 'Licenses removed' = CALCULATE ( COUNTROWS ( LicenseChanges ), LicenseChanges[Change] = -1 )
 		formatString: #,0
 		lineageTag: 60cd684e-9b34-5854-adc9-8d09f145a575
@@ -44,7 +46,7 @@ table LicenseChanges
 		summarizeBy: none
 		sourceColumn: SkuKey
 
-	/// +1 when the SKU was added, -1 when it was removed.
+	/// +1 when the license was assigned, -1 when it was removed.
 	column Change
 		dataType: int64
 		formatString: 0

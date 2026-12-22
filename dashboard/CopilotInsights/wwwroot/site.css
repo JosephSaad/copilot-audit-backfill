@@ -80,6 +80,13 @@ details.pop { position: relative; }
 details.pop > summary { list-style: none; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none;
   border: 1px solid var(--rule); border-radius: 6px; padding: 2px 8px; color: var(--muted); }
 details.pop > summary::-webkit-details-marker { display: none; }
+/* The glossary's link in the top bar, drawn as the Help and Admin buttons beside it. */
+a.toplink { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--rule); border-radius: 6px; padding: 2px 8px;
+  color: var(--muted); text-decoration: none; font-size: inherit; white-space: nowrap; }
+a.toplink > span[aria-hidden] { font-size: 11px; font-weight: 700; letter-spacing: .02em; }
+a.toplink:hover, a.toplink:focus-visible { color: var(--accent); border-color: var(--accent); }
+a.toplink.here { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-soft); font-weight: 600; }
+@media print { a.toplink { display: none; } }
 details.pop > summary:hover, details.pop[open] > summary { color: var(--accent); border-color: var(--accent); }
 details.pop > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 details.pop.here > summary { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-soft); font-weight: 600; }
@@ -495,7 +502,82 @@ table.keep-first tr:hover td:first-child { background: var(--ground); }
 .flag { color: var(--crit); font-weight: 600; white-space: nowrap; }
 
 #tip { position: fixed; z-index: 10; pointer-events: none; background: var(--ink); color: var(--surface); padding: 5px 8px;
-  border-radius: 6px; font-size: 12px; line-height: 1.45; max-width: min(360px, calc(100vw - 16px)); }
+  border-radius: 6px; font-size: 12px; line-height: 1.45; max-width: min(360px, calc(100vw - 16px)); white-space: pre-line; }
+
+/* The glossary: "Terms on this page", a panel at the side that keeps the report in view, and the glossary's own page. */
+.terms-open { margin-left: 12px; font: inherit; font-size: 13px; color: var(--accent); background: var(--accent-soft);
+  border: 1px solid transparent; border-radius: 999px; padding: 3px 12px; cursor: pointer; white-space: nowrap; vertical-align: middle; }
+.terms-open:hover, .terms-open:focus-visible { border-color: var(--accent); }
+.terms { position: fixed; z-index: 20; top: calc(var(--top-bar) + var(--pin)); right: 0; bottom: 0; width: min(420px, 100vw);
+  background: var(--surface); color: var(--ink); border-left: 1px solid var(--rule); box-shadow: -8px 0 24px rgba(0,0,0,.12);
+  display: flex; flex-direction: column; padding: 14px 16px; gap: 10px; }
+.terms[hidden] { display: none; }
+.terms-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.terms-head h2 { margin: 0; font-size: 17px; }
+.terms-x { font: inherit; font-size: 22px; line-height: 1; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 6px; }
+.terms-q { font: inherit; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--ink); }
+.terms-list { overflow-y: auto; flex: 1; }
+.terms-list details.term { border-bottom: 1px solid var(--rule); padding: 8px 0; }
+.terms-list summary { cursor: pointer; list-style: none; }
+.terms-list summary::-webkit-details-marker { display: none; }
+.terms-list summary b { display: block; }
+.terms-list .tshort { display: block; color: var(--muted); font-size: 13.5px; margin-top: 2px; }
+.terms-list details p { margin: 8px 0 0; font-size: 13.5px; line-height: 1.5; }
+.terms-list .texl, .gex .gexl { font-weight: 600; }
+.terms-list .tother { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--faint); margin: 14px 0 0; }
+.terms-list .tnote { color: var(--warn); }
+.terms-list .tline { margin-top: 6px; }
+/* A figure's way into the metric directory: under its value, as quiet as its note. */
+button.kcalc { font: inherit; font-size: 12.5px; color: var(--accent); background: none; border: 0; padding: 0; margin-top: 6px;
+  cursor: pointer; text-decoration: underline; text-underline-offset: 2px; align-self: flex-start; }
+@media print { button.kcalc { display: none; } }
+.terms-foot { margin: 0; font-size: 13px; }
+.proposed { display: inline-block; margin-left: 8px; font-size: 11px; font-weight: 600; color: var(--warn); background: var(--warn-soft);
+  border-radius: 999px; padding: 1px 8px; vertical-align: middle; }
+.linkish { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+.gterms dt { font-weight: 700; font-size: 16px; margin-top: 18px; scroll-margin-top: calc(var(--top-bar) + 12px); }
+.gterms dd { margin: 4px 0 0; }
+.gterms dd p { margin: 6px 0 0; line-height: 1.55; }
+.gterms .gshort { font-size: 15px; }
+.gterms .gex { margin: 6px 0 0; padding-left: 18px; }
+.gterms .gnot, .gterms .galso { color: var(--muted); font-size: 13.5px; }
+/* An entry's permanent number (T-012, M-210, D-03), and what releases changed in it: small and quiet. */
+.gref { font-size: 12px; font-weight: 600; color: var(--faint); font-variant-numeric: tabular-nums; margin-right: 2px; white-space: nowrap; }
+.ghist p, .terms-list .thist p { color: var(--faint); font-size: 12.5px; margin: 6px 0 0; }
+.ghist summary, .terms-list .thist summary { cursor: pointer; color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+.gprocess ol, .gprocess ul { padding-left: 22px; }
+.gprocess li { margin: 4px 0; line-height: 1.55; }
+.gsections { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.gsections a { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 8px; text-decoration: none; color: var(--ink); }
+.gsections a:hover { border-color: var(--accent); }
+.gsections .what { color: var(--muted); font-size: 13.5px; }
+.gsections .n { color: var(--faint); font-size: 12.5px; }
+.gtools { margin-top: 18px; }
+/* Under each term: "Was this clear?" and a question or suggestion for the glossary's owner, in the panel (tfb) and on the Glossary page (gfb). */
+.tfb, .gfb { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
+.tfb-rate, .grate { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
+.tfb-q, .gfb-q { color: var(--muted); margin-right: 2px; }
+.tfb-r, .gfb-r { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: 999px;
+  padding: 2px 10px; cursor: pointer; }
+.tfb-r:hover, .gfb-r:hover, .tfb-r:focus-visible, .gfb-r:focus-visible { border-color: var(--accent); color: var(--accent); }
+.tfb-r[aria-pressed="true"], .gfb-r[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.tfb-r:disabled { opacity: .6; cursor: wait; }
+.tfb-said, .gsaid { margin: 0; color: var(--accent); font-weight: 600; }
+.tfb-said:empty { display: none; }
+.tfb-ask { align-self: flex-start; font-size: 13.5px; }
+.tfb-form { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--ground); }
+.tfb-form[hidden] { display: none; }
+.tfb-form label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.tfb-form select, .tfb-form textarea, .gask textarea { font: inherit; font-weight: 400; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 6px;
+  background: var(--surface); color: var(--ink); }
+.tfb-form textarea, .gask textarea { resize: vertical; min-height: 80px; width: 100%; box-sizing: border-box; }
+.tfb-note { margin: 0; color: var(--crit); }
+.tfb-note:empty { display: none; }
+.tfb-acts { display: flex; align-items: center; gap: 12px; }
+.gask > summary { cursor: pointer; color: var(--accent); width: fit-content; }
+.gask form.admin { margin-top: 8px; }
+.gask label.wide { flex: 1 1 100%; }
+@media print { .terms, .terms-open, .gtools, .gfb { display: none !important; } }
 
 /* What a report is for and what to do, and the information icons that hold the longer text. */
 /* The heading in two lines: the title with who it is for beside it, then what it helps with and what to do. */

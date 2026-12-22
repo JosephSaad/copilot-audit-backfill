@@ -47,19 +47,20 @@ public sealed class ActOnModel(PageServices s, Metrics metrics, OpsReports repor
 
         var counts = await countsTask;
         int revoke = counts.GetValueOrDefault("revoke"), train = counts.GetValueOrDefault("train"), upgrade = counts.GetValueOrDefault("upgrade");
-        Kpis.Add(new("Licenses to take back", Num(revoke), $"license holders with no use that needs the license in the last {Ctx.InactiveDays} days", Href: Open("/forecasting/actions", extra: "kind=revoke")));
-        Kpis.Add(new("License holders to train", Num(train), "license holders who use Copilot only a little", Href: Open("/forecasting/actions", extra: "kind=train")));
-        Kpis.Add(new("People ready for a license", Num(upgrade), "regular users of the free Copilot Chat who hold no license", Href: Open("/forecasting/actions", extra: "kind=upgrade")));
+        /* Each list's own days, whatever the period: revoke the unused-after days, train and upgrade the last 30. */
+        Kpis.Add(new("Licenses to revoke", Num(revoke), $"the last {Ctx.InactiveDays} days", Href: Open("/forecasting/actions", extra: "kind=revoke"), Term: "revoke", Metric: "licenses-to-revoke"));
+        Kpis.Add(new("License holders to train", Num(train), "the last 30 days", Href: Open("/forecasting/actions", extra: "kind=train"), Term: "train", Metric: "license-holders-to-train"));
+        Kpis.Add(new("People ready for a license", Num(upgrade), "heavy users of Copilot Chat, the last 30 days", Href: Open("/forecasting/actions", extra: "kind=upgrade"), Term: "give-a-copilot-license", Metric: "people-ready-for-a-license"));
 
-        Add($"License holders with no use that needs the license in the last {Ctx.InactiveDays} days", revoke,
-            "Each is a license paid for and not used: take it back, or find out what is in the way.", "/forecasting/actions");
-        Add("License holders who use Copilot only a little", train,
-            "A short session or a champion usually turns light use into a habit.", "/forecasting/actions");
-        Add("Regular users of the free Copilot Chat without a license", upgrade,
+        Add("Licenses to revoke", revoke,
+            "Each is a license paid for and not used: revoke it, or find out what is in the way.", "/forecasting/actions");
+        Add("License holders to train", train,
+            "A short training session or a champion usually turns light use into a habit.", "/forecasting/actions");
+        Add("People ready for a license: heavy users of Copilot Chat without a license", upgrade,
             "They have shown they will use it: the first people to give a freed license to.", "/forecasting/actions");
 
         var nonHuman = (await nonHumanTask).Count;
-        Add("Copilot licenses on accounts that are not a person", nonHuman,
+        Add("Licenses on non-person accounts", nonHuman,
             "A policy breach, and a license nobody can use: service, shared, test and guest accounts.", "/licensing/non-person");
 
         /* The units one level below with the lowest adoption, among those large enough to show. */
@@ -100,7 +101,7 @@ public sealed class ActOnModel(PageServices s, Metrics metrics, OpsReports repor
 
         CsvTable = t;
         Panels.Add(new("Findings", t.Render(),
-            $"For {Here}. The three license findings look at the last 30 days whatever the period chosen, as Forecasting › Upgrade, train or revoke does; the rest follow the period, {Ctx.PeriodLabel}. " +
+            $"For {Here}. The three license findings look at fixed days whatever the period chosen, as Forecasting › Upgrade, train or revoke does: the last 30 for train and upgrade, the last {Ctx.InactiveDays} for revoke. The rest follow the period, {Ctx.PeriodLabel}. " +
             "A finding with nothing to report is left out. A report you cannot open is named with the role it needs.", "full", CsvUrl()));
     }
 }

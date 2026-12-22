@@ -54,7 +54,7 @@ public class Release272Tests
         Assert.Equal(2, rows.Count);
         Assert.Equal(("Retail, East", "owner@c.com", "BP-1"), (rows[0].Environment, rows[0].Owner, rows[0].Policy));
         Assert.Equal(CreditPaths.EnterpriseShared, rows[1].Path);
-        Assert.Equal("line 1: LoB Productivity is charged to a line of business: give its Org ID.", Assert.Throws<ArgumentException>(() => CreditChargebackModel.ParsePaste("A,Productivity,,CC,2026-11-01")).Message);
+        Assert.Equal("line 1: LoB Productivity is charged to a credit group: give its Org ID.", Assert.Throws<ArgumentException>(() => CreditChargebackModel.ParsePaste("A,Productivity,,CC,2026-11-01")).Message);
         Assert.Contains("from is a date", Assert.Throws<ArgumentException>(() => CreditChargebackModel.ParsePaste("A,Innovation,,,11/01/2026")).Message);
     }
 

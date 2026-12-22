@@ -134,14 +134,14 @@ public class UsabilityLicensingTests
     /* ---- A figure that is a list's own count opens the list ---- */
 
     [Theory]
-    [InlineData("Licensing.cs", "Href: pg.Total > 0 && pg.Search is null ? Ctx.Url(Request.Path, extra: $\"idle={idleDays}\") + \"#p-people\" : null));")]
-    [InlineData("Licensing.cs", "Href: named && users > 0 ? Ctx.Url(Request.Path) + \"#p-people\" : null));")]
-    [InlineData("Fading.cs", "Href: pg.Total > 0 && pg.Search is null ? Ctx.Url(Request.Path, extra: $\"drop={drop}\") + \"#p-people\" : null));")]
-    [InlineData("PayAsYouGo.cs", "Href: candidates > 0 ? Ctx.Url(Request.Path, extra: $\"max={max}\") + \"#p-people\" : null));")]
-    [InlineData("Swap.cs", "Href: counts.Swaps > 0 ? Ctx.Url(Request.Path, extra: $\"within={within}\") + \"#p-pairs\" : null));")]
-    [InlineData("Overlap.cs", "Href: people > 0 && pg.Search is null ? Ctx.Url(Request.Path) + \"#p-people\" : null));")]
-    [InlineData("CreditUse.cs", "Href: billed.Count > 0 ? Ctx.Url(Request.Path) + \"#p-people\" : null));")]
-    [InlineData("LicenseForCredits.cs", "Href: rows.Count > 0 ? Ctx.Url(Request.Path, extra: AllShown ? \"show=all\" : \"show=cheaper\") + \"#p-people\" : null));")]
+    [InlineData("Licensing.cs", "Href: pg.Total > 0 && pg.Search is null ? Ctx.Url(Request.Path, extra: $\"idle={idleDays}\") + \"#p-people\" : null, Metric: \"unused-licenses\"));")]
+    [InlineData("Licensing.cs", "Href: named && users > 0 ? Ctx.Url(Request.Path) + \"#p-people\" : null, Metric: \"copilot-chat-users-without-license\"));")]
+    [InlineData("Fading.cs", "Href: pg.Total > 0 && pg.Search is null ? Ctx.Url(Request.Path, extra: $\"drop={drop}\") + \"#p-people\" : null, Metric: \"people-with-fading-use\"));")]
+    [InlineData("PayAsYouGo.cs", "Href: candidates > 0 ? Ctx.Url(Request.Path, extra: $\"max={max}\") + \"#p-people\" : null, Metric: \"payg-candidates\"));")]
+    [InlineData("Swap.cs", "Href: counts.Swaps > 0 ? Ctx.Url(Request.Path, extra: $\"within={within}\") + \"#p-pairs\" : null, Metric: \"swaps-possible\"));")]
+    [InlineData("Overlap.cs", "Href: people > 0 && pg.Search is null ? Ctx.Url(Request.Path) + \"#p-people\" : null, Metric: \"people-with-an-overlap\"));")]
+    [InlineData("CreditUse.cs", "Href: billed.Count > 0 ? Ctx.Url(Request.Path) + \"#p-people\" : null, Metric: \"people-billed-credits\"));")]
+    [InlineData("LicenseForCredits.cs", "Href: rows.Count > 0 ? Ctx.Url(Request.Path, extra: AllShown ? \"show=all\" : \"show=cheaper\") + \"#p-people\" : null, Metric: \"cheaper-with-a-license\"));")]
     [InlineData("NonPerson.cs", "string? Listed(string key, int n) => n > 0 ? Ctx.Url(Request.Path, extra: $\"why={key}\") + \"#\" + AccountsId : null;")]
     public void A_headline_count_opens_the_list_it_counts(string file, string href) =>
         Assert.Contains(href, Source(file));

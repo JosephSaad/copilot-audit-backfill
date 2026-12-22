@@ -83,6 +83,7 @@ USING (VALUES
     ('AuditLogRetentionDays',   N'730',   N'Dashboard audit-log rows older than this are deleted each night; 0 keeps them.'),
     ('NotificationRetentionDays', N'365', N'Notification-log rows older than this are deleted each night; 0 keeps them.'),
     ('JsonRetentionDays',       N'0',     N'Clear the stored JSON of records older than this each night (the reports keep working); 0 keeps it. At least 200.'),
+    ('GlossaryFeedbackRetentionDays', N'0', N'Settled glossary questions and suggestions (answered, rejected or done) older than this lose who sent them and the page they came from each night; 0 keeps them.'),
     ('ApiEnabled',              N'1',     N'1 answers the read-only data API (/api/v1).')
 ) AS s (Name, Value, Description)
 ON t.Name = s.Name
@@ -932,9 +933,9 @@ USING (VALUES
     ('ReservationGateBaseline', NULL,    N'2.6.8: the unassigned Copilot add-on licenses the purchase gate counts from (1,136 in the policy example); empty: no gate.'),
     ('DirectoryDomain',        NULL,      N'3.1.3: the users'' AD domain (users.contoso.com). Every read of users or groups from AD uses it: the nightly load and the dashboard''s lookup of who is signed in. Empty: TargetDomain in copilot-audit.settings.psd1 (Admin > Directory quality).'),
     ('OtherDirectoryDomains',  NULL,      N'3.7.4: more users'' AD domains the nightly load reads, comma-separated (prod.contoso.com), their people keyed by mail (the Microsoft 365 sign-in). Empty: OtherDomains in copilot-audit.settings.psd1 (Admin > Directory quality).'),
-    ('CopilotLicenseGroup',    NULL,      N'3.1.3: the AD group (DOMAIN\group) of Microsoft 365 Copilot license holders the weekly report counts as Users Enabled. Empty: the settings file''s.'),
-    ('CopilotChatGroup',       NULL,      N'3.1.3: the AD group (DOMAIN\group) of Copilot Chat users the weekly report counts as Users Enabled. Empty: the settings file''s.'),
-    ('WeeklyReportGroupCount', N'Enabled', N'3.1.3: who the weekly Copilot report''s Users Enabled and Active Users count: Enabled, accounts enabled today only; All, everyone, disabled accounts and leavers included (Admin > Alerts and digests).'),
+    ('CopilotLicenseGroup',    NULL,      N'3.1.3: the AD group (DOMAIN\group) of Microsoft 365 Copilot license holders the weekly report counts as People given Copilot. Empty: the settings file''s.'),
+    ('CopilotChatGroup',       NULL,      N'3.1.3: the AD group (DOMAIN\group) of Copilot Chat users the weekly report counts as People given Copilot. Empty: the settings file''s.'),
+    ('WeeklyReportGroupCount', N'Enabled', N'3.1.3: who the weekly Copilot report''s People given Copilot and Active users count: Enabled, accounts enabled today only; All, everyone, disabled accounts and leavers included (Admin > Alerts and digests).'),
     ('SeatModel',              N'Leader', N'The Copilot seat record: Leader (the reservation register on Leadership > Copilot reservations) or Governance (the Workbench''s lines of business). The dashboard sets it when it starts; with Governance the nightly run keeps no reservation snapshot.')
 ) AS src (Name, Value, Description)
 ON t.Name = src.Name
@@ -968,7 +969,8 @@ BEGIN
     DECLARE @audit INT = TRY_CAST((SELECT Value FROM dash.Setting WHERE Name = ''AuditLogRetentionDays'') AS INT),
             @notes INT = TRY_CAST((SELECT Value FROM dash.Setting WHERE Name = ''NotificationRetentionDays'') AS INT),
             @json  INT = TRY_CAST((SELECT Value FROM dash.Setting WHERE Name = ''JsonRetentionDays'') AS INT),
-            @a INT = 0, @n INT = 0, @j NVARCHAR(200) = N''JSON kept'';
+            @gloss INT = TRY_CAST((SELECT Value FROM dash.Setting WHERE Name = ''GlossaryFeedbackRetentionDays'') AS INT),
+            @a INT = 0, @n INT = 0, @g INT = 0, @j NVARCHAR(200) = N''JSON kept'';
     /* The audit log is kept at least a year (0 keeps it): a stored 1-364 counts as 365 (2.4.12).
        Before, only the admin form held that floor, so a value set in SQL deleted it sooner. */
     IF @audit BETWEEN 1 AND 364 SET @audit = 365;
@@ -988,7 +990,17 @@ BEGIN
         EXEC audit.usp_PurgeCopilotAuditJson @RetainDays = @json, @WhatIf = 0;
         SET @j = CONCAT(N''JSON cleared past '', @json, N'' days'');
     END;
-    SELECT CONCAT(@a, N'' audit-log row(s) and '', @n, N'' notification row(s) past retention deleted; '', @j, N''.'');
+    /* A reader''s settled question or suggestion keeps its text, its answer and its status, but no longer who sent it or
+       from which page: the review page and the counts keep working, and nobody is tied to it past the days set. */
+    IF @gloss > 0 AND OBJECT_ID(N''dash.GlossaryFeedback'', N''U'') IS NOT NULL
+    BEGIN
+        UPDATE dash.GlossaryFeedback SET Upn = N''(removed)'', PagePath = NULL
+        WHERE Status IN (''Answered'', ''Rejected'', ''Done'') AND Upn <> N''(removed)''
+          AND COALESCE(ReviewedUtc, CreatedUtc) < DATEADD(DAY, -@gloss, SYSUTCDATETIME());
+        SET @g = @@ROWCOUNT;
+    END;
+    SELECT CONCAT(@a, N'' audit-log row(s) and '', @n, N'' notification row(s) past retention deleted; '', @j, N''.'',
+                  CASE WHEN @g > 0 THEN CONCAT(N'' '', @g, N'' settled glossary question(s) no longer name their sender.'') ELSE N'''' END);
 END;');
 
 /* ---- Several web servers: one report cache behind them all ------------------ */
@@ -1176,6 +1188,9 @@ GRANT INSERT, UPDATE, DELETE ON dash.Extract TO CopilotInsightsApp;
 GRANT INSERT, UPDATE, DELETE ON dash.QueryCacheShared TO CopilotInsightsApp;   -- the web servers' shared report cache
 GRANT INSERT, UPDATE, DELETE ON dash.WebNode TO CopilotInsightsApp;            -- each web server reports its version
 IF OBJECT_ID(N'dash.OrgDelegation', N'U') IS NOT NULL GRANT INSERT, UPDATE ON dash.OrgDelegation TO CopilotInsightsApp;   -- a view of a leader's organization given, renewed or ended; never deleted
+IF OBJECT_ID(N'dash.GlossaryFeedback', N'U') IS NOT NULL GRANT INSERT, UPDATE ON dash.GlossaryFeedback TO CopilotInsightsApp;   -- a reader's question or suggestion, and a Glossary manager's answer; never deleted
+IF OBJECT_ID(N'dash.GlossaryRating', N'U') IS NOT NULL GRANT INSERT, UPDATE, DELETE ON dash.GlossaryRating TO CopilotInsightsApp;   -- a reader's vote, changed or taken back
+IF OBJECT_ID(N'dash.GlossaryProposal', N'U') IS NOT NULL GRANT INSERT, UPDATE ON dash.GlossaryProposal TO CopilotInsightsApp;   -- a proposed wording, approved, rejected or done; never deleted
 GRANT UPDATE ON dash.CacheGeneration TO CopilotInsightsApp;                      -- a change counted for every web server
 GRANT INSERT ON dash.AuditLog TO CopilotInsightsApp;
 GRANT INSERT ON dash.NotificationLog TO CopilotInsightsApp;

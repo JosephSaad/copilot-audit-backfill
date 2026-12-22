@@ -7,7 +7,7 @@ public sealed class IndexModel(PageServices s, Metrics m) : InsightsPage(s)
 {
     public override string Title => "Countries and offices";
     public override string Persona => "Regions";
-    public override string Intro => "Adoption by country, city and office, from Active Directory: where Copilot has landed and where it has not. Adoption: of the license holders with an enabled account, the share who used Copilot with the license in the period.";
+    public override string Intro => "Adoption by country, city and office, from Active Directory: where Copilot has landed and where it has not.";
 
     protected override async Task BuildAsync()
     {
@@ -26,23 +26,23 @@ GROUP BY ISNULL(NULLIF(du.Country, N''), N'(no country)'), p.Bucket;", Ctx.Args(
         /* Both ends among the countries large enough to rank, as Departments and Organization rank theirs (the highest
            could be a country of one license holder, or the combined smaller ones). */
         var ranked = countries.Where(c => c.Name != "Smaller groups" && c.Licensed >= Ctx.MinGroupSize).OrderByDescending(c => c.ActiveLicensed / (double)c.Licensed).ToList();
-        Kpis.Add(new("Countries", Num(countries.Count(c => c.Name != "Smaller groups")), $"{offices.Count(o => o.Name != "Smaller groups"):#,0} offices"));
+        Kpis.Add(new("Countries", Num(countries.Count(c => c.Name != "Smaller groups")), $"{offices.Count(o => o.Name != "Smaller groups"):#,0} offices", Term: "country-office", Metric: "countries"));
         if (ranked.Count > 1)
         {
-            Kpis.Add(new("Country with the highest adoption", ranked[0].Name, $"{Pct(Ratio(ranked[0].ActiveLicensed, ranked[0].Licensed))}, of countries with {Ctx.MinGroupSize} or more license holders"));
-            Kpis.Add(new("Country with the lowest adoption", ranked[^1].Name, $"{Pct(Ratio(ranked[^1].ActiveLicensed, ranked[^1].Licensed))}, of countries with {Ctx.MinGroupSize} or more license holders"));
+            Kpis.Add(new("Country with the highest adoption", ranked[0].Name, $"{Pct(Ratio(ranked[0].ActiveLicensed, ranked[0].Licensed))}, of countries with {Ctx.MinGroupSize} or more license holders", Term: "adoption", Metric: "adoption"));
+            Kpis.Add(new("Country with the lowest adoption", ranked[^1].Name, $"{Pct(Ratio(ranked[^1].ActiveLicensed, ranked[^1].Licensed))}, of countries with {Ctx.MinGroupSize} or more license holders", Term: "adoption", Metric: "adoption"));
         }
 
         Panels.Add(new("Adoption by country", Groups.AdoptionBars(countries, "Adoption by country", Ctx.MinGroupSize),
-            "License holders with an enabled account who used Copilot with the license in the period, as a share of all license holders there." + (fc > 0 ? " " + FoldNote(fc, "country", "countries") : ""), "half"));
+            "Each country, highest first." + (fc > 0 ? " " + FoldNote(fc, "country", "countries") : ""), "half", Term: "adoption"));
         Panels.Add(new("Adoption by office", Groups.AdoptionBars(offices, "Adoption by office", Ctx.MinGroupSize, 15),
-            "The fifteen offices with the highest adoption." + (fo > 0 ? " " + FoldNote(fo, "office") : ""), "half"));
+            "The fifteen offices with the highest adoption." + (fo > 0 ? " " + FoldNote(fo, "office") : ""), "half", Term: "adoption"));
 
         var buckets = Buckets();
         var shown = countries.Where(c => c.Name != "Smaller groups").OrderByDescending(c => c.People).Take(5).ToList();
         Panels.Add(new("People using Copilot, by country",
             Chart.Line(Labels(), shown.Select((c, i) => new Series(c.Name, buckets.Select(b => (double?)trend.Where(t => t.Country == c.Name && t.Bucket == b.Key).Sum(t => t.Active)).ToList(), i + 1)).ToList(),
-                Fmt.Count, "Active people by country"), $"People with an enabled account and at least one interaction, in the five countries with the most people. {TrendNote}"));
+                Fmt.Count, "Active people by country"), $"People with an enabled account and at least one interaction, in the five countries with the most people. {TrendNote}", Term: "active-user"));
         var t = Groups.Table(countries, "Country", Ctx.MinGroupSize);
         CsvTable = t;
         Panels.Add(new("Every country", t.Render(), null, "full", CsvUrl()));
@@ -85,15 +85,15 @@ GROUP BY COALESCE(vn.Name, a.App), g.HourOfDay;", Ctx.Args()));
         long weekend = grid.Where(g => g.Dow >= 6).Sum(g => g.N);
         var peak = grid.OrderByDescending(g => g.N).FirstOrDefault();
         string[] days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-        Kpis.Add(new("Outside 08:00-18:00 or at weekends", Pct(Ratio(after, all)), "of interactions"));
-        Kpis.Add(new("At weekends", Pct(Ratio(weekend, all)), "of interactions, Saturday and Sunday"));
-        if (all > 0) Kpis.Add(new("Busiest hour", $"{days[peak.Dow - 1]} {peak.Hour:00}:00", $"{Num(peak.N)} interactions in that hour, over the period"));
+        Kpis.Add(new("Outside 08:00-18:00 or at weekends", Pct(Ratio(after, all)), "of interactions", Metric: "out-of-hours-share"));
+        Kpis.Add(new("At weekends", Pct(Ratio(weekend, all)), "of interactions, Saturday and Sunday", Metric: "weekend-share"));
+        if (all > 0) Kpis.Add(new("Busiest hour", $"{days[peak.Dow - 1]} {peak.Hour:00}:00", $"{Num(peak.N)} interactions in that hour, over the period", Metric: "busiest-hour"));
 
         var cells = new double?[7, 24];
         foreach (var g in grid) cells[g.Dow - 1, g.Hour] = g.N;
         Panels.Add(new("Interactions by weekday and hour", Chart.Heatmap(days, Enumerable.Range(0, 24).Select(h => h.ToString("00")).ToList(), cells, Fmt.Count, "Interactions by weekday and hour",
             unit: "interactions", unitOne: "interaction", column: h => $"{h}:00 to {h}:59"),
-            $"Darker is busier. Hours are in {DataZone} for everyone, so offices in other time zones appear shifted."));
+            $"Darker is busier. Hours are in {DataZone} for everyone, so offices in other time zones appear shifted.", Term: "interaction"));
 
         var buckets = Buckets();
         Panels.Add(new("Share outside working hours",

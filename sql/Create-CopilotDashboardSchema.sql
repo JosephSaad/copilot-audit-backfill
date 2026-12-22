@@ -436,6 +436,19 @@ BEGIN
     ALTER TABLE dash.AccessProfileRole ADD CONSTRAINT CK_DashAccessProfileRole_Role CHECK (Role IN
         ('Admin', 'Organization', 'Adoption', 'Licensing', 'Security', 'Compliance', 'Agents', 'Enablement', 'Governance', 'GovernanceOperator', 'GovernanceAuditor', 'Restricted', 'Sections', 'Preview', 'Stories', 'Platforms', 'AdhocReporting', 'WeeklyReport'));
 END;
+/* Then GlossaryManager: the glossary's review, for the Center of Excellence; no usage data. Widened only, on both tables. */
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_DashRoleGrant_Role' AND parent_object_id = OBJECT_ID(N'dash.RoleGrant') AND definition NOT LIKE N'%''GlossaryManager''%')
+BEGIN
+    ALTER TABLE dash.RoleGrant DROP CONSTRAINT CK_DashRoleGrant_Role;
+    ALTER TABLE dash.RoleGrant ADD CONSTRAINT CK_DashRoleGrant_Role CHECK (Role IN
+        ('Admin', 'Organization', 'Adoption', 'Licensing', 'Security', 'Compliance', 'Agents', 'Enablement', 'Governance', 'GovernanceOperator', 'GovernanceAuditor', 'Restricted', 'Sections', 'Preview', 'Stories', 'Platforms', 'AdhocReporting', 'WeeklyReport', 'GlossaryManager'));
+END;
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_DashAccessProfileRole_Role' AND parent_object_id = OBJECT_ID(N'dash.AccessProfileRole') AND definition NOT LIKE N'%''GlossaryManager''%')
+BEGIN
+    ALTER TABLE dash.AccessProfileRole DROP CONSTRAINT CK_DashAccessProfileRole_Role;
+    ALTER TABLE dash.AccessProfileRole ADD CONSTRAINT CK_DashAccessProfileRole_Role CHECK (Role IN
+        ('Admin', 'Organization', 'Adoption', 'Licensing', 'Security', 'Compliance', 'Agents', 'Enablement', 'Governance', 'GovernanceOperator', 'GovernanceAuditor', 'Restricted', 'Sections', 'Preview', 'Stories', 'Platforms', 'AdhocReporting', 'WeeklyReport', 'GlossaryManager'));
+END;
 /* A profile's Sections row names its sections and whether the named lists show, as a Sections grant does. */
 IF COL_LENGTH(N'dash.AccessProfileRole', N'Sections') IS NULL ALTER TABLE dash.AccessProfileRole ADD Sections NVARCHAR(1000) NULL;
 IF COL_LENGTH(N'dash.AccessProfileRole', N'NamedPeople') IS NULL
@@ -1497,6 +1510,91 @@ IF OBJECT_ID(N'dash.OrgDelegation', N'U') IS NULL
         CONSTRAINT CK_DashOrgDelegation_Reason CHECK (GivenAs <> 'Admin' OR (Reason IS NOT NULL AND LEN(Reason) > 0)),
         INDEX IX_DashOrgDelegation_Delegate NONCLUSTERED (DelegateUpn, LeaderUpn) INCLUDE (GivenAs, EndsUtc, EndedUtc),
         INDEX IX_DashOrgDelegation_Leader NONCLUSTERED (LeaderUpn) INCLUDE (DelegateUpn, GivenAs, EndsUtc, EndedUtc)
+    );
+
+/* ---- What readers tell the glossary's owner ----------------------------------------------------------------------------
+   The glossary (docs\glossary.json and the files beside it, built into the dashboard) explains each term, metric and data
+   source once. Anyone signed in may say whether an entry's meaning was clear and ask a question or suggest a change, from
+   the entry in "Terms on this page" or on the Glossary page; a Glossary manager (the Center of Excellence) answers on
+   the Glossary review page. Nobody changes a definition in the dashboard: a manager proposes a new wording
+   (dash.GlossaryProposal), another approves it, and the approved changes are made in the product's files in a release.
+   Rows are never deleted by the dashboard.
+     Subject   what the entry is: Term, Metric or Source (a data source)
+     EntryKey  its key in the glossary's files
+     PagePath  the page the person was reading when they sent it
+     Status    New, Proposed (a change is proposed in answer), Approved (the change is approved), Rejected, Answered or
+               Done (changed in the release named); the sender sees it, with the Reply, on the Glossary page
+     ProposalId the proposed change that answers it, if any */
+IF OBJECT_ID(N'dash.GlossaryFeedback', N'U') IS NULL
+    CREATE TABLE dash.GlossaryFeedback
+    (
+        FeedbackId       INT IDENTITY(1, 1) NOT NULL CONSTRAINT PK_DashGlossaryFeedback PRIMARY KEY,
+        Subject          VARCHAR(8)      NOT NULL CONSTRAINT DF_DashGlossaryFeedback_Subject DEFAULT ('Term')
+                                         CONSTRAINT CK_DashGlossaryFeedback_Subject CHECK (Subject IN ('Term', 'Metric', 'Source')),
+        EntryKey         NVARCHAR(80)    NOT NULL,
+        Kind             VARCHAR(12)     NOT NULL CONSTRAINT CK_DashGlossaryFeedback_Kind CHECK (Kind IN ('Question', 'Definition', 'Explanation', 'Example')),
+        Text             NVARCHAR(2000)  NOT NULL,
+        PagePath         NVARCHAR(400)   NULL,
+        Upn              NVARCHAR(256)   NOT NULL,
+        CreatedUtc       DATETIME2(0)    NOT NULL CONSTRAINT DF_DashGlossaryFeedback_Created DEFAULT (SYSUTCDATETIME()),
+        Status           VARCHAR(12)     NOT NULL CONSTRAINT DF_DashGlossaryFeedback_Status DEFAULT ('New')
+                                         CONSTRAINT CK_DashGlossaryFeedback_Status CHECK (Status IN ('New', 'Proposed', 'Approved', 'Rejected', 'Answered', 'Done')),
+        Reply            NVARCHAR(2000)  NULL,
+        ReviewedBy       NVARCHAR(256)   NULL,
+        ReviewedUtc      DATETIME2(0)    NULL,
+        ChangedInRelease NVARCHAR(20)    NULL,
+        ProposalId       INT             NULL,
+        INDEX IX_DashGlossaryFeedback_Status NONCLUSTERED (Status, CreatedUtc),
+        INDEX IX_DashGlossaryFeedback_Upn NONCLUSTERED (Upn, CreatedUtc),
+        INDEX IX_DashGlossaryFeedback_Entry NONCLUSTERED (Subject, EntryKey) INCLUDE (Status)
+    );
+
+/* Whether an entry's meaning was clear: one vote a person an entry (Useful, NotUseful or Vague), changed or taken back by
+   voting again. The Glossary review page shows the counts only, never who voted. */
+IF OBJECT_ID(N'dash.GlossaryRating', N'U') IS NULL
+    CREATE TABLE dash.GlossaryRating
+    (
+        Subject     VARCHAR(8)     NOT NULL CONSTRAINT DF_DashGlossaryRating_Subject DEFAULT ('Term')
+                                   CONSTRAINT CK_DashGlossaryRating_Subject CHECK (Subject IN ('Term', 'Metric', 'Source')),
+        EntryKey    NVARCHAR(80)   NOT NULL,
+        Upn         NVARCHAR(256)  NOT NULL,
+        Rating      VARCHAR(10)    NOT NULL CONSTRAINT CK_DashGlossaryRating_Rating CHECK (Rating IN ('Useful', 'NotUseful', 'Vague')),
+        UpdatedUtc  DATETIME2(0)   NOT NULL CONSTRAINT DF_DashGlossaryRating_Updated DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT PK_DashGlossaryRating PRIMARY KEY (Subject, EntryKey, Upn),
+        INDEX IX_DashGlossaryRating_Upn NONCLUSTERED (Upn)
+    );
+
+/* A new wording for one field of a glossary entry, proposed by a Glossary manager (or approved as a reader suggested
+   it), then approved or rejected by a Glossary manager. Nobody changes a definition in the dashboard: an approved
+   proposal is listed under Approved changes, downloaded for the next release, made in the product's files, and marked
+   Done in the release that carries it. The readers' questions and suggestions it answers name it (GlossaryFeedback.ProposalId).
+     Field     Short, More, Examples or Status for a term; Short, Calculation, Counted, Days, Examples or Status for a
+               metric; Short, Captured, From, Refresh, History, Detail, Kept or Limits for a data source
+     Proposed  the new text (Examples: one a line; Status: agreed or proposed)
+     NowText   the product's text when it was proposed
+     Status    Proposed, Approved, Rejected or Done */
+IF OBJECT_ID(N'dash.GlossaryProposal', N'U') IS NULL
+    CREATE TABLE dash.GlossaryProposal
+    (
+        ProposalId     INT IDENTITY(1, 1) NOT NULL CONSTRAINT PK_DashGlossaryProposal PRIMARY KEY,
+        Subject        VARCHAR(8)      NOT NULL CONSTRAINT CK_DashGlossaryProposal_Subject CHECK (Subject IN ('Term', 'Metric', 'Source')),
+        EntryKey       NVARCHAR(80)    NOT NULL,
+        Field          VARCHAR(12)     NOT NULL CONSTRAINT CK_DashGlossaryProposal_Field CHECK (Field IN ('Short', 'More', 'Examples', 'Status', 'Calculation', 'Counted', 'Days', 'Captured', 'From', 'Refresh', 'History', 'Detail', 'Kept', 'Limits')),
+        Proposed       NVARCHAR(4000)  NOT NULL,
+        NowText        NVARCHAR(4000)  NULL,
+        Why            NVARCHAR(2000)  NOT NULL,
+        Status         VARCHAR(10)     NOT NULL CONSTRAINT DF_DashGlossaryProposal_Status DEFAULT ('Proposed')
+                                       CONSTRAINT CK_DashGlossaryProposal_Status CHECK (Status IN ('Proposed', 'Approved', 'Rejected', 'Done')),
+        ProposedBy     NVARCHAR(256)   NOT NULL,
+        ProposedUtc    DATETIME2(0)    NOT NULL CONSTRAINT DF_DashGlossaryProposal_Proposed DEFAULT (SYSUTCDATETIME()),
+        DecidedBy      NVARCHAR(256)   NULL,
+        DecidedUtc     DATETIME2(0)    NULL,
+        Reason         NVARCHAR(2000)  NULL,
+        DoneInRelease  NVARCHAR(20)    NULL,
+        DoneBy         NVARCHAR(256)   NULL,
+        DoneUtc        DATETIME2(0)    NULL,
+        INDEX IX_DashGlossaryProposal_Status NONCLUSTERED (Status, ProposedUtc),
+        INDEX IX_DashGlossaryProposal_Entry NONCLUSTERED (Subject, EntryKey)
     );
 
 /*

@@ -146,7 +146,7 @@ From 2.6.5 a release carries no third-party modules: the `...-offline-win-x64.zi
 | `audit.CopilotAudit` | Every record once: final attempt per window, boundary duplicates removed. Clustered columnstore, full JSON kept compressed in `AuditDataGz`. |
 | `audit.vCopilotAuditRecord` | The same records in the **Purview export's shape**, with `AuditData` decompressed. SQL written against the portal CSV import can point here. |
 | `audit.CopilotInteraction` | Slim reporting table: activity date, user, app host, model, prompt and resource counts, web grounding. |
-| `audit.vCopilotDailyUsage` | Interactions, active users, prompts and web-grounded interactions per day per app. Ready for Power BI. |
+| `audit.vCopilotDailyUsage` | Interactions, active users, prompts and web searches per day per app. Ready for Power BI. |
 | `audit.RawLogFlattened` | One row per record with `CopilotEventData` shredded into columns — accessed resources and their locations, sensitivity labels, plugins, jailbreak and prompt-injection flags — and every other field of the record that carries information in its own typed column (2.2.0). |
 | `audit.RawLogAccessedResource`, `audit.RawLogContext` | One row per element of the record's `AccessedResources` and `Contexts` arrays: type, site, label, policy outcome, blocked, prompt injection (2.2.0). |
 | `audit.vCopilotAdoption` | Licensed users against actual usage, with `NeverUsed` and `DaysToFirstUse`. Needs the enrichment step below. |
@@ -247,18 +247,18 @@ Prompts = SUM ( Interactions[PromptCount] )
 Active users = DISTINCTCOUNT ( Interactions[UserKey] )
 // The period's last day the data covers, the same for every row and the total.
 Period end = CALCULATE ( MAX ( Calendar[Date] ), KEEPFILTERS ( Calendar[IsLoaded] = TRUE () ) )
-Licensed users =
+Licensed people =
     VAR EndDate = [Period end]
     RETURN CALCULATE ( DISTINCTCOUNT ( LicensedDays[UserKey] ), Calendar[Date] = EndDate )
 // Used it with a license in the period, and still hold one at its end: always part of
-// [Licensed users], so adoption can't pass 100% when licenses are removed mid-period.
-Active licensed users =
+// [Licensed people], so adoption can't pass 100% when licenses are removed mid-period.
+Active licensed people =
     VAR EndDate = [Period end]
     VAR HeldAtEnd = CALCULATETABLE ( VALUES ( LicensedDays[UserKey] ), Calendar[Date] = EndDate )
     RETURN CALCULATE ( [Active users], LicenseStatuses[LicenseStatus] = "Licensed",
                        KEEPFILTERS ( TREATAS ( HeldAtEnd, Interactions[UserKey] ) ) )
-Adoption % = DIVIDE ( [Active licensed users], [Licensed users] )
-Premium share = DIVIDE ( CALCULATE ( [Interactions], Interactions[PremiumUse] = TRUE () ), [Interactions] )
+Adoption % = DIVIDE ( [Active licensed people], [Licensed people] )
+Premium use share = DIVIDE ( CALCULATE ( [Interactions], Interactions[PremiumUse] = TRUE () ), [Interactions] )
 ```
 
 `@SinceUtc` (the load's start, from `-Incremental`) rebuilds only the interactions from then on; `NULL` rebuilds them all. Run a full rebuild, and a full refresh of the model, after changing the reporting time zone (a partial refresh in a different zone is refused), after license history arrives for a period already built, or after purging flattened rows. Refresh the model fully, too, after an app's category changes: the `bi` refresh sets Premium use again on all of that app's past interactions, older than the model's incremental window.

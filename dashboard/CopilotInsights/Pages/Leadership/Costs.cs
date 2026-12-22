@@ -49,13 +49,13 @@ public sealed class CostsModel(PageServices s, CostData costs) : InsightsPage(s)
         var cur = v.Currency;
         /* How each headline figure is worked out, with the assumptions behind it and, for an administrator, where to change them;
            and the assumptions that disagree, said before anything else. */
-        _why["spend"] = await WhyAsync("Each license: the seats bought (or assigned, where more are) × its price a month, the volume price where the count reaches it; Microsoft 365 Copilot's add-on at the license price. " +
+        _why["spend"] = await WhyAsync("Each license: the licenses bought (or assigned, where more are) × its price a month, the volume price where the count reaches it; Microsoft 365 Copilot's add-on at the license price. " +
             "Fabric, Foundry, GitHub Copilot and pay-as-you-go credits: what they billed over their last 30 days, brought to a month. Dataverse: the capacity used over the entitlement × its price a GB.",
             "LicenseMonthlyCost", "Price:POWERAPPS_PER_USER", "Price:POWER_BI_PRO", "Price:POWERAUTOMATE_ATTENDED_RPA", "Price:DATAVERSE_DATABASE_GB", "LicenseCurrency");
-        _why["save"] = await WhyAsync("The sum of the savings below. Each is a count the data shows × the price that would stop being paid: an unused license, an idle seat, a license held twice. " +
+        _why["save"] = await WhyAsync("The sum of the savings below. Each is a count the data shows × the price that would stop being paid: an unused license, an idle GitHub Copilot seat, a license held twice. " +
             "A cut that takes a license under its volume price counts what it really saves, and a cut that gives up more Dataverse capacity than is spare is less the add-on capacity it would need.",
             "LicenseMonthlyCost", "SpareSeatPercent", "InactiveDays", "PaygInteractionCost", "FabricReservedDiscount");
-        _why["value"] = await WhyAsync($"Hours saved × what an hour is worth ({CostRules.Money(v.HourlyCost, cur)}): Copilot's interactions × the minutes one saves in each app, the flows' successful runs × the minutes a run saves, and Copilot in Power BI's requests × its minutes, ÷ 60.",
+        _why["value"] = await WhyAsync($"Time saved (estimate), in hours, × what an hour is worth ({CostRules.Money(v.HourlyCost, cur)}): Copilot's interactions × the minutes one saves in each app, the flows' successful runs × the minutes a run saves, and Copilot in Power BI's requests × its minutes, ÷ 60.",
             "HourlyCost", "MinutesSavedDefault", "AppMinutes", "FlowMinutesPerRun", "PowerBiCopilotMinutes");
         _why["roi"] = await WhyAsync("Value a month ÷ spend a month: both rest on the assumptions above.", "HourlyCost", "LicenseMonthlyCost");
         _why["done"] = await WhyAsync("Copilot licenses taken back after this dashboard's exports named them × the Copilot license price. Saved to date: each month since the first was taken back, the licenses gone by the month's end at the price then, added up (the saving ledger).", "LicenseMonthlyCost");
@@ -143,10 +143,10 @@ public sealed class CostsModel(PageServices s, CostData costs) : InsightsPage(s)
             N(saving), "save", $"{(spend > 0 ? saving / spend : 0):P0} of the spend; {M(saving * 12, cur)} a year",
             Meter(spend > 0 ? (double)(saving / spend) : 0, "var(--good)", "Savings as a share of the spend"), ("The savings", "#savings"), WhyHtml(_why.GetValueOrDefault("save"))));
         var hours = v.HourlyCost > 0 ? value / v.HourlyCost : 0;
-        sb.Append(Tile($"Value a month ({cur}, estimate)", $"The time Copilot, the flows and Copilot in Power BI save, at the hourly cost set in Admin, {CostRules.Money(v.HourlyCost, cur)}. Full-time people: the hours saved divided by {HoursAMonth:0} working hours a month.",
-            N(value), "value", $"{hours:#,0} hours saved at {CostRules.Money(v.HourlyCost, cur)} an hour",
+        sb.Append(Tile($"Estimated value a month ({cur})", $"The time Copilot, the flows and Copilot in Power BI save, at the hourly cost set in Admin, {CostRules.Money(v.HourlyCost, cur)}. Full-time people: the hours of time saved divided by {HoursAMonth:0} working hours a month.",
+            N(value), "value", $"{hours:#,0} hours of time saved at {CostRules.Money(v.HourlyCost, cur)} an hour",
             hours >= HoursAMonth ? $"<span class=\"cb-people\">the working time of <b>{hours / HoursAMonth:#,0}</b> full-time people</span>" : "", (Whole("/leadership/value") is { } vu ? ("Value and time saved", vu) : null), WhyHtml(_why.GetValueOrDefault("value"))));
-        sb.Append(Tile("Return on the spend", spend > 0 && value > 0 ? $"Value a month over spend a month: every {CostRules.Money(1, cur)} spent returns {CostRules.Money(Math.Round(value / spend, 2), cur)}. The marker on the dial is the return once the savings are taken: the same value for less spend." : "Value a month over spend a month.",
+        sb.Append(Tile("Return on AI spend", spend > 0 && value > 0 ? $"Value a month over spend a month: every {CostRules.Money(1, cur)} spent returns {CostRules.Money(Math.Round(value / spend, 2), cur)}. The marker on the dial is the return once the savings are taken: the same value for less spend." : "Value a month over spend a month.",
             spend > 0 ? Times(value / spend) : "—", "roi", after > 0 && saving > 0 ? $"{Times(value / after)} once the savings are taken" : "value over spend",
             spend > 0 ? Gauge((double)(value / spend), after > 0 && saving > 0 ? (double)(value / after) : null) : "", why: WhyHtml(_why.GetValueOrDefault("roi"))));
         sb.Append(Tile($"Already saved a month ({cur})", "Copilot licenses taken back after this dashboard's exports named them, at their price a month.",
@@ -166,7 +166,7 @@ public sealed class CostsModel(PageServices s, CostData costs) : InsightsPage(s)
             "<ol class=\"cb-top\">" + string.Concat(save.Take(3).Select((o, i) => TopRow(o, i + 1, cur))) + "</ol>" + Rest(save, cur)), CsvUrl(), "savings"));
 
         /* Beside them: how sure each saving is, and where the money goes, the areas' shares in a ring. */
-        var conf = new[] { ("High", "c-high", "The data shows it outright: a seat or a license nobody has used in 30 days."),
+        var conf = new[] { ("High", "c-high", "The data shows it outright: a license or a GitHub Copilot seat nobody has used."),
                            ("Medium", "c-med", "It follows from a change you make: a smaller capacity, a different license."),
                            ("Low", "c-low", "It rests on a price or a discount that your agreement may not match.") }
             .Select(c => (c.Item1, c.Item2, c.Item3, Sum: allSave.Where(o => o.Confidence == c.Item1).Sum(o => o.Saving), N: allSave.Count(o => o.Confidence == c.Item1))).ToList();
@@ -268,9 +268,9 @@ public sealed class CostsModel(PageServices s, CostData costs) : InsightsPage(s)
         sb.Append(Tile($"Savings found a month ({cur})", "What would stop being spent if every saving below were taken.", N(a.Saving), "save",
             $"{(a.Spend > 0 ? a.Saving / a.Spend : 0):P0} of the area; {M(a.Saving * 12, cur)} a year", Meter(a.Spend > 0 ? (double)(a.Saving / a.Spend) : 0, "var(--good)", "Savings as a share of the area")));
         var val = a.Value ?? 0;
-        sb.Append(Tile($"Value a month ({cur}, estimate)", "The time its use saves, at the hourly cost set in Admin; a dash where its value is not measured.", a.Value is null ? "—" : N(val), "value",
+        sb.Append(Tile($"Estimated value a month ({cur})", "The time its use saves, at the hourly cost set in Admin; a dash where its value is not measured.", a.Value is null ? "—" : N(val), "value",
             a.Value is null ? "not measured for this area" : $"{val / Math.Max(1, v.HourlyCost):#,0} hours at {CostRules.Money(v.HourlyCost, cur)}", ""));
-        sb.Append(Tile("Return on the spend", "Value over spend, for this area.", a.Value is { } v2 && a.Spend > 0 ? Times(v2 / a.Spend) : "—", "roi",
+        sb.Append(Tile("Return on AI spend", "Value over spend, for this area.", a.Value is { } v2 && a.Spend > 0 ? Times(v2 / a.Spend) : "—", "roi",
             a.Value is { } v3 && a.Spend > a.Saving && a.Saving > 0 ? $"{Times(v3 / (a.Spend - a.Saving))} once its savings are taken" : "value over spend", ""));
         sb.Append(Tile("To act on", "Savings, risks and opportunities in this area.", (save.Count + others.Count).ToString("#,0", Inv), "done",
             $"{Count(save.Count, "saving")}, {Count(others.Count, "opportunity or risk", "opportunities and risks")}", ""));
@@ -478,7 +478,10 @@ public sealed class CostsModel(PageServices s, CostData costs) : InsightsPage(s)
     static string Pct(decimal part, decimal whole) => whole > 0 ? Math.Min(100, (double)(part / whole) * 100).ToString("0.#", Inv) : "0";
     /// <summary>A large figure in the ring's middle, short enough to fit it: 194,930 as "195K", 2,339,160 as "2.34M".</summary>
     static string Short(decimal x) => x >= 1_000_000 ? (x / 1_000_000).ToString("0.##", Inv) + "M" : x >= 10_000 ? (x / 1000).ToString("#,0", Inv) + "K" : N(x);
-    static string T(string label, string tip) => ((HtmlString)InfoTip.After(label, tip)).Value ?? "";
+    /* A card title that is a glossary term carries it: its meaning first, then what the card adds. */
+    static string T(string label, string tip) => Glossary.For(null, label) is { } term
+        ? ((HtmlString)InfoTip.After(label, Glossary.Tip(term, tip), null, term.Key)).Value ?? ""
+        : ((HtmlString)InfoTip.After(label, tip)).Value ?? "";
     static string Link(string text, string? href) => href is null ? E(text) : $"<a href=\"{E(href)}\">{E(text)}</a>";
 
     /// <summary>A return as a multiple: one decimal under ten, none above ("4.2×", "151×").</summary>

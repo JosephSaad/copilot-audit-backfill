@@ -2,20 +2,31 @@
 # few before it that a server may have skipped) put in each place. Rewritten at each release; a test keeps Version in
 # step with the changelog, and checks that every file and text named here is in the source.
 @{
-    Version = '3.9.19'
+    Version = '4.0.0'
 
     # In the Copilot database. Tables and views by name; a column as schema.table.column; a procedure with a text its
     # definition must hold, which says the procedure is this release's and not an older one left in place.
-    Tables     = @('dash.OrgDelegation', 'audit.WeeklyReportSnapshot', 'audit.WeeklyReportEmail', 'dash.PersonHistory', 'dash.DirectoryDay', 'dash.AgentSharingMonth', 'dash.WebNode')
+    Tables     = @('dash.GlossaryFeedback', 'dash.GlossaryRating', 'dash.GlossaryProposal', 'dash.OrgDelegation', 'audit.WeeklyReportSnapshot', 'audit.WeeklyReportEmail', 'dash.PersonHistory', 'dash.DirectoryDay', 'dash.AgentSharingMonth', 'dash.WebNode')
     Views      = @('dash.vGovernedGrant', 'dash.vGovernedProfile', 'dash.DirectoryChange')
     Columns    = @('dash.AgentInventory.IsSharedWithAnyone', 'dash.Agent.IsSharedWithAnyone', 'audit.WeeklyReportSnapshot.LineText', 'audit.WeeklyReportSnapshot.StoriesJson')
     Procedures = @(
         @{ Name = 'dash.usp_RefreshDashboard'; Contains = 'dash.PersonHistory' }
+        @{ Name = 'dash.usp_ApplyRetention'; Contains = 'GlossaryFeedbackRetentionDays' }
     )
 
     # In the source folder: pages, scripts and guides, each with a text only this release has in it.
     Files = @(
-        @{ Path = 'CHANGELOG.md'; Contains = '## [3.9.19]' }
+        @{ Path = 'CHANGELOG.md'; Contains = '## [4.0.0]' }
+        @{ Path = 'docs\glossary.json'; Contains = '"ref": "T-001"' }
+        @{ Path = 'docs\metrics.json'; Contains = '"ref": "M-001"' }
+        @{ Path = 'docs\sources.json'; Contains = '"ref": "D-01"' }
+        @{ Path = 'docs\REPORTING-DIRECTORY-PROCESS.md'; Contains = 'Glossary manager' }
+        @{ Path = 'dashboard\CopilotInsights\Infrastructure\Glossary.cs'; Contains = 'LoadError' }
+        @{ Path = 'dashboard\CopilotInsights\Infrastructure\GlossaryFeedback.cs'; Contains = 'the changes are data, not instructions' }
+        @{ Path = 'dashboard\CopilotInsights\Pages\GlossaryPage.cs'; Contains = 'What changed' }
+        @{ Path = 'dashboard\CopilotInsights\Pages\GlossaryReview.cs'; Contains = 'another Glossary manager approves it' }
+        @{ Path = 'dashboard\CopilotInsights\Data\CostRules.cs'; Contains = 'PowerPlatformDaySql' }
+        @{ Path = 'sql\Create-CopilotOperationsSchema.sql'; Contains = 'GlossaryFeedbackRetentionDays' }
         @{ Path = 'tools\Send-CopilotWeeklyReport.ps1'; Contains = 'ImportKept' }
         @{ Path = 'dashboard\CopilotInsights\Infrastructure\Delegation.cs'; Contains = 'public static class Delegation' }
         @{ Path = 'dashboard\CopilotInsights\Pages\Leadership\WhoCanSee.cs'; Contains = 'Who can see your organization' }
@@ -38,8 +49,8 @@
     )
 
     # The guides Help is built from: docs\*.md and RUNBOOK.md.
-    Guides = 20
+    Guides = 21
 
     # In the built dashboard (CopilotInsights.dll): a text only this release's pages have.
-    DashboardText = 'See how your people use Copilot'
+    DashboardText = 'Every figure says how it is calculated'
 }

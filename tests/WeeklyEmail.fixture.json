@@ -1,5 +1,5 @@
 {
-  "About": "One weekly email: the three result sets of bi.usp_WeeklyCopilotReport it was made from, and what the email showed, read from the email itself. Test-WeeklyReport.ps1 renders the email from the result sets with the script, and Release3919WeeklyReportTests renders the Weekly report page from them; both must show Expected. WeeklyEmail.fixture.xlsx is the workbook the email carried, saved by Excel.",
+  "About": "One weekly email: the three result sets of bi.usp_WeeklyCopilotReport it was made from (the table's rows as the procedure named them then), and what the email showed. ExpectedBefore is what that email showed when it went, read from the email itself, in the words it used then: WeeklyEmail.fixture.xlsx is the workbook it carried, saved by Excel, which -ImportKept reads back into those words, and a week kept in them is shown in them. Expected is what the email shows from the same result sets now, in the glossary's words. Test-WeeklyReport.ps1 renders the email from the result sets with the script, and Release3919WeeklyReportTests renders the Weekly report page from them; both must show Expected, and the page must show ExpectedBefore for the copy kept in the earlier words.",
   "Weeks": 13,
   "GroupCount": "All",
   "WeekJson": [
@@ -244,6 +244,373 @@
     }
   ],
   "Expected": {
+    "Title": "Copilot use and security",
+    "WeekOf": "Week of 11/28 \u2013 12/4/2026",
+    "Warnings": [
+      "The data reaches 12/3/2026 so far, so the last days of the week may be low."
+    ],
+    "Table": [
+      [
+        "",
+        "Week of 11/28 \u2013 12/4/2026"
+      ],
+      [
+        "With a license",
+        "Without a license"
+      ],
+      [
+        "People given Copilot",
+        "2,747",
+        "520"
+      ],
+      [
+        "Active users",
+        "1,814",
+        "171"
+      ],
+      [
+        "Interactions",
+        "22,412",
+        "1,257"
+      ],
+      [
+        "Security flags",
+        "48",
+        "0"
+      ]
+    ],
+    "Line": "Users include disabled accounts and people who have left. Interactions and flags count all use in the week.",
+    "Notes": [
+      {
+        "Label": "Week",
+        "Text": "Saturday 00:00 to Friday 23:59:59.9999 in the reporting time zone (Eastern Standard Time): the weeks the dashboard and Power BI model use."
+      },
+      {
+        "Label": "With a license",
+        "Text": "Use made by someone who held a Copilot license at the time of that use."
+      },
+      {
+        "Label": "Without a license",
+        "Text": "Use made by someone who held no Copilot license at the time, including use the license records could not place."
+      },
+      {
+        "Label": "Who is counted",
+        "Text": "This report counts everyone: People given Copilot every member of the groups, and Active users everyone who used Copilot, including accounts since disabled and people who have left (the dashboard setting, or -IncludeDisabled). Interactions and Security flags count all use."
+      },
+      {
+        "Label": "People given Copilot",
+        "Text": "The members of the directory group that gives Microsoft 365 Copilot, or Copilot Chat, counted on the week's last day. In this report: every member, disabled accounts included, of each column's group (With a license: Contoso-Copilot-Licensed; Without a license: Contoso-Copilot-Chat; named on the dashboard, Admin > Directory quality, or in copilot-audit.settings.psd1), nested groups included, as the nightly directory load counted them on the last day it ran in the week (counted on 12/3/2026). Group members, not license holders. Blank for a week before the groups were counted."
+      },
+      {
+        "Label": "Active users",
+        "Text": "A person with at least one Copilot interaction in the period, whether or not they hold a license. In this report: everyone who used Copilot in the week, with a license or without one. Someone licensed part-way through a week can be in both."
+      },
+      {
+        "Label": "Interactions",
+        "Text": "One question or request to Copilot and its answer. It is the basic unit every usage figure counts. One for each Copilot audit record; not sessions."
+      },
+      {
+        "Label": "Security flags",
+        "Text": "One security finding on an interaction: a jailbreak attempt, a prompt injection, or a blocked file. An interaction can carry more than one flag, and each counts; a file that only failed to load is not counted."
+      },
+      {
+        "Label": "Data through",
+        "Text": "12/3/2026. Data is complete when it reaches the Monday after the week: False."
+      },
+      {
+        "Label": "Source",
+        "Text": "bi.usp_WeeklyCopilotReport in the Copilot database."
+      },
+      {
+        "Label": "This week",
+        "Text": "People given Copilot with a license is estimated for 5 of the weeks shown (the directory groups were first counted on 10/17/2026), from the people holding a Copilot license on each week's last day. Without a license it has no such history and is blank for those weeks."
+      },
+      {
+        "Label": "This week",
+        "Text": "1,292 people active with a license were not found among the members of the Copilot license group, so are not among its people given Copilot."
+      },
+      {
+        "Label": "This week",
+        "Text": "167 people active without a license were not found among the members of the Copilot Chat group, so are not among its people given Copilot."
+      }
+    ],
+    "SummaryB12": "Users include disabled accounts and people who have left. Interactions and flags count all use in the week. The Notes sheet says how each figure is counted.",
+    "Weekly": [
+      [
+        "9/5",
+        "2026-09-05",
+        "2026-09-11",
+        2096,
+        1340,
+        20415,
+        39,
+        null,
+        186,
+        1241,
+        0,
+        "Estimated from licenses"
+      ],
+      [
+        "9/12",
+        "2026-09-12",
+        "2026-09-18",
+        2244,
+        1453,
+        22052,
+        48,
+        null,
+        202,
+        1453,
+        2,
+        "Estimated from licenses"
+      ],
+      [
+        "9/19",
+        "2026-09-19",
+        "2026-09-25",
+        2354,
+        1574,
+        22872,
+        43,
+        null,
+        212,
+        1500,
+        0,
+        "Estimated from licenses"
+      ],
+      [
+        "9/26",
+        "2026-09-26",
+        "2026-10-02",
+        2459,
+        1654,
+        24882,
+        36,
+        null,
+        183,
+        1454,
+        1,
+        "Estimated from licenses"
+      ],
+      [
+        "10/3",
+        "2026-10-03",
+        "2026-10-09",
+        2573,
+        1726,
+        25551,
+        54,
+        null,
+        173,
+        1301,
+        1,
+        "Estimated from licenses"
+      ],
+      [
+        "10/10",
+        "2026-10-10",
+        "2026-10-16",
+        2700,
+        1786,
+        26456,
+        48,
+        520,
+        198,
+        1415,
+        1,
+        "AD group"
+      ],
+      [
+        "10/17",
+        "2026-10-17",
+        "2026-10-23",
+        2707,
+        1858,
+        27165,
+        60,
+        520,
+        195,
+        1551,
+        2,
+        "AD group"
+      ],
+      [
+        "10/24",
+        "2026-10-24",
+        "2026-10-30",
+        2714,
+        1862,
+        27430,
+        58,
+        520,
+        191,
+        1468,
+        0,
+        "AD group"
+      ],
+      [
+        "10/31",
+        "2026-10-31",
+        "2026-11-06",
+        2721,
+        1921,
+        26637,
+        64,
+        520,
+        191,
+        1449,
+        0,
+        "AD group"
+      ],
+      [
+        "11/7",
+        "2026-11-07",
+        "2026-11-13",
+        2728,
+        1914,
+        27437,
+        66,
+        520,
+        193,
+        1552,
+        1,
+        "AD group"
+      ],
+      [
+        "11/14",
+        "2026-11-14",
+        "2026-11-20",
+        2735,
+        1896,
+        27897,
+        49,
+        520,
+        221,
+        1597,
+        0,
+        "AD group"
+      ],
+      [
+        "11/21",
+        "2026-11-21",
+        "2026-11-27",
+        2742,
+        1935,
+        27905,
+        50,
+        520,
+        217,
+        1623,
+        1,
+        "AD group"
+      ],
+      [
+        "11/28",
+        "2026-11-28",
+        "2026-12-04",
+        2747,
+        1814,
+        22412,
+        48,
+        520,
+        171,
+        1257,
+        0,
+        "AD group"
+      ]
+    ],
+    "Charts": {
+      "Chat": {
+        "Title": "Without a license: people given Copilot, active users, interactions",
+        "Legend": [
+          "Interactions (without a license)",
+          "People given Copilot (without a license)",
+          "Active users (without a license)"
+        ],
+        "Top": 1000,
+        "Step": 200,
+        "Top2": 5000,
+        "Step2": 1000,
+        "X": [
+          "9/5",
+          "9/12",
+          "9/19",
+          "9/26",
+          "10/3",
+          "10/10",
+          "10/17",
+          "10/24",
+          "10/31",
+          "11/7",
+          "11/14",
+          "11/21",
+          "11/28"
+        ],
+        "Last": [
+          [
+            1257,
+            true,
+            12
+          ],
+          [
+            520,
+            true,
+            12
+          ],
+          [
+            171,
+            true,
+            12
+          ]
+        ]
+      },
+      "M365": {
+        "Title": "With a license: people given Copilot, active users, interactions",
+        "Legend": [
+          "Interactions (with a license)",
+          "People given Copilot (with a license)",
+          "Active users (with a license)"
+        ],
+        "Top": 5000,
+        "Step": 1000,
+        "Top2": 50000,
+        "Step2": 10000,
+        "X": [
+          "9/5",
+          "9/12",
+          "9/19",
+          "9/26",
+          "10/3",
+          "10/10",
+          "10/17",
+          "10/24",
+          "10/31",
+          "11/7",
+          "11/14",
+          "11/21",
+          "11/28"
+        ],
+        "Last": [
+          [
+            22412,
+            true,
+            12
+          ],
+          [
+            2747,
+            true,
+            12
+          ],
+          [
+            1814,
+            true,
+            12
+          ]
+        ]
+      }
+    }
+  },
+  "ExpectedBefore": {
     "Title": "Copilot Chat and M365 Copilot: Adoption and Security",
     "WeekOf": "Week of 11/28 \u2013 12/4/2026",
     "Warnings": [

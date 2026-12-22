@@ -89,13 +89,14 @@ public class Release3919UiBasicsTests
         var src = Source("Pages", "PeopleReports.cs");
         foreach (var label in new[] { "Name", "Department", "Manager", "Job title", "Licensed since", "Last used" })
             Assert.Matches("\\(\"" + Regex.Escape(label) + "\", \"[^\"]{20,}\"\\)", src);
-        Assert.Contains("sb.Append($\"<div><dt>{InfoTip.After(label, help)}</dt><dd>{Value(values[i])}\");", src);
+        /* Each field carries its glossary term where its label is one, its own help after the term's meaning. */
+        Assert.Contains("sb.Append($\"<div><dt>{InfoTip.After(label, Glossary.Tip(term, help), null, term?.Key)}</dt><dd>{Value(values[i])}\");", src);
         Assert.Contains("who.LicensedSinceUtc?.Date, lastUsed?.Date is { } last ? last : \"Never\",", src);
         /* The last day of use: one row of the refresh's summary, or the person's own days, never the interactions. */
         Assert.Contains("FROM dash.UserActivity AS ua JOIN bi.DimDate AS dl ON dl.DateKey = ua.LastActiveKey WHERE ua.UserKey = @key;", src);
         Assert.Contains("FROM dash.UserDay AS ud JOIN bi.DimDate AS dl ON dl.DateKey = ud.DateKey WHERE ud.UserKey = @key AND ud.Interactions > 0;", src);
         /* Days active stays a headline figure, and every other figure with it. */
-        foreach (var kpi in new[] { "Kpis.Add(new(\"Days active\",", "Kpis.Add(new(\"Interactions per active day\",", "\"Interactions in the period\"", "Kpis.Add(new(\"With a security signal\"," })
+        foreach (var kpi in new[] { "Kpis.Add(new(\"Days active\",", "Kpis.Add(new(\"Interactions per active day\",", "\"Interactions in the period\"", "Kpis.Add(new(\"Flagged interactions\"," })
             Assert.Contains(kpi, src);
     }
 
@@ -178,7 +179,7 @@ public class Release3919UiBasicsTests
         var html = ((Microsoft.AspNetCore.Html.HtmlString)CopilotInsights.Infrastructure.InfoTip.Column("Since when & why.", "Licensed since")).Value;
         Assert.Equal("<button type=\"button\" class=\"infob\" data-tip=\"Since when &amp; why.\" aria-label=\"About Licensed since\" aria-describedby=\"tip\">i</button>", html);
         Assert.DoesNotContain("print-note", html);
-        Assert.Contains("InfoTip.Column(tip, Header(i))", Source("Pages", "InsightsPage.cs"));
+        Assert.Contains("InfoTip.Column(text, Header(i), term?.Key)", Source("Pages", "InsightsPage.cs"));
         Assert.Contains("@media print { th .print-note { display: none !important; } }", Source("wwwroot", "site.css"));
     }
 

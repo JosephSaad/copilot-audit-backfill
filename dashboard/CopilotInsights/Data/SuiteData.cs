@@ -57,13 +57,14 @@ public sealed class SuiteData(Db db, Settings settings, OpsData ops)
         var suites = await SuitesAsync();
         if (suites.Count == 0 || !await ops.HasAsync("audit.UserLicenseSku") || !await ops.HasAsync("audit.LicenseSku"))
             return new(suites, [], false, cur, copilotPrice, biPrice);
-        var idleDays = (int)Math.Clamp(Dec(await settings.StringAsync("InactiveDays"), 28m), 7, 180);   // unused: the one rule, for every product
+        var idleDays = c.InactiveDays;   // unused: the one rule, for every product
         var hasSuiteMark = await db.ScalarAsync<int>("SELECT CASE WHEN COL_LENGTH(N'audit.LicenseSku', N'CopilotInSuite') IS NULL THEN 0 ELSE 1 END;") == 1;
         /* Disabled or gone as Licenses on disabled accounts says it (OpsData.LeaversAsync): in AD, in Entra, or not found. */
         var hasEntra = await db.ScalarAsync<int>("SELECT CASE WHEN COL_LENGTH(N'audit.CopilotLicense', N'EntraAccountEnabled') IS NULL THEN 0 ELSE 1 END") == 1;
         var entra = hasEntra ? "cl.EntraAccountEnabled" : "CAST(NULL AS BIT)";
         var biKnown = await ops.HasAsync("audit.PowerPlatformUserActivity")
             && await db.ScalarAsync<int>("SELECT CASE WHEN EXISTS (SELECT 1 FROM audit.PowerPlatformUserActivity WHERE Product = 'Power BI') THEN 1 ELSE 0 END;") == 1;
+        var ppDay = biKnown ? await db.ScalarAsync<DateTime?>(CostRules.PowerPlatformDaySql) ?? c.End.Date : c.End.Date;
 
         var k30 = ReportContext.Key(c.End.AddDays(-29));
         var activity = await Pages.Forecasting.ActionsModel.ActivitySqlAsync(db, c, k30);
@@ -86,7 +87,7 @@ addon AS (SELECT u.UserPrincipalName AS Upn,
                  MAX(CASE WHEN s.SkuPartNumber = N'POWER_BI_PRO' THEN 1 ELSE 0 END) AS Bi
           FROM audit.UserLicenseSku AS u JOIN audit.LicenseSku AS s ON s.SkuId = u.SkuId
           WHERE u.UserPrincipalName IN (SELECT Upn FROM sh) GROUP BY u.UserPrincipalName),
-pbi AS ({(biKnown ? "SELECT UserPrincipalName, MAX(CASE WHEN ISNULL(ActiveDays30, 0) > 0 OR LastActiveUtc >= DATEADD(DAY, -@idleDays, SYSUTCDATETIME()) THEN 1 ELSE 0 END) AS Used FROM audit.PowerPlatformUserActivity WHERE Product = 'Power BI' GROUP BY UserPrincipalName" : "SELECT CAST(NULL AS NVARCHAR(512)) AS UserPrincipalName, 0 AS Used WHERE 1 = 0")})
+pbi AS ({(biKnown ? "SELECT UserPrincipalName, MAX(CASE WHEN LastActiveUtc IS NULL THEN CASE WHEN ISNULL(ActiveDays30, 0) > 0 THEN 1 ELSE 0 END WHEN NOT (" + CostRules.UnusedSince("LastActiveUtc") + ") THEN 1 ELSE 0 END) AS Used FROM audit.PowerPlatformUserActivity WHERE Product = 'Power BI' GROUP BY UserPrincipalName" : "SELECT CAST(NULL AS NVARCHAR(512)) AS UserPrincipalName, 0 AS Used WHERE 1 = 0")})
 SELECT sh.Upn, sh.SkuPattern, du.DisplayName, du.Department, ISNULL(a.P, 0) AS CopilotDays, CASE WHEN {Pages.Forecasting.ActionsModel.NoPremiumUse} THEN 1 ELSE 0 END AS CopilotUnused,
        ISNULL(ad.Cop, 0) AS CopilotAddOn, ISNULL(ad.Bi, 0) AS PowerBiAddOn,
        {(biKnown ? "ISNULL(b.Used, 0)" : "-1")} AS PowerBi,
@@ -102,7 +103,7 @@ FROM sh
 LEFT JOIN a ON a.UserKey = du.UserKey
 LEFT JOIN addon AS ad ON ad.Upn = sh.Upn
 LEFT JOIN pbi AS b ON b.UserPrincipalName = sh.Upn
-LEFT JOIN audit.CopilotLicense AS cl ON cl.UserPrincipalName = sh.Upn;", c.Args(new { k30, idleDays, grace, today = c.End.Date }));
+LEFT JOIN audit.CopilotLicense AS cl ON cl.UserPrincipalName = sh.Upn;", c.Args(new { k30, idleDays, grace, today = c.End.Date, asOf = ppDay }));
 
         var byPattern = suites.ToDictionary(s => s.Pattern, StringComparer.OrdinalIgnoreCase);
         var today = c.End.Date;

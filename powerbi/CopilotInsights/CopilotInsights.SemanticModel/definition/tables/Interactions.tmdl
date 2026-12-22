@@ -16,47 +16,52 @@ table Interactions
 				in
 				    Filtered
 
-	/// Number of Copilot interactions (prompt and response pairs).
+	/// T-001: One question or request to Copilot and its answer. It is the basic unit every usage figure counts.
 	measure Interactions = COUNTROWS ( Interactions )
 		formatString: #,0
 		lineageTag: 33112288-03c4-5529-beef-8ea7b3073f36
 
-	/// Sum of the prompt count recorded on each interaction.
+	/// T-002: What a person types or says to Copilot in one turn. Each interaction holds one prompt and Copilot's answer.
+	/// Here: the sum of the prompt count recorded on each interaction.
 	measure Prompts = SUM ( Interactions[PromptCount] )
 		formatString: #,0
 		lineageTag: 5c1a2571-21fd-537b-a17b-c2e028bfe512
 
-	/// People with at least one Copilot interaction in the period.
+	/// T-008: A person with at least one Copilot interaction in the period, whether or not they hold a license.
 	measure 'Active users' = DISTINCTCOUNT ( Interactions[UserKey] )
 		formatString: #,0
 		lineageTag: 37013666-45f2-5390-be40-388d82fea6e8
 
-	/// People who used Copilot with a license in the period and still hold one at its end: always part of Licensed users, so adoption cannot pass 100% when licenses are removed mid-period (the dashboard's rule).
-	measure 'Active licensed users' =
+	/// T-098: Of the people holding a Copilot license at the period's end, the share who used Copilot with it during the period.
+	/// This measure is the count Adoption % divides: people who used Copilot with a license in the period and still hold one at its end. Always part of Licensed people, so Adoption cannot pass 100% when licenses are removed mid-period (the dashboard's rule).
+	measure 'Active licensed people' =
 			VAR EndDate = [Period end]
-			VAR HeldAtEnd = CALCULATETABLE ( VALUES ( LicensedDays[UserKey] ), Calendar[Date] = EndDate )
+			VAR HeldAtEnd = CALCULATETABLE ( VALUES ( LicensedDays[UserKey] ), Calendar[Date] = EndDate, KEEPFILTERS ( Users[AccountEnabled] = TRUE () ) )
 			RETURN
 			    CALCULATE ( [Active users], LicenseStatuses[LicenseStatus] = "Licensed",
 			        KEEPFILTERS ( TREATAS ( HeldAtEnd, Interactions[UserKey] ) ) )
 		formatString: #,0
 		lineageTag: 8796e483-fa2e-55d0-84a7-edd87daf8c31
 
-	/// Interactions that needed the Premium license.
+	/// T-013: Copilot use that needs a Copilot license: Copilot in Word, Excel, PowerPoint, Outlook or Teams, Copilot Chat at work, or work files read.
+	/// Here: the interactions that were Premium use.
 	measure 'Premium interactions' = CALCULATE ( [Interactions], Interactions[PremiumUse] = TRUE () )
 		formatString: #,0
 		lineageTag: 21e2677b-9810-54dc-8f8c-f2d4ddc6730b
 
-	/// Interactions the free tier covers: web Copilot Chat, agents, and use without a license.
+	/// T-015: Copilot use that needs no Copilot license: Copilot Chat on the web, agents, and any use by someone without a license.
+	/// Here: the interactions that were Free use.
 	measure 'Free interactions' = [Interactions] - [Premium interactions]
 		formatString: #,0
 		lineageTag: 2a30f28d-297e-5b35-a249-f3bde50a0300
 
-	/// The share of interactions that needed the Premium license.
-	measure 'Premium share' = DIVIDE ( [Premium interactions], [Interactions] )
+	/// T-013: Copilot use that needs a Copilot license: Copilot in Word, Excel, PowerPoint, Outlook or Teams, Copilot Chat at work, or work files read.
+	/// Here: the share of interactions that were Premium use.
+	measure 'Premium use share' = DIVIDE ( [Premium interactions], [Interactions] )
 		formatString: 0.0%
 		lineageTag: 3c8de5fc-a908-5b1b-b0f7-18c85dc568a2
 
-	/// People who used a Premium feature in the period.
+	/// T-014: A person who used at least one feature that needs a Copilot license in the period.
 	measure 'Premium users' = CALCULATE ( [Active users], Interactions[PremiumUse] = TRUE () )
 		formatString: #,0
 		lineageTag: 09814507-7db8-5814-be3b-04e217ff6711
@@ -68,22 +73,22 @@ table Interactions
 		formatString: #,0
 		lineageTag: 822a8467-5b35-5148-be01-0d52a7ae7e34
 
-	/// The person's rank by use the free tier covers.
+	/// The person's rank by Free use: use that needs no Copilot license.
 	measure 'Rank by free use' =
 			IF ( HASONEVALUE ( Users[UserPrincipalName] ) && [Interactions] > 0,
 			    RANKX ( FILTER ( ALLSELECTED ( Users[UserPrincipalName] ), [Interactions] > 0 ), [Free interactions] ) )
 		formatString: #,0
 		lineageTag: 278a2cf2-a8b7-5e5a-966c-94a139f2540a
 
-	/// The person's rank by use that needed the Premium license. A license holder low here is paying for what they do not use.
-	measure 'Rank by premium use' =
+	/// The person's rank by Premium use: use that needs a Copilot license. A license holder low here is paying for what they do not use.
+	measure 'Rank by Premium use' =
 			IF ( HASONEVALUE ( Users[UserPrincipalName] ) && [Interactions] > 0,
 			    RANKX ( FILTER ( ALLSELECTED ( Users[UserPrincipalName] ), [Interactions] > 0 ), [Premium interactions] ) )
 		formatString: #,0
 		lineageTag: d778bcbb-33f1-5915-9d90-2ed4c1a6e06e
 
-	/// Interactions Copilot grounded in a web search.
-	measure 'Web-grounded interactions' = CALCULATE ( [Interactions], Interactions[UsedWebSearch] = TRUE () )
+	/// T-035: An interaction in which Copilot searched the public web to answer.
+	measure 'Web searches' = CALCULATE ( [Interactions], Interactions[UsedWebSearch] = TRUE () )
 		formatString: #,0
 		lineageTag: 75fb0aff-7f20-539e-9b04-b08a6b2ed7db
 
@@ -213,7 +218,7 @@ table Interactions
 		summarizeBy: none
 		sourceColumn: PromptInjectionDetected
 
-	/// True when a resource Copilot tried to read was blocked.
+	/// True when a Purview policy stopped Copilot reading at least one item: a blocked interaction.
 	column HasBlockedResource
 		dataType: boolean
 		lineageTag: 883664d2-9a5a-5800-9b11-3d9397627ef1
@@ -234,7 +239,7 @@ table Interactions
 		summarizeBy: none
 		sourceColumn: MemoryUpdated
 
-	/// True when the DLP check was deferred.
+	/// True when the data loss prevention check was deferred.
 	column DlpEvaluationDeferred
 		dataType: boolean
 		lineageTag: 27cc0a47-50ac-59fb-8081-b23a18d0c8c2
@@ -248,7 +253,7 @@ table Interactions
 		summarizeBy: none
 		sourceColumn: CalledAnotherAgent
 
-	/// True when the interaction needed the Premium license: Copilot inside Word, Excel, PowerPoint, Outlook or Teams, or Copilot Chat reading work content rather than the web. The dashboard's train and revoke recommendations use the same rule.
+	/// True when the interaction was Premium use: it needed a Copilot license (Copilot inside Word, Excel, PowerPoint, Outlook or Teams, or Copilot Chat reading work content rather than the web). The dashboard's train and revoke recommendations use the same rule.
 	column PremiumUse
 		dataType: boolean
 		lineageTag: 5a91b896-e330-5a39-9869-54a8a25caef1

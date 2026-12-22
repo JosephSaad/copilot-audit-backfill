@@ -9,7 +9,7 @@
     <div>
         <div class="crumbs">Governance operations</div>
         <h1>Copilot seat chargeback</h1>
-        <p class="lead">What each LOB is charged for Copilot seats in a month: its full reservation, plus seats assigned above it, at one rate for every LOB. The worker takes a draft after each month ends; the FinOps lead certifies it. A certified month never changes: later changes apply from their effective date. <help>Policy references: FIN-05, FIN-06, CAL-05.</help></p>
+        <p class="lead">What each line of business is charged for Copilot seats in a month: its full reservation, plus seats held above it, at one rate for every line of business. The worker takes a draft after each month ends; the FinOps lead certifies it. A certified month never changes: later changes apply from their effective date. <help>Policy references: FIN-05, FIN-06, CAL-05.</help></p>
     </div>
     @if (Model.Month is not null) { <div class="page-actions"><a class="btn btn-ghost" href="@Ui.CsvHref(ViewContext.HttpContext.Request)">Export CSV</a></div> }
 </div>
@@ -45,21 +45,21 @@ else
         <div class="table-wrap">
             <table class="stack">
                 <thead><tr>
-                    <partial name="_Th" model='("", "LOB", "The line of business charged.")' />
-                    <partial name="_Th" model='("", "Reserved", "The reservation in effect at month end. Charged in full (FIN-05).")' />
-                    <partial name="_Th" model='("", "Assigned", "Seats people in the LOB held at month end.")' />
-                    <partial name="_Th" model='("", "Over", "Assigned above the reservation. Charged on top (FIN-06).")' />
+                    <partial name="_ThT" model='("", "Line of business", "Here: the line of business charged.", "line-of-business")' />
+                    <partial name="_ThT" model='("", "Reserved", "The reservation in effect at month end. Charged in full (FIN-05).", "reservation")' />
+                    <partial name="_ThT" model='("", "Seats held", "Seats people in the line of business held at month end.", "seat")' />
+                    <partial name="_ThT" model='("", "Over", "Seats held above the reservation at month end (FIN-06).", "allocation-over-reservation")' />
                     <partial name="_Th" model='("", "Charged seats", "Reserved plus over.")' />
-                    <partial name="_Th" model='("", "Rate", "One rate per seat per month for every LOB.")' />
+                    <partial name="_Th" model='("", "Rate", "One rate per seat per month for every line of business.")' />
                     <partial name="_Th" model='("", "Amount", "Charged seats times the rate.")' />
                 </tr></thead>
                 <tbody>
                 @foreach (var r in rows)
                 {
                     <tr class="@(r.FundingOwnerId is null ? "row-warn" : "")">
-                        <td data-label="LOB">@if (r.FundingOwnerId is null) { <strong>No LOB</strong> <div class="small">Seats no tracking group claims. Nobody is charged: fix the attribution.</div> } else { @r.LobName }</td>
+                        <td data-label="Line of business">@if (r.FundingOwnerId is null) { <strong>No line of business</strong> <div class="small">Seats no tracking group claims. Nobody is charged: fix the attribution.</div> } else { @r.LobName }</td>
                         <td data-label="Reserved" class="num">@Ui.Num(r.ReservedSeats)</td>
-                        <td data-label="Assigned" class="num">@Ui.Num(r.AssignedSeats)</td>
+                        <td data-label="Seats held" class="num">@Ui.Num(r.AssignedSeats)</td>
                         <td data-label="Over" class="num @(r.OverSeats > 0 ? "text-bad" : "")">@Ui.Num(r.OverSeats)</td>
                         <td data-label="Charged seats" class="num">@Ui.Num(r.ChargeSeats)</td>
                         <td data-label="Rate" class="num">@r.RatePerSeat.ToString("N2")</td>
@@ -70,7 +70,7 @@ else
                 @{ var lobs = rows.Where(r => r.FundingOwnerId is not null).ToList(); }
                 <tfoot>
                 <tr>
-                    <th scope="row">Total charged to LOBs</th>
+                    <th scope="row">Total charged to lines of business</th>
                     <td class="num">@Ui.Num(lobs.Sum(r => r.ReservedSeats))</td>
                     <td class="num">@Ui.Num(lobs.Sum(r => r.AssignedSeats))</td>
                     <td class="num">@Ui.Num(lobs.Sum(r => r.OverSeats))</td>

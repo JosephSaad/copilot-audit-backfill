@@ -46,14 +46,23 @@ public static class Roles
     /// </summary>
     public const string WeeklyReport = "WeeklyReport";
 
-    public static readonly string[] All = [Admin, Organization, Adoption, Licensing, Security, Compliance, Agents, Enablement, Governance, GovernanceOperator, GovernanceAuditor, Sections, Preview, Stories, Platforms, AdhocReporting, WeeklyReport];
+    /// <summary>
+    /// Glossary manager: the glossary's review, for the Center of Excellence. Reads what readers asked, suggested and voted,
+    /// answers or rejects it, proposes a new wording for an entry, approves or rejects a proposal, and lists the approved
+    /// changes for the next release. Nobody changes a definition in the dashboard: an approved change is made in the
+    /// product's files, in a release. Shows no usage data, so it lets nobody past the level limit. Full administrators have it.
+    /// </summary>
+    public const string GlossaryManager = "GlossaryManager";
+
+    public static readonly string[] All = [Admin, Organization, Adoption, Licensing, Security, Compliance, Agents, Enablement, Governance, GovernanceOperator, GovernanceAuditor, Sections, Preview, Stories, Platforms, AdhocReporting, WeeklyReport, GlossaryManager];
 
     public static bool IsWorkbench(string role) => Workbench.Contains(role, StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The roles that never let their holder past the level limit: Admin, the Workbench's, Preview and Stories.</summary>
+    /// <summary>The roles that never let their holder past the level limit: Admin, the Workbench's, Preview, Stories and Glossary manager.</summary>
     public static bool Admits(string role) =>
         !string.Equals(role, Admin, StringComparison.OrdinalIgnoreCase) && !IsWorkbench(role)
-        && !string.Equals(role, Preview, StringComparison.OrdinalIgnoreCase) && !string.Equals(role, Stories, StringComparison.OrdinalIgnoreCase);
+        && !string.Equals(role, Preview, StringComparison.OrdinalIgnoreCase) && !string.Equals(role, Stories, StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(role, GlossaryManager, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// How a role is named on the pages. The Workbench's three keep their stored codes (Governance, GovernanceOperator,
@@ -68,6 +77,7 @@ public static class Roles
         GovernanceAuditor => "Seat management auditor",
         AdhocReporting => "Ad hoc reporting",
         WeeklyReport => "Weekly report",
+        GlossaryManager => "Glossary manager",
         Organization => "Company-wide access (all sections)",
         _ => role,
     };
@@ -97,6 +107,7 @@ public static class Roles
         [Stories] = (CopilotInsights.Data.SuccessStories.Offered ? "" : "No longer offered: success stories are not shown, and this role opens nothing; untick it to remove it. Was: ") + "Curates the success stories: sees every story entered, edits, approves or declines them, and ticks the ones the weekly report quotes. Shows no usage data.",
         [Platforms] = "The AI platforms section, and in it the named holders of GitHub Copilot seats, idle seats and seats held by people who have left.",
         [AdhocReporting] = "The Ad hoc reporting section: Agent usage, User usage, Compare two teams and Person record, for any manager's organization, line of business or group, with dates of their choosing and CSV exports. Like Company-wide access, it also shows the whole company in every other section this person has.",
+        [GlossaryManager] = "Reviews the glossary for the Center of Excellence on the Glossary review page: answers or rejects readers' questions and suggestions, proposes new wording for a term, metric or data source, approves or rejects proposals, and lists the approved changes for the next release. Nobody changes a definition in the dashboard: an approved change is made in the product, in a release. Shows no usage data. Administrators have it without it.",
         [WeeklyReport] = "The Weekly report section: the weekly Copilot email's table, charts and notes for any week, as they were emailed, with each week's send and an Excel download. Company-wide totals, no names. It opens no other section and widens nothing else this person has. Administrators see it without it.",
     };
 }
@@ -143,6 +154,8 @@ public sealed class Viewer
     public bool Previews(string? key) => IsAdmin || PreviewsAll || key is not null && PreviewPaths.Contains(key.Length > 1 ? key.TrimEnd('/') : key);
     public bool OrgWide => AccessRules.SeesWholeOrganization(Level, Roles) || WidenedForSection;
     public bool Has(string role) => Roles.Contains(role);
+    /// <summary>Whether they review the glossary: the Glossary manager role, or a full administrator.</summary>
+    public bool ManagesGlossary => IsAdmin || Has(Infrastructure.Roles.GlossaryManager);
     public string Name => DisplayName ?? Upn ?? WindowsName;
 
     /// <summary>How they signed in: Windows or Entra (<see cref="SignIn"/>).</summary>
@@ -299,7 +312,8 @@ public static class AccessRules
     public static bool IsPersona(string role) =>
         Roles.All.Contains(role, StringComparer.OrdinalIgnoreCase) && !Roles.IsWorkbench(role)
         && !string.Equals(role, Roles.Sections, StringComparison.OrdinalIgnoreCase)
-        && !string.Equals(role, Roles.Admin, StringComparison.OrdinalIgnoreCase) && !string.Equals(role, Roles.Organization, StringComparison.OrdinalIgnoreCase);
+        && !string.Equals(role, Roles.Admin, StringComparison.OrdinalIgnoreCase) && !string.Equals(role, Roles.Organization, StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(role, Roles.GlossaryManager, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Level 1 or 2 below the configured top, or granted Organization, or Ad hoc reporting (a role for someone who answers

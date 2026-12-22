@@ -12,7 +12,7 @@ namespace CopilotInsights.Pages.Security
     {
         public override string Title => "Guests and external users";
         public override string Persona => "Security";
-        public override string Intro => "Copilot use by guests: accounts from other organizations, known by an #EXT# sign-in or a user type of Guest in Entra. How much they use it, from which home organizations, and with which security signals (jailbreak attempts, prompt injections, blocked resources). Home organizations with fewer guests than the minimum group size are combined, and the list of named guests is shown, only to the Security role.";
+        public override string Intro => "Copilot use by guests: accounts from other organizations, known by an #EXT# sign-in or a user type of Guest in Entra. How much they use it, from which home organizations, and with which flags (jailbreak attempts, prompt injections, blocked files). Home organizations with fewer guests than the minimum group size are combined, and the list of named guests is shown, only to the Security role.";
 
         sealed class Row
         {
@@ -56,23 +56,23 @@ SELECT g.Domain, COUNT(CASE WHEN g.En = 1 THEN 1 END) AS People, COUNT(CASE WHEN
 FROM g LEFT JOIN a ON a.UserKey = g.UserKey
 LEFT JOIN bi.FactLicensedDay AS ld ON ld.UserKey = g.UserKey AND ld.DateKey = @k1 AND g.En = 1   -- licensed guests: enabled ones, as Copilot on non-human accounts counts them
 GROUP BY g.Domain;", Ctx.Args());
-            Kpis.Add(new("Guests in Copilot's records", Num(rows.Sum(r => r.People)), "guest accounts in Copilot's records, enabled today"));
-            Kpis.Add(new("Used Copilot in the period", Num(rows.Sum(r => r.Active)), $"enabled guests with an interaction; {rows.Sum(r => r.Interactions):#,0} interactions by all guests"));
+            Kpis.Add(new("Guests in Copilot's records", Num(rows.Sum(r => r.People)), "enabled today", Metric: "guests-in-records"));
+            Kpis.Add(new("Used Copilot in the period", Num(rows.Sum(r => r.Active)), $"enabled guests; {rows.Sum(r => r.Interactions):#,0} interactions by all guests", Term: "active-user", Metric: "guests-used-copilot"));
             var licensed = rows.Sum(r => r.Licensed);
             var confirmed = rows.Sum(r => r.Confirmed);
             Kpis.Add(new("Holding a Copilot license", Num(licensed),
-                confirmed == 0 ? "licenses in this tenant assigned to enabled guest accounts" : $"licenses in this tenant assigned to enabled guest accounts; {confirmed:#,0} confirmed as a person by an administrator",
-                licensed > confirmed ? "warn" : null, Href: licensed > 0 ? Open(Nav.NonHuman, "why=guest") : null));
-            Kpis.Add(new("Security signals", Num(rows.Sum(r => r.Flags)), "jailbreak attempts, prompt injections and blocked interactions, by all guests", rows.Sum(r => r.Flags) > 0 ? "crit" : null));
+                confirmed == 0 ? "enabled guest accounts holding one of your organization's licenses" : $"enabled guest accounts holding one of your organization's licenses; {confirmed:#,0} confirmed as a person by an administrator",
+                licensed > confirmed ? "warn" : null, Href: licensed > 0 ? Open(Nav.NonHuman, "why=guest") : null, Term: "licensed", Metric: "guests-holding-license"));
+            Kpis.Add(new("Security flags", Num(rows.Sum(r => r.Flags)), "by all guests; an interaction can carry more than one", rows.Sum(r => r.Flags) > 0 ? "crit" : null, Metric: "guests-flagged"));
             if (rows.Count == 0) { Notice = $"No guest accounts are in Copilot's records for {Here}."; return; }
 
             var named = Viewer.Has(Roles.Security) && !PrivacyMode;
             var shown = named ? rows : SmallGroups.Fold(rows, r => r.People,
                 small => new Row { Domain = $"{small.Count} smaller home organizations", People = small.Sum(r => r.People), Active = small.Sum(r => r.Active), Interactions = small.Sum(r => r.Interactions), Flags = small.Sum(r => r.Flags), Labeled = small.Sum(r => r.Labeled), Licensed = small.Sum(r => r.Licensed) },
                 Ctx.MinGroupSize, out _);
-            var t = new Table { Headers = ["Home organization", "Guests", "Used Copilot", "Interactions", "Licensed here", "Security signals", "Labeled content"], Numeric = new HashSet<int> { 1, 2, 3, 4, 5, 6 } };
+            var t = new Table { Headers = ["Home organization", "Guests", "Used Copilot", "Interactions", "Licensed here", "Security flags", "Labeled content"], Numeric = new HashSet<int> { 1, 2, 3, 4, 5, 6 }, Terms = new Dictionary<string, string> { ["Licensed here"] = "licensed" } };
             foreach (var r in shown.OrderByDescending(r => r.Interactions)) t.Rows.Add([r.Domain, r.People, r.Active, r.Interactions, r.Licensed, r.Flags, r.Labeled]);
-            Panels.Add(new("By home organization", t.Render(), "Home organization: from the guest's sign-in name. Guests, Used Copilot and Licensed here count accounts enabled today; Interactions, Security signals and Labeled content include every guest's use, disabled or removed ones too. Labeled content: interactions that read content with a sensitivity label."));
+            Panels.Add(new("By home organization", t.Render(), "Home organization: from the guest's sign-in name. Guests, Used Copilot and Licensed here count accounts enabled today; Interactions, Security flags and Labeled content include every guest's use, disabled or removed ones too. Labeled content: interactions that read content with a sensitivity label.", Term: "guest"));
 
             if (!named) return;
             var pg = new Paging(Request, new Dictionary<string, string>
@@ -92,13 +92,13 @@ WHERE {guest} AND (@q IS NULL OR du.DisplayName LIKE @q OR du.UserPrincipalName 
             pg.Total = people.FirstOrDefault().Total;
             var pt = new Table
             {
-                Tips = SinceTips, Headers = ["Name", "Sign-in", "Home organization", "Licensed since", "Interactions", "Security signals", "Last used"], Numeric = new HashSet<int> { 4, 5 },
+                Tips = SinceTips, Headers = ["Name", "Sign-in", "Home organization", "Licensed since", "Interactions", "Security flags", "Last used"], Numeric = new HashSet<int> { 4, 5 },
                 Server = new(pg, Request, ["name", "upn", "org", "since", "most", "signals", "recent"], new HashSet<int> { 4, 5, 6 }),
             };
             foreach (var r in people) pt.Rows.Add([PersonCell(r.Name, r.Upn), r.Upn, r.Domain, r.Since?.Date, r.I, r.F, r.Last]);
             CsvTable = pt;
             Panels.Add(new("Guests using Copilot", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["most"] = "Most use", ["name"] = "Name" }, Paging.PeopleHint).Value + pt.Render().Value),
-                "Every guest with an interaction in the period, accounts since disabled or removed included. Shown to the Security role only.", "full", CsvUrl()));
+                "Every guest with an interaction in the period, accounts since disabled or removed included. Shown to the Security role only.", "full", CsvUrl(), Term: "guest"));
         }
     }
 }
@@ -127,8 +127,8 @@ namespace CopilotInsights.Pages.Compliance
         public override string Intro => "Everything recorded about one person's Copilot use, for a data-subject access request or an investigation. Each look and download is in the audit log, with whose record it was. Copilot's audit records hold no prompt or response text: for the content itself, use Purview eDiscovery with the record ids below.";
 
         /// <summary>
-        /// The items for the Compliance and Ad hoc reporting roles: the card of interactions with a security signal, and
-        /// the columns Security signals, Touched labeled content, Resources read and Record id, with their sorts.
+        /// The items for the Compliance and Ad hoc reporting roles: the card of flagged interactions, and
+        /// the columns Flags, Touched labeled content, Resources read and Record id, with their sorts.
         /// </summary>
         protected virtual bool ComplianceItems => true;
 
@@ -325,14 +325,14 @@ GROUP BY {bucketSql};", Keys());
                 ? "<p class=\"sub\">Showing all the data, every record to the latest loaded, as the list you came from did. Choose a period to leave it.</p>"
                 : $"<p class=\"sub\">Showing your own dates, {E(covered)}, in place of the period, as the list you came from did. Choose a period to leave them.</p>";
             var activeDays = trend.Sum(x => x.Days);
-            Kpis.Add(new("Days active", Num(activeDays), covered is null ? $"of {Ctx.Days:#,0} in the period" : OwnDates is (null, null) ? $"of {days:#,0} from their first use to the latest record" : $"of {days:#,0} in your dates, {covered}"));
-            Kpis.Add(new("Interactions per active day", activeDays > 0 ? $"{trend.Sum(x => x.Interactions) / (double)activeDays:#,0.0}" : "—", "on the days they used Copilot"));
+            Kpis.Add(new("Days active", Num(activeDays), covered is null ? $"of {Ctx.Days:#,0} in the period" : OwnDates is (null, null) ? $"of {days:#,0} from their first use to the latest record" : $"of {days:#,0} in your dates, {covered}", Metric: "person-days-active"));
+            Kpis.Add(new("Interactions per active day", activeDays > 0 ? $"{trend.Sum(x => x.Interactions) / (double)activeDays:#,0.0}" : "—", $"over {activeDays:#,0} active days", Term: "interaction", Metric: "person-interactions-per-active-day"));
             Panels.Add(new("Use over time",
                 new HtmlString(ownNote + $"<p class=\"sub\">Show: {windows}</p>" + Sized(Chart.Columns(axis, [
                     new Series("Interactions", buckets.Select(b => (double?)At(b.Key, x => x.Interactions)).ToList(), 1),
                     new Series("Sessions", buckets.Select(b => (double?)At(b.Key, x => x.Sessions)).ToList(), 3),
                 ], Fmt.Count, $"{who.DisplayName ?? who.UserPrincipalName}: interactions and sessions", stacked: false))),
-                $"Interactions (a prompt and its answer) and sessions (a conversation) for this person, in every app and agent. " +
+                $"Interactions and sessions for this person, in every app and agent. " +
                 (own is null ? TrendNote : daily ? "Each point is a day; the two newest days of records are not drawn."
                     : "Each point is a whole Saturday-to-Friday week, labeled by its Friday; a week the dates cover only in part is not drawn."), "full"));
 
@@ -365,19 +365,20 @@ WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1";
                 recs = await Db.QueryAsync<Rec>($"{RecFrom}\n{pg.OrderAndPage()};", Keys(), timeout: 300);
                 pg.Total = recs.FirstOrDefault()?.TotalRows ?? 0;
             }
-            Kpis.Add(new(covered is null ? "Interactions in the period" : "Interactions in your dates", Num(pg.Total), "each one a prompt from this person and Copilot's answer"));
+            Kpis.Add(new(covered is null ? "Interactions in the period" : "Interactions in your dates", Num(pg.Total), "by this person", Term: "interaction", Metric: "person-interactions"));
             if (ComplianceItems)
-                Kpis.Add(new("With a security signal", Num(recs.Count(r => r.JailbreakDetected || r.PromptInjectionDetected || r.HasBlockedResource)), pg.ForExport || pg.Total <= Paging.PageSize ? null : "on this page"));
+                Kpis.Add(new("Flagged interactions", Num(recs.Count(r => r.JailbreakDetected || r.PromptInjectionDetected || r.HasBlockedResource)), pg.ForExport || pg.Total <= Paging.PageSize ? null : "on this page", Metric: "person-flagged-interactions"));
             var t = ComplianceItems
                 ? new Table
                 {
-                    Zone = Zone, Headers = ["When (UTC)", "App", "Agent", "Searched the web", "Security signals", "Touched labeled content", "Resources read", "Record id"],
+                    Zone = Zone, Headers = ["When (UTC)", "App", "Agent", "Web search", "Flags", "Touched labeled content", "Resources read", "Record id"],
+                    Terms = new Dictionary<string, string> { ["Touched labeled content"] = "sensitivity-label" },
                     Numeric = new HashSet<int> { 6 }, EmptyText = "No interactions in the period.",
                     Server = new(pg, Request, ["new", "app", "agent", "web", "signals", "labeled", "resources", "record"], new HashSet<int> { 0, 3, 4, 5, 6 }),
                 }
                 : new Table
                 {
-                    Zone = Zone, Headers = ["When (UTC)", "App", "Agent", "Searched the web"], EmptyText = "No interactions in the period.",
+                    Zone = Zone, Headers = ["When (UTC)", "App", "Agent", "Web search"], EmptyText = "No interactions in the period.",
                     Server = new(pg, Request, ["new", "app", "agent", "web"], new HashSet<int> { 0, 3 }),
                 };
             foreach (var r in recs)
@@ -457,11 +458,11 @@ ORDER BY {pg.OrderBy} OFFSET @skip ROWS FETCH NEXT {Paging.PageSize} ROWS ONLY;"
         static readonly (string Label, string Help)[] SummaryFields =
         [
             ("Name", "The person's name in the directory, with their sign-in under it."),
-            ("Department", "Their department in the directory, as the nightly load last read it."),
-            ("Manager", "Who they report to in the directory. Their name opens their own record, where you may open it."),
+            ("Department", "As the nightly load last read it."),
+            ("Manager", "Their name opens their own record, where you may open it."),
             ("Job title", "Their job title in the directory."),
-            ("Licensed since", "Since when the person has held the Microsoft 365 Copilot license they hold today, from the license tool. Blank for someone with no Copilot license."),
-            ("Last used", "The last day they used Copilot, in every record the dashboard holds, whatever the period. Never: no Copilot use on record."),
+            ("Licensed since", "From the license tool. Blank for someone with no Copilot license."),
+            ("Last used", "In every record the dashboard holds, whatever the period. Never: no Copilot use on record."),
         ];
 
         /// <summary>
@@ -487,7 +488,8 @@ ORDER BY {pg.OrderBy} OFFSET @skip ROWS FETCH NEXT {Paging.PageSize} ROWS ONLY;"
             for (var i = 0; i < SummaryFields.Length; i++)
             {
                 var (label, help) = SummaryFields[i];
-                sb.Append($"<div><dt>{InfoTip.After(label, help)}</dt><dd>{Value(values[i])}");
+                var term = Glossary.For(null, label);
+                sb.Append($"<div><dt>{InfoTip.After(label, Glossary.Tip(term, help), null, term?.Key)}</dt><dd>{Value(values[i])}");
                 if (i == 0 && who.DisplayName is not null) sb.Append($"<span class=\"psub\">{E(who.UserPrincipalName)}</span>");
                 sb.Append("</dd></div>");
             }
@@ -549,13 +551,13 @@ LEFT JOIN bi.FactLicensedDay AS ld ON ld.UserKey = fam.UserKey AND ld.DateKey = 
 GROUP BY fam.Family;", Ctx.Args(), timeout: 300);
             var kept = Groups.Fold(this, rows, Ctx.MinGroupSize, out var folded);
             var unmatched = rows.FirstOrDefault(r => r.Name == "(no family)")?.People ?? 0;
-            Kpis.Add(new("Job families", Num(rows.Count(r => r.Name != "(no family)")), rules == 0 ? "no rules yet" : $"from {Count(rules, "rule")}"));
+            Kpis.Add(new("Job families", Num(rows.Count(r => r.Name != "(no family)")), rules == 0 ? "no rules yet" : $"from {Count(rules, "rule")}", Metric: "job-families"));
             /* Counted only when "(no family)" is a row of its own: folded into "Smaller groups", its count here
                was the one, two or three people the fold kept from view. */
             if (unmatched == 0 || kept.Any(r => r.Name == "(no family)"))
-                Kpis.Add(new("People without a family", Num(unmatched), rows.Sum(r => r.People) > 0 ? $"{Pct(Ratio(unmatched, rows.Sum(r => r.People)))} of people in {Here}" : null, unmatched > 0 && rules > 0 ? "warn" : null));
+                Kpis.Add(new("People without a family", Num(unmatched), rows.Sum(r => r.People) > 0 ? $"{Pct(Ratio(unmatched, rows.Sum(r => r.People)))} of people in {Here}" : null, unmatched > 0 && rules > 0 ? "warn" : null, Metric: "people-without-a-family"));
             if (rules == 0) Notice = "No job family rules yet: everyone is \"(no family)\". An administrator adds them in Admin › Classifications and events, with the titles that need one listed there.";
-            Panels.Add(new("Adoption by job family", Groups.AdoptionBars(kept, "Adoption by job family", Ctx.MinGroupSize), "Adoption: licensed people who used Copilot in the period, over people licensed. People are accounts enabled today.", "half"));
+            Panels.Add(new("Adoption by job family", Groups.AdoptionBars(kept, "Adoption by job family", Ctx.MinGroupSize), "People are accounts enabled today.", "half", Term: "adoption"));
             var t = Groups.Table(kept, "Job family", Ctx.MinGroupSize);
             CsvTable = t;
             Panels.Add(new("Job families", t.Render(), folded > 0 ? FoldNote(folded, "job family", "job families") : null, "full", CsvUrl()));

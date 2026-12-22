@@ -21,16 +21,16 @@ public sealed class AssumptionRegisterModel(PageServices s, AssumptionData regis
     public static readonly IReadOnlyList<(string Figure, string How, string Where)> Formulas =
     [
         ("Copilot license cost", "Licenses held × the Copilot license price a month.", "Chargeback, Licenses held"),
-        ("Unused spend", "(Licenses held − holders who used Copilot in the period) × the license price.", "Chargeback"),
+        ("Spend on licenses not used in the period", "(Licenses held − holders who used Copilot in the period) × the license price.", "Chargeback"),
         ("Cost per person using Copilot", "The licenses' monthly cost ÷ the holders who used Copilot in the period.", "Chargeback"),
         ("Licenses to reclaim", "Holders with no use for the unused-after days, or on disabled accounts, × the license price.", "License optimization, Licenses on disabled accounts, Costs and savings"),
         ("Pay-as-you-go saving", "Candidates × the license price, less their metered interactions × the pay-as-you-go cost of an interaction.", "Better on pay-as-you-go, Costs and savings"),
         ("Credits a month", "Billed interactions × credits for an answer, + those grounded in work data × credits for grounding, + those calling another agent × credits for an action; × the price of a credit; brought to 30 days.", "Credit use, Agents costing credits, Better with a license"),
         ("Tokens a month", "Interactions × tokens a turn + resources read × tokens a resource + answers × tokens an answer; brought to 30 days. A rough figure: Microsoft reports none.", "Credit use"),
-        ("Hours saved and value", "Interactions in each app × the minutes one saves there (the default unless set for the app) ÷ 60; × what an hour is worth.", "Value and time saved, Costs and savings"),
+        ("Time saved (estimate) and value", "Interactions in each app × the minutes one saves there (the default unless set for the app) ÷ 60; × what an hour is worth.", "Value and time saved, Costs and savings"),
         ("Return", "Value ÷ cost, over the same window.", "Value and time saved, Costs and savings"),
-        ("A license's spend", "Seats bought (or assigned, where more) × its price; from the volume tier's seats, every seat at the volume price.", "Costs and savings"),
-        ("A cut of seats", "What the spend falls by: less where the count falls under a volume price and every seat goes back to the list price; less again where the seats' Dataverse capacity was all that kept the tenant within its entitlement (the add-on capacity it would need, at its price a GB).", "Costs and savings"),
+        ("A license's spend", "Licenses bought (or assigned, where more) × its price; from the volume tier's count, every license at the volume price.", "Costs and savings"),
+        ("A cut of licenses", "What the spend falls by: less where the count falls under a volume price and every license goes back to the list price; less again where the licenses' Dataverse capacity was all that kept the tenant within its entitlement (the add-on capacity it would need, at its price a GB).", "Costs and savings"),
         ("Suite moves", "The suite's price less the lower suite's, for each holder a lower one would serve.", "Suite fit, Costs and savings"),
         ("Reservation obligation", "Billable licenses (each organization's reserved, plus its allocation over them) × the rate in force; remaining: × the months left in the year.", "Copilot reservations"),
     ];
@@ -78,20 +78,21 @@ public sealed class AssumptionRegisterModel(PageServices s, AssumptionData regis
                 "Suites" => "What each suite costs a user a month, for Suite fit's moves. Its inclusions are set beside the price.",
                 "Value" => "Your organization's own estimates of the time saved: from a survey or a pilot, not a measurement.",
                 "Credits and tokens" => "Microsoft's list rates for Copilot Credits, and rough token sizes: Microsoft reports neither per person.",
-                "Use and thresholds" => "When a license or seat counts as unused, and the smallest group a breakdown shows.",
+                "Use and thresholds" => "When a license or a GitHub Copilot seat counts as unused, and the smallest group a breakdown shows.",
                 _ => null,
-            }));
+            }, Term: g.Key == "Credits and tokens" ? "token" : null));
         }
 
         /* The Copilot license's cost appears on five pages, each counting something else: which to quote for what. */
         var ct = new Table { Headers = ["Figure", "Page", "What it counts", "Quote it as"], Sortable = false };
-        ct.Rows.Add(["Microsoft 365 Copilot, spend a month", Link("Costs and savings", "/leadership/costs"), "The add-on seats bought (or held, where more are held) × the Copilot license price", "What Microsoft bills for the add-on"]);
+        ct.Rows.Add(["Microsoft 365 Copilot, spend a month", Link("Costs and savings", "/leadership/costs"), "The add-on licenses bought (or held, where more are held) × the Copilot license price", "What Microsoft bills for the add-on"]);
         ct.Rows.Add(["Licenses held, a month", Link("Chargeback", "/licensing/chargeback"), "The license holders in each group today × the Copilot license price", "What each group holds, for allocating the cost"]);
-        ct.Rows.Add(["License cost in the period", Link("Value and time saved", "/leadership/value"), "Each calendar month the period charges (those whose last day falls inside it) × the people who held a license on at least one day of it × the price: a month costs the price whole", "The cost of the period chosen, against its value"]);
-        ct.Rows.Add(["Monthly obligation", Link("Copilot reservations", "/leadership/reservations"), "Billable licenses (each organization's reserved seats, plus any held over them) × the reservation rate", "What the lines of business are charged"]);
-        ct.Rows.Add(["License cost", Link("Budget and renewal", "/forecasting/budget"), "The contracts' seats × each contract's price", "What is contracted"]);
+        /* The figure opens its entry in the metric directory, where its calculation is the same as here. */
+        ct.Rows.Add([Infrastructure.Glossary.Current.Metric("license-cost-in-period") is { } lcp ? (object)new Link(lcp.Name, Infrastructure.GlossaryFeedback.MetricHref(lcp)) : "License cost in the period", Link("Value and time saved", "/leadership/value"), "Each calendar month the period charges (those whose last day falls inside it) × the people who held a license on at least one day of it × the price: a month costs the price whole", "The cost of the period chosen, against its value"]);
+        ct.Rows.Add(["Monthly obligation", Link("Copilot reservations", "/leadership/reservations"), "Billable licenses (each organization's reserved licenses, plus any held over them) × the reservation rate", "What the organizations are charged"]);
+        ct.Rows.Add(["License cost", Link("Budget and renewal", "/forecasting/budget"), "The contracts' licenses × each contract's price", "What is contracted"]);
         Panels.Add(new("Copilot's cost a month, five ways", ct.Render(),
-            "They differ on purpose: seats bought, seats held, the days of a period, what is charged back and what is contracted. A reservation can bill more than is bought (an organization over its reservation) or less (reserved seats nobody holds are still charged)."));
+            "They differ on purpose: licenses bought, licenses held, the days of a period, what is charged back and what is contracted. A reservation can bill more than is bought (an organization over its reservation) or less (reserved licenses nobody holds are still charged)."));
 
         var ft = new Table { Headers = ["Figure", "How it is worked out", "Where"], Sortable = false };
         foreach (var f in Formulas) ft.Rows.Add([f.Figure, f.How, f.Where]);

@@ -63,17 +63,17 @@ public sealed class SpendLimitsModel(PageServices s, SpendLimitData data) : Insi
         var live = measured.Where(m => m.Limit.GoneUtc is null).ToList();
         var reached = live.Count(m => m.Position?.Reached == true || m.KeysOver > 0 && m.Limit.Kind is "CopilotUser");
         var heading = live.Count(m => m.Position is { Reached: false, ReachedOn: not null });
-        Kpis.Add(new("Limits tracked", Num(live.Count), $"{Count(live.Count(m => m.Limit.Source != "Entered"), "read at its source", "read at their sources")}, {live.Count(m => m.Limit.Source == "Entered"):#,0} entered", "accent"));
+        Kpis.Add(new("Limits tracked", Num(live.Count), $"{Count(live.Count(m => m.Limit.Source != "Entered"), "read at its source", "read at their sources")}, {live.Count(m => m.Limit.Source == "Entered"):#,0} entered", "accent", Metric: "limits-tracked"));
         Kpis.Add(new("Projected to be reached", Num(heading), "before their period ends, at the last seven days' pace", heading > 0 ? "warn" : "good",
-            Why: await WhyAsync("Limits not yet reached whose spend so far plus the average of the last seven complete days for each day left reaches the limit before the period ends.", "SpendLimitAlertDays")));
-        Kpis.Add(new("Reached", Num(reached), "this period: calls over them are refused or billed beyond the limit", reached > 0 ? "crit" : "good"));
+            Why: await WhyAsync("Limits not yet reached whose spend so far plus the average of the last seven complete days for each day left reaches the limit before the period ends.", "SpendLimitAlertDays"), Metric: "limits-projected"));
+        Kpis.Add(new("Reached", Num(reached), "this period: calls over them are refused or billed beyond the limit", reached > 0 ? "crit" : "good", Metric: "limits-reached"));
         var noUnit = live.Count(m => m.Limit.L2Upn is null);
-        Kpis.Add(new("With no business unit", Num(noUnit), "set one below so its alert reaches its executives", noUnit > 0 ? "warn" : null));
+        Kpis.Add(new("With no business unit", Num(noUnit), "set one below so its alert reaches its executives", noUnit > 0 ? "warn" : null, Term: "business-unit", Metric: "limits-no-business-unit"));
 
         var t = new Table
         {
             Headers = ["Limit", "Kind", "Applies to", "Business unit", "Limit a period", "Period", "Spent so far", "Share", "Projected at period end", "Reached on", "Suggested next quarter"],
-            Numeric = new HashSet<int> { 7 }, EmptyText = "No limit.",
+            Numeric = new HashSet<int> { 7 }, EmptyText = "No limit.", Terms = new Dictionary<string, string> { ["Limit"] = "spend-limit", ["Period"] = Glossary.None },
         };
         foreach (var m in live.OrderByDescending(m => m.Position?.Reached == true).ThenByDescending(m => m.Warn).ThenByDescending(m => m.Position?.Share ?? -1))
         {
@@ -94,7 +94,7 @@ public sealed class SpendLimitsModel(PageServices s, SpendLimitData data) : Insi
         CsvTable = t;
         Panels.Add(new("Every limit", t.Render(),
             "Spent so far: in the limit's own period, to the newest day its source has (environments: the consumption report; the gateway: its token metric, each counter key taken as the business unit it stamps; GitHub: its bill; a person's credits: Credit use's estimate). " +
-            "Projected: at the last seven complete days' pace. Suggested: the highest of the next three months' forecast at the share set (P80 or P95), plus the headroom, from six months of spend or more.", "full", CsvUrl()));
+            "Projected: at the last seven complete days' pace. Suggested: the highest of the next three months' forecast at the share set (P80 or P95), plus the headroom, from six months of spend or more.", "full", CsvUrl(), Term: "spend-limit"));
 
         /* The quarter's planning: what to take to each place a limit is set. */
         var plan = new Table { Headers = ["Business unit", "Limit", "Where it is set", "Now", "Suggested", "Change"], Numeric = new HashSet<int> { 5 }, EmptyText = "No monthly limit has six months of spend yet." };
@@ -140,7 +140,7 @@ public sealed class SpendLimitsModel(PageServices s, SpendLimitData data) : Insi
 
     async Task AdminAsync(IReadOnlyList<SpendLimitData.Measured> measured)
     {
-        var at = new Table { Headers = ["Limit", "Source", "Business unit (L2 and L3 executives) and when to warn", ""], EmptyText = "No limit yet." };
+        var at = new Table { Headers = ["Limit", "Source", "Business unit (L2 and L3 executives) and when to warn", ""], EmptyText = "No limit yet.", Terms = new Dictionary<string, string> { ["Limit"] = "spend-limit", ["Business unit (L2 and L3 executives) and when to warn"] = "business-unit" } };
         foreach (var m in measured)
         {
             var l = m.Limit;
@@ -157,7 +157,7 @@ public sealed class SpendLimitsModel(PageServices s, SpendLimitData data) : Insi
                 Input("note", "Note", null, 24) + Button("Add"));
         Panels.Add(new("Limits and their business units", new HtmlString(at.Render().Value + add +
             $"<p class=\"sub\"><a href=\"{H(Ctx.Url(Request.Path, extra: "hidden=1"))}\">Show hidden limits</a></p>"),
-            "The business unit a limit belongs to (its L2 executive, and L3 within it) decides who its alert reaches once executives are switched on; warn at sends it when the spend passes that share. A limit read at its source keeps these when it is read again.", "full"));
+            "The business unit a limit belongs to (its L2 executive, and L3 within it) decides who its alert reaches once executives are switched on; warn at sends it when the spend passes that share. A limit read at its source keeps these when it is read again.", "full", Term: "spend-limit"));
 
         var set = await S.Settings.AllAsync();
         Panels.Add(new("The alert", new HtmlString(Form("alert",

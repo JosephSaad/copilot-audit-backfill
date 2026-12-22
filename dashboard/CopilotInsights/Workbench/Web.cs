@@ -70,23 +70,30 @@ public sealed class HelpText(IServiceScopeFactory scopes, ILogger<HelpText> log)
     }
 }
 
-/// <summary>&lt;help k="key"&gt;Default text&lt;/help&gt; renders an (i) button with a tooltip on hover, focus and tap.</summary>
+/// <summary>
+/// &lt;help k="key"&gt;Default text&lt;/help&gt; renders an (i) button with a tooltip on hover, focus and tap. With
+/// term="key" the icon explains a glossary term (<see cref="CopilotInsights.Infrastructure.Glossary"/>): the term's
+/// meaning first, then the page's own text, and the page's "Terms on this page" lists it.
+/// </summary>
 [HtmlTargetElement("help")]
 public sealed class HelpTagHelper(HelpText texts) : TagHelper
 {
     private static int _counter;
     public string? K { get; set; }
     public string? Label { get; set; }
+    public string? Term { get; set; }
 
     public override async Task ProcessAsync(TagHelperContext context, TagHelperOutput output)
     {
         var inner = (await output.GetChildContentAsync()).GetContent().Trim();
-        var text = texts.Resolve(K, System.Net.WebUtility.HtmlDecode(inner));
+        var term = string.IsNullOrEmpty(Term) ? null : CopilotInsights.Infrastructure.Glossary.For(Term, null);
+        var text = CopilotInsights.Infrastructure.Glossary.Tip(term, texts.Resolve(K, System.Net.WebUtility.HtmlDecode(inner))) ?? "";
         var id = "h" + Interlocked.Increment(ref _counter).ToString(CultureInfo.InvariantCulture);
         output.TagName = "span";
         output.Attributes.SetAttribute("class", "help");
+        var data = term is null ? "" : $" data-term=\"{Enc(term.Key)}\"";
         output.Content.SetHtmlContent(
-            $"<button type=\"button\" class=\"help-btn\" aria-label=\"{Enc(Label ?? "More information")}\" aria-describedby=\"{id}\" aria-expanded=\"false\">i</button>" +
+            $"<button type=\"button\" class=\"help-btn\"{data} aria-label=\"{Enc(Label ?? "More information")}\" aria-describedby=\"{id}\" aria-expanded=\"false\">i</button>" +
             $"<span role=\"tooltip\" id=\"{id}\" class=\"help-tip\">{Enc(text)}</span>");
     }
 

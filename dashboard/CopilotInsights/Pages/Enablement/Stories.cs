@@ -106,10 +106,10 @@ public sealed class StoriesModel(PageServices s) : InsightsPage(s)
         var ticked = counts.Sum(c => c.Ticked);
         var perReport = Math.Clamp(await S.Settings.IntAsync("StoriesPerReport", 3), 0, 10);
         var oldest = await Db.ScalarAsync<DateTime?>("SELECT MIN(EnteredUtc) FROM dash.SuccessStory WHERE Deleted = 0 AND Status = 'Entered';");
-        Kpis.Add(new("Waiting for review", Num(N(SuccessStories.Entered)), oldest is { } o ? $"oldest {(int)(DateTime.UtcNow - o).TotalDays:#,0} days" : "none waiting", N(SuccessStories.Entered) > 0 ? "warn" : null));
-        Kpis.Add(new("Ticked for the next report", Num(ticked), $"it quotes up to {perReport}, oldest approved first", ticked == 0 ? "warn" : null));
-        Kpis.Add(new("Approved, not sent", Num(N(SuccessStories.Approved)), "may be ticked for a report"));
-        Kpis.Add(new("Sent", Num(N(SuccessStories.Sent)), "quoted in a weekly report"));
+        Kpis.Add(new("Waiting for review", Num(N(SuccessStories.Entered)), oldest is { } o ? $"oldest {(int)(DateTime.UtcNow - o).TotalDays:#,0} days" : "none waiting", N(SuccessStories.Entered) > 0 ? "warn" : null, Metric: "stories-waiting"));
+        Kpis.Add(new("Ticked for the next report", Num(ticked), $"it quotes up to {perReport}, oldest approved first", ticked == 0 ? "warn" : null, Metric: "stories-ticked"));
+        Kpis.Add(new("Approved, not sent", Num(N(SuccessStories.Approved)), "may be ticked for a report", Metric: "stories-approved"));
+        Kpis.Add(new("Sent", Num(N(SuccessStories.Sent)), "quoted in a weekly report", Metric: "stories-sent"));
 
         var status = Request.Query["status"].FirstOrDefault() is { } q && (SuccessStories.Statuses.Contains(q) || q == "all") ? q : SuccessStories.Entered;
         var rows = await Db.QueryAsync<Row>($@"

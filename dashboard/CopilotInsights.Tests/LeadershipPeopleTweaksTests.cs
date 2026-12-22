@@ -76,7 +76,7 @@ public class LeadershipPeopleTweaksTests
     public void The_user_usage_cards_put_licensed_no_use_third_and_no_use_fifth()
     {
         var page = Source("Pages", "Adhoc", "UserUsage.cs");
-        string[] order = ["People", "Used Copilot", "Licensed, no use", "Licensed today", "No use", "Interactions", "Sessions"];
+        string[] order = ["People", "Used Copilot", "Licensed, no use", "Licensed at period end", "No use", "Interactions", "Sessions"];
         var at = order.Select(label => page.IndexOf($"Kpis.Add(new(\"{label}\"", StringComparison.Ordinal)).ToList();
         Assert.All(at, i => Assert.True(i > 0));
         Assert.Equal(at.OrderBy(i => i), at);
@@ -322,16 +322,16 @@ public class LeadershipPeopleTweaksTests
             Assert.Contains($"sorts{sort} =", body);
         }
         /* The card, only with them. */
-        Assert.Contains("if (ComplianceItems)\n                Kpis.Add(new(\"With a security signal\"", body);
+        Assert.Contains("if (ComplianceItems)\n                Kpis.Add(new(\"Flagged interactions\"", body);
         /* The table without them: the four columns, and no other. */
         var plain = body[body.IndexOf(": new Table", StringComparison.Ordinal)..];
         plain = plain[..plain.IndexOf("};", StringComparison.Ordinal)];
-        Assert.Contains("Headers = [\"When (UTC)\", \"App\", \"Agent\", \"Searched the web\"]", plain);
-        foreach (var col in new[] { "Security signals", "Touched labeled content", "Resources read", "Record id", "signals", "labeled", "resources", "record" })
+        Assert.Contains("Headers = [\"When (UTC)\", \"App\", \"Agent\", \"Web search\"]", plain);
+        foreach (var col in new[] { "Flags", "Touched labeled content", "Resources read", "Record id", "signals", "labeled", "resources", "record" })
             Assert.DoesNotContain(col, plain);
         Assert.Contains(": [r.CreatedUtc, AppCell(r.App, r.AppKey), AgentCell(r.Agent, r.AgentKey), r.UsedWebSearch ? \"Yes\" : \"\"]);", body);
         /* Person record as it was: its columns, its sorts. */
-        Assert.Contains("Headers = [\"When (UTC)\", \"App\", \"Agent\", \"Searched the web\", \"Security signals\", \"Touched labeled content\", \"Resources read\", \"Record id\"]", body);
+        Assert.Contains("Headers = [\"When (UTC)\", \"App\", \"Agent\", \"Web search\", \"Flags\", \"Touched labeled content\", \"Resources read\", \"Record id\"]", body);
         Assert.Contains("[\"new\", \"app\", \"agent\", \"web\", \"signals\", \"labeled\", \"resources\", \"record\"]", body);
     }
 

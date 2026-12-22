@@ -56,14 +56,14 @@ SELECT m.Weeks, COUNT(*) AS People FROM m GROUP BY m.Weeks;", Ctx.Args(new { a =
             Kpis.Add(new("Still there 8 weeks on", Pct(curve[7]), "of people active in a week, active again eight weeks later"));
             Panels.Add(new("Share of a week's users active again, weeks later",
                 Chart.Line(Enumerable.Range(1, 8).Select(i => $"+{i} wk").ToList(), [new Series("Came back", curve, 3)], Fmt.Percent, "Weekly retention", 1),
-                "Of the people who used Copilot in a week, the share who used it again 1 to 8 weeks later, averaged over twelve starting weeks within the last 20 complete weeks. A flattening line is a habit forming; one that keeps falling is novelty wearing off. Only accounts enabled today are counted.", "half"));
+                "Of the people who used Copilot in a week, the share who used it again 1 to 8 weeks later, averaged over twelve starting weeks within the last 20 complete weeks. A flattening line is a habit forming; one that keeps falling is novelty wearing off. Only accounts enabled today are counted.", "half", Term: "retention"));
 
             /* Weeks 8 to 19 are the last twelve. */
             var counts = patterns.Select(x => (N: System.Numerics.BitOperations.PopCount((uint)x.Weeks >> 8), x.People)).Where(x => x.N > 0)
                 .GroupBy(x => x.N).ToDictionary(g => g.Key, g => g.Sum(x => x.People));
             Panels.Add(new("Weeks active out of the last twelve",
                 Chart.Columns(Enumerable.Range(1, 12).Select(i => i.ToString()).ToList(), [new Series("People", Enumerable.Range(1, 12).Select(i => (double?)counts.GetValueOrDefault(i)).ToList(), 1)], Fmt.Count, "People by weeks active"),
-                "People who used Copilot at least once in the last twelve weeks, by how many of those weeks. A pile on the right is habit; on the left, trial. Here and in the retention curve, only accounts enabled today are counted.", "half"));
+                "People who used Copilot at least once in the last twelve weeks, by how many of those weeks. A pile on the right is habit; on the left, trial. Here and in the retention curve, only accounts enabled today are counted.", "half", Term: "weeks-active"));
         }
     }
 }
@@ -88,7 +88,7 @@ namespace CopilotInsights.Pages.Compliance
                 for (var c = 0; c < buckets.Count; c++)
                     grid[r, c] = series.TryGetValue((units[r].Unit, buckets[c].Key), out var p) && p.Interactions > 0 ? p.Labeled / (double)p.Interactions : null;
             Panels.Add(new("Share of interactions that read labeled content", Chart.Heatmap(units.Select(u => u.Name).ToList(), Labels(), grid, Fmt.Percent, "Labeled share by unit", 1, unit: "of interactions read labeled content"),
-                $"The share of each unit's interactions that read labeled content, for each part of the organization one level below. Darker is a larger share. Units under {Ctx.MinGroupSize} people are left out. {TrendNote}"));
+                $"The share of each unit's interactions that read labeled content, for each part of the organization one level below. Darker is a larger share. Units under {Ctx.MinGroupSize} people are left out. {TrendNote}", Term: "sensitivity-label"));
 
             var types = mix.GroupBy(x => x.Type).OrderByDescending(g => g.Sum(x => x.N)).Take(8).Select(g => g.Key).ToList();
             var labels = mix.Where(x => x.Label != "(no label)").GroupBy(x => x.Label).OrderByDescending(g => g.Sum(x => x.N)).Take(6).Select(g => g.Key).ToList();
@@ -145,12 +145,12 @@ GROUP BY f.TargetAgentName, vn.Name;", Ctx.Args());
             var (tr, targets) = await Queries(trTask, targetsTask);
             long calls = tr.Sum(x => x.Calls), all = tr.Sum(x => x.All);
             Kpis.Add(new("Hand-offs", Num(calls), $"{Pct(Ratio(calls, all))} of interactions"));
-            Kpis.Add(new("Agents called", Num(targets.Count), "different agents another agent handed work to"));
+            Kpis.Add(new("Agents called", Num(targets.Count), "different agents another agent handed work to", Term: "child-agent"));
             var buckets = Buckets();
             Panels.Add(new("Hand-offs over time", Chart.Columns(Labels(), [new Series("Hand-offs", buckets.Select(b => (double?)tr.Where(x => x.Bucket == b.Key).Sum(x => x.Calls)).ToList(), 5)], Fmt.Count, "Hand-offs"),
-                TrendNote, "half"));
+                TrendNote, "half", Term: "hand-off"));
             Panels.Add(new("Agents called", Chart.Bars(targets.OrderByDescending(t => t.N).Take(12).Select(t => new Bar(t.Target, t.N, Note: AgentPeople(t.People))).ToList(), Fmt.Count, "Target agents"),
-                targets.Count == 0 ? "No agent called another in the period." : "The agents handed work to most, by hand-offs. People are accounts enabled today.", "half"));
+                targets.Count == 0 ? "No agent called another in the period." : "The agents handed work to most, by hand-offs. People are accounts enabled today.", "half", Term: "child-agent"));
         }
     }
 }
@@ -161,7 +161,7 @@ namespace CopilotInsights.Pages.Enablement
     {
         public override string Title => "Conversation depth";
         public override string Persona => "Enablement";
-        public override string Intro => "How far people take a conversation with Copilot: prompts per session, how long a session lasts, and messages per prompt. A session is one conversation, worked out from the audit records.";
+        public override string Intro => "How far people take a session with Copilot: prompts per session, how long a session lasts, and messages per prompt. Sessions are worked out from the audit records.";
 
         protected override async Task BuildAsync()
         {
@@ -185,16 +185,16 @@ WHERE f.DateKey BETWEEN @k0 AND @k1 GROUP BY {Ctx.BucketSql("d")};", Ctx.Args())
             var spans = cells.GroupBy(c => c.Span).Select(g => (Bucket: g.Key, N: g.Sum(c => c.N))).ToList();
             long total = sessions.Sum(x => x.N);
             Kpis.Add(new("One-prompt sessions", Pct(Ratio(sessions.Where(x => x.Bucket <= 1).Sum(x => x.N), total)), "of sessions: asked once and left"));
-            Kpis.Add(new("Five prompts or more", Pct(Ratio(sessions.Where(x => x.Bucket >= 5).Sum(x => x.N), total)), "of sessions: a longer back-and-forth"));
+            Kpis.Add(new("Five prompts or more", Pct(Ratio(sessions.Where(x => x.Bucket >= 5).Sum(x => x.N), total)), "of sessions: a longer back-and-forth", Term: "prompt"));
             Panels.Add(new("Sessions by prompts", Chart.Columns(Enumerable.Range(1, 10).Select(i => i == 10 ? "10+" : i.ToString()).ToList(),
                 [new Series("Sessions", Enumerable.Range(1, 10).Select(i => (double?)sessions.Where(x => x.Bucket == i).Sum(x => x.N)).ToList(), 1)], Fmt.Count, "Sessions by prompt count"),
-                "How many prompts each session had.", "half"));
+                "How many prompts each session had.", "half", Term: "session"));
             string[] spanLabels = ["Under 1 min", "1 to 5 min", "5 to 15 min", "15 to 30 min", "30 to 60 min", "An hour or more"];
             Panels.Add(new("Sessions by length", Chart.Bars(spanLabels.Select((l, i) => new Bar(l, sessions.Count == 0 ? 0 : spans.Where(x => x.Bucket == i).Sum(x => x.N))).ToList(), Fmt.Count, "Sessions by length"),
-                "From the first prompt to the last.", "half"));
+                "From the first prompt to the last.", "half", Term: "session"));
             var buckets = Buckets();
             Panels.Add(new("Messages per prompt", Chart.Line(Labels(), [new Series("Messages per prompt", buckets.Select(b => { var r = tr.FirstOrDefault(x => x.Bucket == b.Key); return r.Prompts > 0 ? r.Messages / (double?)r.Prompts : null; }).ToList(), 2)], Fmt.Decimal1, "Messages per prompt"),
-                $"Prompts and Copilot's replies together, per prompt: above 2, Copilot answered some prompts in more than one message. {TrendNote}"));
+                $"Prompts and Copilot's replies together, per prompt: above 2, Copilot answered some prompts in more than one message. {TrendNote}", Term: "prompt"));
         }
     }
 }

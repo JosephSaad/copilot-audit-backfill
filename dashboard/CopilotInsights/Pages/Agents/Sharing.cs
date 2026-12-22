@@ -156,16 +156,16 @@ WHERE @root IS NULL OR EXISTS (SELECT 1 FROM dash.OrgClosure AS osc WHERE osc.An
         var (fromName, toName) = (Named(from.MonthStart), Named(to.MonthStart));
         int Count(string change) => rows.Count(r => r.Change == change);
         string Self(string extra) => Ctx.Url(Request.Path, extra: $"from={Iso(from.MonthStart)}&to={Iso(to.MonthStart)}&{extra}");
-        Kpis.Add(new("Agents shared in " + toName, Num(rows.Count(r => r.To?.Shared == true)), one ? "with at least one person or group who can view or edit" : $"{rows.Count(r => r.From?.Shared == true):#,0} in {fromName}"));
-        Kpis.Add(new("Agents not shared in " + toName, Num(rows.Count(r => r.To?.Shared == false)), one ? "no viewer and no editor beyond the owner" : $"{rows.Count(r => r.From?.Shared == false):#,0} in {fromName}"));
+        Kpis.Add(new("Agents shared in " + toName, Num(rows.Count(r => r.To?.Shared == true)), one ? null : $"{rows.Count(r => r.From?.Shared == true):#,0} in {fromName}", Term: "shared-agent", Metric: "agents-shared-in-month"));
+        Kpis.Add(new("Agents not shared in " + toName, Num(rows.Count(r => r.To?.Shared == false)), one ? null : $"{rows.Count(r => r.From?.Shared == false):#,0} in {fromName}", Term: "not-shared-agent", Metric: "agents-not-shared-in-month"));
         if (!one)
         {
-            Kpis.Add(new(NowShared, Num(Count(NowShared)), $"not shared in {fromName}, shared in {toName}", Href: Self("change=now")));
-            Kpis.Add(new(NoLongerShared, Num(Count(NoLongerShared)), $"shared in {fromName}, not in {toName}", Href: Self("change=stopped")));
+            Kpis.Add(new(NowShared, Num(Count(NowShared)), $"not shared in {fromName}, shared in {toName}", Href: Self("change=now"), Metric: "now-shared"));
+            Kpis.Add(new(NoLongerShared, Num(Count(NoLongerShared)), $"shared in {fromName}, not in {toName}", Href: Self("change=stopped"), Metric: "no-longer-shared"));
             /* Two agents of the workbook can be one of the audit log's, and each carries its use: counted once. */
             var turned = rows.Where(r => r.Change == NowShared && r.AgentKey is not null).DistinctBy(r => r.AgentKey).ToList();
             if (turned.Count > 0 && a.Days > 0 && b.Days > 0)
-                Kpis.Add(new("Interactions a day, agents now shared", $"{turned.Sum(r => r.N1) / (double)b.Days:#,0.0}", $"{turned.Sum(r => r.N0) / (double)a.Days:#,0.0} a day in {fromName}, before they were shared"));
+                Kpis.Add(new("Interactions a day, agents now shared", $"{turned.Sum(r => r.N1) / (double)b.Days:#,0.0}", $"{turned.Sum(r => r.N0) / (double)a.Days:#,0.0} a day in {fromName}, before they were shared", Metric: "interactions-a-day-now-shared"));
         }
         else Notice = months.Count == 1 ? $"Only {toName} is kept so far, so there is nothing to compare it with yet. Each month from now on is kept beside it."
             : Span(months[^1]).Days == 0 ? $"{Named(months[^1].MonthStart)} has no complete day of data yet, so {toName} is shown alone. Choose two months to compare them."

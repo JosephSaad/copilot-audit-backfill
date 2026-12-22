@@ -104,6 +104,7 @@ public sealed partial class HelpLibrary
         ("reporting", HelpFor.FullAdmin, "The reporting model for Power BI"),
         ("reporting-reference", HelpFor.FullAdmin, "Every reporting table and column"),
         ("weekly-report", HelpFor.FullAdmin, "The weekly report"),
+        ("reporting-directory-process", HelpFor.FullAdmin, "How definitions, metrics and data sources are kept and changed"),
         ("foundry-usage", HelpFor.FullAdmin, "Reading Foundry and Azure OpenAI use"),
         ("github-copilot-usage", HelpFor.FullAdmin, "Reading GitHub Copilot use"),
         ("gateway-limits-agents", HelpFor.FullAdmin, "The AI gateway, spend limits and agent policies"),

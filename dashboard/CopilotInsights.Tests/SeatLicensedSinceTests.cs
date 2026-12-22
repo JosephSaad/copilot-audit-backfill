@@ -44,7 +44,8 @@ public class SeatLicensedSinceTests
         foreach (var page in new[] { "SeatLob.cshtml", "Seats.cshtml" })
         {
             var view = Source("dashboard", "CopilotInsights", "Pages", "Workbench", "Registry", page);
-            Assert.Contains("<partial name=\"_Th\" model='(\"since\", \"Licensed since\",", view);
+            Assert.Contains("<partial name=\"_ThT\" model='(\"since\", \"Licensed since\",", view);
+            Assert.Contains("\"licensed-since\")' />", view);
             Assert.Contains("<td data-label=\"Licensed since\">@(h.LicensedSinceUtc is null ? \"\" : Ui.Date(h.LicensedSinceUtc))</td>", view);
         }
         Assert.Contains("<td colspan=\"7\" class=\"muted\">Nobody in this list.</td>", Source("dashboard", "CopilotInsights", "Pages", "Workbench", "Registry", "SeatLob.cshtml"));

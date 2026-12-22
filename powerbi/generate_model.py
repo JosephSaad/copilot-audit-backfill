@@ -4,8 +4,11 @@ bi views, and a report to build on) into powerbi/CopilotInsights.
 
     python powerbi/generate_model.py [--out <folder>] [--force]
 
-Re-run after changing a bi view. Lineage tags are derived from names, so they do
-not change between runs and Power BI keeps its bindings.
+Re-run after changing a bi view, or a term in docs/glossary.json: a measure that
+is a glossary term is described by the term's number and meaning ("T-012: ..."),
+so Power BI, the Reporting Directory and the reports say the same. Lineage tags are derived from names, so they do not change
+between runs and Power BI keeps its bindings; a renamed measure keeps its old
+name's tag (RENAMED).
 
 It writes only a project it wrote itself. generated-files.json lists every file
 it wrote, with a hash; when the folder holds anything else (a report page, a
@@ -37,6 +40,86 @@ def lt(*parts):  # stable lineage tags
 def desc(text, indent):
     return "".join(f"{indent}/// {line}\n" for line in text.split("\n"))
 
+# The glossary the dashboard, the weekly email and the Word Reporting Directory read: a measure that is a glossary term is
+# described by the term's two-line meaning, so Power BI and the reports say the same. A measure's own text in TABLES
+# is then only what it adds for this model, on a line of its own.
+GLOSSARY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "glossary.json")
+TERMS = {}
+
+# measure -> glossary term key (None: the measure is no one term, and its own text describes it).
+MEASURE_TERMS = {
+    "Interactions": "interaction",
+    "Prompts": "prompt",
+    "Active users": "active-user",
+    "Active licensed people": "adoption",
+    "Premium interactions": "premium-use",
+    "Free interactions": "free-use",
+    "Premium use share": "premium-use",
+    "Premium users": "premium-user",
+    "Rank by general use": None,
+    "Rank by free use": None,
+    "Rank by Premium use": None,
+    "Web searches": "web-search",
+    "Sessions": "session",
+    "Prompts per session": "prompts-per-session",
+    "Multi-turn sessions": "multi-turn-session",
+    "Licenses assigned in the period": "license-change",
+    "Licenses removed": "license-change",
+    "Period end": "period-end",
+    "Licensed people": "licensed",
+    "Adoption %": "adoption",
+    "Licensed people with no use in the period": "no-use-in-period",
+    "Files read": None,
+    "Blocked files": "blocked-file",
+    "Agent events": None,
+    "Agents published": "published-agent",
+    "Makers": "maker",
+    "Copilot licenses bought": "bought",
+    "Licenses assigned": "assigned",
+}
+
+# Measures renamed to the glossary's words keep the lineage tag of their old name, so Power BI Desktop sees the
+# same measure renamed. A report visual or a measure of your own that names the old name must be changed to the new.
+RENAMED = {
+    "Active licensed people": "Active licensed users",
+    "Premium use share": "Premium share",
+    "Rank by Premium use": "Rank by premium use",
+    "Web searches": "Web-grounded interactions",
+    "Licenses assigned in the period": "Licenses added",
+    "Licensed people": "Licensed users",
+    "Licensed people with no use in the period": "Licensed users not using Copilot",
+    "Files read": "Resources read",
+    "Blocked files": "Blocked resources",
+    "Copilot licenses bought": "Copilot seats bought",
+    "Licenses assigned": "Copilot seats assigned",
+}
+
+
+def load_glossary(path=GLOSSARY):
+    """The glossary's terms by key. Every term a measure names must be in it: a missing file or key stops the run."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            terms = {t["key"]: t for t in json.load(f).get("terms", [])}
+    except (OSError, ValueError) as e:
+        raise SystemExit(f"The glossary could not be read ({path}): {e}")
+    missing = sorted({k for k in MEASURE_TERMS.values() if k and k not in terms})
+    if missing:
+        raise SystemExit(f"Terms the measures name are not in the glossary ({path}): {', '.join(missing)}")
+    return terms
+
+
+def measure_desc(name, own):
+    """A measure's description: its term's number and meaning, then what this measure adds; a measure with no term, its own text."""
+    if name not in MEASURE_TERMS:
+        raise SystemExit(f"Measure '{name}' has no entry in MEASURE_TERMS: name its glossary term, or None.")
+    key = MEASURE_TERMS[name]
+    if key is None:
+        return own
+    short = TERMS[key]["short"].strip()
+    if TERMS[key].get("ref"):
+        short = f'{TERMS[key]["ref"]}: {short}'
+    return short + ("\n" + own.strip() if own and own.strip() else "")
+
 # (name, tmdl dataType, options)  options: hidden, desc, fmt, sort, key
 TABLES = {
     "Interactions": dict(
@@ -59,36 +142,33 @@ TABLES = {
             ("UsedWebSearch", "boolean", dict(desc="True when Copilot grounded the answer in a web search.")),
             ("JailbreakDetected", "boolean", dict(desc="True when Microsoft flagged a jailbreak attempt.")),
             ("PromptInjectionDetected", "boolean", dict(desc="True when Microsoft flagged a prompt injection.")),
-            ("HasBlockedResource", "boolean", dict(desc="True when a resource Copilot tried to read was blocked.")),
+            ("HasBlockedResource", "boolean", dict(desc="True when a Purview policy stopped Copilot reading at least one item: a blocked interaction.")),
             ("HasSensitivityLabel", "boolean", dict(desc="True when a resource Copilot read carried a sensitivity label.")),
             ("MemoryUpdated", "boolean", dict(desc="True when Copilot updated its memory of the person.")),
-            ("DlpEvaluationDeferred", "boolean", dict(desc="True when the DLP check was deferred.")),
+            ("DlpEvaluationDeferred", "boolean", dict(desc="True when the data loss prevention check was deferred.")),
             ("CalledAnotherAgent", "boolean", dict(desc="True when the agent handed off to another agent.")),
-            ("PremiumUse", "boolean", dict(desc="True when the interaction needed the Premium license: Copilot inside Word, Excel, PowerPoint, Outlook or Teams, or Copilot Chat reading work content rather than the web. The dashboard's train and revoke recommendations use the same rule.")),
+            ("PremiumUse", "boolean", dict(desc="True when the interaction was Premium use: it needed a Copilot license (Copilot inside Word, Excel, PowerPoint, Outlook or Teams, or Copilot Chat reading work content rather than the web). The dashboard's train and revoke recommendations use the same rule.")),
             ("UseCaseKey", "int64", dict(hidden=True)),
         ],
         measures=[
-            ("Interactions", "COUNTROWS ( Interactions )", "#,0",
-             "Number of Copilot interactions (prompt and response pairs)."),
+            ("Interactions", "COUNTROWS ( Interactions )", "#,0", ""),
             ("Prompts", "SUM ( Interactions[PromptCount] )", "#,0",
-             "Sum of the prompt count recorded on each interaction."),
-            ("Active users", "DISTINCTCOUNT ( Interactions[UserKey] )", "#,0",
-             "People with at least one Copilot interaction in the period."),
-            ("Active licensed users",
+             "Here: the sum of the prompt count recorded on each interaction."),
+            ("Active users", "DISTINCTCOUNT ( Interactions[UserKey] )", "#,0", ""),
+            ("Active licensed people",
              "VAR EndDate = [Period end]\n"
-             "VAR HeldAtEnd = CALCULATETABLE ( VALUES ( LicensedDays[UserKey] ), Calendar[Date] = EndDate )\n"
+             "VAR HeldAtEnd = CALCULATETABLE ( VALUES ( LicensedDays[UserKey] ), Calendar[Date] = EndDate, KEEPFILTERS ( Users[AccountEnabled] = TRUE () ) )\n"
              "RETURN\n"
              '    CALCULATE ( [Active users], LicenseStatuses[LicenseStatus] = "Licensed",\n'
              "        KEEPFILTERS ( TREATAS ( HeldAtEnd, Interactions[UserKey] ) ) )", "#,0",
-             "People who used Copilot with a license in the period and still hold one at its end: always part of Licensed users, so adoption cannot pass 100% when licenses are removed mid-period (the dashboard's rule)."),
+             "This measure is the count Adoption % divides: people who used Copilot with a license in the period and still hold one at its end. Always part of Licensed people, so Adoption cannot pass 100% when licenses are removed mid-period (the dashboard's rule)."),
             ("Premium interactions", "CALCULATE ( [Interactions], Interactions[PremiumUse] = TRUE () )", "#,0",
-             "Interactions that needed the Premium license."),
+             "Here: the interactions that were Premium use."),
             ("Free interactions", "[Interactions] - [Premium interactions]", "#,0",
-             "Interactions the free tier covers: web Copilot Chat, agents, and use without a license."),
-            ("Premium share", "DIVIDE ( [Premium interactions], [Interactions] )", "0.0%",
-             "The share of interactions that needed the Premium license."),
-            ("Premium users", "CALCULATE ( [Active users], Interactions[PremiumUse] = TRUE () )", "#,0",
-             "People who used a Premium feature in the period."),
+             "Here: the interactions that were Free use."),
+            ("Premium use share", "DIVIDE ( [Premium interactions], [Interactions] )", "0.0%",
+             "Here: the share of interactions that were Premium use."),
+            ("Premium users", "CALCULATE ( [Active users], Interactions[PremiumUse] = TRUE () )", "#,0", ""),
             ("Rank by general use",
              "IF ( HASONEVALUE ( Users[UserPrincipalName] ) && [Interactions] > 0,\n"
              "    RANKX ( FILTER ( ALLSELECTED ( Users[UserPrincipalName] ), [Interactions] > 0 ), [Interactions] ) )", "#,0",
@@ -96,14 +176,13 @@ TABLES = {
             ("Rank by free use",
              "IF ( HASONEVALUE ( Users[UserPrincipalName] ) && [Interactions] > 0,\n"
              "    RANKX ( FILTER ( ALLSELECTED ( Users[UserPrincipalName] ), [Interactions] > 0 ), [Free interactions] ) )", "#,0",
-             "The person's rank by use the free tier covers."),
-            ("Rank by premium use",
+             "The person's rank by Free use: use that needs no Copilot license."),
+            ("Rank by Premium use",
              "IF ( HASONEVALUE ( Users[UserPrincipalName] ) && [Interactions] > 0,\n"
              "    RANKX ( FILTER ( ALLSELECTED ( Users[UserPrincipalName] ), [Interactions] > 0 ), [Premium interactions] ) )", "#,0",
-             "The person's rank by use that needed the Premium license. A license holder low here is paying for what they do not use."),
-            ("Web-grounded interactions",
-             "CALCULATE ( [Interactions], Interactions[UsedWebSearch] = TRUE () )", "#,0",
-             "Interactions Copilot grounded in a web search."),
+             "The person's rank by Premium use: use that needs a Copilot license. A license holder low here is paying for what they do not use."),
+            ("Web searches",
+             "CALCULATE ( [Interactions], Interactions[UsedWebSearch] = TRUE () )", "#,0", ""),
         ]),
     "Sessions": dict(
         desc="One row per session: a person's prompts with less than 60 minutes between them, within one day in the reporting time zone.",
@@ -121,31 +200,29 @@ TABLES = {
             ("IsMultiTurn", "boolean", dict(desc="True when the session has more than one prompt.")),
         ],
         measures=[
-            ("Sessions", "COUNTROWS ( Sessions )", "#,0", "Number of Copilot sessions."),
-            ("Prompts per session", "DIVIDE ( SUM ( Sessions[PromptCount] ), [Sessions] )", "#,0.0",
-             "Average prompts in a session."),
-            ("Multi-turn sessions", "CALCULATE ( [Sessions], Sessions[IsMultiTurn] = TRUE () )", "#,0",
-             "Sessions with more than one prompt."),
+            ("Sessions", "COUNTROWS ( Sessions )", "#,0", ""),
+            ("Prompts per session", "DIVIDE ( SUM ( Sessions[PromptCount] ), [Sessions] )", "#,0.0", ""),
+            ("Multi-turn sessions", "CALCULATE ( [Sessions], Sessions[IsMultiTurn] = TRUE () )", "#,0", ""),
         ]),
     "LicenseChanges": dict(
-        desc="One row per Copilot SKU added to (+1) or removed from (-1) a person, from the directory audit log.",
+        desc="One row per Copilot license assigned to (+1) or removed from (-1) a person, from the directory audit log.",
         view="LicenseChanges",
         cols=[
             ("ChangedUtc", "dateTime", dict(fmt="General Date", desc="When the license changed, UTC.")),
             ("DateKey", "int64", dict(hidden=True)),
             ("UserKey", "int64", dict(hidden=True)),
             ("SkuKey", "int64", dict(hidden=True)),
-            ("Change", "int64", dict(desc="+1 when the SKU was added, -1 when it was removed.")),
+            ("Change", "int64", dict(desc="+1 when the license was assigned, -1 when it was removed.")),
             ("ChangedBy", "string", dict(desc="Who made the change.")),
         ],
         measures=[
-            ("Licenses added", "CALCULATE ( COUNTROWS ( LicenseChanges ), LicenseChanges[Change] = 1 )", "#,0",
-             "Copilot SKUs assigned in the period."),
+            ("Licenses assigned in the period", "CALCULATE ( COUNTROWS ( LicenseChanges ), LicenseChanges[Change] = 1 )", "#,0",
+             "Here: the licenses assigned only."),
             ("Licenses removed", "CALCULATE ( COUNTROWS ( LicenseChanges ), LicenseChanges[Change] = -1 )", "#,0",
-             "Copilot SKUs removed in the period."),
+             "Here: the licenses removed only."),
         ]),
     "LicensedDays": dict(
-        desc="One row per person per day on which they held a Copilot license at the end of the day. Use for licensed-user counts on a date.",
+        desc="One row per person per day on which they held a Copilot license at the end of the day. Use for counts of licensed people on a date.",
         view="LicensedDays",
         cols=[
             ("DateKey", "int64", dict(hidden=True)),
@@ -156,19 +233,18 @@ TABLES = {
         # so a department whose licenses were all removed on the 10th still counted them as licensed.
         measures=[
             ("Period end", "CALCULATE ( MAX ( Calendar[Date] ), KEEPFILTERS ( Calendar[IsLoaded] = TRUE () ) )", "yyyy-mm-dd",
-             "The last day of the period the data covers: the day Licensed users and Adoption % count licenses on, the same for every row and the total (the dashboard's rule)."),
-            ("Licensed users",
+             "Here: the last day the data covers in the filter, the same for every row and the total. Licensed people and Adoption % count licenses on it (the dashboard's rule)."),
+            ("Licensed people",
              "VAR EndDate = [Period end]\n"
-             "RETURN CALCULATE ( DISTINCTCOUNT ( LicensedDays[UserKey] ), Calendar[Date] = EndDate )", "#,0",
-             "People holding a Copilot license at the end of the period."),
-            ("Adoption %", "DIVIDE ( [Active licensed users], [Licensed users] )", "0.0%",
-             "Active licensed users divided by people holding a Copilot license at the end of the period."),
-            ("Licensed users not using Copilot",
+             "RETURN CALCULATE ( DISTINCTCOUNT ( LicensedDays[UserKey] ), Calendar[Date] = EndDate, KEEPFILTERS ( Users[AccountEnabled] = TRUE () ) )", "#,0", ""),
+            ("Adoption %", "DIVIDE ( [Active licensed people], [Licensed people] )", "0.0%",
+             "Here: Active licensed people divided by Licensed people."),
+            ("Licensed people with no use in the period",
              "VAR EndDate = [Period end]\n"
-             "VAR licensed = CALCULATETABLE ( VALUES ( LicensedDays[UserKey] ), Calendar[Date] = EndDate )\n"
+             "VAR licensed = CALCULATETABLE ( VALUES ( LicensedDays[UserKey] ), Calendar[Date] = EndDate, KEEPFILTERS ( Users[AccountEnabled] = TRUE () ) )\n"
              "VAR active = VALUES ( Interactions[UserKey] )\n"
              "RETURN COUNTROWS ( EXCEPT ( licensed, active ) )", "#,0",
-             "People licensed at the end of the period with no Copilot interaction in it."),
+             "Here: people licensed at the period end with no Copilot interaction in the period."),
         ]),
     "Calendar": dict(
         desc="Dates, with the Saturday-to-Friday week used throughout this model.",
@@ -274,8 +350,8 @@ TABLES = {
             ("IsBlocked", "boolean", dict(desc="True when access to the resource was blocked.")),
             ("XPIADetected", "boolean", dict(desc="True when prompt injection was detected in the resource.")),
         ],
-        measures=[("Resources read", "COUNTROWS ( AccessedResources )", "#,0", "Resources Copilot read."),
-                  ("Blocked resources", "CALCULATE ( [Resources read], AccessedResources[IsBlocked] = TRUE () )", "#,0", "Resources Copilot was blocked from.")]),
+        measures=[("Files read", "COUNTROWS ( AccessedResources )", "#,0", "Files, emails, sites and pages Copilot read, each item counted."),
+                  ("Blocked files", "CALCULATE ( [Files read], AccessedResources[IsBlocked] = TRUE () )", "#,0", "")]),
     "ResourceTypes": dict(desc="The kind of resource read.", view="ResourceTypes",
         cols=[("ResourceTypeKey", "int64", dict(hidden=True)), ("ResourceType", "string", {})]),
     "FileTypes": dict(desc="What a resource read was: a file by its extension (docx, xlsx, pptx ...), anything else by its kind (2.4.6).", view="FileTypes",
@@ -299,9 +375,9 @@ TABLES = {
             ("BotSchemaName", "string", dict(desc="The agent's schema name.")),
             ("ComponentName", "string", {}), ("ComponentType", "string", {}),
         ],
-        measures=[("Agent events", "COUNTROWS ( AgentEvents )", "#,0", "Authoring events."),
-                  ("Agents published", 'CALCULATE ( DISTINCTCOUNT ( AgentEvents[BotSchemaName] ), AgentEvents[Action] = "Published" )', "#,0", "Agents published at least once in the period."),
-                  ("Makers", "DISTINCTCOUNT ( AgentEvents[ActorKey] )", "#,0", "People who built or changed an agent.")]),
+        measures=[("Agent events", "COUNTROWS ( AgentEvents )", "#,0", "Authoring events: agents created, published, shared, changed and deleted."),
+                  ("Agents published", 'CALCULATE ( DISTINCTCOUNT ( AgentEvents[BotSchemaName] ), AgentEvents[Action] = "Published" )', "#,0", "Here: each agent published at least once in the period, counted once."),
+                  ("Makers", "DISTINCTCOUNT ( AgentEvents[ActorKey] )", "#,0", "")]),
     "LicensePool": dict(
         desc="Licenses bought, assigned and available per SKU per day, from the tenant's subscriptions. Under the Organization role, only for viewers who see the whole organization.",
         view="LicensePool",
@@ -311,8 +387,8 @@ TABLES = {
             ("Bought", "int64", {}), ("Assigned", "int64", {}), ("Available", "int64", {}),
             ("InGracePeriod", "int64", {}), ("Suspended", "int64", {}),
         ],
-        measures=[("Copilot seats bought", "CALCULATE ( SUM ( LicensePool[Bought] ), LicensePool[IsCopilot] = TRUE (), LASTDATE ( LicensePool[SnapshotDate] ) )", "#,0", "Copilot seats bought, on the last day in the filter."),
-                  ("Copilot seats assigned", "CALCULATE ( SUM ( LicensePool[Assigned] ), LicensePool[IsCopilot] = TRUE (), LASTDATE ( LicensePool[SnapshotDate] ) )", "#,0", "Copilot seats assigned, on the last day in the filter.")]),
+        measures=[("Copilot licenses bought", "CALCULATE ( SUM ( LicensePool[Bought] ), LicensePool[IsCopilot] = TRUE (), LASTDATE ( LicensePool[SnapshotDate] ) )", "#,0", "Here: on the last day in the filter."),
+                  ("Licenses assigned", "CALCULATE ( SUM ( LicensePool[Assigned] ), LicensePool[IsCopilot] = TRUE (), LASTDATE ( LicensePool[SnapshotDate] ) )", "#,0", "Here: on the last day in the filter.")]),
     "DepartmentWeek": dict(
         desc="Use by department and week: a row for every department and every week of the data, used or not. Departments with fewer people than the minimum group size are combined as (smaller departments), and a week's figures are blank (Hidden is true) when fewer people than the minimum used Copilot in it, so this table can be shared more widely than the person-level tables: through the Departments role, which shows it and no one's own figures. Under the Organization role, only for viewers who see the whole organization.",
         view="DepartmentWeek",
@@ -415,7 +491,7 @@ def table_tmdl(name, t):
             o.append(f"{T*4}{ln}\n")
         o.append("\n")
     for mname, expr, fmt, mdesc in t.get("measures", []):
-        o.append(desc(mdesc, T))
+        o.append(desc(measure_desc(mname, mdesc), T))
         qn = f"'{mname}'" if any(c in mname for c in " .=:'%-") else mname
         lines = expr.split("\n")
         if len(lines) == 1:
@@ -425,7 +501,7 @@ def table_tmdl(name, t):
             for ln in lines:
                 o.append(f"{T*3}{ln}\n")
         o.append(f"{T*2}formatString: {fmt}\n")
-        o.append(f"{T*2}lineageTag: {lt(name, 'm', mname)}\n\n")
+        o.append(f"{T*2}lineageTag: {lt(name, 'm', RENAMED.get(mname, mname))}\n\n")
     for cname, dtype, opt in t["cols"]:
         if opt.get("desc"):
             o.append(desc(opt["desc"], T))
@@ -629,7 +705,11 @@ def main(argv=None):
     p.add_argument("--out", default=OUT, help="the project folder (default: CopilotInsights beside this script)")
     p.add_argument("--force", action="store_true",
                    help="replace the project even where it holds files this script did not write, which are lost")
+    p.add_argument("--glossary", default=GLOSSARY,
+                   help="the glossary whose meanings describe the measures (default: docs/glossary.json)")
     a = p.parse_args(argv)
+    TERMS.clear()
+    TERMS.update(load_glossary(a.glossary))
     out = os.path.abspath(a.out)
     files = project_files()
     foreign, written = foreign_files(out, files)

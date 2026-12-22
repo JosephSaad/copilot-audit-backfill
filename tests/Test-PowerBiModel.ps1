@@ -51,6 +51,9 @@ try {
 Write-Host "`n1. The project is what the generator writes" -ForegroundColor Cyan
 Assert-That ([bool] $py) "Python 3 is on the path ($py)"
 Copy-Item -LiteralPath (Join-Path $root 'powerbi') -Destination $tmp -Recurse
+# The generator reads the glossary beside it (docs/glossary.json): the measures' descriptions are its terms' meanings.
+New-Item -ItemType Directory -Path (Join-Path $tmp 'docs') -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $root 'docs' 'glossary.json') -Destination (Join-Path $tmp 'docs')
 $gen = Join-Path $tmp 'powerbi' 'generate_model.py'
 $fresh = Join-Path $tmp 'fresh'
 $said = & $py $gen --out $fresh 2>&1 | Out-String
@@ -141,12 +144,37 @@ Assert-That ($end.Success -and [int] $end.Groups[1].Value -ge 2100) "RangeEnd cu
 Write-Host "`n4. Licenses are counted at one period end for every row" -ForegroundColor Cyan
 $all = ($tables | ForEach-Object { Read-Text (Join-Path $def 'tables' "$_.tmdl") }) -join "`n"
 Assert-That ($all -notmatch 'LASTNONBLANK') 'no measure takes the end of the period from the rows'' own last licensed day'
-foreach ($m in "'Licensed users'", "'Active licensed users'", "'Licensed users not using Copilot'") {
+foreach ($m in "'Licensed people'", "'Active licensed people'", "'Licensed people with no use in the period'") {
     $body = [regex]::Match($all, "(?ms)^\tmeasure $([regex]::Escape($m)) =(.*?)\n\t\tformatString").Groups[1].Value
     Assert-That ($body -match '\[Period end\]' -and $body -match 'Calendar\[Date\] = EndDate') "$m counts licenses on [Period end]"
 }
 Assert-That ($all -match "(?m)^\tmeasure 'Period end' = .*Calendar\[IsLoaded\]") '[Period end] is the last day of the period the data covers'
 Assert-That ($all -match '(?m)^\tcolumn IsLoaded = Calendar\[DateKey\] <= MAX \( LicensedDays\[DateKey\] \)') 'and Calendar[IsLoaded] is a calculated column, worked out at refresh, outside row-level security'
+
+# ---------------------------------------------------------------------------
+Write-Host "`n4b. The measures say what the glossary says" -ForegroundColor Cyan
+$glossary = Get-Content -LiteralPath (Join-Path $root 'docs' 'glossary.json') -Raw | ConvertFrom-Json
+$short = @{}
+# The term's permanent number first (T-012), as the Reporting Directory names it.
+foreach ($t in $glossary.terms) { $short[$t.key] = $(if ($t.PSObject.Properties['ref'] -and $t.ref) { "$($t.ref): " } else { '' }) + $t.short.Trim() }
+# A measure that is a glossary term: its description's first line is the term's number and two-line meaning, word for word.
+$named = [ordered]@{
+    'Interactions' = 'interaction'; 'Active users' = 'active-user'; 'Licensed people' = 'licensed'; 'Adoption %' = 'adoption'
+    'Web searches' = 'web-search'; 'Blocked files' = 'blocked-file'; 'Copilot licenses bought' = 'bought'; 'Licenses assigned' = 'assigned'
+    'Sessions' = 'session'; 'Premium interactions' = 'premium-use'; 'Free interactions' = 'free-use'
+    'Licensed people with no use in the period' = 'no-use-in-period'; 'Licenses removed' = 'license-change'
+}
+foreach ($m in $named.Keys) {
+    $q = if ($m -match "[ .=:'%-]") { "'$m'" } else { $m }
+    $found = [regex]::Match($all, "(?m)^\t/// (.*)\n(?:\t/// .*\n)*\tmeasure $([regex]::Escape($q)) =")
+    Assert-That ($found.Success -and $found.Groups[1].Value.Trim() -eq $short[$named[$m]]) "$m is described by the glossary's $($named[$m])"
+}
+# Old names (renamed to the glossary's words): a report that used one must be changed to the new name.
+foreach ($old in 'Copilot seats bought', 'Copilot seats assigned', 'Licensed users', 'Active licensed users', 'Licensed users not using Copilot',
+                  'Blocked resources', 'Resources read', 'Web-grounded interactions', 'Premium share', 'Licenses added', 'Rank by premium use') {
+    Assert-That ($all -cnotmatch "(?m)^\tmeasure '?$([regex]::Escape($old))'? =") "no measure is still called $old"
+}
+Assert-That ($all -notmatch '(?i)free tier|Premium license|SKUs? (added|assigned|removed)') 'no description says free tier, Premium license, or SKU for a license'
 
 # ---------------------------------------------------------------------------
 Write-Host "`n5. The generator writes only a project it wrote itself" -ForegroundColor Cyan

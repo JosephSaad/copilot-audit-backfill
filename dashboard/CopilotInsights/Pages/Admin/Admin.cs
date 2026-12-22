@@ -841,6 +841,8 @@ ORDER BY c.Kind, c.Holder;", new { older = AccessRules.OlderRoles });
             || (r == Roles.Stories && (SuccessStories.Offered || rows.Any(x => Is(x.Role, r))))).ToList();
         /* Weekly report: a section given as its role, as Ad hoc reporting is, offered to everyone who grants roles. */
         offered.Add(Roles.WeeklyReport);
+        /* Glossary manager: the glossary's review, for the Center of Excellence; no usage data. */
+        offered.Add(Roles.GlossaryManager);
         var other = "<fieldset class=\"roles\"><legend>Roles</legend>" + string.Concat(offered.Select(r => RoleBox(r, SectionPicker.WidensNote(r)))) + "</fieldset>";
         var previewRow = rows.FirstOrDefault(r => Is(r.Role, Roles.Preview));
         if (previewRow is not null && !string.IsNullOrEmpty(previewRow.Pages))
@@ -1309,6 +1311,7 @@ WHERE GrantId = @id;", new { sections, orgWide, named, why, by, id = before.Gran
             || (r == Roles.Stories && (SuccessStories.Offered || rows.Any(x => Is(x.Role, r)))) || (workbenchOn && Roles.IsWorkbench(r))
             || (AccessRules.IsOlder(r) && rows.Any(x => Is(x.Role, r))) || (r == Roles.Admin && Viewer.IsAdmin)).ToList();
         editable.Add(Roles.WeeklyReport);
+        editable.Add(Roles.GlossaryManager);
         /* Admin limited to the pages ticked; none, or all of them, is the whole role. */
         var pages = asked.Contains(Roles.Admin) ? AdminPages.Format(adminPage) : null;
         if (pages is not null && !_hasPages) throw new ArgumentException("limiting Admin to some pages needs the 2.6.4 schema: run Create-CopilotDashboardSchema.sql again.");
@@ -1493,7 +1496,7 @@ FROM bi.DimApp AS a LEFT JOIN audit.SessionAppCategory AS c ON c.App = a.App ORD
             var r = await CopilotInsights.Data.NonHuman.RulesAsync(S.Settings);
             string Box(string name, string label, bool on) => $"<label><input type=\"checkbox\" name=\"{name}\" value=\"On\"{(on ? " checked" : "")}/> {E(label)}</label>";
             var set = await S.Settings.AllAsync();
-            Panels.Add(new("Non-human accounts", new HtmlString(Form("nonhuman",
+            Panels.Add(new("Non-person accounts", new HtmlString(Form("nonhuman",
                 Box("guests", "Guests (an #EXT# sign-in, or Entra's user type)", r.Guests) +
                 Box("names", "Sign-ins and names that read like a service, shared, test or room account (svc-, service, admin, test-, noreply, shared, room-, \"shared mailbox\")", r.Names) +
                 Box("nochart", "Accounts with no manager, outside the org chart", r.NoChart) +
@@ -1501,8 +1504,8 @@ FROM bi.DimApp AS a LEFT JOIN audit.SessionAppCategory AS c ON c.App = a.App ORD
                 Input("types", "Employee types that are not people (comma-separated: SERVICE, RESOURCE)", string.Join(", ", r.EmployeeTypes), 50) +
                 Input("groups", "AD groups of service accounts (DOMAIN\\Group, comma-separated)", string.Join(", ", r.Groups), 50) +
                 Select("alert", "Alert Security and Licensing when one is found", ["Yes", "No"], set.GetValueOrDefault("NonHumanAlert") == "0" ? "No" : "Yes") +
-                Button("Save", "Change which accounts count as not a person? It changes every breach count, the removal files and the alerts."))),
-                "A Copilot license on an account these rules match is a policy breach, on Security, Compliance and Licensing › Copilot on non-human accounts, " +
+                Button("Save", "Change which accounts count as not a person? It changes every count of licenses on non-person accounts, the removal files and the alerts."))),
+                "A Copilot license on an account these rules match is a license on a non-person account, listed on Security, Compliance and Licensing › Copilot on non-human accounts, " +
                 "unless an administrator confirms the account is a person there. The groups' members are read by the next nightly directory load. " +
                 "The alert goes to the Security and Licensing alert recipients (Admin › Alerts and digests), once for each account."));
         }
@@ -1680,7 +1683,7 @@ WHERE (@days = 0 OR a.AtUtc >= DATEADD(DAY, -@days, SYSUTCDATETIME())) AND (@kin
         {
             var c = counts.FirstOrDefault(x => x.Kind == kn);
             Kpis.Add(new(KindName(kn, many: true), Num(c.N), c.N == 0 ? "none in this period" : $"by {Count(c.People, "person", "people")}",
-                kn == "Denied" && c.N > 0 ? "crit" : null));
+                kn == "Denied" && c.N > 0 ? "crit" : null, Metric: "dashboard-activity"));
         }
         var t = new Table
         {

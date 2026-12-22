@@ -81,22 +81,22 @@ FROM audit.AiCostDay WHERE [Day] BETWEEN @d0 AND @d1{only} GROUP BY Service, Res
         if (svc.Length > 0)
             Kpis.Add(new("Service", svc, "every figure below is this service's alone; select it for every service", "accent", Href: Open("/leadership/ai-spend")));
         Kpis.Add(new($"AI spend in the period ({cur})", Money(amortized > 0 ? amortized : actual, cur),
-            $"amortized: reservations spread over their days; {Money(actual, cur)} billed as actual cost, {Ctx.Start:d MMM} to {Ctx.End:d MMM yyyy}", "accent"));
+            $"amortized: reservations spread over their days; {Money(actual, cur)} billed as actual cost, {Ctx.Start:d MMM} to {Ctx.End:d MMM yyyy}", "accent", Term: "ai-spend", Metric: "ai-spend-in-period"));
         if (ahead is not null)
             Kpis.Add(new($"This month, forecast ({cur})", Money(monthToDate + ahead.Value, cur), $"{Money(monthToDate, cur)} billed so far this month, and Cost Management's forecast of the {(monthStart.AddMonths(1) - today).Days} days left",
-                budgetAmount > 0 && monthToDate + ahead.Value > budgetAmount ? "warn" : null));
+                budgetAmount > 0 && monthToDate + ahead.Value > budgetAmount ? "warn" : null, Term: "ai-spend", Metric: "ai-bill-this-month"));
         else
-            Kpis.Add(new($"This month so far ({cur})", Money(monthToDate, cur), "billed since the 1st; no forecast loaded"));
+            Kpis.Add(new($"This month so far ({cur})", Money(monthToDate, cur), "billed since the 1st; no forecast loaded", Term: "actual-cost", Metric: "ai-bill-so-far"));
         if (withBudget.Count > 0)
             Kpis.Add(new("Budgets used", Pct((double)(budgetSpent / budgetAmount)), $"{Money(budgetSpent, cur)} of {Money(budgetAmount, cur)} across {Count(withBudget.Count, "monthly budget")}; {(over > 0 ? $"{Count(over, "budget")} forecast to go over" : "none forecast to go over")}",
                 over > 0 ? "crit" : budgetSpent / budgetAmount > 0.8m ? "warn" : "good"));
         if (svc.Length == 0)
-            Kpis.Add(new($"Copilot Studio ({cur})", Money(studio, cur), "messages and Copilot Credits billed to Azure in the period", Href: studio > 0 ? Open("/leadership/ai-spend", "service=" + Uri.EscapeDataString("Copilot Studio")) : null));
+            Kpis.Add(new($"Copilot Studio ({cur})", Money(studio, cur), "messages and Copilot Credits billed to Azure in the period", Href: studio > 0 ? Open("/leadership/ai-spend", "service=" + Uri.EscapeDataString("Copilot Studio")) : null, Term: "copilot-credit", Metric: "copilot-studio-spend"));
         if (svc.Length == 0 && m365 > 0)
-            Kpis.Add(new($"Microsoft 365 Copilot pay-as-you-go ({cur})", Money(m365, cur), "agents and Copilot Chat billed by use"));
+            Kpis.Add(new($"Microsoft 365 Copilot pay-as-you-go ({cur})", Money(m365, cur), "agents and Copilot Chat billed by use", Term: "pay-as-you-go", Metric: "m365-payg-spend"));
         if (actual > 0 && amortized > 0 && Math.Abs(actual - amortized) >= 1)
             Kpis.Add(new($"Reservations' effect ({cur})", Money(actual - amortized, cur),
-                actual > amortized ? "actual cost above amortized: billed up front in the period beyond what it used" : "amortized cost above actual: reservation use spread over its days (a purchase itself may not be an AI resource's line)", null));
+                actual > amortized ? "actual cost above amortized: billed up front in the period beyond what it used" : "amortized cost above actual: reservation use spread over its days (a purchase itself may not be an AI resource's line)", null, Term: "azure-reservation", Metric: "reservations-effect"));
 
         var services = byService.Where(x => x.CostType == "Amortized").OrderByDescending(x => x.Cost).Select(x => x.Service).ToList();
         if (services.Count == 0) services = byService.OrderByDescending(x => x.Cost).Select(x => x.Service).Distinct().ToList();
@@ -104,7 +104,7 @@ FROM audit.AiCostDay WHERE [Day] BETWEEN @d0 AND @d1{only} GROUP BY Service, Res
         var slot = 1;
         Panels.Add(new("AI spend over time, by service", Chart.Columns(Labels(),
             services.Take(8).Select(sv => new Series(sv, buckets.Select(b => (double?)trend.Where(x => x.Bucket == b.Key && x.Service == sv).Sum(x => x.Cost)).ToList(), slot++)).ToList(), Fmt.Count, $"Amortized AI spend by service ({cur})"),
-            $"Amortized cost a day or week, by service, stacked. {TrendNote}", "full"));
+            $"Amortized cost a day or week, by service, stacked. {TrendNote}", "full", Term: "ai-spend"));
         Panels.Add(new("By service", Chart.Bars(services.Select((sv, i) => new Bar(sv, (double)Math.Round(byService.Where(x => x.CostType == "Amortized" && x.Service == sv).Sum(x => x.Cost)), Ctx.Url(Request.Path, extra: "service=" + Uri.EscapeDataString(sv)), Slot: i % 8 + 1)).ToList(),
             Fmt.Count, $"Amortized AI spend by service ({cur})"), "Each service's amortized cost in the period; select one for its resources and meters.", "half"));
         if (svc.Length > 0)
@@ -119,7 +119,8 @@ FROM audit.AiCostDay WHERE [Day] BETWEEN @d0 AND @d1 AND Service = @svc GROUP BY
 
         if (budgets.Count > 0)
         {
-            var bt = new Table { Headers = ["Budget", "Scope", "Period", $"Amount", "Spent", "Used", "Forecast", "Status"], Numeric = new HashSet<int> { 3, 4, 5, 6 } };
+            var bt = new Table { Headers = ["Budget", "Scope", "Period", $"Amount", "Spent", "Used", "Forecast", "Status"], Numeric = new HashSet<int> { 3, 4, 5, 6 },
+                Terms = new Dictionary<string, string> { ["Period"] = Glossary.None, ["Forecast"] = Glossary.None } };
             foreach (var b in budgets)
             {
                 var used = b.Amount > 0 ? (b.CurrentSpend ?? 0) / b.Amount : null;
@@ -144,7 +145,8 @@ HAVING SUM(CASE WHEN [Day] > @w0 THEN Cost ELSE 0 END) - SUM(CASE WHEN [Day] <= 
 ORDER BY SUM(CASE WHEN [Day] > @w0 THEN Cost ELSE 0 END) - SUM(CASE WHEN [Day] <= @w0 THEN Cost ELSE 0 END) DESC;", new { l, w0 = l.AddDays(-7), b0 = l.AddDays(-14), svc });
             if (moves.Count > 0)
             {
-                var gt = new Table { Headers = ["Service", "Resource", $"Last 7 days ({cur})", $"7 days before ({cur})", "Change"], Numeric = new HashSet<int> { 2, 3 } };
+                var gt = new Table { Headers = ["Service", "Resource", $"Last 7 days ({cur})", $"7 days before ({cur})", "Change"], Numeric = new HashSet<int> { 2, 3 },
+                    Terms = new Dictionary<string, string> { ["Resource"] = Glossary.None } };
                 foreach (var m in moves)
                     gt.Rows.Add([m.Service, m.Resource is null ? "(no resource)" : m.Service == "Foundry and Azure OpenAI" ? ResourceCell(m.Resource) : m.Resource, Math.Round(m.Now), Math.Round(m.Before),
                                  new HtmlString(m.Before > 0 ? $"<span class=\"tag {(m.Now / m.Before >= 1.5m ? "crit" : "warn")}\">{(double)(m.Now / m.Before - 1):+0%}</span>" : "<span class=\"tag info\">New</span>")]);
@@ -152,12 +154,13 @@ ORDER BY SUM(CASE WHEN [Day] > @w0 THEN Cost ELSE 0 END) - SUM(CASE WHEN [Day] <
             }
         }
 
-        var t = new Table { Headers = ["Service", "Resource", "Resource group", $"Actual ({cur})", $"Amortized ({cur})"], Numeric = new HashSet<int> { 3, 4 } };
+        var t = new Table { Headers = ["Service", "Resource", "Resource group", $"Actual ({cur})", $"Amortized ({cur})"], Numeric = new HashSet<int> { 3, 4 },
+            Terms = new Dictionary<string, string> { ["Resource"] = Glossary.None } };
         foreach (var r in top)
             t.Rows.Add([new Link(r.Service, Ctx.Url(Request.Path, extra: "service=" + Uri.EscapeDataString(r.Service))), r.Resource is null ? "(no resource)" : r.Service == "Foundry and Azure OpenAI" ? ResourceCell(r.Resource) : r.Resource,
                         r.Group, Math.Round(r.Actual), Math.Round(r.Amortized)]);
         CsvTable = t;
-        Panels.Add(new("The 25 costliest AI resources", t.Render(), "By amortized cost in the period; a Foundry account opens its detail.", "full", CsvUrl()));
+        Panels.Add(new("The 25 costliest AI resources", t.Render(), "By amortized cost in the period; a Foundry account opens its detail.", "full", CsvUrl(), Term: "ai-app"));
     }
 
     /// <summary>A scope as people say it: the subscription or billing account's id after its kind.</summary>

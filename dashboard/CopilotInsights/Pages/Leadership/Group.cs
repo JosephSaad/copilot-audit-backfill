@@ -50,19 +50,20 @@ public sealed class GroupModel(PageServices s, TenantAccessor tenants, Metrics m
         Kpis.Add(new("Tenants included", $"{shown.Count} of {rows.Count}", "tenants whose whole organization you see"));
         Kpis.Add(new("People using Copilot", Num(active), $"had an interaction in the period, of {people:#,0} people"));
         var read = shown.Select(r => r.T.LicensesReadUtc).Where(d => d is not null).DefaultIfEmpty(null).Min();
-        Kpis.Add(new("Premium licenses", Num(licensed), $"across the tenants included; license lists read {When(read, "never")}{(shown.Count > 1 ? " (the oldest)" : "")}"));
-        Kpis.Add(new("Adoption", Pct(Ratio(activeLic, licensed)), "of Premium license holders used Copilot with the license in the period"));
+        Kpis.Add(new("Copilot licenses held", Num(licensed), $"across the tenants included; license lists read {When(read, "never")}{(shown.Count > 1 ? " (the oldest)" : "")}", Term: "licensed", Metric: "copilot-licenses-held"));
+        Kpis.Add(new("Adoption", Pct(Ratio(activeLic, licensed)), $"{activeLic:#,0} of {licensed:#,0} license holders"));
         if (shown.Count > 0)
             Panels.Add(new("Adoption by tenant", Chart.Bars(shown.Select(r => new Bar(r.Tenant, Ratio(r.T.ActiveLicensed, r.T.LicensedNow),
                 $"?tenant={Uri.EscapeDataString(r.Tenant)}", $"{r.T.ActiveLicensed:#,0} of {r.T.LicensedNow:#,0} licensed")).ToList(), Fmt.Percent, "Adoption by tenant", 1),
-                "Select a tenant to switch to it.", "half"));
-        var tb = new Table { Headers = ["Tenant", "People", "License holders", "Used Copilot", "Adoption", "Interactions", "Used Copilot in the last 7 days"], Numeric = new HashSet<int> { 1, 2, 3, 4, 5, 6 } };
+                "Select a tenant to switch to it.", "half", Term: "adoption"));
+        var tb = new Table { Headers = ["Tenant", "People", "License holders", "Used Copilot", "Adoption", "Interactions", "Active users, last 7 days"], Numeric = new HashSet<int> { 1, 2, 3, 4, 5, 6 },
+            Terms = new Dictionary<string, string> { ["People"] = "person-counted", ["Active users, last 7 days"] = "active-user" } };
         foreach (var r in rows)
             tb.Rows.Add(r.T is null
                 ? [r.Tenant, null, null, null, null, null, new HtmlString($"<span class=\"muted\">{E(r.Why)}</span>")]
                 : [new Link(r.Tenant, $"?tenant={Uri.EscapeDataString(r.Tenant)}"), r.T.People, r.T.LicensedNow, r.T.Active, Pct(Ratio(r.T.ActiveLicensed, r.T.LicensedNow)), r.T.Interactions, r.T.ActiveLast7]);
         if (shown.Count > 1) { tb.Rows.Add(["Group", people, licensed, active, Pct(Ratio(activeLic, licensed)), shown.Sum(r => r.T.Interactions), shown.Sum(r => r.T.ActiveLast7)]); tb.KeepLast = 1; }
         CsvTable = tb;
-        Panels.Add(new("Every tenant", tb.Render(), "Each tenant's figures come from its own database, for its own last complete day. People counts are of accounts enabled today; interactions include use by people since disabled or departed. Used Copilot in the last 7 days: the 7 days to the period's end.", "full", CsvUrl()));
+        Panels.Add(new("Every tenant", tb.Render(), "Each tenant's figures come from its own database, for its own last complete day. People counts are of accounts enabled today; interactions include use by people since disabled or departed. Active users, last 7 days: the 7 days to the period's end.", "full", CsvUrl()));
     }
 }

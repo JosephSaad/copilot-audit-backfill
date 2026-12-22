@@ -108,7 +108,7 @@ public class UsabilityAndPurviewTests
         Assert.Equal("What an hour is worth.", tips["HourlyCost"]);   // the release it was added in is not shown
         Assert.False(tips.ContainsKey("NoText"));
         Assert.StartsWith("What one unit costs a month", tips["price"]);   // this page's own meaning of price
-        Assert.StartsWith("What one seat costs a month under this agreement", CopilotInsights.Infrastructure.FieldTips.For("/forecasting/budget", [])["price"]);
+        Assert.StartsWith("What one Copilot license costs a month under this agreement", CopilotInsights.Infrastructure.FieldTips.For("/forecasting/budget", [])["price"]);
         /* After the field: a label's clicks go to its first control, which an icon before it would take. */
         /* Or beside the label's words, for a row whose boxes all have theirs there. */
         Assert.Contains("value=\\\"{E(value)}\\\" size=\\\"{size}\\\"/>{(tipBeside ? \"\" : Tip(name, label))}</label>", Source.Read("Pages", "InsightsPage.cs"));

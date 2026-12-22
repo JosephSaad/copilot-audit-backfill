@@ -18,7 +18,7 @@ public sealed class SwapModel(PageServices s) : InsightsPage(s)
     public override string Persona => "Licensing";
     public override string? RequiredRole => Roles.Licensing;
     public override string? OwnWindow => "the last 30 days; unused licenses by the unused-after days";
-    public override string Intro => "Copilot licenses with no Premium use in the unused-after days, each paired with someone without a license who uses Copilot Chat often, in the same part of the organization: take the license from the first, give it to the second, and no new license is bought.";
+    public override string Intro => "Copilot licenses with no Premium use in the unused-after days, each paired with someone without a license who uses Copilot often, in the same part of the organization: take the license from the first, give it to the second, and no new license is bought.";
 
     internal static readonly Dictionary<string, (string Label, string Sql)> Within = new()
     {
@@ -101,18 +101,19 @@ ORDER BY COALESCE(g.Unit, t.Unit), COALESCE(g.N, t.N);", Ctx.Args(new { k30 }), 
         var cur = await S.Settings.StringAsync("LicenseCurrency") ?? "USD";
         /* Each swap is a row of the list below, for the same match. */
         Kpis.Add(new("Swaps possible", Num(counts.Swaps), $"matched within: {Within[within].Label.ToLowerInvariant()}",
-            Href: counts.Swaps > 0 ? Ctx.Url(Request.Path, extra: $"within={within}") + "#p-pairs" : null));
-        Kpis.Add(new($"Licenses not bought, a month ({cur})", Num((long)(counts.Swaps * price)), $"{counts.Swaps:#,0} licenses at {price:#,0.##} {cur} a month",
-            Why: await WhyAsync($"Licenses with no Premium use handed to someone nearby who wants one ({counts.Swaps:#,0}) × the Copilot license price ({price:#,0.##} {cur}): licenses that need not be bought.", "LicenseMonthlyCost", "InactiveDays")));
-        Kpis.Add(new("Licenses left with no taker", Num(counts.Idle - counts.Swaps), "no Premium use, and nobody nearby wants one: revoke them (Upgrade, train or revoke)"));
-        Kpis.Add(new("Still wanting a license", Num(counts.Wanting - counts.Swaps), "no license to take back nearby: a license to buy, or a wider match"));
+            Href: counts.Swaps > 0 ? Ctx.Url(Request.Path, extra: $"within={within}") + "#p-pairs" : null, Metric: "swaps-possible"));
+        Kpis.Add(new($"Possible saving a month ({cur})", Num((long)(counts.Swaps * price)), $"{counts.Swaps:#,0} licenses not bought, at {price:#,0.##} {cur} a month", Term: "possible-saving",
+            Why: await WhyAsync($"Licenses with no Premium use handed to someone nearby who wants one ({counts.Swaps:#,0}) × the Copilot license price ({price:#,0.##} {cur}): licenses that need not be bought.", "LicenseMonthlyCost", "InactiveDays"), Metric: "swap-saving"));
+        Kpis.Add(new("Licenses left with no taker", Num(counts.Idle - counts.Swaps), "nobody nearby wants one: revoke them (Upgrade, train or revoke)", Term: "revoke", Metric: "licenses-with-no-taker"));
+        Kpis.Add(new("Still wanting a license", Num(counts.Wanting - counts.Swaps), "no license to take back nearby: a license to buy, or a wider match", Term: "give-a-copilot-license", Metric: "still-wanting-a-license"));
 
         var t = new Table
         {
             Tips = SinceTips, Headers = [within switch { "division" => "Division", "any" => "Scope", _ => "Department" },
                        "Take from", "Sign-in", "Licensed since", "Days used, last 30 days", "Last used",
-                       "Give to", "Sign-in", "Manager", "Days on free Copilot Chat, last 30 days", "Interactions"],
+                       "Give to", "Sign-in", "Manager", "Days used without a license, last 30 days", "Interactions, last 30 days"],
             Numeric = new HashSet<int> { 4, 9, 10 },
+            Terms = new Dictionary<string, string>(Pages.Forecasting.ActionsModel.Last30Terms) { ["Take from"] = "revoke", ["Give to"] = "give-a-copilot-license", ["Days used without a license, last 30 days"] = "active-day" },
             EmptyText = "No license to take back and person wanting one share a unit: widen the match, or see Upgrade, train or revoke.",
         };
         foreach (var r in pairs)
@@ -130,8 +131,8 @@ ORDER BY COALESCE(g.Unit, t.Unit), COALESCE(g.N, t.N);", Ctx.Args(new { k30 }), 
             "Both are recorded, so License action outcomes shows whether each change happened.</div>";
         Panels.Add(new("Pairs", new HtmlString($"<p class=\"sub\">Match: {choices}</p>" + await ProtectedNoteAsync() + exports + t.Render().Value),
             $"Take from: a Copilot license held at least {Ctx.InactiveDays} days with no Premium use (Copilot in the apps, or over work content) in the last {Ctx.InactiveDays} days (the revoke rule, on the InactiveDays setting). " +
-            $"Give to: no license, an account enabled today, and Copilot Chat used on {Ctx.HeavyDays} or more of the last 30 days (the upgrade rule: a heavy user). " +
-            "Within each unit the least-used license goes to the keenest user; people on either side left over are in the figures above.", "full", CsvUrl()));
+            $"Give to: no license, an account enabled today, and Copilot used on {Ctx.HeavyDays} or more of the last 30 days, all without a license (the Give a Copilot license rule: a heavy user). " +
+            "Within each unit the least-used license goes to the keenest user; people on either side left over are in the figures above.", "full", CsvUrl(), Term: "swap"));
     }
 
     /* Posted, with the anti-forgery token (see LicenseActions.Button). */
