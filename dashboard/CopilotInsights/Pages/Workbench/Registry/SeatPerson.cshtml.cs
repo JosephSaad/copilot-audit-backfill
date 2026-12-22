@@ -199,24 +199,36 @@ SELECT du.UserKey, du.UserPrincipalName, du.DisplayName, du.Department, du.JobTi
 FROM bi.DimUser AS du WHERE du.UserPrincipalName = @upn;", new { upn })).FirstOrDefault();
         if (who is null) { Notice = await NotFoundAsync(upn); return; }
 
+        /* Read top-down as Person record: who the person is, then their use on the days held (the figures, the chart,
+           the interactions), and the directory and license record folded at the foot. */
+        var start = held[0].From;
+        var end = held[^1].To;
+        object Args() => new { key = who.UserKey, k0 = ReportContext.Key(start), k1 = ReportContext.Key(end), ranges = HeldKeys(held) };
+        var lastUsed = (await Db.QueryAsync<DateTime?>($@"{HeldTable}
+SELECT MAX(dd.[Date])
+FROM dash.UserDay AS ud
+JOIN bi.DimDate AS dd ON dd.DateKey = ud.DateKey
+JOIN @held AS h ON ud.DateKey BETWEEN h.k0 AND h.k1
+WHERE ud.UserKey = @key AND ud.DateKey BETWEEN @k0 AND @k1 AND ud.Interactions > 0;", Args())).FirstOrDefault();
+        Panels.Add(new("Summary", HeldSummary(who, lastUsed),
+            "Who the person is, from the directory as the nightly load last read it, with their Copilot license and the last day they used Copilot on the days they held a seat in your line of business. " +
+            "Every field the directory and the license tool hold of them is in Directory and license at the foot of the page.", "full") { Id = "summary" });
+
         var d = new Table { Headers = ["Field", "Value"], Sortable = false };
         d.Rows.Add(["Name", who.DisplayName]); d.Rows.Add(["Sign-in", who.UserPrincipalName]); d.Rows.Add(["Department", who.Department]);
         d.Rows.Add(["Job title", who.JobTitle]); d.Rows.Add(["Manager", who.ManagerName is null ? null : PersonCell(who.ManagerName, who.ManagerUpn)]); d.Rows.Add(["Company", who.CompanyName]); d.Rows.Add(["Country", who.Country]);
         d.Rows.Add(["In the directory", who.DirectoryStatus]); d.Rows.Add(["Account enabled", who.AccountEnabled is null ? null : who.AccountEnabled.Value ? "Yes" : "No"]);
-        d.Rows.Add(["Licensed since", who.LicensedSinceUtc]); d.Rows.Add(["First seen in Copilot's records", who.FirstSeenUtc]);
+        d.Rows.Add(["Licensed since", who.LicensedSinceUtc]);
         var lic = (await Db.QueryAsync<(string? Sku, string? Status, DateTime? Updated)>(
             "SELECT SkuPartNumber, CapabilityStatus, UpdatedUtc FROM audit.CopilotLicense WHERE UserPrincipalName = @upn;", new { upn })).FirstOrDefault();
         if (lic.Updated is not null) { d.Rows.Add(["License (license tool)", $"{lic.Sku} {lic.Status}".Trim()]); d.Rows.Add(["License read", lic.Updated]); }
-        Panels.Add(new("Directory and license", d.Render(), "As the directory holds the person today.", "half"));
+        var record = d.Render();
 
-        var start = held[0].From;
-        var end = held[^1].To;
         var span = (end - start).Days + 1;
         var heldDays = held.Sum(r => (r.To - r.From).Days + 1);
         var words = HeldDays(held);
         var daily = span <= 30;
         var bucketSql = daily ? "dd.[Date]" : "dd.WeekEnding";
-        object Args() => new { key = who.UserKey, k0 = ReportContext.Key(start), k1 = ReportContext.Key(end), ranges = HeldKeys(held) };
 
         var trend = await Db.QueryAsync<(DateTime Bucket, long Interactions, long Sessions, int Days)>($@"{HeldTable}
 SELECT {bucketSql}, SUM(CAST(ud.Interactions AS BIGINT)), SUM(CAST(ud.Sessions AS BIGINT)), COUNT(CASE WHEN ud.Interactions > 0 THEN 1 END)
@@ -274,5 +286,54 @@ WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1
         CsvTable = t;
         Panels.Add(new("Interactions", new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["new"] = "Newest", ["old"] = "Oldest" }).Value + t.Render().Value),
             $"The download holds every interaction on the days they held a seat in your line of business ({words}), not only this page.", "full", CsvUrl()));
+
+        Panels.Add(new("Directory and license", FoldedRecord(record),
+            "Every field the directory and the license tool hold of this person, as the nightly load last read them. Folded: select the line to open it. The directory's history is not shown here: it would tell of their time in other lines of business.", "full"));
+    }
+
+    /// <summary>The help for each of the summary's fields, by its label: Person record's, with the last use kept to the days held.</summary>
+    static readonly (string Label, string Help)[] SummaryFields =
+    [
+        ("Name", "The person's name in the directory, with their sign-in under it."),
+        ("Department", "Their department in the directory, as the nightly load last read it."),
+        ("Manager", "Who they report to in the directory."),
+        ("Job title", "Their job title in the directory."),
+        ("Licensed since", "Since when the person has held the Microsoft 365 Copilot license they hold today, from the license tool. Blank for someone with no Copilot license."),
+        ("Last used on the days held", "The last day they used Copilot on the days they held a seat in your line of business, inside the period. None: no Copilot use on those days."),
+    ];
+
+    /// <summary>Who the person is, at the top: Person record's summary, the last use only on the days held.</summary>
+    HtmlString HeldSummary(Who who, DateTime? lastUsed)
+    {
+        static string Value(object? v) => v switch
+        {
+            null => "<span class=\"muted\">\u2014</span>",
+            Link l => $"<a href=\"{E(l.Href)}\">{E(l.Text)}</a>",
+            DateTime t => E(t.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)),
+            _ => E(v.ToString()),
+        };
+        var values = new object?[]
+        {
+            who.DisplayName ?? who.UserPrincipalName, who.Department,
+            who.ManagerName is null ? null : PersonCell(who.ManagerName, who.ManagerUpn), who.JobTitle,
+            who.LicensedSinceUtc?.Date, lastUsed?.Date is { } last ? last : "None",
+        };
+        var sb = new System.Text.StringBuilder("<dl class=\"psum\">");
+        for (var i = 0; i < SummaryFields.Length; i++)
+        {
+            var (label, help) = SummaryFields[i];
+            sb.Append($"<div><dt>{InfoTip.After(label, help)}</dt><dd>{Value(values[i])}");
+            if (i == 0 && who.DisplayName is not null) sb.Append($"<span class=\"psub\">{E(who.UserPrincipalName)}</span>");
+            sb.Append("</dd></div>");
+        }
+        return new(sb.Append("</dl>").ToString());
+    }
+
+    /// <summary>The directory and license record in one fold, closed to begin with, its line saying what is inside.</summary>
+    static HtmlString FoldedRecord(IHtmlContent record)
+    {
+        using var w = new StringWriter();
+        record.WriteTo(w, System.Text.Encodings.Web.HtmlEncoder.Default);
+        return new($"<details class=\"fold\"><summary>{E("Show every field held of them: name, sign-in, department, job title, manager, company, country, account, license")}</summary>{w}</details>");
     }
 }

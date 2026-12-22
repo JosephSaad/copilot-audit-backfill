@@ -254,7 +254,7 @@ public class Release3919SeatPersonTests
         /* Every figure, the chart, the list and the download are read through the days held, and say so. */
         var page = Source("Pages", "Workbench", "Registry", "SeatPerson.cshtml.cs");
         var build = page[page.IndexOf("async Task BuildHeldAsync", StringComparison.Ordinal)..];
-        Assert.Equal(2, build.Split("{HeldTable}").Length - 1);
+        Assert.Equal(3, build.Split("{HeldTable}").Length - 1);
         Assert.Contains("JOIN @held AS h ON ud.DateKey BETWEEN h.k0 AND h.k1\nWHERE ud.UserKey = @key AND ud.DateKey BETWEEN @k0 AND @k1", build);
         Assert.Contains("JOIN @held AS h ON f.DateKey BETWEEN h.k0 AND h.k1", build);
         Assert.Contains("WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1", build);
@@ -276,6 +276,33 @@ public class Release3919SeatPersonTests
         Assert.Contains("return Merge(rows.Select(r => ((r.First ?? today).Date, (r.Last ?? today).Date)));", Source("Workbench", "SeatPersonLinks.cs"));
         foreach (var scan in new[] { "fn_SeatHolders", "SELECT *", "LIKE", "UPPER(", "LOWER(" })
             Assert.DoesNotContain(scan, sql);
+    }
+
+    [Fact]
+    public void A_lines_own_roles_read_it_top_down_as_Person_record_with_the_record_folded_at_the_foot()
+    {
+        var page = Source("Pages", "Workbench", "Registry", "SeatPerson.cshtml.cs");
+        var build = page[page.IndexOf("async Task BuildHeldAsync", StringComparison.Ordinal)..];
+        build = build[..build.IndexOf("static readonly (string Label, string Help)[] SummaryFields", StringComparison.Ordinal)];
+        /* Who the person is first, then the chart, then the interactions, and the record last. */
+        int At(string s) { var i = build.IndexOf(s, StringComparison.Ordinal); Assert.True(i >= 0, s); return i; }
+        Assert.True(At("Panels.Add(new(\"Summary\"") < At("Panels.Add(new(\"Use over time\""));
+        Assert.True(At("Panels.Add(new(\"Use over time\"") < At("Panels.Add(new(\"Interactions\""));
+        Assert.True(At("Panels.Add(new(\"Interactions\"") < At("Panels.Add(new(\"Directory and license\", FoldedRecord(record)"));
+        Assert.Equal(4, build.Split("Panels.Add(").Length - 1);
+        /* What it leaves out: the directory history, the first day in Copilot's records, and any last use outside the days held. */
+        Assert.DoesNotContain("First seen", build);
+        Assert.DoesNotContain("UserActivity", build);
+        var last = build[build.IndexOf("var lastUsed", StringComparison.Ordinal)..build.IndexOf("Panels.Add(new(\"Summary\"", StringComparison.Ordinal)];
+        Assert.Contains("JOIN @held AS h ON ud.DateKey BETWEEN h.k0 AND h.k1", last);
+        Assert.Contains("(\"Last used on the days held\",", page);
+
+        /* The fold is closed to begin with and says what is inside. */
+        var fold = (Microsoft.AspNetCore.Html.HtmlString)typeof(SeatPersonModel).GetMethod("FoldedRecord", BindingFlags.Static | BindingFlags.NonPublic)!
+            .Invoke(null, [new Microsoft.AspNetCore.Html.HtmlString("<table></table>")])!;
+        Assert.StartsWith("<details class=\"fold\"><summary>Show every field held of them:", fold.Value);
+        Assert.DoesNotContain(" open", fold.Value);
+        Assert.EndsWith("<table></table></details>", fold.Value);
     }
 
     [Fact]
