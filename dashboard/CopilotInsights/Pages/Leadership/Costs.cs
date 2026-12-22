@@ -478,7 +478,10 @@ public sealed class CostsModel(PageServices s, CostData costs) : InsightsPage(s)
     static string Pct(decimal part, decimal whole) => whole > 0 ? Math.Min(100, (double)(part / whole) * 100).ToString("0.#", Inv) : "0";
     /// <summary>A large figure in the ring's middle, short enough to fit it: 194,930 as "195K", 2,339,160 as "2.34M".</summary>
     static string Short(decimal x) => x >= 1_000_000 ? (x / 1_000_000).ToString("0.##", Inv) + "M" : x >= 10_000 ? (x / 1000).ToString("#,0", Inv) + "K" : N(x);
-    static string T(string label, string tip) => ((HtmlString)InfoTip.After(label, tip)).Value ?? "";
+    /* A card title that is a glossary term carries it: its meaning first, then what the card adds. */
+    static string T(string label, string tip) => Glossary.For(null, label) is { } term
+        ? ((HtmlString)InfoTip.After(label, Glossary.Tip(term, tip), null, term.Key)).Value ?? ""
+        : ((HtmlString)InfoTip.After(label, tip)).Value ?? "";
     static string Link(string text, string? href) => href is null ? E(text) : $"<a href=\"{E(href)}\">{E(text)}</a>";
 
     /// <summary>A return as a multiple: one decimal under ten, none above ("4.2×", "151×").</summary>

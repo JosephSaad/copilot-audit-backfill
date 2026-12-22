@@ -98,10 +98,10 @@ public sealed class BoardPackModel(PageServices s, Metrics metrics, OpsReports r
         var worth = v.ByApp.Sum(x => x.Value);
         var cost = Licensing.Price.ForLicenseMonths(await monthsTask, price);   // Whole calendar months held
         Panels.Add(new("Estimated value", new HtmlString(
-            $"<div class=\"kpis\"><div class=\"kpi\"><div class=\"klabel\">{TermLabel("Time saved (estimate)", "time-saved")} (hours)</div><div class=\"kvalue\">{hours:#,0}</div></div>" +
-            $"<div class=\"kpi\"><div class=\"klabel\">{TermLabel("Estimated value", "estimated-value")} ({E(cur)})</div><div class=\"kvalue\">{worth:#,0}</div></div>" +
-            $"<div class=\"kpi\"><div class=\"klabel\">{TermLabel("License cost in the period", "license-cost")} ({E(cur)})</div><div class=\"kvalue\">{(Licensing.Price.MonthsCharged(Ctx.Start, Ctx.End).Count > 0 ? cost.ToString("#,0") : "—")}</div></div>" +
-            $"<div class=\"kpi\"><div class=\"klabel\">{TermLabel("Return on license cost", "return-on-license-cost")}</div><div class=\"kvalue\">{(cost > 0 ? $"{worth / cost:0.0}×" : "—")}</div></div></div>" +
+            "<div class=\"kpis\">" + Figure("Time saved (estimate)", "time-saved", " (hours)", hours.ToString("#,0")) +
+            Figure("Estimated value", "estimated-value", $" ({cur})", worth.ToString("#,0")) +
+            Figure("License cost in the period", "license-cost", $" ({cur})", Licensing.Price.MonthsCharged(Ctx.Start, Ctx.End).Count > 0 ? cost.ToString("#,0") : "—") +
+            Figure("Return on license cost", "return-on-license-cost", "", cost > 0 ? $"{worth / cost:0.0}×" : "—") + "</div>" +
             (Open("/leadership/value") is { } vu ? $"<p class=\"sub no-print\"><a href=\"{E(vu)}\">Value and time saved</a> has it by app and by unit.</p>" : "")),
             $"At {v.DefaultMinutes:0.#} minutes an interaction unless set per app, and {v.HourlyCost:#,0.##} {cur} an hour: your organization's own assumptions (Admin › Targets and assumptions). " +
             "License cost: each calendar month whose last day falls in the period, at the license price for everyone who held one that month; a period under a month charges none.", "half"));
@@ -194,11 +194,16 @@ public sealed class BoardPackModel(PageServices s, Metrics metrics, OpsReports r
         ["Interactions per active person"] = "interaction", ["Interactions change"] = "interaction",
     };
 
-    /// <summary>A label in the page's own markup with its glossary term's icon, as a figure's label has it.</summary>
-    static string TermLabel(string label, string key)
+    /// <summary>
+    /// A figure in the page's own markup, as a headline figure is drawn: its label with its glossary term's icon, and
+    /// the metric directory's "How it's calculated" where the metric of that name is there.
+    /// </summary>
+    static string Figure(string label, string key, string after, string value)
     {
         var term = Glossary.For(key, label);
-        return ((HtmlString)InfoTip.After(label, term?.Short, null, term?.Key)).Value ?? E(label);
+        var metric = Glossary.MetricFor(null, label);
+        return $"<div class=\"kpi\"><div class=\"klabel\">{((HtmlString)InfoTip.After(label, term?.Short, null, term?.Key)).Value ?? E(label)}{E(after)}</div><div class=\"kvalue\">{E(value)}</div>" +
+               (metric is null ? "" : $"<button type=\"button\" class=\"kcalc\" data-metric=\"{E(metric.Key)}\">How it's calculated</button>") + "</div>";
     }
 
     /// <summary>
