@@ -328,7 +328,7 @@ IF OBJECT_ID(N'audit.ReportGroupDay', N'U') IS NOT NULL AND HAS_PERMS_BY_NAME(N'
                     : "") + Button("Save")) + gt.Render().Value),
                 "Which people the report's two people rows count. People given Copilot is the members of the two AD groups, as the nightly AD load counted them, not license holders; Active users the people who used Copilot in the week. " +
                 "Accounts enabled today only leaves out members and users whose AD account is disabled or gone; everyone includes them. It applies to the next report and to every week in its trend. " +
-                "Actions taken and security alerts count every interaction either way. Send-CopilotWeeklyReport.ps1 -IncludeDisabled counts everyone for one run. " +
+                "Interactions and Security flags count every interaction either way. Send-CopilotWeeklyReport.ps1 -IncludeDisabled counts everyone for one run. " +
                 (CopilotInsights.Data.SuccessStories.Offered
                     ? "Success stories quoted: how many of the stories curators ticked on the Success stories page the report quotes in In their words (0 to 10; 0 leaves them out). " +
                       "Remind the curators at: addresses, separated by ;, that get one email the day before the report when stories wait for review or none is ticked (empty: no reminder)."

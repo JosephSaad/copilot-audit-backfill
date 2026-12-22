@@ -128,7 +128,7 @@ WHEN NOT MATCHED THEN INSERT (Name, Value, Description, UpdatedBy)
                 Input("CopilotLicenseGroup", "Microsoft 365 Copilot license group (DOMAIN\\group)", V("CopilotLicenseGroup"), 34) +
                 Input("CopilotChatGroup", "Copilot Chat group (DOMAIN\\group)", V("CopilotChatGroup"), 34) + "</div>" + Button("Save"))),
                 "Every read of users or groups from Active Directory goes to this domain: the nightly load of users, the groups that grant roles or mark " +
-                "non-human accounts, the two groups the weekly Copilot report counts as Users Enabled, and the dashboard's lookup of who is signed in. " +
+                "non-human accounts, the two groups the weekly Copilot report counts as People given Copilot, and the dashboard's lookup of who is signed in. " +
                 "Set it when the dashboard or the job server is in another domain than the users. Empty: TargetDomain, CopilotLicenseGroup and " +
                 "CopilotChatGroup in copilot-audit.settings.psd1 on the job server. A value here wins over the file. It applies from the next nightly load, or from a load asked for beside this. " +
                 "Other users' domains: more domains whose people the nightly load reads too, for users split between domains, where an account there " +
