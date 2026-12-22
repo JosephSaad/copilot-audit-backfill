@@ -49,6 +49,13 @@ public sealed class SeatPersonModel(PageServices s) : CopilotInsights.Pages.Comp
     /// <summary>The signed-in person's Workbench roles; none where the Workbench is off.</summary>
     WebPrincipal Me => HttpContext.RequestServices.GetService<WebPrincipal>() ?? new WebPrincipal();
 
+    /// <summary>
+    /// A line's seat admins and business owner reach this page from their seat lists, which the Workbench's own roles open:
+    /// a seat role admits them here too, without a dashboard grant or within its levels. Which holders and days they see is
+    /// still the seat check's.
+    /// </summary>
+    protected override bool AdmitsOwnWay => SeatPersonLinks.HasSeatRole(Me);
+
     /// <summary>Privacy mode closes the page; without a seat role it is refused (page, download and name box alike).</summary>
     protected override Task<string?> RefusalAsync() =>
         Task.FromResult(PrivacyMode ? PrivacyClosed : !SeatPersonLinks.HasSeatRole(Me) ? NoSeatRole : null);

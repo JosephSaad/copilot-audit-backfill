@@ -279,6 +279,8 @@ public abstract class InsightsPage(PageServices s) : PageModel
     protected virtual bool MayChangeAdmin => Viewer.CanAdmin(Request.Path);
     /// <summary>A page that shows no usage data and that an administrator outside the dashboard's levels may still open (the start page).</summary>
     public virtual bool OpenToAdmins => false;
+    /// <summary>A page that admits, by a rule of its own, someone the dashboard's levels and grants do not (Seat holder details: a seat role). Its own refusal still applies.</summary>
+    protected virtual bool AdmitsOwnWay => false;
     /// <summary>A page for anyone with an Admin page, and no one else (not a page of the Admin section itself).</summary>
     public virtual bool AdminsOnly => false;
     public virtual bool UsesFilters => true;
@@ -647,7 +649,7 @@ END");
         {
             if (turnedOff && !Pages.HiddenReports.IsOff(off, Request.Path, Viewer)) return "This report is not open to you. An administrator can give you a preview of it in Admin › Access.";
             if (turnedOff) return "This report is turned off. An administrator can turn it back on in Admin › Reports shown.";
-            if (!shared && !Viewer.Admitted && !(AdminOnly ? MayOpenAdmin : OpenToAdmins && Viewer.AnyAdmin)) return LimitRefusal(Viewer);
+            if (!shared && !Viewer.Admitted && !AdmitsOwnWay && !(AdminOnly ? MayOpenAdmin : OpenToAdmins && Viewer.AnyAdmin)) return LimitRefusal(Viewer);
             if (NeedsWholeOrganization && Ctx.Root is not null)
                 return Viewer.OrgWide ? "This page counts the whole organization. Choose the whole organization rather than a team inside it."
                     : "This page counts the whole organization, so it needs this section for the whole company. An administrator can give it in Admin › Access.";

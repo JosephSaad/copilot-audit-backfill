@@ -434,4 +434,17 @@ public class Release3919SeatPersonTests
         var ops = Repo("docs", "OPERATIONS.md");
         Assert.Contains("intg.SeatHolderSpan", ops);
     }
+
+    [Fact]
+    public void A_seat_role_admits_its_holder_to_the_page_without_a_dashboard_grant()
+    {
+        /* A line's seat admins reach it from Workbench lists their seat role opens; the dashboard's levels and grants must
+           not refuse them first. The seat check still decides which holders and days they see. */
+        var page = Source("Pages", "Workbench", "Registry", "SeatPerson.cshtml.cs");
+        Assert.Contains("protected override bool AdmitsOwnWay => SeatPersonLinks.HasSeatRole(Me);", page);
+        var basePage = Source("Pages", "InsightsPage.cs");
+        Assert.Contains("protected virtual bool AdmitsOwnWay => false;", basePage);
+        Assert.Contains("!Viewer.Admitted && !AdmitsOwnWay &&", basePage);
+        Assert.Contains("!SeatPersonLinks.HasSeatRole(Me) ? NoSeatRole", page);
+    }
 }
