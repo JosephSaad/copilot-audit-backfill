@@ -350,7 +350,7 @@ GROUP BY {bucketSql};", Keys());
                 sorts["record"] = "f.RecordId";
             }
             var pg = new Paging(Request, sorts, "new");
-            var recs = await Db.QueryAsync<Rec>($@"
+            const string RecFrom = @"
 SELECT f.CreatedUtc, COALESCE(vn.Name, a.App) AS App, CASE WHEN ag.AgentSource = N'(no agent)' THEN NULL ELSE ag.AgentName END AS Agent,
        f.AppKey, CASE WHEN ag.AgentSource = N'(no agent)' THEN NULL ELSE f.AgentKey END AS AgentKey, f.UsedWebSearch, f.JailbreakDetected, f.PromptInjectionDetected,
        f.HasBlockedResource, f.HasSensitivityLabel, f.AccessedResourceCount, f.RecordId, COUNT(*) OVER () AS TotalRows
@@ -358,9 +358,13 @@ FROM bi.FactInteraction AS f
 JOIN bi.DimApp AS a ON a.AppKey = f.AppKey
 LEFT JOIN dash.ValueName AS vn ON vn.ColumnId = 2 AND vn.Value = a.App   -- 2.7.1: the app's name
 JOIN dash.Agent AS ag ON ag.AgentKey = f.AgentKey
-WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1
-{pg.OrderAndPage()};", Keys(), timeout: 300);
-            pg.Total = recs.FirstOrDefault()?.TotalRows ?? 0;
+WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1";
+            var recs = await PageInTimeOrderAsync(RecFrom, pg, Keys);
+            if (recs is null)
+            {
+                recs = await Db.QueryAsync<Rec>($"{RecFrom}\n{pg.OrderAndPage()};", Keys(), timeout: 300);
+                pg.Total = recs.FirstOrDefault()?.TotalRows ?? 0;
+            }
             Kpis.Add(new(covered is null ? "Interactions in the period" : "Interactions in your dates", Num(pg.Total), "each one a prompt from this person and Copilot's answer"));
             if (ComplianceItems)
                 Kpis.Add(new("With a security signal", Num(recs.Count(r => r.JailbreakDetected || r.PromptInjectionDetected || r.HasBlockedResource)), pg.ForExport || pg.Total <= Paging.PageSize ? null : "on this page"));
@@ -389,6 +393,64 @@ WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1
 
             Panels.Add(new("Directory and license", Folded(record, history),
                 "Every field the directory and the license tool hold of this person, as the nightly load last read them, and the directory's history of them where it is kept. Folded: select the line to open it.", "full"));
+        }
+
+        /// <summary>
+        /// A page of the person's interactions newest or oldest first (the default order, and its reverse), read without
+        /// the whole period's wide columns: the interactions table is a column store, so finding one person reads every
+        /// row group of the period, and the record id (its largest column by far) with the time is most of what is read.
+        /// So the person's count by day is read first, from the two narrowest columns; the page's days give a span of
+        /// time a day wider on each side than any time zone (a day's key is its local date); and only that span is read
+        /// whole, with what is newer (or older) than it counted from the time alone. The same rows, in the same order, as
+        /// the one query over the period. Null where it does not apply (another order, a download, past the last page) or
+        /// where the counts disagree, for the one query to answer.
+        /// </summary>
+        /// <summary>
+        /// The span of time (UTC) that holds a page of a person's interactions in time order, from their count by day
+        /// (day keys are local dates): from the start of the page's oldest day less a day, to the start of the day after
+        /// its newest day plus a day, wide enough for any time zone. Null where the days do not hold the page. Pure, for
+        /// the tests.
+        /// </summary>
+        public static (DateTime FromUtc, DateTime UntilUtc)? PageSpan(IEnumerable<(int DateKey, int N)> byDay, int skip, int want, bool newestFirst)
+        {
+            if (skip < 0 || want <= 0) return null;
+            int? first = null, last = null;
+            var seen = 0;
+            foreach (var d in newestFirst ? byDay.OrderByDescending(x => x.DateKey) : byDay.OrderBy(x => x.DateKey))
+            {
+                if (d.N <= 0) continue;
+                if (first is null && seen + d.N > skip) first = d.DateKey;
+                seen += d.N;
+                if (first is not null && seen >= skip + want) { last = d.DateKey; break; }
+            }
+            if (first is not { } f0 || last is not { } f1) return null;
+            static DateTime Day(int key) => new(key / 10000, key / 100 % 100, key % 100, 0, 0, 0, DateTimeKind.Unspecified);
+            return (Day(Math.Min(f0, f1)).AddDays(-1), Day(Math.Max(f0, f1)).AddDays(2));
+        }
+
+        async Task<List<Rec>?> PageInTimeOrderAsync(string recFrom, Paging pg, Func<Dapper.DynamicParameters> keys)
+        {
+            bool? newest = (pg.SortKey, pg.Reversed) switch { ("new", false) or ("old", true) => true, ("old", false) or ("new", true) => false, _ => null };
+            if (pg.ForExport || newest is not { } nf) return null;
+            var byDay = await Db.QueryAsync<(int DateKey, int N)>(@"
+SELECT f.DateKey, COUNT(*) FROM bi.FactInteraction AS f WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1 GROUP BY f.DateKey;", keys(), timeout: 300);
+            var total = byDay.Sum(d => d.N);
+            var off = (pg.Page - 1) * Paging.PageSize;
+            if (total == 0 || off >= total) return null;
+            var want = Math.Min(Paging.PageSize, total - off);
+            if (PageSpan(byDay, off, want, nf) is not { } span) return null;
+            var (from, until) = span;
+            var p = keys();
+            p.Add("fromUtc", from); p.Add("untilUtc", until);
+            var skip = (await Db.QueryAsync<int>($@"
+SELECT COUNT(*) FROM bi.FactInteraction AS f WHERE f.UserKey = @key AND f.DateKey BETWEEN @k0 AND @k1 AND {(nf ? "f.CreatedUtc >= @untilUtc" : "f.CreatedUtc < @fromUtc")};", p, timeout: 300)).FirstOrDefault();
+            if (skip > off) return null;
+            p.Add("skip", off - skip);
+            var rows = await Db.QueryAsync<Rec>($@"{recFrom} AND f.CreatedUtc >= @fromUtc AND f.CreatedUtc < @untilUtc
+ORDER BY {pg.OrderBy} OFFSET @skip ROWS FETCH NEXT {Paging.PageSize} ROWS ONLY;", p, timeout: 300);
+            if (rows.Count != want) return null;
+            pg.Total = total;
+            return rows;
         }
 
         /// <summary>The help for each of the summary's fields, by its label.</summary>

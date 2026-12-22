@@ -165,6 +165,37 @@ public class Release3919DelegationTests
     }
 
     [Fact]
+    public void A_page_of_a_persons_interactions_in_time_order_reads_only_the_days_that_hold_it()
+    {
+        /* Three days: 30 on the 1st, 40 on the 3rd, 50 on the 5th of September; newest first. */
+        (int, int)[] days = [(20260901, 30), (20260903, 40), (20260905, 50), (20260904, 0)];
+        var span = Pages.Compliance.PersonModel.PageSpan(days, 0, 50, newestFirst: true);
+        /* The first 50 are all on the 5th: a day wider on each side than any time zone. */
+        Assert.Equal((new DateTime(2026, 9, 4), new DateTime(2026, 9, 7)), span);
+        /* The next 50: the 3rd (40) and the 1st (10). */
+        Assert.Equal((new DateTime(2026, 8, 31), new DateTime(2026, 9, 5)), Pages.Compliance.PersonModel.PageSpan(days, 50, 50, true));
+        /* The last 20, oldest first: the 1st alone, then the 1st and the 3rd. */
+        Assert.Equal((new DateTime(2026, 8, 31), new DateTime(2026, 9, 3)), Pages.Compliance.PersonModel.PageSpan(days, 0, 30, false));
+        Assert.Equal((new DateTime(2026, 8, 31), new DateTime(2026, 9, 5)), Pages.Compliance.PersonModel.PageSpan(days, 20, 20, false));
+        /* Past the end, or nothing to show: the one query over the period answers. */
+        Assert.Null(Pages.Compliance.PersonModel.PageSpan(days, 120, 50, true));
+        Assert.Null(Pages.Compliance.PersonModel.PageSpan([], 0, 50, true));
+
+        /* Only newest or oldest first, and never a download; otherwise, or where the counts disagree, the one query. */
+        var src = App("Pages", "PeopleReports.cs");
+        Assert.Contains("(\"new\", false) or (\"old\", true) => true, (\"old\", false) or (\"new\", true) => false, _ => null", src);
+        Assert.Contains("if (pg.ForExport || newest is not { } nf) return null;", src);
+        Assert.Contains("if (skip > off) return null;", src);
+        Assert.Contains("if (rows.Count != want) return null;", src);
+        Assert.Contains("var recs = await PageInTimeOrderAsync(RecFrom, pg, Keys);", src);
+        Assert.Contains("recs = await Db.QueryAsync<Rec>($\"{RecFrom}\\n{pg.OrderAndPage()};\", Keys(), timeout: 300);", src);
+        /* What is newer (or older) than the span is counted from the time alone, so the page's place is exact. */
+        Assert.Contains("f.CreatedUtc >= @untilUtc", src);
+        Assert.Contains("f.CreatedUtc < @fromUtc", src);
+        Assert.Contains("AND f.CreatedUtc >= @fromUtc AND f.CreatedUtc < @untilUtc", src);
+    }
+
+    [Fact]
     public void The_leaders_list_export_through_a_view_is_refused_and_audited()
     {
         var page = App("Pages", "Leadership", "WhoCanSee.cs");
