@@ -43,6 +43,16 @@ public class Release3919WeeklyReportTests
 
     static bool InMenu(Viewer v) => Nav.For(v).Any(g => g.Key == Sections.WeeklyReport && g.Pages.Any(p => p.Path == Nav.WeeklyReport));
 
+    /// <summary>
+    /// Whether the page lets a viewer in, by its two gates in the order the page checks them: admitted to the dashboard (or,
+    /// for a page open to administrators, any administrator), then its section granted to them.
+    /// </summary>
+    static bool Opens(Viewer v)
+    {
+        var page = (WeeklyReportModel)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(WeeklyReportModel));
+        return (v.Admitted || page.OpenToAdmins && v.AnyAdmin) && Nav.SectionOpen(Nav.WeeklyReport, v);
+    }
+
     /* ---- The section and the role ---------------------------------------------------------------------------- */
 
     [Fact]
@@ -142,16 +152,47 @@ public class Release3919WeeklyReportTests
         var limited = V(2, true, Role(Roles.Admin, "/admin/health"));
         Assert.False(limited.Sees(Sections.WeeklyReport));
         Assert.False(InMenu(limited));
-        /* Admin alone admits no one outside the levels, so an administrator outside them sees only the Admin pages, as before. */
+        /* Admin alone admits no one outside the levels, so the menu of an administrator outside them is the Admin pages, as
+           before; the page is open to administrators, so a full administrator outside the levels still opens it. */
         var outside = V(7, true, Role(Roles.Admin));
         Assert.False(outside.Admitted);
         Assert.False(InMenu(outside));
+        Assert.True(Opens(outside));
+        Assert.True(Opens(admin));
+        /* An Admin grant limited to some Admin pages opens it neither inside the levels nor outside them. */
+        Assert.False(Opens(limited));
+        Assert.False(Opens(V(7, true, Role(Roles.Admin, "/admin/health"))));
+        /* Nor does anyone else outside the levels without the role; the role holder inside them does. */
+        Assert.False(Opens(V(7, true, Role(Roles.Organization))));
+        Assert.True(Opens(V(2, true, Role(Roles.WeeklyReport))));
+        /* The page's gate, as the page declares it. */
+        Assert.Contains("public override bool OpenToAdmins => true;", Repo("dashboard", "CopilotInsights", "Pages", "Weekly", "WeeklyReport.cs"));
         /* And no one else gets it from the administrators' rule. */
         Assert.DoesNotContain(Sections.WeeklyReport, AccessRules.WithAdminSections(AccessRules.Resolve([Role(Roles.Organization)])).Sections);
         Assert.Equal([Sections.WeeklyReport], Sections.All.Where(s => s.Admins).Select(s => s.Key));
     }
 
     /* ---- The email's words --------------------------------------------------------------------------------- */
+
+    [Fact]
+    public void People_outside_their_group_are_held_back_under_the_minimum_group_size()
+    {
+        var m = Meta(groups: new(2026, 11, 26), m365Outside: 1, chatOutside: 12);
+        var notes = WeeklyEmail.WeekNotes(m, Weeks(), 10);
+        Assert.Equal("Fewer than 10 people in M365 Copilot's Active Users were not found among the members of the Copilot license group, so are not in its Users Enabled.", notes[0]);
+        Assert.Equal("12 people in Copilot Chat's Active Users were not found among the members of the Copilot Chat group, so are not in its Users Enabled.", notes[1]);
+        Assert.DoesNotContain(notes, n => n.StartsWith("1 person", StringComparison.Ordinal));
+        /* At the minimum it is shown; and the Notes sheet, on the page and in the workbook, carries the same notes. */
+        Assert.StartsWith("10 people in Copilot Chat's", WeeklyEmail.WeekNotes(Meta(groups: new(2026, 11, 26), chatOutside: 10), Weeks(), 10).Single());
+        Assert.Contains(("This week", notes[0]), WeeklyEmail.Notes(m, Weeks(), 10));
+        var page = Repo("dashboard", "CopilotInsights", "Pages", "Weekly", "WeeklyReport.cs");
+        Assert.Equal(3, Regex.Matches(page, @"WeeklyEmail\.Notes\([^)]*, min\)").Count);
+        Assert.DoesNotMatch(@"WeeklyEmail\.Notes\([^,)]*,[^,)]*\)", page);
+        /* Actions taken and Security Alerts count interactions and flags, not people: shown whatever their size. */
+        Assert.False(WeeklyEmail.CountsPeople(new WeeklyMetric { SortOrder = 3 }));
+        Assert.False(WeeklyEmail.CountsPeople(new WeeklyMetric { SortOrder = 4 }));
+    }
+
 
     static string Script() => Repo("tools", "Send-CopilotWeeklyReport.ps1");
 
@@ -213,7 +254,7 @@ public class Release3919WeeklyReportTests
     [Fact]
     public void The_notes_are_the_workbooks_notes_word_for_word()
     {
-        var notes = WeeklyEmail.Notes(Meta(groups: new(2026, 11, 26), m365Outside: 1, chatOutside: 12), Weeks(3, estimated: true));
+        var notes = WeeklyEmail.Notes(Meta(groups: new(2026, 11, 26), m365Outside: 1, chatOutside: 12), Weeks(3, estimated: true), 0);
         Assert.Equal(["Week", "M365 Copilot", "Copilot Chat", "Who is counted", "Users Enabled", "Active Users", "Actions taken", "Security Alerts", "Data through", "Source", "This week", "This week", "This week"],
             notes.Select(n => n.Label));
         var script = Script();
@@ -236,8 +277,8 @@ public class Release3919WeeklyReportTests
         Assert.Contains("'Users Enabled was not counted this week: the nightly AD load counts the two groups named on the dashboard (Admin > Directory quality) or in copilot-audit.settings.psd1, from the night they are set.'", note);
         Assert.Contains("not found among the members of $($o[1]), so", note);
         /* The week's ungrouped note, and none estimated where the week's M365 Copilot figure is the license holders. */
-        Assert.Contains("Users Enabled was not counted this week: the nightly AD load", WeeklyEmail.WeekNotes(Meta(groups: null), Weeks()).Single());
-        Assert.Empty(WeeklyEmail.WeekNotes(Meta(estimated: true, groups: null, m365Outside: 5), Weeks()));
+        Assert.Contains("Users Enabled was not counted this week: the nightly AD load", WeeklyEmail.WeekNotes(Meta(groups: null), Weeks(), 0).Single());
+        Assert.Empty(WeeklyEmail.WeekNotes(Meta(estimated: true, groups: null, m365Outside: 5), Weeks(), 0));
         /* The Weekly sheet's headers and the charts' names, as the workbook and the email have them. */
         foreach (var h in WeeklyEmail.WeeklyHeaders) Assert.Contains($"'{h}'", book);
         foreach (var t in new[] { WeeklyEmail.ChatChartTitle, WeeklyEmail.M365ChartTitle, "Chat Users Enabled", "Chat Users Active", "Chat Actions Taken", "M365 Copilot Users Enabled", "M365 Copilot Users Active", "M365 Copilot Actions Taken" })
@@ -428,7 +469,7 @@ public class Release3919WeeklyReportTests
         /* Notes: how the figures are counted, then this week's notes. */
         var notes = parts[2];
         Assert.Equal("How the figures are counted", Cell(notes, "A1"));
-        var expected = WeeklyEmail.Notes(f.Meta, f.Weeks);
+        var expected = WeeklyEmail.Notes(f.Meta, f.Weeks, 10);
         for (var i = 0; i < expected.Count; i++)
         {
             Assert.Equal(expected[i].Label, Cell(notes, $"A{i + 3}"));

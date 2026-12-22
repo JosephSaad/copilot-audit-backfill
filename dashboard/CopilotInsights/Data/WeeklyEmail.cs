@@ -124,8 +124,12 @@ public static class WeeklyEmail
         return line;
     }
 
-    /// <summary>What is estimated or not counted this week, and who is active but not in their column's group (Get-ReportNote).</summary>
-    public static IReadOnlyList<string> WeekNotes(WeeklyMeta m, IReadOnlyList<WeeklyPoint> weeks)
+    /// <summary>
+    /// What is estimated or not counted this week, and who is active but not in their column's group (Get-ReportNote).
+    /// The people outside their group are a count of people, so under <paramref name="min"/>, the minimum group size, the
+    /// note says fewer than it rather than the number; 0 gives the email's own words.
+    /// </summary>
+    public static IReadOnlyList<string> WeekNotes(WeeklyMeta m, IReadOnlyList<WeeklyPoint> weeks, int min)
     {
         var notes = new List<string>();
         var est = weeks.Count(w => w.M365Estimated);
@@ -140,14 +144,19 @@ public static class WeeklyEmail
         {
             if (n is not > 0) continue;
             if (isM365 && Estimated(m)) continue;
+            if (HeldBack(n, min))
+            {
+                notes.Add($"Fewer than {min:#,0} people in {column}'s Active Users were not found among the members of {group}, so are not in its Users Enabled.");
+                continue;
+            }
             var one = n == 1;
             notes.Add($"{Count(n)} {(one ? "person" : "people")} in {column}'s Active Users {(one ? "was" : "were")} not found among the members of {group}, so {(one ? "is" : "are")} not in its Users Enabled.");
         }
         return notes;
     }
 
-    /// <summary>The workbook's Notes sheet, row by row: what each figure counts, then this week's notes.</summary>
-    public static IReadOnlyList<(string Label, string Text)> Notes(WeeklyMeta m, IReadOnlyList<WeeklyPoint> weeks)
+    /// <summary>The workbook's Notes sheet, row by row: what each figure counts, then this week's notes (<paramref name="min"/> as <see cref="WeekNotes"/> takes it).</summary>
+    public static IReadOnlyList<(string Label, string Text)> Notes(WeeklyMeta m, IReadOnlyList<WeeklyPoint> weeks, int min)
     {
         var all = CountsAll(m);
         var groupsDay = m.GroupsCounted is { } g ? "counted on " + Day(g) : "not counted this week";
@@ -172,7 +181,7 @@ public static class WeeklyEmail
             ("Data through", $"{through}. Data is complete when it reaches the Monday after the week: {(m.DataComplete ? "True" : "False")}."),
             ("Source", "bi.usp_WeeklyCopilotReport in the Copilot database."),
         };
-        rows.AddRange(WeekNotes(m, weeks).Select(n => ("This week", n)));
+        rows.AddRange(WeekNotes(m, weeks, min).Select(n => ("This week", n)));
         return rows;
     }
 
@@ -197,7 +206,10 @@ public static class WeeklyEmail
     /// <summary>Whether a count of people was held back for the minimum group size.</summary>
     public static bool HeldBack(long? people, int min) => people is > 0 && people < min;
 
-    /// <summary>The table's rows that count people (Users Enabled, Active Users): the minimum group size applies to them.</summary>
+    /// <summary>
+    /// The table's rows that count people (Users Enabled, Active Users): the minimum group size applies to them. Actions
+    /// taken and Security Alerts count interactions and flags, not people, so they are shown whatever their size.
+    /// </summary>
     public static bool CountsPeople(WeeklyMetric r) => r.SortOrder is 1 or 2;
 
     /* ---- The copy stored when the week was emailed ---------------------------------------------------------------- */

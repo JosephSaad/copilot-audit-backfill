@@ -28,6 +28,9 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
     public override bool UsesTeam => false;
     public override string? OwnWindow => "the week chosen";
     public override bool CountsWholeOrganization => true;
+    /* Administrators see the section, so a full administrator outside the levels opens it too: the section check that
+       follows still refuses an Admin grant limited to some Admin pages, which is not given the section. */
+    public override bool OpenToAdmins => true;
 
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -227,7 +230,7 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
 
         /* ---- how the figures are counted: the workbook's Notes sheet ------------------------------------------- */
         var notes = new StringBuilder("<dl class=\"habout\">");
-        foreach (var (label, text) in WeeklyEmail.Notes(m, f.Weeks)) notes.Append($"<dt>{E(label)}</dt><dd>{E(text)}</dd>");
+        foreach (var (label, text) in WeeklyEmail.Notes(m, f.Weeks, min)) notes.Append($"<dt>{E(label)}</dt><dd>{E(text)}</dd>");
         notes.Append("</dl>");
         Panels.Add(new("How the figures are counted", new HtmlString(notes.ToString()), "The email workbook's Notes sheet for this week, in its words."));
 
@@ -282,7 +285,7 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
     /// <summary>The email's table: the week over its two columns, M365 Copilot and Copilot Chat, a row for each figure.</summary>
     string EmailTable(WeeklyFigures f, int min)
     {
-        var notes = WeeklyEmail.Notes(f.Meta, f.Weeks).ToDictionary(n => n.Label, n => n.Text, StringComparer.OrdinalIgnoreCase);
+        var notes = WeeklyEmail.Notes(f.Meta, f.Weeks, min).ToDictionary(n => n.Label, n => n.Text, StringComparer.OrdinalIgnoreCase);
         string Tip(string label, string key) => notes.TryGetValue(key, out var t) ? Beside(label, t) : E(label);
         string Cell(WeeklyMetric r, long? v) =>
             WeeklyEmail.CountsPeople(r) && WeeklyEmail.HeldBack(v, min) ? $"Fewer than {min:#,0}" : E(WeeklyEmail.Count(v));
@@ -372,7 +375,7 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
         notes.Widths[1] = 18; notes.Widths[2] = 110;
         notes.Set(1, 1, "How the figures are counted", XlsxStyle.Bold);
         var nr = 3;
-        foreach (var (label, text) in WeeklyEmail.Notes(m, f.Weeks)) notes.Set(nr, 1, label, XlsxStyle.BoldWrap).Set(nr++, 2, text, XlsxStyle.Wrap);
+        foreach (var (label, text) in WeeklyEmail.Notes(m, f.Weeks, min)) notes.Set(nr, 1, label, XlsxStyle.BoldWrap).Set(nr++, 2, text, XlsxStyle.Wrap);
         return Xlsx.Write([summary, weekly, notes], $"{WeeklyEmail.Title}: week of {m.WeekLabel}", createdUtc);
 
         long? Value(WeeklyMetric r, long? v) => WeeklyEmail.CountsPeople(r) ? WeeklyEmail.AtMin(v, min) : v;
