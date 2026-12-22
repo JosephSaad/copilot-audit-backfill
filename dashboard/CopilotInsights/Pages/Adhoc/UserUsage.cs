@@ -7,9 +7,10 @@ namespace CopilotInsights.Pages.Adhoc;
 /// Each person in the scope chosen, with their use between the dates: interactions, in Copilot Chat, premium,
 /// sessions, sessions of several turns, days active, the whole weeks they were active in, their use of Outlook, Teams,
 /// Word, Excel and PowerPoint and of agents, whether their use rose or fell from the first half of the dates to the
-/// second, and whether they are a heavy user. From each person's daily totals the refresh keeps (dash.UserDay), read
-/// once for everyone; the whole weeks from the weekly totals (dash.UserWeek), the apps from the per-app totals
-/// (dash.UserItemPeriod or dash.UserItemDay), never from the interactions themselves.
+/// second, and whether they are a heavy user. From the totals the refresh keeps for each person and period
+/// (dash.UserPeriod) where the dates are one, else each person's daily totals (dash.UserDay), read once for everyone;
+/// the whole weeks from the weekly totals (dash.UserWeek), the apps from the per-app totals (dash.UserItemPeriod or
+/// dash.UserItemDay), never from the interactions themselves.
 /// </summary>
 public class UserUsageModel(PageServices s) : AdhocPage(s)
 {
@@ -134,15 +135,10 @@ DELETE FROM #app WHERE G IS NULL;";
     {
         if (!Ctx.Rollups)
             return "SELECT f.UserKey, f.AppKey AS Item, 1 AS Interactions FROM bi.FactInteraction AS f WHERE f.DateKey BETWEEN @a0 AND @a1";
-        if (a1 >= Ctx.EndKey)
-            foreach (var c in Ctx.RolledItemDays.OrderBy(c => c))
-            {
-                var whole = c == ReportContext.AllData ? a0 <= firstKey : a0 == ReportContext.Key(Ctx.End.AddDays(-(c - 1)));
-                if (whole)
-                    return $@"SELECT ip.UserKey, ip.Item, ip.Interactions FROM dash.UserItemPeriod AS ip WHERE ip.EndKey = @k1 AND ip.Days = {c} AND ip.Kind = 'A'
+        if (Built(Ctx.RolledItemDays, a0, a1, firstKey) is { } c)
+            return $@"SELECT ip.UserKey, ip.Item, ip.Interactions FROM dash.UserItemPeriod AS ip WHERE ip.EndKey = @k1 AND ip.Days = {c} AND ip.Kind = 'A'
       UNION ALL
       SELECT ui.UserKey, ui.Item, ui.Interactions FROM dash.UserItemDay AS ui WHERE ui.Kind = 'A' AND ui.DateKey > @k1 AND ui.DateKey <= @a1";
-            }
         if (!weeks)
             return "SELECT ui.UserKey, ui.Item, ui.Interactions FROM dash.UserItemDay AS ui WHERE ui.Kind = 'A' AND ui.DateKey BETWEEN @a0 AND @a1";
         return @"SELECT uw.UserKey, uw.Item, uw.Interactions FROM dash.UserItemWeek AS uw
@@ -151,6 +147,84 @@ DELETE FROM #app WHERE G IS NULL;";
       SELECT ui.UserKey, ui.Item, ui.Interactions FROM dash.UserItemDay AS ui WHERE ui.Kind = 'A' AND ui.DateKey >= @a0 AND ui.DateKey < @w0
       UNION ALL
       SELECT ui.UserKey, ui.Item, ui.Interactions FROM dash.UserItemDay AS ui WHERE ui.Kind = 'A' AND ui.DateKey > @w1 AND ui.DateKey <= @a1";
+    }
+
+    /// <summary>
+    /// The period of <paramref name="built"/> (the periods the refresh keeps, ending on the latest complete day) that is
+    /// the dates @a0 to @a1, any day after the latest complete one aside; none for dates of one's own that are not one.
+    /// </summary>
+    int? Built(IReadOnlySet<int> built, int a0, int a1, int firstKey) =>
+        a1 < Ctx.EndKey ? null
+        : built.OrderBy(c => c).Cast<int?>().FirstOrDefault(c => c == ReportContext.AllData ? a0 <= firstKey : a0 == ReportContext.Key(Ctx.End.AddDays(-(c!.Value - 1))));
+
+    const string InScope = "(SELECT UserKey FROM #people WHERE UserKey IS NOT NULL)";
+
+    /// <summary>
+    /// SQL that fills #t: each person's sums between @a0 and @a1 over their active days (days with an interaction), their
+    /// first and last active day, and their active days in the second half (@u0 to @u1); and #o: their active days outside
+    /// both halves (the odd day in the middle, and any day after the last one counted), so the first half is the rest.
+    /// <para>
+    /// For a period the refresh keeps (<paramref name="period"/>), the sums are its one row a person (dash.UserPeriod),
+    /// with any day after it still loading from the days, and the sessions it counts on days without an interaction (#o)
+    /// taken back out, as the list counts sessions on active days only; the days are read once more for what the row does
+    /// not keep, the first active day and the second half: two figures to sum where there are nine, at 210,000 people
+    /// over two years most of the page's time. A period from the first day loaded on (<paramref name="fromStart"/>: All
+    /// data, or a period as long as the data) needs only the second half's days: everyone's first active day in it is
+    /// their first ever, which the refresh keeps (dash.UserActivity). For dates of one's own, one pass over the days
+    /// (the weeks' totals and the days either side took longer).
+    /// </para>
+    /// </summary>
+    public static string DaysSql(int? period, bool fromStart = false)
+    {
+        var other = $@"SELECT x.UserKey, SUM(x.O) AS Other, SUM(x.S) AS IdleSessions, SUM(x.M) AS IdleMultiTurn
+INTO #o
+FROM (SELECT d.UserKey, 1 AS O, 0 AS S, 0 AS M FROM dash.UserDay AS d WHERE d.DateKey >= @a0 AND d.DateKey < @t0 AND d.Interactions > 0
+      UNION ALL SELECT d.UserKey, 1, 0, 0 FROM dash.UserDay AS d WHERE d.DateKey > @t1 AND d.DateKey < @u0 AND d.Interactions > 0
+      UNION ALL SELECT d.UserKey, 1, 0, 0 FROM dash.UserDay AS d WHERE d.DateKey > @u1 AND d.DateKey <= @a1 AND d.Interactions > 0{(period is null ? "" : @"
+      UNION ALL SELECT d.UserKey, 0, d.Sessions, d.MultiTurnSessions FROM dash.UserDay AS d WHERE d.DateKey BETWEEN @a0 AND @k1 AND d.Interactions = 0")}) AS x
+WHERE x.UserKey IN {InScope}
+GROUP BY x.UserKey;";
+        if (period is not { } c)
+            return other + $@"
+SELECT d.UserKey, SUM(d.Interactions) AS Interactions, SUM(d.ChatInteractions) AS ChatInteractions, SUM(d.PremiumUse) AS PremiumInteractions,
+       SUM(d.Sessions) AS Sessions, SUM(d.MultiTurnSessions) AS MultiTurnSessions, COUNT(*) AS ActiveDays, MIN(d.DateKey) AS FirstKey, MAX(d.DateKey) AS LastKey,
+       SUM(d.AgentInteractions) AS AgentInteractions, COUNT(CASE WHEN d.DateKey BETWEEN @u0 AND @u1 THEN 1 END) AS SecondHalf
+INTO #t
+FROM dash.UserDay AS d
+WHERE d.DateKey BETWEEN @a0 AND @a1 AND d.Interactions > 0 AND d.UserKey IN {InScope}
+GROUP BY d.UserKey;";
+        var halves = fromStart
+            ? $@"SELECT d.UserKey, CAST(NULL AS INT) AS FirstKey, COUNT(*) AS SecondHalf
+INTO #h
+FROM dash.UserDay AS d
+WHERE d.DateKey BETWEEN @u0 AND @u1 AND d.Interactions > 0 AND d.UserKey IN {InScope}
+GROUP BY d.UserKey;"
+            : $@"SELECT d.UserKey, MIN(d.DateKey) AS FirstKey, COUNT(CASE WHEN d.DateKey BETWEEN @u0 AND @u1 THEN 1 END) AS SecondHalf
+INTO #h
+FROM dash.UserDay AS d
+WHERE d.DateKey BETWEEN @a0 AND @a1 AND d.Interactions > 0 AND d.UserKey IN {InScope}
+GROUP BY d.UserKey;";
+        var first = !fromStart ? "" : @"
+      UNION ALL
+      SELECT ua.UserKey, 0, 0, 0, 0, 0, 0, ua.FirstActiveKey, NULL, 0, 0 FROM dash.UserActivity AS ua WHERE ua.FirstActiveKey BETWEEN @a0 AND @a1";
+        return other + $@"
+{halves}
+SELECT x.UserKey, SUM(x.Interactions) AS Interactions, SUM(x.ChatInteractions) AS ChatInteractions, SUM(x.PremiumInteractions) AS PremiumInteractions,
+       SUM(x.Sessions) AS Sessions, SUM(x.MultiTurnSessions) AS MultiTurnSessions, SUM(x.ActiveDays) AS ActiveDays, MIN(x.FirstKey) AS FirstKey,
+       MAX(x.LastKey) AS LastKey, SUM(x.AgentInteractions) AS AgentInteractions, SUM(x.SecondHalf) AS SecondHalf
+INTO #t
+FROM (SELECT up.UserKey, up.Interactions, up.ChatInteractions, up.PremiumUse AS PremiumInteractions, up.Sessions, up.MultiTurnSessions,
+             CAST(up.ActiveDays AS INT) AS ActiveDays, CAST(NULL AS INT) AS FirstKey, up.LastActiveKey AS LastKey, up.AgentInteractions, 0 AS SecondHalf
+      FROM dash.UserPeriod AS up WHERE up.EndKey = @k1 AND up.Days = {c}
+      UNION ALL
+      SELECT d.UserKey, d.Interactions, d.ChatInteractions, d.PremiumUse, d.Sessions, d.MultiTurnSessions, 1, d.DateKey, d.DateKey, d.AgentInteractions, 0
+      FROM dash.UserDay AS d WHERE d.DateKey > @k1 AND d.DateKey <= @a1 AND d.Interactions > 0{first}
+      UNION ALL
+      SELECT h.UserKey, 0, 0, 0, 0, 0, 0, h.FirstKey, NULL, 0, h.SecondHalf FROM #h AS h
+      UNION ALL
+      SELECT o.UserKey, 0, 0, 0, -o.IdleSessions, -o.IdleMultiTurn, 0, NULL, NULL, 0, 0 FROM #o AS o) AS x
+WHERE x.UserKey IN {InScope}
+GROUP BY x.UserKey;";
     }
 
     /// <summary>
@@ -177,35 +251,42 @@ GROUP BY x.UserKey;";
 
     /// <summary>
     /// SQL for the CSV's weeks: one row a person the list shows (<paramref name="matches"/>), with their active days in
-    /// each of the last whole weeks (the week starting @c0 to the one ending @w1) as one short text, "week:days" for each
-    /// week with any, the week counted from 0 for the first; a row a person rather than one a person and week, which
-    /// for a whole organization is millions of rows. From the weekly totals, or before them the days.
+    /// each of the last whole weeks (the week starting @c0 to the one ending @w1), the week counted from 0 for the first;
+    /// a row a person rather than one a person and week, which for a whole organization is millions of rows. A week's
+    /// days (0 to 7) take three bits of a whole number, <see cref="WeeksPerNumber"/> weeks to each of two (Lo and Hi):
+    /// two sums a person, where text joined a person (STRING_AGG) ran on one thread, three seconds at 210,000 people
+    /// against one. From the weekly totals, or before them the days.
     /// </summary>
     string CsvWeeksSql(string matches)
     {
         const string start = "DATEFROMPARTS(@c0 / 10000, @c0 / 100 % 100, @c0 % 100)";
         var rows = Ctx.Rollups
-            ? $@"SELECT uw.UserKey, DATEDIFF(DAY, {start}, uw.WeekEnding) / 7 AS K, CAST(uw.ActiveDays AS INT) AS D
+            ? $@"SELECT uw.UserKey, DATEDIFF(DAY, {start}, uw.WeekEnding) / 7 AS K, CAST(uw.ActiveDays AS BIGINT) AS D
       FROM dash.UserWeek AS uw
       WHERE uw.WeekEnding BETWEEN DATEADD(DAY, 6, {start}) AND DATEFROMPARTS(@w1 / 10000, @w1 / 100 % 100, @w1 % 100) AND uw.ActiveDays > 0"
-            : $@"SELECT d.UserKey, DATEDIFF(DAY, {start}, dd.WeekEnding) / 7 AS K, COUNT(*) AS D
+            : $@"SELECT d.UserKey, DATEDIFF(DAY, {start}, dd.WeekEnding) / 7 AS K, COUNT_BIG(*) AS D
       FROM dash.UserDay AS d JOIN bi.DimDate AS dd ON dd.DateKey = d.DateKey
       WHERE d.DateKey BETWEEN @c0 AND @w1 AND d.Interactions > 0
       GROUP BY d.UserKey, dd.WeekEnding";
-        return $@"SELECT p.Upn, STRING_AGG(CONCAT(w.K, ':', w.D), ',') AS Weeks
-FROM ({rows}) AS w
+        return $@"SELECT p.Upn, w.Lo, w.Hi
+FROM (SELECT x.UserKey, SUM(CASE WHEN x.K < {WeeksPerNumber} THEN x.D * POWER(CAST(8 AS BIGINT), x.K) ELSE 0 END) AS Lo,
+             SUM(CASE WHEN x.K >= {WeeksPerNumber} THEN x.D * POWER(CAST(8 AS BIGINT), x.K - {WeeksPerNumber}) ELSE 0 END) AS Hi
+      FROM ({rows}) AS x
+      WHERE x.UserKey IN {InScope}
+      GROUP BY x.UserKey) AS w
 JOIN #people AS p ON p.UserKey = w.UserKey
-WHERE p.Upn IN (SELECT Upn FROM #x WHERE {matches})
-GROUP BY p.Upn;";
+WHERE p.Upn IN (SELECT Upn FROM #x WHERE {matches});";
     }
 
-    /// <summary>Each week's active days from the CSV's "week:days" text, in <paramref name="n"/> columns, oldest first.</summary>
-    public static int[] WeekDaysOf(string? weeks, int n)
+    /// <summary>The weeks each of the CSV's two numbers carries: three bits a week in 64.</summary>
+    public const int WeeksPerNumber = 13;
+
+    /// <summary>Each week's active days from the CSV's two numbers (<see cref="CsvWeeksSql"/>), in <paramref name="n"/> columns, oldest first.</summary>
+    public static int[] WeekDaysOf(long lo, long hi, int n)
     {
         var days = new int[n];
-        foreach (var part in (weeks ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
-            if (part.Split(':') is [var k, var d] && int.TryParse(k, out var week) && week >= 0 && week < n && int.TryParse(d, out var count))
-                days[week] = count;
+        for (var k = 0; k < n && k < 2 * WeeksPerNumber; k++)
+            days[k] = (int)(((k < WeeksPerNumber ? lo : hi) >> (3 * (k % WeeksPerNumber))) & 7);
         return days;
     }
 
@@ -285,7 +366,8 @@ GROUP BY p.Upn;";
     sealed class WeekRow
     {
         public string Upn { get; set; } = "";
-        public string? Weeks { get; set; }
+        public long Lo { get; set; }
+        public long Hi { get; set; }
     }
 
     protected override async Task BuildAsync()
@@ -297,6 +379,8 @@ GROUP BY p.Upn;";
         var firstKey = await Db.ScalarAsync<int?>("SELECT MIN(DateKey) FROM dash.UserDay;") ?? Ctx.EndKey;
         var span = new Span(ReportContext.Day(Math.Max(a0, firstKey)), a1 >= Ctx.EndKey ? Ctx.End : ReportContext.Day(a1));
         var weeks = span.Weeks;
+        /* The sums from a period the refresh keeps, where the dates are one. */
+        var period = Ctx.Rollups ? Built(Ctx.RolledDays, a0, a1, firstKey) : null;
         var halves = span.Halves;
         var csvWeeks = pg.ForExport ? span.LastWeeks(CsvWeeks) : [];
         var trend = TrendChoices.First(c => c.Key == TrendKey);
@@ -325,18 +409,9 @@ GROUP BY p.Upn;";
   AND TrendCode BETWEEN @tlo AND @thi";
         var (totals, rows, weekRows) = await Db.ReadAsync($@"{scope.Sql}
 {AppSql()}
-/* Everyone's days between the dates, summed in one pass over dash.UserDay's columnstore: a seek a person is far slower
-   for a whole organization of hundreds of thousands. The same pass counts the active days in each half of the dates
-   and the interactions with agents. */
-SELECT d.UserKey, SUM(CAST(d.Interactions AS BIGINT)) AS Interactions, SUM(CAST(d.ChatInteractions AS BIGINT)) AS ChatInteractions,
-       SUM(CAST(d.PremiumUse AS BIGINT)) AS PremiumInteractions, SUM(CAST(d.Sessions AS BIGINT)) AS Sessions,
-       SUM(CAST(d.MultiTurnSessions AS BIGINT)) AS MultiTurnSessions, COUNT(*) AS ActiveDays, MIN(d.DateKey) AS FirstKey, MAX(d.DateKey) AS LastKey,
-       SUM(CAST(d.AgentInteractions AS BIGINT)) AS AgentInteractions,
-       COUNT(CASE WHEN d.DateKey BETWEEN @t0 AND @t1 THEN 1 END) AS FirstHalf, COUNT(CASE WHEN d.DateKey BETWEEN @u0 AND @u1 THEN 1 END) AS SecondHalf
-INTO #t
-FROM dash.UserDay AS d
-WHERE d.DateKey BETWEEN @a0 AND @a1 AND d.Interactions > 0 AND d.UserKey IN (SELECT UserKey FROM #people WHERE UserKey IS NOT NULL)
-GROUP BY d.UserKey;
+/* Everyone's days between the dates, over dash.UserDay's columnstore (a seek a person is far slower for a whole
+   organization of hundreds of thousands), or the period's totals where the refresh keeps them. */
+{DaysSql(period, a0 <= firstKey)}
 {WeeksSql(weeks > 0)}
 /* Each person's use of the five apps: one row a person and app, summed into a column each. */
 SELECT x.UserKey, {apps}
@@ -349,11 +424,12 @@ SELECT p.Upn, COALESCE(dp.DisplayName, du.DisplayName, p.Upn) AS Name, COALESCE(
        COALESCE(m.DisplayName, dp.ManagerUpn) AS Manager, COALESCE(dp.AccountEnabled, du.AccountEnabled) AS Enabled,
        CAST(CASE WHEN ld.UserKey IS NULL THEN 0 ELSE 1 END AS BIT) AS Licensed,
        CASE WHEN ld.UserKey IS NOT NULL THEN du.LicensedSinceUtc END AS LicensedSince,
-       ISNULL(t.Interactions, 0) AS Interactions, ISNULL(t.ChatInteractions, 0) AS ChatInteractions, ISNULL(t.PremiumInteractions, 0) AS PremiumInteractions,
-       ISNULL(t.Sessions, 0) AS Sessions, ISNULL(t.MultiTurnSessions, 0) AS MultiTurnSessions, ISNULL(t.ActiveDays, 0) AS ActiveDays, t.FirstKey, t.LastKey,
+       CAST(ISNULL(t.Interactions, 0) AS BIGINT) AS Interactions, CAST(ISNULL(t.ChatInteractions, 0) AS BIGINT) AS ChatInteractions,
+       CAST(ISNULL(t.PremiumInteractions, 0) AS BIGINT) AS PremiumInteractions,
+       CAST(ISNULL(t.Sessions, 0) AS BIGINT) AS Sessions, CAST(ISNULL(t.MultiTurnSessions, 0) AS BIGINT) AS MultiTurnSessions, ISNULL(t.ActiveDays, 0) AS ActiveDays, t.FirstKey, t.LastKey,
        ISNULL(w.WeeksActive, 0) AS WeeksActive, ISNULL(w.WeekDays, 0) AS WeekDays, ISNULL(w.WeekInteractions, 0) AS WeekInteractions,
-       CAST(t.Interactions AS FLOAT) / NULLIF(t.ActiveDays, 0) AS PerDay, {appCols}, ISNULL(t.AgentInteractions, 0) AS AgentInteractions,
-       ISNULL(t.SecondHalf, 0) AS SecondHalf, {TrendSql("ISNULL(t.FirstHalf, 0)", "ISNULL(t.SecondHalf, 0)")} AS TrendCode,
+       CAST(t.Interactions AS FLOAT) / NULLIF(t.ActiveDays, 0) AS PerDay, {appCols}, CAST(ISNULL(t.AgentInteractions, 0) AS BIGINT) AS AgentInteractions,
+       ISNULL(t.SecondHalf, 0) AS SecondHalf, {TrendSql("(ISNULL(t.ActiveDays, 0) - ISNULL(t.SecondHalf, 0) - ISNULL(o.Other, 0))", "ISNULL(t.SecondHalf, 0)")} AS TrendCode,
        CAST(CASE WHEN hv.ActiveDays >= @heavy THEN 1 ELSE 0 END AS BIT) AS Heavy
 INTO #x
 FROM #people AS p
@@ -362,6 +438,7 @@ LEFT JOIN dash.Person AS m ON m.Upn = dp.ManagerUpn
 LEFT JOIN bi.DimUser AS du ON du.UserKey = p.UserKey
 LEFT JOIN bi.FactLicensedDay AS ld ON ld.UserKey = p.UserKey AND ld.DateKey = @endKey
 LEFT JOIN #t AS t ON t.UserKey = p.UserKey
+LEFT JOIN #o AS o ON o.UserKey = p.UserKey
 LEFT JOIN #w AS w ON w.UserKey = p.UserKey
 LEFT JOIN #ap AS ap ON ap.UserKey = p.UserKey
 /* A heavy user by the one rule, whatever the dates: active on HeavyDays or more of the last 30 days loaded. */
@@ -383,7 +460,7 @@ WHERE {matches}
             var tt = (await r.ReadAsync<Totals>()).ToList();
             var rr = (await r.ReadAsync<Row>()).ToList();
             var ww = csvWeeks.Count == 0 ? new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase)
-                : (await r.ReadAsync<WeekRow>()).ToDictionary(w => w.Upn, w => WeekDaysOf(w.Weeks, csvWeeks.Count), StringComparer.OrdinalIgnoreCase);
+                : (await r.ReadAsync<WeekRow>()).ToDictionary(w => w.Upn, w => WeekDaysOf(w.Lo, w.Hi, csvWeeks.Count), StringComparer.OrdinalIgnoreCase);
             return (tt, rr, ww);
         });
         var t0 = totals.Single();
@@ -430,7 +507,8 @@ WHERE {matches}
                         r.PerDay is { } pd ? Math.Round(pd, 1) : null, weeks > 0 ? Math.Round(r.WeekInteractions / (double)weeks, 1) : null,
                         .. AppColumns.Select((_, i) => (object?)r.App(i)), r.AgentInteractions, TrendName(r.TrendCode), r.Heavy ? "Yes" : "No",
                         Day(r.FirstKey), Day(r.LastKey)];
-            t.Rows.Add(cells);
+            /* The download has every row: the page's table, not sent with it, is left empty rather than drawn for all of them. */
+            if (!pg.ForExport) t.Rows.Add(cells);
             var mine = weekRows.GetValueOrDefault(r.Upn);
             csv.Rows.Add([.. cells[..weeksAt], weeks > 0 ? r.WeeksActive : null, weeks > 0 ? weeks : null, .. cells[(weeksAt + 1)..],
                 .. csvWeeks.Select((_, i) => (object?)(mine?[i] ?? 0))]);

@@ -162,12 +162,20 @@ public class Release3919LeaderListsTests
     [Fact]
     public void The_csv_weeks_come_as_a_row_a_person_and_fill_the_weeks_without_use_with_nought()
     {
-        Assert.Equal([0, 5, 0, 3], UserUsageModel.WeekDaysOf("1:5,3:3", 4));
-        Assert.Equal([0, 0], UserUsageModel.WeekDaysOf(null, 2));
-        /* Nothing out of range or malformed lands in a column. */
-        Assert.Equal([2, 0], UserUsageModel.WeekDaysOf("0:2,2:4,x:1,1", 2));
+        /* Three bits a week: week 1 has 5 days, week 3 has 3, week 13 (the first of the second number) 7, week 25 1. */
+        long lo = (5L << 3) | (3L << 9), hi = 7L | (1L << 36);
+        var days = UserUsageModel.WeekDaysOf(lo, hi, UserUsageModel.CsvWeeks);
+        Assert.Equal([0, 5, 0, 3], days[..4]);
+        Assert.Equal(7, days[13]);
+        Assert.Equal(1, days[25]);
+        Assert.Equal(16, days.Sum());
+        Assert.Equal([0, 0], UserUsageModel.WeekDaysOf(0, 0, 2));
+        /* Fewer weeks than the numbers carry: only those. */
+        Assert.Equal([0, 5], UserUsageModel.WeekDaysOf(lo, hi, 2));
+        Assert.True(UserUsageModel.CsvWeeks <= 2 * UserUsageModel.WeeksPerNumber);
         var page = Source("Pages", "Adhoc", "UserUsage.cs");
-        Assert.Contains("SELECT p.Upn, STRING_AGG(CONCAT(w.K, ':', w.D), ',') AS Weeks", page);
+        Assert.Contains("SUM(CASE WHEN x.K < {WeeksPerNumber} THEN x.D * POWER(CAST(8 AS BIGINT), x.K) ELSE 0 END) AS Lo", page);
+        Assert.DoesNotContain("STRING_AGG(CONCAT", page);
         Assert.Contains("WHERE p.Upn IN (SELECT Upn FROM #x WHERE {matches})", page);
     }
 
@@ -192,11 +200,32 @@ public class Release3919LeaderListsTests
     public void Every_new_measure_comes_from_the_summaries_never_from_each_interaction()
     {
         var page = Source("Pages", "Adhoc", "UserUsage.cs");
-        /* One pass over each person's days carries the halves and the agents. */
-        Assert.Equal(1, Count(page, "FROM dash.UserDay AS d\nWHERE d.DateKey BETWEEN @a0 AND @a1"));
-        foreach (var part in new[] { "SUM(CAST(d.AgentInteractions AS BIGINT)) AS AgentInteractions", "COUNT(CASE WHEN d.DateKey BETWEEN @t0 AND @t1 THEN 1 END) AS FirstHalf",
-                                     "COUNT(CASE WHEN d.DateKey BETWEEN @u0 AND @u1 THEN 1 END) AS SecondHalf" })
-            Assert.Contains(part, page);
+        /* For dates of one's own, one pass over each person's days carries the sums, the second half and the agents. */
+        var own = UserUsageModel.DaysSql(null).Replace("\r\n", "\n");
+        Assert.Equal(1, Count(own, "FROM dash.UserDay AS d\nWHERE d.DateKey BETWEEN @a0 AND @a1"));
+        foreach (var part in new[] { "SUM(d.AgentInteractions) AS AgentInteractions", "COUNT(CASE WHEN d.DateKey BETWEEN @u0 AND @u1 THEN 1 END) AS SecondHalf" })
+            Assert.Contains(part, own);
+        Assert.DoesNotContain("dash.UserPeriod", own);
+        Assert.DoesNotContain("d.Interactions = 0", own);
+        /* For a period the refresh keeps, its totals, and the days once more only for the first day and the second half. */
+        var kept = UserUsageModel.DaysSql(730).Replace("\r\n", "\n");
+        Assert.Contains("FROM dash.UserPeriod AS up WHERE up.EndKey = @k1 AND up.Days = 730", kept);
+        Assert.Equal(1, Count(kept, "FROM dash.UserDay AS d\nWHERE d.DateKey BETWEEN @a0 AND @a1"));
+        Assert.Contains("SELECT d.UserKey, MIN(d.DateKey) AS FirstKey, COUNT(CASE WHEN d.DateKey BETWEEN @u0 AND @u1 THEN 1 END) AS SecondHalf\nINTO #h", kept);
+        Assert.DoesNotContain("SUM(d.Interactions) AS Interactions", kept);
+        /* Sessions on days without an interaction, which the period's totals count, are taken back out. */
+        Assert.Contains("d.DateKey BETWEEN @a0 AND @k1 AND d.Interactions = 0", kept);
+        Assert.Contains("-o.IdleSessions, -o.IdleMultiTurn", kept);
+        Assert.Contains("FROM dash.UserDay AS d WHERE d.DateKey > @k1 AND d.DateKey <= @a1 AND d.Interactions > 0", kept);
+        /* A period from the first day loaded: the first day from the refresh's per-person row, the days for the second half alone. */
+        var whole = UserUsageModel.DaysSql(0, fromStart: true).Replace("\r\n", "\n");
+        Assert.Contains("FROM dash.UserActivity AS ua WHERE ua.FirstActiveKey BETWEEN @a0 AND @a1", whole);
+        Assert.Contains("FROM dash.UserDay AS d\nWHERE d.DateKey BETWEEN @u0 AND @u1 AND d.Interactions > 0", whole);
+        Assert.Equal(0, Count(whole, "WHERE d.DateKey BETWEEN @a0 AND @a1"));
+        Assert.DoesNotContain("dash.UserActivity", kept);
+        /* The first half is the active days less the second half and the days outside both. */
+        Assert.Contains("TrendSql(\"(ISNULL(t.ActiveDays, 0) - ISNULL(t.SecondHalf, 0) - ISNULL(o.Other, 0))\", \"ISNULL(t.SecondHalf, 0)\")", page);
+        Assert.Contains("LEFT JOIN #o AS o ON o.UserKey = p.UserKey", page);
         /* The whole weeks' active days and interactions come with the weeks active, from the weekly totals. */
         Assert.Contains("SELECT uw.UserKey, COUNT(*) AS WeeksActive, SUM(CAST(uw.ActiveDays AS INT)) AS WeekDays, SUM(CAST(uw.Interactions AS BIGINT)) AS WeekInteractions", page);
         Assert.DoesNotContain("BETWEEN @w0 AND @w1 THEN", page);
@@ -354,6 +383,27 @@ public class Release3919LeaderListsTests
         foreach (var words in new[] { "Licensed since", "Weeks active", "Active days per week", "Interactions per active day", "Interactions per week",
                                       "Agent interactions", "Heavy user", "Rising", "Falling", "Stopped", "26", "Created, owned or used" })
             Assert.Contains(words, doc);
+    }
+
+    [Fact]
+    public void The_first_half_is_the_active_days_less_the_second_half_and_the_days_outside_both()
+    {
+        /* As DaysSql counts it: the days outside both halves are before the first (none: the span starts at the first
+           day loaded), the odd day in the middle, and any day after the span (one still loading). */
+        foreach (var (from, to, extra) in new[] { (new DateTime(2026, 9, 1), new DateTime(2026, 9, 30), 0), (new DateTime(2026, 9, 1), new DateTime(2026, 10, 1), 0),
+                                                 (new DateTime(2026, 9, 1), new DateTime(2026, 10, 1), 1), (new DateTime(2026, 9, 1), new DateTime(2026, 9, 1), 1) })
+        {
+            var span = new UserUsageModel.Span(from, to);
+            var h = span.Halves;
+            int Key(DateTime d) => ReportContext.Key(d);
+            int t0 = h is { } a ? Key(a.From) : 0, t1 = h is { } b ? Key(b.To) : 0, u0 = h is { } c ? Key(c.From2) : 0, u1 = h is { } e ? Key(e.To2) : 0;
+            var rng = new Random(span.Days + extra);
+            var days = Enumerable.Range(0, span.Days + extra).Select(i => Key(from.AddDays(i))).Where(_ => rng.Next(3) > 0).ToList();
+            var first = days.Count(k => k >= t0 && k <= t1);
+            var second = days.Count(k => k >= u0 && k <= u1);
+            var other = days.Count(k => k < t0 || (k > t1 && k < u0) || k > u1);
+            Assert.Equal(first, days.Count - second - other);
+        }
     }
 
     static int Count(string text, string part)

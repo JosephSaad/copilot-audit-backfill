@@ -196,8 +196,12 @@ UNION SELECT UserPrincipalName FROM audit.ReportGroupMember WHERE GroupName = @g
         return (PeopleSql(fill), args, label);
     }
 
-    /// <summary>A manager's organization from the closure the refresh keeps: one seek on the manager, whatever its size.</summary>
-    const string ManagerFill = "INSERT INTO #people (Upn, UserKey) SELECT c.DescendantUpn, c.DescendantKey FROM dash.OrgClosure AS c WHERE c.AncestorUpn = @mgr AND (@self = 1 OR c.Depth > 0);";
+    /// <summary>
+    /// A manager's organization from the closure the refresh keeps: one seek on the manager, whatever its size. Planned
+    /// for the manager asked for: a plan made for a team of fifty and reused for an organization of 210,000 sorted them
+    /// in a sliver of memory and spilled to tempdb, up to four seconds where its own plan takes a fifth of one.
+    /// </summary>
+    const string ManagerFill = "INSERT INTO #people (Upn, UserKey) SELECT c.DescendantUpn, c.DescendantKey FROM dash.OrgClosure AS c WHERE c.AncestorUpn = @mgr AND (@self = 1 OR c.Depth > 0)\nOPTION (RECOMPILE);";
 
     /// <summary>Each person once, with their key in the data where they have one (the closure carries it; others by the sign-in's unique index).</summary>
     static string PeopleSql(string fill) => $@"
