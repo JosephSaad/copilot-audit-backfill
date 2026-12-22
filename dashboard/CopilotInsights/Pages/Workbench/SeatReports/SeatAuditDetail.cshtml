@@ -95,7 +95,7 @@
             {
                 var isReview = SeatAuditRules.IsReview(r.Status);
                 <tr>
-                    <td data-label="Employee name">@r.Name<div class="small muted">@(r.Upn ?? r.MemberObjectId.ToString("D"))</div>@if (r.HireDate is DateTime h) { <div class="small muted">@SeatHireDates.Word(r.HireDateFrom) @Ui.Date(h)</div> }@if (r.AdDomain is not null) { <div class="small muted">AD: @r.AdDomain · @r.AdEmployeeType@(r.AdSignIn is null ? "" : " · signs in on premises as " + r.AdSignIn)</div> }</td>
+                    <td data-label="Employee name">@if (Model.PersonHref(r) is string rec) { <a href="@rec">@r.Name</a> } else { @r.Name }<div class="small muted">@(r.Upn ?? r.MemberObjectId.ToString("D"))</div>@if (r.HireDate is DateTime h) { <div class="small muted">@SeatHireDates.Word(r.HireDateFrom) @Ui.Date(h)</div> }@if (r.AdDomain is not null) { <div class="small muted">AD: @r.AdDomain · @r.AdEmployeeType@(r.AdSignIn is null ? "" : " · signs in on premises as " + r.AdSignIn)</div> }</td>
                     <td data-label="Current tracking group">@r.GroupName@if (r.LobName is not null) { <div class="small muted">@r.LobName</div> }@if (Model.WhyHere(r) is { } here) { <div class="small"><span class="pill">@here</span></div> }</td>
                     <td data-label="Expected leader">@(r.ExpectedLeaderName ?? "")</td>
                     <td data-label="Expected level">@(r.ExpectedLevel is int l ? $"Level {l}" : "")</td>

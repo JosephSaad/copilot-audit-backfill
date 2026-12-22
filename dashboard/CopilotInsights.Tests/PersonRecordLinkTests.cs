@@ -76,12 +76,15 @@ public class PersonRecordLinkTests
         Assert.False(PersonRecordLinks.Opens(null, false, null));
         Assert.Contains("HiddenReports.ForViewer(await HiddenReports.GetAsync(settings), await HiddenReports.BetaAsync(settings), viewer)", Source("Pages", "PersonRecordLinks.cs"));
 
-        /* The people in the tracking group: over the weeks chosen, only someone AI Insights knows, by sign-in. */
+        /* The people in the tracking group: over the weeks chosen, only someone AI Insights knows, by sign-in; Person
+           record where the viewer may open it, else Seat holder details where they manage the line (Release3919SeatPersonTests). */
         var seats = Source("Pages", "Workbench", "Registry", "Seats.cshtml.cs");
-        Assert.Contains("LinksRecord && UsageCovered && UseOf(h) is not null && UpnOf(h) is { } upn && upn.Contains('@')", seats);
-        Assert.Contains("CopilotInsights.Pages.PersonRecordLinks.Href(upn, UsePeriod.From, UsePeriod.To)", seats);
-        Assert.Contains("LinksRecord && r.Use is not null && r.Upn is { } upn && upn.Contains('@')", seats);
-        Assert.Equal(2, seats.Split("LinksRecord = await CopilotInsights.Pages.PersonRecordLinks.OpensAsync(HttpContext, Log);").Length - 1);
+        Assert.Contains("UsageCovered && UseOf(h) is not null\n            ? Links.Href(UpnOf(h), h.HasSeat && Links.Manages(D.FundingOwnerId), UsePeriod.From, UsePeriod.To) : null;", seats);
+        Assert.Contains("if (r.Use is null) return null;", seats);
+        Assert.Contains("return Links.Href(r.Upn, r.Holder.HasSeat && Links.Manages(D.FundingOwnerId), from, to);", seats);
+        Assert.Equal(3, seats.Split("Links = await SeatPersonLinks.ForAsync(HttpContext, Principal, Log);").Length - 1);
+        Assert.Contains("var record = await CopilotInsights.Pages.PersonRecordLinks.OpensAsync(http, log);", Source("Workbench", "SeatPersonLinks.cs"));
+        Assert.Contains(": Record ? CopilotInsights.Pages.PersonRecordLinks.Href(u, from, to)", Source("Workbench", "SeatPersonLinks.cs"));
         Assert.Contains("@if (Model.RecordHref(h) is string rec) { <a href=\"@rec\">@Model.NameOf(h)</a> } else { @Model.NameOf(h) }",
             Source("Pages", "Workbench", "Registry", "SeatLob.cshtml"));
         Assert.Contains("@if (Model.RecordHref(r) is string rec) { <a href=\"@rec\">@Model.NameOf(r)</a> } else { @Model.NameOf(r) }",

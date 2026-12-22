@@ -322,7 +322,7 @@
                 @foreach (var r in d.Reclaims)
                 {
                     <tr>
-                        <td data-label="Person">@r.DisplayName <div class="small muted">@r.UserPrincipalName</div></td>
+                        <td data-label="Person">@if (Model.ReclaimHref(r) is string rec) { <a href="@rec">@r.DisplayName</a> } else { @r.DisplayName } <div class="small muted">@r.UserPrincipalName</div></td>
                         <td data-label="Last Copilot use">@(r.LastActivityDate is null ? "None reported" : Ui.Date(r.LastActivityDate))@if (r.InactiveDays is int days) { <div class="small muted">@days days</div> }</td>
                         <td data-label="Status">@Ui.Pill(r.Status)@if (r.TicketNumber is not null) { <div class="small muted">ITSM @r.TicketNumber</div> }</td>
                         <td data-label="Answer">

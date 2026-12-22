@@ -28,6 +28,19 @@ public class SeatsModel(SeatQueries seats, CopilotInsights.Infrastructure.Db ins
 
     public static bool CanOpen(Governance.Web.Infrastructure.WebPrincipal p) => p.SeesRegistry && (SeatAccess.SeesAll(p) || p.FundingOwnersWith(SeatAccess.View).Any());
 
+    /// <summary>Where a name in the seats no line claims may lead: Person record, else Seat holder details for a central seat role.</summary>
+    public SeatPersonLinks.Choice Links { get; private set; } = SeatPersonLinks.Choice.None;
+
+    /// <summary>
+    /// A holder no line of business claims: their Person record where the viewer may open it, else their Seat holder
+    /// details for a central seat role, over the seat lists' usual weeks (this list has no weeks of its own); else null.
+    /// </summary>
+    public string? RecordHref(SeatHolderRow h)
+    {
+        var (from, to) = SeatUsage.Period(SeatStudio.Weeks(null), DateTime.UtcNow.Date);
+        return Links.Href(UpnOf(h), Links.Manages(null), from, to);
+    }
+
     public async Task<IActionResult> OnGetAsync()
     {
         if (!CanOpen(Principal)) return Forbid();
@@ -40,6 +53,7 @@ public class SeatsModel(SeatQueries seats, CopilotInsights.Infrastructure.Db ins
             PageNo = Math.Clamp(PageNo, 1, UnattributedPages);
             Unattributed = all.Skip((PageNo - 1) * SeatLobModel.HolderPageSize).Take(SeatLobModel.HolderPageSize).ToList();
             DirectoryNames = await SeatNames.ForAsync(insights, Log, Unattributed);
+            Links = await SeatPersonLinks.ForAsync(HttpContext, Principal, Log);
         }
         return Page();
     }
@@ -119,16 +133,23 @@ public class SeatLobModel(SeatQueries seats, SeatCommands commands, CopilotInsig
     /// <summary>Seat holders in the tracking group whose sign-in AI Insights has no record of: their use is not counted.</summary>
     public int NotInInsights { get; private set; }
 
+    /// <summary>Where a name may lead: Person record where the viewer may open it, else Seat holder details where they manage this line.</summary>
+    public SeatPersonLinks.Choice Links { get; private set; } = SeatPersonLinks.Choice.None;
     /// <summary>Whether a name opens the person's Person record in AI Insights: only where the viewer may open it.</summary>
-    public bool LinksRecord { get; private set; }
+    public bool LinksRecord => Links.Record;
 
     /// <summary>
-    /// The person's Person record over the weeks chosen, so its figures are the row's: where AI Insights knows them, their
-    /// sign-in is known and the viewer may open the page; else null, and the name stays text.
+    /// The person's Person record over the weeks chosen, so its figures are the row's, where AI Insights knows them, their
+    /// sign-in is known and the viewer may open the page; else their Seat holder details over the same weeks, where they
+    /// hold a seat and the viewer manages this line of business; else null, and the name stays text.
     /// </summary>
     public string? RecordHref(SeatHolderRow h) =>
-        LinksRecord && UsageCovered && UseOf(h) is not null && UpnOf(h) is { } upn && upn.Contains('@')
-            ? CopilotInsights.Pages.PersonRecordLinks.Href(upn, UsePeriod.From, UsePeriod.To) : null;
+        UsageCovered && UseOf(h) is not null
+            ? Links.Href(UpnOf(h), h.HasSeat && Links.Manages(D.FundingOwnerId), UsePeriod.From, UsePeriod.To) : null;
+
+    /// <summary>A reclaim's person, as their row in the list of people links them; null where they are not in it.</summary>
+    public string? ReclaimHref(SeatReclaimRow r) => HoldersByPerson.TryGetValue(r.PersonId, out var h) ? RecordHref(h) : null;
+    Dictionary<int, SeatHolderRow> HoldersByPerson { get; set; } = [];
 
     /// <summary>The line of business's latest weeks, newest first: the week in progress, then the weeks ended.</summary>
     public IReadOnlyList<(Governance.Application.Seats.SeatWeekView Week, Governance.Application.Seats.SeatWeekLine? Line)> Weeks { get; private set; } = [];
@@ -191,7 +212,8 @@ public class SeatLobModel(SeatQueries seats, SeatCommands commands, CopilotInsig
         HolderPageNo = Math.Clamp(PageNo, 1, HolderPages);
         HolderPage = list.Skip((HolderPageNo - 1) * HolderPageSize).Take(HolderPageSize).ToList();
         DirectoryNames = await NamesAsync(HolderPage);
-        LinksRecord = await CopilotInsights.Pages.PersonRecordLinks.OpensAsync(HttpContext, Log);
+        Links = await SeatPersonLinks.ForAsync(HttpContext, Principal, Log);
+        HoldersByPerson = d.Holders.Where(h => h.PersonId is not null).GroupBy(h => h.PersonId!.Value).ToDictionary(g => g.Key, g => g.OrderByDescending(h => h.HasSeat).First());
         (Studio, StudioNote) = await SeatStudioModel.SummaryAsync(seats, insights, Log, d, StudioWeeks);
         try { Weeks = await seats.LobWeeksAsync(d.FundingOwnerId, 6); }
         catch (Exception ex) { WeeksNote = Incident.Note(Log, ex, "building the line of business's weeks"); }
@@ -335,16 +357,22 @@ public class SeatStudioModel(SeatQueries seats, CopilotInsights.Infrastructure.D
     public string NameOf(SeatStudio.Row r) => SeatNames.NameOf(r.Holder, DirectoryNames);
     public string UpnOf(SeatStudio.Row r) => r.Upn ?? SeatNames.UpnOf(r.Holder, DirectoryNames);
 
+    /// <summary>Where a name may lead: Person record where the viewer may open it, else Seat holder details where they manage this line.</summary>
+    public SeatPersonLinks.Choice Links { get; private set; } = SeatPersonLinks.Choice.None;
     /// <summary>Whether a name opens the person's Person record in AI Insights: only where the viewer may open it.</summary>
-    public bool LinksRecord { get; private set; }
+    public bool LinksRecord => Links.Record;
 
     /// <summary>
-    /// The person's Person record over the period's weeks, every app and agent: where AI Insights knows them and the
-    /// viewer may open the page; else null, and the name stays text.
+    /// The person's Person record over the period's weeks, every app and agent, where AI Insights knows them and the
+    /// viewer may open the page; else their Seat holder details over the same weeks, where they hold a seat and the viewer
+    /// manages this line of business; else null, and the name stays text.
     /// </summary>
-    public string? RecordHref(SeatStudio.Row r) =>
-        LinksRecord && r.Use is not null && r.Upn is { } upn && upn.Contains('@')
-            ? CopilotInsights.Pages.PersonRecordLinks.Href(upn, SeatUsage.Period(Weeks, DateTime.UtcNow.Date).From, SeatUsage.Period(Weeks, DateTime.UtcNow.Date).To) : null;
+    public string? RecordHref(SeatStudio.Row r)
+    {
+        if (r.Use is null) return null;
+        var (from, to) = SeatUsage.Period(Weeks, DateTime.UtcNow.Date);
+        return Links.Href(r.Upn, r.Holder.HasSeat && Links.Manages(D.FundingOwnerId), from, to);
+    }
     /// <summary>The Platform Owner or whoever edits the registry sets the Copilot Studio groups on Seat groups.</summary>
     public bool CanSetGroups => Principal.Can(Permissions.AdminConfigure) || Principal.Can(Permissions.RegistryEdit);
 
@@ -405,7 +433,7 @@ public class SeatStudioModel(SeatQueries seats, CopilotInsights.Infrastructure.D
         PageShown = Math.Clamp(PageNo, 1, Pages);
         PageRows = list.Skip((PageShown - 1) * PageSize).Take(PageSize).ToList();
         DirectoryNames = await SeatNames.ForAsync(insights, Log, PageRows.Select(r => r.Holder));
-        LinksRecord = await CopilotInsights.Pages.PersonRecordLinks.OpensAsync(HttpContext, Log);
+        Links = await SeatPersonLinks.ForAsync(HttpContext, Principal, Log);
         return Page();
     }
 
