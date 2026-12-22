@@ -168,6 +168,12 @@ public static partial class FieldTips
         /* Admin › Agent tracker: the list column each field is read from, the review columns. */
         ["/admin/agent-tracker|AgentTrackerMinShared"] = "How many people an agent no tracker row links to must be shared with, by name, before the Agent registry lists it as one to onboard. An agent in a production environment is listed whatever its sharing. A whole number from 1 to 100,000. Empty: 5.",
         ["/admin/agent-tracker|AgentTrackerGroupShares"] = "Yes: an agent no tracker row links to that is shared with a group is listed, whatever the group's size, since the agent workbook does not say how many people a group holds. No: only the people it is shared with by name count. Empty: Yes.",
+        /* Admin › Glossary feedback: the filters and the answer to a question or suggestion. */
+        ["/admin/glossary-feedback|status"] = "Where a question or suggestion stands: New (not read yet), Being reviewed, Will change (the new wording comes in a later release), Answered, Kept as it is, or Changed. The person who sent it sees the same words on the Glossary page.",
+        ["/admin/glossary-feedback|subject"] = "What it is about: a term (what a word means), a metric (how a figure is worked out) or a data source (where the data comes from).",
+        ["/admin/glossary-feedback|key"] = "One entry of the glossary, with how many questions and suggestions it has had. Only entries someone asked about are offered.",
+        ["/admin/glossary-feedback|reply"] = "Your answer, up to 2,000 characters. The person reads it on the Glossary page, under Your questions and suggestions. Needed for Answered and Kept as it is.",
+        ["/admin/glossary-feedback|release"] = "The release the definition changed in, as its number (4.0.1). Leave it empty until a release carries the change.",
         ["/admin/agent-tracker|AgentName"] = "The display name of the list column holding the agent's name, which the nightly read matches to the tenant's agents where no agent ID is given (Title, on most lists). Needed. Empty: not read.",
         ["/admin/agent-tracker|AgentId"] = "The display name of the list column holding the agent's ID in the tenant: several copies, one for each environment, separated by semicolons. A row with an ID links by it; one without, by name. Empty: not read.",
         ["/admin/agent-tracker|Environment"] = "The display name of the list column holding the platform or environment the agent is built in, as the list records it. Empty: not read.",

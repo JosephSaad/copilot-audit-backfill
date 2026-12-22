@@ -134,7 +134,7 @@ public static class Nav
             new("Health", "/admin/health", Admin: true), new("Access", "/admin/access", Admin: true), new("Access profiles", "/admin/profiles", Admin: true), new("Directory quality", "/admin/directory", Admin: true),
             new("Email", "/admin/email", Admin: true), new("Alerts and digests", "/admin/notifications", Admin: true),
             new("Targets and assumptions", "/admin/assumptions", Admin: true), new("Privacy and retention", "/admin/privacy", Admin: true),
-            new("Agent tracker", "/admin/agent-tracker", Admin: true),
+            new("Agent tracker", "/admin/agent-tracker", Admin: true), new("Glossary feedback", "/admin/glossary-feedback", Admin: true),
             new("Reference data", "/admin/reference", Admin: true), new("Value names", "/admin/values", Admin: true),
             new("Classifications and events", "/admin/classifications", Admin: true), new("Reports shown", "/admin/reports", Admin: true), new("Scheduled extracts", "/admin/extracts", Admin: true),
             new("Training records", "/admin/training", Admin: true), new("Audit log", "/admin/audit", Admin: true)]),

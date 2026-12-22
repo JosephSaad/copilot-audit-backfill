@@ -63,7 +63,7 @@ public sealed partial class DataStamp(TenantAccessor tenants, QueryCache cache, 
     static readonly string[] NoEffect =
     [
         "dash.AuditLog", "dash.NotificationLog", "dash.AlertState", "dash.DigestSend", "dash.DigestPreference", "dash.SavedView", "dash.Subscription",
-        "dash.Extract", "dash.Secret", "dash.RoleGrant", "dash.OrgDelegation", .. VolatileTables,
+        "dash.Extract", "dash.Secret", "dash.RoleGrant", "dash.OrgDelegation", "dash.GlossaryFeedback", "dash.GlossaryRating", .. VolatileTables,
     ];
 
     readonly ConcurrentDictionary<string, DateTime> _checked = new();

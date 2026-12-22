@@ -27,7 +27,7 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
     protected override bool AdmitsOwnWay => true;
     public override string Intro => "What each word on the reports means, in a line or two, with an example. A report's information icons show the meaning of its own words; this page finds any word, and prints or downloads a section's terms.";
 
-    protected override Task BuildAsync()
+    protected override async Task BuildAsync()
     {
         Stale = null;   // no figures here, so how old the data is says nothing
         var g = Glossary.Current;
@@ -38,19 +38,21 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
         if (g.Terms.Count == 0)
         {
             Panels.Add(new("No glossary", new HtmlString("<p>This dashboard was built without its glossary (docs\\glossary.json). The information icons show each page's own text.</p>")));
-            return Task.CompletedTask;
+            return;
         }
+        await ReadFeedbackAsync();
         if (!string.IsNullOrEmpty(section))
         {
             if (g.Sections.FirstOrDefault(x => string.Equals(x.Key, section, StringComparison.OrdinalIgnoreCase)) is not { } sec)
             {
                 Response.StatusCode = StatusCodes.Status404NotFound;
                 Panels.Add(new("No such section", new HtmlString($"<p>The glossary has no section at this address. <a href=\"{Address}\">See its sections</a>.</p>")));
-                return Task.CompletedTask;
+                return;
             }
             _title = "Glossary: " + sec.Name;
-            Panels.Add(new(sec.Name, new HtmlString(Crumb(sec.Name) + Terms(g, g.In(sec.Key).ToList()) + Tools("section=" + Uri.EscapeDataString(sec.Key))), sec.What));
-            return Task.CompletedTask;
+            Panels.Add(new(sec.Name, new HtmlString(Crumb(sec.Name) + Terms(g, g.In(sec.Key).ToList(), Under) + Tools("section=" + Uri.EscapeDataString(sec.Key))), sec.What));
+            YourFeedback(g, sec.Key);
+            return;
         }
         Panels.Add(new("Find a term", new HtmlString(Find(q)), "Type a word you saw on a report. The glossary finds the term, and the word it replaced if a report used to say it differently."));
         if (q.Length > 0)
@@ -58,12 +60,109 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
             var found = g.Search(q);
             Panels.Add(new("Terms found", new HtmlString(found.Count == 0
                 ? "<p>No term has that word. Try a shorter one, or open a section below.</p>"
-                : Terms(g, found))));
+                : Terms(g, found, Under))));
         }
+        YourFeedback(g, null);
         Panels.Add(new("Sections", new HtmlString("<ul class=\"gsections\">" + string.Concat(g.Sections.Select(x =>
             $"<li><a href=\"{Address}/{E(x.Key)}\"><b>{E(x.Name)}</b><span class=\"what\">{E(x.What)}</span><span class=\"n\">{g.In(x.Key).Count():#,0} terms</span></a></li>")) + "</ul>"),
             "Each section's terms on one page, to read, print or download for someone you give the figures to."));
-        return Task.CompletedTask;
+    }
+
+    /* ---- What the reader tells the owner (GlossaryFeedback) ---------------------------------------------------- */
+
+    IReadOnlyDictionary<string, string> _votes = new Dictionary<string, string>();
+    List<GlossaryNote> _mine = [];
+    (string Entry, string Text)? _said;
+    (string Entry, string Kind, string Text)? _ask;
+
+    /// <summary>
+    /// The reader's own votes and questions, read from the database each time (never kept: an answer shows at once),
+    /// and what a form they just sent left for this page: what they are told, and the form to open again.
+    /// </summary>
+    async Task ReadFeedbackAsync()
+    {
+        if (Warming || ForEmail) return;
+        if (TempData[GlossaryTermsModel.SaidKey] is string said && said.Split('\n', 2) is [var st, var sm]) _said = (st, sm);
+        if (TempData[GlossaryTermsModel.AskKey] is string ask && ask.Split('\n', 3) is { Length: >= 2 } a) _ask = (a[0], a[1], a.Length > 2 ? a[2] : "");
+        var upn = Viewer.Upn ?? Viewer.WindowsName;
+        try
+        {
+            using (QueryCache.Off())
+            {
+                _votes = await GlossaryFeedback.VotesOfAsync(Db, upn);
+                _mine = await GlossaryFeedback.MineAsync(Db, upn);
+            }
+        }
+        catch (Microsoft.Data.SqlClient.SqlException ex)
+        {
+            /* Before the tables are installed: the entries are shown, and the forms still say where they would go. */
+            HttpContext.RequestServices.GetRequiredService<ILogger<GlossaryModel>>().LogWarning(ex, "The glossary feedback could not be read.");
+        }
+    }
+
+    /// <summary>Under a term: see <see cref="Under(string, string)"/>.</summary>
+    string Under(Term t) => Under("Term", t.Key);
+
+    /// <summary>
+    /// Under an entry of the glossary (a term, a metric or a data source): "Was this clear?" with the reader's vote
+    /// marked, and the form to ask a question or suggest a change. Plain forms that post and come back to this page at
+    /// the entry, so they work without script.
+    /// </summary>
+    string Under(string subject, string key)
+    {
+        var id = GlossaryFeedback.VoteKey(subject, key);
+        var fields = Hidden("subject", subject) + Hidden("key", key) + Hidden("page", Request.Path.Value);
+        var mine = _votes.GetValueOrDefault(id);
+        var sb = new StringBuilder($"<div class=\"gfb\">");
+        sb.Append($"<form class=\"grate\" method=\"post\" action=\"{E(GlossaryTermsModel.Address + "?handler=rate" + TenantQuery)}\">{Token()}{fields}");
+        sb.Append($"<span class=\"gfb-q\">{E(GlossaryFeedback.RateQuestion)}</span>");
+        foreach (var (value, label) in GlossaryFeedback.Ratings)
+            sb.Append($"<button type=\"submit\" class=\"gfb-r\" name=\"rating\" value=\"{value}\" aria-pressed=\"{(value == mine ? "true" : "false")}\"" +
+                      $" title=\"{(value == mine ? "Your vote. Select it again to take it back." : "Vote " + E(label))}\">{E(label)}</button>");
+        sb.Append("</form>");
+        if (_said is { } said && said.Entry == id) sb.Append($"<p class=\"gsaid\" role=\"status\">{E(said.Text)}</p>");
+        var open = _ask is { } a && a.Entry == id;
+        var kind = open ? GlossaryFeedback.Kind(_ask!.Value.Kind) ?? "Question" : "Question";
+        sb.Append($"<details class=\"gask\"{(open ? " open" : "")}><summary>{E(GlossaryFeedback.AskLink)}</summary>");
+        sb.Append($"<form class=\"admin\" method=\"post\" action=\"{E(GlossaryTermsModel.Address + "?handler=ask" + TenantQuery)}\">{Token()}{fields}");
+        sb.Append($"<label>{((HtmlString)InfoTip.After("What is it", GlossaryFeedback.KindTip)).Value}<select name=\"kind\">" +
+                  string.Concat(GlossaryFeedback.Kinds.Select(k => $"<option value=\"{k.Value}\"{(k.Value == kind ? " selected" : "")}>{E(k.Offer)}</option>")) + "</select></label>");
+        sb.Append($"<label class=\"wide\">{((HtmlString)InfoTip.After("Your words", GlossaryFeedback.TextTip)).Value}<textarea name=\"text\" rows=\"4\" maxlength=\"{GlossaryFeedback.TextMax}\" minlength=\"{GlossaryFeedback.TextMin}\" required>{E(open ? _ask!.Value.Text : "")}</textarea></label>");
+        sb.Append("<button type=\"submit\" class=\"btn\">Send</button></form></details></div>");
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// "Your questions and suggestions": what the reader sent, where each stands and the reply, only when they sent any.
+    /// On a section's page, those about its terms. Their own, so it names no one else.
+    /// </summary>
+    void YourFeedback(Glossary.Catalog g, string? section)
+    {
+        var mine = _mine.Select(n => (Note: n, Entry: GlossaryFeedback.Find(g, n.Subject, n.EntryKey)))
+            .Where(x => section is null || (x.Entry is { Subject: "Term" } e && string.Equals(e.Group, section, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (mine.Count == 0) return;
+        var t = new Table
+        {
+            Zone = Zone, Headers = ["About", "What you sent", "Sent (UTC)", "Where it stands", "Reply"], Sortable = false,
+            Tips = new Dictionary<string, string>
+            {
+                ["About"] = "The term, metric or data source you asked about. Opens it.",
+                ["What you sent"] = "What kind it was, and your words.",
+                ["Where it stands"] = "New: not read yet. Being reviewed: the owner is looking at it. Will change: the new wording comes in a later release. Answered, Kept as it is (the reply says why) or Changed.",
+                ["Reply"] = "The glossary owner's answer, once there is one.",
+            },
+            Terms = new Dictionary<string, string> { ["About"] = Glossary.None, ["Reply"] = Glossary.None },
+        };
+        foreach (var (n, e) in mine)
+        {
+            object? name = e is null ? n.EntryKey : new Link(e.Name, e.Href);
+            var status = GlossaryFeedback.StatusLabel(n.Status) + (n.Status == "Done" && n.ChangedInRelease is { } r ? $" in release {r}" : "");
+            t.Rows.Add([name, new HtmlString($"<b>{E(GlossaryFeedback.KindLabel(n.Kind))}:</b> {E(n.Text)}"), n.CreatedUtc,
+                new HtmlString($"<b>{E(status)}</b><br/><span class=\"muted\">{E(GlossaryFeedback.StatusMeans(n.Status))}</span>"), n.Reply]);
+        }
+        Panels.Add(new("Your questions and suggestions", t.Render(),
+            section is null ? "What you sent about the glossary, where each stands, and the answer. Only you see this list." : "What you sent about this section's terms, where each stands, and the answer. Only you see this list.")
+            { Id = "your-feedback" });
     }
 
     static string Crumb(string under) => $"<p class=\"hcrumb\"><a href=\"{Address}\">Glossary</a> › {E(under)}</p>";
@@ -79,7 +178,7 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
         "<button type=\"submit\" class=\"btn\">Find</button></form>";
 
     /// <summary>Terms as the glossary shows them everywhere: the name, the meaning, then the longer text and examples.</summary>
-    internal static string Terms(Glossary.Catalog g, IReadOnlyList<Term> terms)
+    internal static string Terms(Glossary.Catalog g, IReadOnlyList<Term> terms, Func<Term, string>? under = null)
     {
         var sb = new StringBuilder("<dl class=\"gterms\">");
         foreach (var t in terms)
@@ -92,6 +191,7 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
             if (not.Count > 0)
                 sb.Append("<p class=\"gnot\">Not the same as " + string.Join(", ", not.Select(n => $"<a href=\"{Address}/{E(n!.Section)}#term-{E(n.Key)}\">{E(n.Name)}</a>")) + ".</p>");
             if (t.AlsoCalled.Count > 0) sb.Append($"<p class=\"galso\">Reports do not call it {E(string.Join(" or ", t.AlsoCalled.Select(a => "\"" + a + "\"")))}.</p>");
+            if (under is not null) sb.Append(under(t));
             sb.Append("</dd>");
         }
         return sb.Append("</dl>").ToString();

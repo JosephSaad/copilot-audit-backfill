@@ -1499,6 +1499,54 @@ IF OBJECT_ID(N'dash.OrgDelegation', N'U') IS NULL
         INDEX IX_DashOrgDelegation_Leader NONCLUSTERED (LeaderUpn) INCLUDE (DelegateUpn, GivenAs, EndsUtc, EndedUtc)
     );
 
+/* ---- What readers tell the glossary's owner ----------------------------------------------------------------------------
+   The glossary (docs\glossary.json and the files beside it, built into the dashboard) explains each term, metric and data
+   source once. Anyone signed in may say whether an entry's meaning was clear and ask a question or suggest a change, from
+   the entry in "Terms on this page" or on the Glossary page; an administrator answers on Admin > Glossary feedback. The
+   definitions stay fixed in the product: a change to one comes with a release. Rows are never deleted by the dashboard.
+     Subject   what the entry is: Term, Metric or Source (a data source)
+     EntryKey  its key in the glossary's files
+     PagePath  the page the person was reading when they sent it
+     Status    New, Reviewing, WillChange, Answered, Declined (kept as it is) or Done (changed); the sender sees it, with
+               the Reply, on the Glossary page */
+IF OBJECT_ID(N'dash.GlossaryFeedback', N'U') IS NULL
+    CREATE TABLE dash.GlossaryFeedback
+    (
+        FeedbackId       INT IDENTITY(1, 1) NOT NULL CONSTRAINT PK_DashGlossaryFeedback PRIMARY KEY,
+        Subject          VARCHAR(8)      NOT NULL CONSTRAINT DF_DashGlossaryFeedback_Subject DEFAULT ('Term')
+                                         CONSTRAINT CK_DashGlossaryFeedback_Subject CHECK (Subject IN ('Term', 'Metric', 'Source')),
+        EntryKey         NVARCHAR(80)    NOT NULL,
+        Kind             VARCHAR(12)     NOT NULL CONSTRAINT CK_DashGlossaryFeedback_Kind CHECK (Kind IN ('Question', 'Definition', 'Explanation', 'Example')),
+        Text             NVARCHAR(2000)  NOT NULL,
+        PagePath         NVARCHAR(400)   NULL,
+        Upn              NVARCHAR(256)   NOT NULL,
+        CreatedUtc       DATETIME2(0)    NOT NULL CONSTRAINT DF_DashGlossaryFeedback_Created DEFAULT (SYSUTCDATETIME()),
+        Status           VARCHAR(12)     NOT NULL CONSTRAINT DF_DashGlossaryFeedback_Status DEFAULT ('New')
+                                         CONSTRAINT CK_DashGlossaryFeedback_Status CHECK (Status IN ('New', 'Reviewing', 'WillChange', 'Answered', 'Declined', 'Done')),
+        Reply            NVARCHAR(2000)  NULL,
+        ReviewedBy       NVARCHAR(256)   NULL,
+        ReviewedUtc      DATETIME2(0)    NULL,
+        ChangedInRelease NVARCHAR(20)    NULL,
+        INDEX IX_DashGlossaryFeedback_Status NONCLUSTERED (Status, CreatedUtc),
+        INDEX IX_DashGlossaryFeedback_Upn NONCLUSTERED (Upn, CreatedUtc),
+        INDEX IX_DashGlossaryFeedback_Entry NONCLUSTERED (Subject, EntryKey) INCLUDE (Status)
+    );
+
+/* Whether an entry's meaning was clear: one vote a person an entry (Useful, NotUseful or Vague), changed or taken back by
+   voting again. Admin > Glossary feedback shows the counts only, never who voted. */
+IF OBJECT_ID(N'dash.GlossaryRating', N'U') IS NULL
+    CREATE TABLE dash.GlossaryRating
+    (
+        Subject     VARCHAR(8)     NOT NULL CONSTRAINT DF_DashGlossaryRating_Subject DEFAULT ('Term')
+                                   CONSTRAINT CK_DashGlossaryRating_Subject CHECK (Subject IN ('Term', 'Metric', 'Source')),
+        EntryKey    NVARCHAR(80)   NOT NULL,
+        Upn         NVARCHAR(256)  NOT NULL,
+        Rating      VARCHAR(10)    NOT NULL CONSTRAINT CK_DashGlossaryRating_Rating CHECK (Rating IN ('Useful', 'NotUseful', 'Vague')),
+        UpdatedUtc  DATETIME2(0)   NOT NULL CONSTRAINT DF_DashGlossaryRating_Updated DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT PK_DashGlossaryRating PRIMARY KEY (Subject, EntryKey, Upn),
+        INDEX IX_DashGlossaryRating_Upn NONCLUSTERED (Upn)
+    );
+
 /*
     Copilot Studio personal (developer) environments: who has one, from the list the platform team keeps (a SharePoint
     list: a sign-in per row, the request's status, the environment's ID). Read each night by
