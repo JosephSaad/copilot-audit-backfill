@@ -52,7 +52,7 @@ WHERE f.DateKey BETWEEN @k0 AND @k1 AND f.Change < 0;", Ctx.Args())).ToList();
         var active = removals.Count(r => r.ActiveBefore);
         var back = removals.Count(r => r.GivenBack);
 
-        Kpis.Add(new("Accounts with a license change", Num(counts.People), "disabled ones included"));
+        Kpis.Add(new("Accounts with a license change", Num(counts.People), "disabled ones included", Metric: "accounts-with-license-change"));
         Kpis.Add(new("Assigned in the period", Num(counts.Added), "Copilot licenses given to an account", Term: "license-change", Metric: "assigned-in-period"));
         Kpis.Add(new("Licenses removed", Num(counts.Removed), "Copilot licenses taken away in the period", Metric: "removed-in-period"));
         Kpis.Add(new("Removed while in use", Num(active), removals.Count > 0 ? $"{Pct(Ratio(active, removals.Count))} of removals: the holder used Copilot in the 30 days before" : null, active > 0 ? "warn" : null, Metric: "removed-while-in-use"));

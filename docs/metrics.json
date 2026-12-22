@@ -839,6 +839,30 @@
       "status": "agreed"
     },
     {
+      "key": "average-hours-in-app",
+      "ref": "M-360",
+      "name": "Average hours used in an app",
+      "section": "usage",
+      "short": "The time each person spent in Copilot sessions in one app in the period, on average, from each session's first prompt to its last.",
+      "calculation": "The minutes of every session in the app, from its first prompt to its last, added up and divided by the people with at least one session there, in hours. A one-prompt session counts 0 minutes, so this is a floor, not the time spent in the app. Copilot Chat includes Copilot in Office, BizChat and Edge.",
+      "counted": "enabled accounts in the team shown holding the license type chosen",
+      "days": "the period",
+      "sources": [
+        "sessions",
+        "directory",
+        "licenses"
+      ],
+      "terms": [
+        "session",
+        "app"
+      ],
+      "words": [],
+      "examples": [
+        "40 people had Teams sessions adding up to 1,200 minutes: 0.5 hours."
+      ],
+      "status": "agreed"
+    },
+    {
       "key": "drops-in-use",
       "ref": "M-033",
       "name": "Drops in use",
@@ -939,6 +963,30 @@
       "status": "agreed"
     },
     {
+      "key": "most-common-use-case",
+      "ref": "M-358",
+      "name": "Most common use case",
+      "section": "usage",
+      "short": "The use case with the most interactions in the period, and its share of all interactions.",
+      "calculation": "Interactions counted by use case, as the classification rules sort them. The use case with the most, and its interactions divided by all interactions.",
+      "counted": "every interaction by people in the team shown, accounts since disabled included",
+      "days": "the period",
+      "sources": [
+        "audit",
+        "entered"
+      ],
+      "terms": [
+        "use-case",
+        "interaction"
+      ],
+      "words": [],
+      "setting": "The classification rules in Admin › Classifications and events.",
+      "examples": [
+        "1,000 interactions, 400 of them writing: Writing, 40%."
+      ],
+      "status": "agreed"
+    },
+    {
       "key": "out-of-hours-share",
       "ref": "M-037",
       "name": "Outside 08:00-18:00 or at weekends",
@@ -982,6 +1030,28 @@
       ],
       "examples": [
         "1,000 interactions, 40 at weekends: 4%."
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "busiest-hour",
+      "ref": "M-359",
+      "name": "Busiest hour",
+      "section": "usage",
+      "short": "The weekday and hour when people used Copilot most in the period.",
+      "calculation": "Interactions counted by weekday and hour of the day, in the reporting time zone, the period's days added together. The weekday and hour with the most, and their interactions.",
+      "counted": "every interaction by people in the team shown, accounts since disabled included",
+      "days": "the period",
+      "sources": [
+        "audit"
+      ],
+      "terms": [
+        "interaction",
+        "reporting-time-zone"
+      ],
+      "words": [],
+      "examples": [
+        "More interactions on Tuesdays from 10:00 to 10:59 than in any other hour of the week: Tue 10:00."
       ],
       "status": "agreed"
     },
@@ -2140,6 +2210,30 @@
       "status": "agreed"
     },
     {
+      "key": "adoption-change",
+      "ref": "M-355",
+      "name": "Change in adoption",
+      "section": "licenses",
+      "short": "How far a group's adoption rose or fell against the period before, in percentage points.",
+      "calculation": "A group's adoption in the period, less its adoption in the period of the same length just before, in percentage points. Only groups with at least the minimum group size of people and of license holders in both periods are compared. Most improved names the group with the largest change.",
+      "counted": "enabled accounts holding a Copilot license on each period's last day, in each department, division, country or office of the team shown",
+      "days": "the period, and the period of the same length before it",
+      "sources": [
+        "audit",
+        "directory",
+        "licenses"
+      ],
+      "terms": [
+        "adoption",
+        "period-before"
+      ],
+      "words": [],
+      "examples": [
+        "Sales had 60% adoption in the period before and 72% now: +12 points."
+      ],
+      "status": "agreed"
+    },
+    {
       "key": "people-using-only-copilot-chat",
       "ref": "M-085",
       "name": "People using only Copilot Chat",
@@ -2439,6 +2533,27 @@
       ],
       "examples": [
         "4 licenses removed in December: 4."
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "accounts-with-license-change",
+      "ref": "M-356",
+      "name": "Accounts with a license change",
+      "section": "licenses",
+      "short": "How many accounts had a Copilot license assigned or removed in the period.",
+      "calculation": "Count of distinct accounts with at least one Copilot license assigned or removed in the period, disabled accounts included.",
+      "counted": "accounts in the team shown",
+      "days": "the period",
+      "sources": [
+        "licenses"
+      ],
+      "terms": [
+        "license-change"
+      ],
+      "words": [],
+      "examples": [
+        "Sam was given a license and Kim lost one in December: 2."
       ],
       "status": "agreed"
     },
@@ -3983,6 +4098,28 @@
       "setting": "Spare share and heavy user days in Admin.",
       "examples": [
         "Right size 320 against 300 under contract: 320."
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "next-renewal",
+      "ref": "M-357",
+      "name": "Next renewal",
+      "section": "licenses",
+      "short": "The date the next license contract comes up for renewal, and how many days away it is.",
+      "calculation": "The earliest renewal date, today or later, among the license contracts entered, with that contract's name and the days from today to it.",
+      "counted": "the contracts entered",
+      "days": "today",
+      "sources": [
+        "entered"
+      ],
+      "terms": [
+        "renewal",
+        "contract"
+      ],
+      "words": [],
+      "examples": [
+        "Contracts renew on 1 March and 1 July, and today is 30 January: 1 March, in 30 days."
       ],
       "status": "agreed"
     },

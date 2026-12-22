@@ -29,8 +29,8 @@ GROUP BY ISNULL(NULLIF(du.Country, N''), N'(no country)'), p.Bucket;", Ctx.Args(
         Kpis.Add(new("Countries", Num(countries.Count(c => c.Name != "Smaller groups")), $"{offices.Count(o => o.Name != "Smaller groups"):#,0} offices", Term: "country-office", Metric: "countries"));
         if (ranked.Count > 1)
         {
-            Kpis.Add(new("Country with the highest adoption", ranked[0].Name, $"{Pct(Ratio(ranked[0].ActiveLicensed, ranked[0].Licensed))}, of countries with {Ctx.MinGroupSize} or more license holders", Term: "adoption"));
-            Kpis.Add(new("Country with the lowest adoption", ranked[^1].Name, $"{Pct(Ratio(ranked[^1].ActiveLicensed, ranked[^1].Licensed))}, of countries with {Ctx.MinGroupSize} or more license holders", Term: "adoption"));
+            Kpis.Add(new("Country with the highest adoption", ranked[0].Name, $"{Pct(Ratio(ranked[0].ActiveLicensed, ranked[0].Licensed))}, of countries with {Ctx.MinGroupSize} or more license holders", Term: "adoption", Metric: "adoption"));
+            Kpis.Add(new("Country with the lowest adoption", ranked[^1].Name, $"{Pct(Ratio(ranked[^1].ActiveLicensed, ranked[^1].Licensed))}, of countries with {Ctx.MinGroupSize} or more license holders", Term: "adoption", Metric: "adoption"));
         }
 
         Panels.Add(new("Adoption by country", Groups.AdoptionBars(countries, "Adoption by country", Ctx.MinGroupSize),
@@ -87,7 +87,7 @@ GROUP BY COALESCE(vn.Name, a.App), g.HourOfDay;", Ctx.Args()));
         string[] days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
         Kpis.Add(new("Outside 08:00-18:00 or at weekends", Pct(Ratio(after, all)), "of interactions", Metric: "out-of-hours-share"));
         Kpis.Add(new("At weekends", Pct(Ratio(weekend, all)), "of interactions, Saturday and Sunday", Metric: "weekend-share"));
-        if (all > 0) Kpis.Add(new("Busiest hour", $"{days[peak.Dow - 1]} {peak.Hour:00}:00", $"{Num(peak.N)} interactions in that hour, over the period"));
+        if (all > 0) Kpis.Add(new("Busiest hour", $"{days[peak.Dow - 1]} {peak.Hour:00}:00", $"{Num(peak.N)} interactions in that hour, over the period", Metric: "busiest-hour"));
 
         var cells = new double?[7, 24];
         foreach (var g in grid) cells[g.Dow - 1, g.Hour] = g.N;

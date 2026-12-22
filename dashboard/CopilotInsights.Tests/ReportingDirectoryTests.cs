@@ -65,10 +65,15 @@ public class ReportingDirectoryTests
     {
         var g = Files();
         var order = g.Sections.Select(s => s.Key).ToList();
-        /* As first given in 4.0.0: a section's entries in a run, the sections in the glossary's order. */
-        var terms = g.Terms.Where(t => t.Since == Glossary.FirstRelease).OrderBy(t => Glossary.RefNumber(t.Ref)).Select(t => order.IndexOf(t.Section)).ToList();
+        /*
+         * As first given: a section's entries in a run, the sections in the glossary's order, T-001 to T-215 and M-001 to
+         * M-354. An entry added after that takes the next number above the highest, whatever its section, even within
+         * the same release (M-355 Change in adoption is in Licenses, after M-354 in Data).
+         */
+        const int firstTerms = 215, firstMetrics = 354;
+        var terms = g.Terms.Where(t => Glossary.RefNumber(t.Ref) <= firstTerms).OrderBy(t => Glossary.RefNumber(t.Ref)).Select(t => order.IndexOf(t.Section)).ToList();
         Assert.Equal(terms.Order(), terms);
-        var metrics = g.Metrics.Where(m => m.Since == Glossary.FirstRelease).OrderBy(m => Glossary.RefNumber(m.Ref)).Select(m => order.IndexOf(m.Section)).ToList();
+        var metrics = g.Metrics.Where(m => Glossary.RefNumber(m.Ref) <= firstMetrics).OrderBy(m => Glossary.RefNumber(m.Ref)).Select(m => order.IndexOf(m.Section)).ToList();
         Assert.Equal(metrics.Order(), metrics);
         Assert.Equal("T-001", g.Get("interaction")!.Ref);
         Assert.Equal("D-01", g.Source("audit")!.Ref);

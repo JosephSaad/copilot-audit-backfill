@@ -52,9 +52,9 @@ GROUP BY u.Item, u.Bucket;", Ctx.Args());
         var axis = Labels();
         Kpis.Add(new("Apps in use", Num(rows.Count), "in the period", Metric: "apps-in-use"));
         var widest = rows.OrderByDescending(r => r.People).FirstOrDefault();
-        if (widest is not null) Kpis.Add(new("Widest reach", widest.App, $"used by {Pct(Ratio(widest.People, people))} of people using Copilot in the period"));
+        if (widest is not null) Kpis.Add(new("Widest reach", widest.App, $"used by {Pct(Ratio(widest.People, people))} of people using Copilot in the period", Metric: "app-people"));
         var stickiest = rows.Where(r => r.People >= Ctx.MinGroupSize).OrderByDescending(r => r.Returning / (double)r.People).FirstOrDefault();
-        if (stickiest is not null) Kpis.Add(new("Most return visits", stickiest.App, $"{Pct(Ratio(stickiest.Returning, stickiest.People))} of its people came back"));
+        if (stickiest is not null) Kpis.Add(new("Most return visits", stickiest.App, $"{Pct(Ratio(stickiest.Returning, stickiest.People))} of its people came back", Metric: "came-back"));
 
         Panels.Add(new("Reach: share of people using Copilot who used it in each app",
             Chart.Bars(rows.OrderByDescending(r => r.People).Select(r => new Bar(r.App, Ratio(r.People, people), Open("/apps/detail", $"app={r.AppKey}"), $"{r.People:#,0} people")).ToList(), Fmt.Percent, "Reach by app", 1),

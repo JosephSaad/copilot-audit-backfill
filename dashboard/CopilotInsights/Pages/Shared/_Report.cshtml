@@ -208,7 +208,8 @@
             /* Its glossary term's meaning first (Glossary), then what the card adds. */
             var kterm = Glossary.For(k.Term, k.Label);
             var kmetric = Glossary.MetricFor(k.Metric, k.Label);
-            <div class="kpi @(k.Tone)">
+            @* A status, not a measure (Metric: Glossary.None), says so, so the UI audit does not ask for its metric. *@
+            <div class="kpi @(k.Tone)" data-nometric="@(k.Metric == Glossary.None ? "" : null)">
                 @* Every card has its icon: its own tip, else its note (a short figure note also stays on the card), unless "How it is worked out" already explains it. *@
                 <div class="klabel">@InfoTip.After(k.Label, Glossary.Tip(kterm, k.Tip ?? (guide is not null && (!figure || k.Why is null) ? k.Note : null)), null, kterm?.Key)</div>
                 @if (k.Href is not null)
