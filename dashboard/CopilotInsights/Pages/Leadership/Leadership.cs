@@ -84,8 +84,8 @@ public sealed class OrgModel(PageServices s, Metrics m) : InsightsPage(s)
         {
             /* Each opens that unit, as its name in the table does. */
             string? Inside(UnitRow u) => u.Drillable ? Ctx.Url(Request.Path, org: u.Unit) : null;
-            Kpis.Add(new("Unit with the highest adoption", ranked[0].Name, $"Adoption {Pct(Ratio(ranked[0].ActiveLicensed, ranked[0].Licensed))}", Href: Inside(ranked[0]), Term: "adoption"));
-            Kpis.Add(new("Unit with the lowest adoption", ranked[^1].Name, $"Adoption {Pct(Ratio(ranked[^1].ActiveLicensed, ranked[^1].Licensed))}", Href: Inside(ranked[^1]), Term: "adoption"));
+            Kpis.Add(new("Unit with the highest adoption", ranked[0].Name, $"Adoption {Pct(Ratio(ranked[0].ActiveLicensed, ranked[0].Licensed))}", Href: Inside(ranked[0]), Term: "adoption", Metric: "adoption"));
+            Kpis.Add(new("Unit with the lowest adoption", ranked[^1].Name, $"Adoption {Pct(Ratio(ranked[^1].ActiveLicensed, ranked[^1].Licensed))}", Href: Inside(ranked[^1]), Term: "adoption", Metric: "adoption"));
         }
 
         var t = new Table

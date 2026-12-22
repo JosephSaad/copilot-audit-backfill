@@ -135,7 +135,9 @@ public sealed class Table
         for (var i = 0; i < Headers.Count; i++)
         {
             /* scope: a screen reader reads each cell with its column's heading. */
-            var cls = " scope=\"col\"" + (Numeric.Contains(i) ? " class=\"num\"" : "");
+            var cls = " scope=\"col\"" + (Numeric.Contains(i) ? " class=\"num\"" : "")
+                /* A heading that reads like a glossary word but is not it (Glossary.None) says so, for the UI audit. */
+                + (Terms is { } named && named.TryGetValue(Headers[i], out var none) && none == Glossary.None ? " data-noterm" : "");
             var text = WebUtility.HtmlEncode(Header(i));
             if (Server is { } sv && i < sv.Keys.Count && sv.Keys[i] is { } key && sv.Pager.Has(key))
             {

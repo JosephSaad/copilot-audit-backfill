@@ -214,8 +214,8 @@ FROM x
             var dt = new Table
             {
                 Headers = ["Day", "People in the directory", "Accounts enabled", "Added", "Changed", "Left", "Note"], Numeric = new HashSet<int> { 1, 2, 3, 4, 5 },
-                /* As the directory stood each day, not the people counted today. */
-                Terms = new Dictionary<string, string> { ["People in the directory"] = "-", ["Added"] = "joined", ["Changed"] = "directory-change", ["Left"] = "left-directory" },
+                /* As the directory stood each day, every account in it: the directory's, not the people counted today. */
+                Terms = new Dictionary<string, string> { ["People in the directory"] = "directory", ["Added"] = "joined", ["Changed"] = "directory-change", ["Left"] = "left-directory" },
             };
             foreach (var l in DayLines(from, to, firstKept, compared))
                 dt.Rows.Add([l.Day, l.People, l.Enabled, l.Added, l.Changed, l.Left, l.Note]);

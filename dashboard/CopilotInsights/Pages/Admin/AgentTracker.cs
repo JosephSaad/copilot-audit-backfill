@@ -33,7 +33,8 @@ public sealed class AgentTrackerModel(PageServices s) : AdminPage(s)
         var settings = await S.Settings.AllAsync();
         var missing = new HashSet<string>(load?.MissingColumns() ?? [], StringComparer.OrdinalIgnoreCase);
 
-        Kpis.Add(new("Last load", load is null ? "Never" : When(load.LoadedUtc), load is null ? "the nightly read has not loaded the tracker" : load.Source == "File" ? "from the list's file" : "read from SharePoint"));
+        Kpis.Add(new("Last load", load is null ? "Never" : When(load.LoadedUtc), load is null ? "the nightly read has not loaded the tracker" : load.Source == "File" ? "from the list's file" : "read from SharePoint",
+            Term: "nightly-load", Metric: CopilotInsights.Infrastructure.Glossary.None));
         if (load is not null)
         {
             Kpis.Add(new("Rows read", Num(load.RowsRead), load.RowsSkipped > 0 ? $"{load.RowsSkipped:#,0} skipped" : null));

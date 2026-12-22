@@ -78,8 +78,9 @@ public sealed class EmailModel(PageServices s, Mailer mailer, SecretStore secret
         var (host, port, tls) = cfg.Endpoint();
 
         Kpis.Add(new("Email sent through", cfg.Mode switch { MailMode.ExchangeOnline => "Exchange Online", MailMode.Smtp => "SMTP server", _ => "Off" },
-            cfg.Mode == MailMode.Off ? null : $"{host}:{port}, {tls}", cfg.Mode == MailMode.Off ? "warn" : null));
-        Kpis.Add(new("Ready to send", problems.Count == 0 ? "Yes" : "No", problems.Count == 0 ? null : string.Join(" ", problems), problems.Count == 0 ? null : "warn"));
+            cfg.Mode == MailMode.Off ? null : $"{host}:{port}, {tls}", cfg.Mode == MailMode.Off ? "warn" : null, Term: "subscription", Metric: Glossary.None));
+        Kpis.Add(new("Ready to send", problems.Count == 0 ? "Yes" : "No", problems.Count == 0 ? null : string.Join(" ", problems), problems.Count == 0 ? null : "warn",
+            Term: "subscription", Metric: Glossary.None));
 
         if (OnTab("setup"))
         {
@@ -997,14 +998,15 @@ public sealed class PrivacyModel(PageServices s) : AdminPage(s)
         var set = await S.Settings.AllAsync();
         string V(string k) => set.GetValueOrDefault(k) ?? "";
         var on = await S.Settings.PrivacyModeAsync();
-        Kpis.Add(new("Privacy mode", on ? "On" : "Off", on ? "nobody is named but the viewer themselves" : null));
+        Kpis.Add(new("Privacy mode", on ? "On" : "Off", on ? "nobody is named but the viewer themselves" : null, Metric: Glossary.None));
         Panels.Add(new("Privacy mode", new HtmlString(Form("privacy",
             Select("mode", "Privacy mode", ["Off", "Pseudonymize"], on ? "Pseudonymize" : "Off") + Button("Save", "Change privacy mode? It applies to every viewer and to Power BI at its next refresh."))),
             "Pseudonymize: every page, export, digest and API call that names people is refused, and Power BI's Users table shows a salted hash instead of names, sign-ins and managers, the same for the same person, so counts and org slicing still work. " +
             "Units, named after their managers, go by their department, and no report is narrowed to a manager's part of the organization. Aggregates keep the minimum group size (Admin › Access). " +
             "If the setting cannot be read, privacy mode counts as on until it can. Default: Off."));
 
-        Panels.Add(new("Retention", new HtmlString(Form("retention",
+        /* "Data retention": how long logs are kept, not the glossary's Retention (people coming back to Copilot). */
+        Panels.Add(new("Data retention", new HtmlString(Form("retention",
             Input("AuditLogRetentionDays", $"Keep the dashboard's audit log (days; 0 keeps it; at least {MinAuditLogDays})", V("AuditLogRetentionDays"), 6, "number") +
             Input("NotificationRetentionDays", "Keep the notification log (days; 0 keeps it)", V("NotificationRetentionDays"), 6, "number") +
             Input("GlossaryFeedbackRetentionDays", "Keep who sent a settled glossary question (days; 0 keeps it)", V("GlossaryFeedbackRetentionDays") ?? "0", 6, "number") +

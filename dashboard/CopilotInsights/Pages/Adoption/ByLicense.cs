@@ -284,13 +284,16 @@ SELECT (SELECT MAX(EndedUtc) FROM dash.RefreshRun), @latest;", Ctx.Args());
             $"The {Top} people whose sessions ran longest in the period, in minutes, with hours beside them. {minutesNote}", "half", Term: "session"));
 
         var sb = new StringBuilder("<div class=\"kpis\">");
+        /* Each card offers its metric's calculation, as the page's own figures do (_Report). */
+        var hoursMetric = Glossary.Current.Metric("average-hours-in-app");
+        var calc = hoursMetric is null ? "" : $"<button type=\"button\" class=\"kcalc\" data-metric=\"{E(hoursMetric.Key)}\">How it's calculated</button>";
         for (var i = 0; i < CardApps.Length; i++)
         {
             var g = minutes.FirstOrDefault(m => m.Kind == "g" && m.Key == i + 1);
             var avg = g is null || g.People == 0 ? (decimal?)null : g.Total / g.People;
             sb.Append($"<div class=\"kpi\"><div class=\"klabel\">{((HtmlString)InfoTip.After($"Average hours used: {CardApps[i].Name}", Glossary.Tip(Glossary.For("session", null), $"The minutes of the sessions in {CardApps[i].Name}, divided by the people who had one there, in hours."), null, "session")).Value}</div>" +
                       $"<div class=\"kvalue\">{(avg is null ? "—" : E(Hours(avg.Value)))}</div>" +
-                      $"<div class=\"knote\">{(avg is null ? "nobody in the period" : $"{avg.Value:#,0} min a person · {g!.People:#,0} people")}</div></div>");
+                      $"<div class=\"knote\">{(avg is null ? "nobody in the period" : $"{avg.Value:#,0} min a person · {g!.People:#,0} people")}</div>{calc}</div>");
         }
         sb.Append("</div>");
         var byAppMinutes = minutes.Where(m => m.Kind == "a" && m.People > 0).OrderByDescending(m => m.Total / m.People).ToList();

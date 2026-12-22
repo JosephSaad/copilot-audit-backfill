@@ -190,6 +190,15 @@ public sealed class DepartmentsModel(PageServices s, Metrics metrics) : Insights
             after.Add(new("Ranking, against the period before", new HtmlString($"<p class=\"sub\" id=\"ranking\">Rank by: {choices}</p><p class=\"muted\">No {by.ToLowerInvariant()} in {Here} has at least {Ctx.MinGroupSize} people and {Ctx.MinGroupSize} licenses.</p>"), null, "full", Term: "period-before"));
             return (by, [], after);
         }
+        /* Ranked by a division, country or office, the page's two ends of adoption are that group's, named as such:
+           the departments' would show a department under the group's name. */
+        if (by != "Department" && ranked.Count > 1)
+        {
+            Kpis.Add(new($"{by} with the highest adoption", ranked[0].Name, $"{Pct(Adopt(ranked[0]))} of its license holders used Copilot in the period",
+                Term: "adoption", Metric: "adoption"));
+            Kpis.Add(new($"{by} with the lowest adoption", ranked[^1].Name, $"{Pct(Adopt(ranked[^1]))} of its license holders used Copilot in the period",
+                Term: "adoption", Metric: "adoption"));
+        }
         var t = new Table
         {
             Headers = ["Rank", by, "People", "License holders", "Adoption", "Change (points)", "Share of its people using Copilot", "Interactions per active person", "Days active per person"],
@@ -211,7 +220,7 @@ public sealed class DepartmentsModel(PageServices s, Metrics metrics) : Insights
         if (changes.Count > 0)
         {
             var best = changes.MaxBy(c => c.Points);
-            Kpis.Add(new($"Most improved {by.ToLowerInvariant()}", best.Name, $"{best.Points:+0.#;-0.#;0} points of adoption on the period before", Term: "adoption"));
+            Kpis.Add(new($"Most improved {by.ToLowerInvariant()}", best.Name, $"{best.Points:+0.#;-0.#;0} points of adoption on the period before", Term: "adoption", Metric: "adoption-change"));
             after.Add(new("Most improved", Chart.Bars(changes.OrderByDescending(c => c.Points).Take(10).Select(c => new Bar(c.Name, c.Points, Note: $"{c.Points:+0.#;-0.#;0} points", Slot: c.Points >= 0 ? 3 : 8)).ToList(),
                 Fmt.Decimal1, "Change in adoption, points"), $"Adoption now, less adoption in the period before, in percentage points, by {by.ToLowerInvariant()}.", "half", Term: "adoption"));
         }
@@ -275,14 +284,15 @@ GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no department)');", Ctx.Args());
         Kpis.Add(new("Departments", Num(rows.Count), $"in {Here}, from Active Directory", Metric: "departments"));
         /* A department's name opens this page on it, as choosing it below does. */
         string Only(Row r) => Ctx.Url(Request.Path, extra: "dept=" + Uri.EscapeDataString(r.Department));
-        if (ranked.Count > 1)
-        {
-            Kpis.Add(new("Department with the highest adoption", ranked[0].Department, $"{Pct(Ratio(ranked[0].ActiveLicensed, ranked[0].Licensed))} of its license holders used Copilot in the period", Href: Only(ranked[0]), Term: "adoption"));
-            Kpis.Add(new("Department with the lowest adoption", ranked[^1].Department, $"{Pct(Ratio(ranked[^1].ActiveLicensed, ranked[^1].Licensed))} of its license holders used Copilot in the period", Href: Only(ranked[^1]), Term: "adoption"));
-        }
 
         /* One department, or every one (the default). The departments offered are those shown, smaller ones combined. */
         var (dept, picker) = DepartmentFilter(shown.Select(r => r.Department));
+        /* Ranked by a division, country or office, the ranking gives the two ends of adoption instead (RankingAsync). */
+        if (ranked.Count > 1 && !(dept is null && rankingShown && RankedBy() != "Department"))
+        {
+            Kpis.Add(new("Department with the highest adoption", ranked[0].Department, $"{Pct(Ratio(ranked[0].ActiveLicensed, ranked[0].Licensed))} of its license holders used Copilot in the period", Href: Only(ranked[0]), Term: "adoption", Metric: "adoption"));
+            Kpis.Add(new("Department with the lowest adoption", ranked[^1].Department, $"{Pct(Ratio(ranked[^1].ActiveLicensed, ranked[^1].Licensed))} of its license holders used Copilot in the period", Href: Only(ranked[^1]), Term: "adoption", Metric: "adoption"));
+        }
         Panels.Add(new("Choose a department", picker, Term: "department"));
         /* A department asked for by a link from another list, but not offered here: say so, and show them all. */
         if (dept is null && Request.Query["dept"].ToString() is { Length: > 0 and <= 200 } asked)

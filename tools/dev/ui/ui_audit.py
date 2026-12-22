@@ -64,15 +64,16 @@ def glossary_words():
 AUDIT_JS = r"""
 (() => {
   const issues = [];
-  // 8. the glossary: every headline figure offers its metric, and a label that is a glossary word carries its term.
+  // 8. the glossary: every headline figure offers its metric (a status, Metric: Glossary.None, says it has none), and a
+  // label that is a glossary word carries its term (a column that only reads like one, Terms: Glossary.None, says so).
   const GLOSSARY = __GLOSSARY__;
   const normal = s => { s = s.replace(/\s*\((utc|%|\$|count|people|days)\)\s*$/i, '').replace(/\s+/g, ' ').trim().replace(/\.$/, '').toLowerCase();
     return s.endsWith('ies') && s.length > 4 ? s.slice(0, -3) + 'y' : s.endsWith('s') && !s.endsWith('ss') && s.length > 3 ? s.slice(0, -1) : s; };
   const own = el => { const c = el.cloneNode(true); c.querySelectorAll('button, .print-only, a.sort, .kgo').forEach(x => x.tagName === 'A' ? x.replaceWith(x.textContent) : x.remove()); return c.textContent; };
   if (Object.values(GLOSSARY).includes('metrics'))
-    document.querySelectorAll('main .kpi').forEach(k => { if (!k.querySelector('[data-metric]')) issues.push({kind: 'figure-without-metric', text: own(k.querySelector('.klabel') || k).trim().slice(0, 60)}); });
+    document.querySelectorAll('main .kpi').forEach(k => { if (!k.querySelector('[data-metric]') && !k.hasAttribute('data-nometric')) issues.push({kind: 'figure-without-metric', text: own(k.querySelector('.klabel') || k).trim().slice(0, 60)}); });
   document.querySelectorAll('main .klabel, main th, main .phead h2').forEach(el => {
-    if (GLOSSARY[normal(own(el))] === 'terms' && !el.querySelector('[data-term]')) issues.push({kind: 'term-missing', text: own(el).trim().slice(0, 60)});
+    if (GLOSSARY[normal(own(el))] === 'terms' && !el.querySelector('[data-term]') && !el.hasAttribute('data-noterm')) issues.push({kind: 'term-missing', text: own(el).trim().slice(0, 60)});
   });
   const R = e => e.getBoundingClientRect();
   const name = e => (e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).join('.') : '')) ;
