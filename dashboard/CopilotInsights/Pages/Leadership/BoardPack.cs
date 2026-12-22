@@ -12,7 +12,7 @@ public sealed class BoardPackModel(PageServices s, Metrics metrics, OpsReports r
     public override string Title => "Board pack";
     public override string Persona => "Leadership";
     public override string Intro => "The program on one page, for the board or the steering group: use and adoption against the period before, by unit, the trend, targets, estimated value, licenses and risk signals. "
-        + "Adoption is the share of Premium license holders (the paid Microsoft 365 Copilot license) who used Copilot with it in the period. It splits in two: Premium, holders who used what the license pays for (Copilot in Word, Excel, PowerPoint, Outlook or Teams, or chat over work content); and free only, holders who used only what is free without it (web Copilot Chat, agents). "
+        + "One Adoption figure, and beside it the license holders whose only use was what needs no license (People using only Copilot Chat): the ones to show what the license adds. "
         + "Print it, or save it as a PDF from the print dialog. Totals only: no one is named.";
 
     protected override async Task BuildAsync()
@@ -51,7 +51,7 @@ public sealed class BoardPackModel(PageServices s, Metrics metrics, OpsReports r
            shown by its address (HiddenReports.Parts). */
         var scorecard = !CopilotInsights.Pages.HiddenReports.Is(HiddenReports, "/leadership/scorecard");
         if (!split)
-            Notice = "Adoption is not yet split into Premium and free use here. An administrator separates them by rebuilding the dashboard once (Admin › Health, Rebuild every day).";
+            Notice = "People using only Copilot Chat is not counted here yet. An administrator counts it by rebuilding the dashboard once (Admin › Health, Rebuild every day).";
         var t = await nowTask;
         var p = beforeTask is null ? null : await beforeTask;
         string Change(double now, double? before) => before is not double b ? OpsReports.NoFullPeriodBefore(first)
@@ -59,19 +59,14 @@ public sealed class BoardPackModel(PageServices s, Metrics metrics, OpsReports r
         string Points(double? now, double? before) => !full ? OpsReports.NoFullPeriodBefore(first)
             : now is double a1 && before is double a0 ? $"{(a1 - a0) * 100:+0.0;-0.0;0} points on the {Ctx.Days} days before" : "no earlier figure";
         double? Adopt(Totals? x) => x is { LicensedNow: > 0 } ? (double)x.ActiveLicensed / x.LicensedNow : null;
-        /* Premium + free only = Adoption: every active license holder either used a Premium feature or did not. */
-        double? Premium(Totals? x) => x is { LicensedNow: > 0 } ? x.PremiumLicensed / (double)x.LicensedNow : null;
-        double? FreeOnly(Totals? x) => x is { LicensedNow: > 0 } ? (x.ActiveLicensed - x.PremiumLicensed) / (double)x.LicensedNow : null;
         Kpis.Add(new("People using Copilot", Num(t.Active), Change(t.Active, p?.Active), Href: Open("/licensing/ranking")));
         Kpis.Add(new("Adoption", Pct(Adopt(t)), Points(Adopt(t), Adopt(p)), Href: Open("/adoption")));
+        /* One Adoption, and the license holders who used only what needs no license, as a count (ChatOnly). */
         if (split && scorecard)
-        {
-            Kpis.Add(new("Premium adoption", Pct(Premium(t)), Points(Premium(t), Premium(p))));
-            Kpis.Add(new("Free-only adoption", Pct(FreeOnly(t)), Points(FreeOnly(t), FreeOnly(p))));
-        }
+            Kpis.Add(new("People using only Copilot Chat", Num(ChatOnly(t)), Change(ChatOnly(t), p is null ? null : ChatOnly(p)), Term: "chat-only-holders", Metric: "people-using-only-copilot-chat"));
         Kpis.Add(new("Interactions", Num(t.Interactions), Change(t.Interactions, p?.Interactions)));
         Kpis.Add(new("Sessions with a follow-up", Pct(Ratio(t.MultiTurn, t.Sessions)), Points(Ratio(t.MultiTurn, t.Sessions), p is null ? null : Ratio(p.MultiTurn, p.Sessions))));
-        Kpis.Add(new("Premium licenses", Num(t.LicensedNow), $"held on {Ctx.End:d MMM}; {t.ActiveLicensed:#,0} holders used Copilot with it in the period", Href: Open("/licensing")));
+        Kpis.Add(new("Copilot licenses held", Num(t.LicensedNow), $"held on {Ctx.End:d MMM}; {t.ActiveLicensed:#,0} holders used Copilot with it in the period", Href: Open("/licensing"), Term: "licensed", Metric: "copilot-licenses-held"));
 
         Panels.Add(new("Print", new HtmlString(
             "<button type=\"button\" class=\"btn\" data-print>Print or save as PDF</button>" +
@@ -80,8 +75,8 @@ public sealed class BoardPackModel(PageServices s, Metrics metrics, OpsReports r
 
         var tr = await trTask;
         Panels.Add(new("People using Copilot", Chart.Line(Labels(), [
-            new Series("With a Premium license", tr.Select(w => (double?)w.ActiveLicensed).ToList(), 1),
-            new Series("Free Copilot Chat only", tr.Select(w => (double?)w.ActiveUnlicensed).ToList(), 2)], Fmt.Count, "People using Copilot"),
+            new Series("With a Copilot license", tr.Select(w => (double?)w.ActiveLicensed).ToList(), 1),
+            new Series("Without a license", tr.Select(w => (double?)w.ActiveUnlicensed).ToList(), 2)], Fmt.Count, "People using Copilot"),
             TrendNote + " Dashed rules mark events (Admin › Classifications and events)."));
 
         /* The targets for the part of the organization printed, not every target (see OpsReports.Visible). */
@@ -103,10 +98,10 @@ public sealed class BoardPackModel(PageServices s, Metrics metrics, OpsReports r
         var worth = v.ByApp.Sum(x => x.Value);
         var cost = Licensing.Price.ForLicenseMonths(await monthsTask, price);   // Whole calendar months held
         Panels.Add(new("Estimated value", new HtmlString(
-            $"<div class=\"kpis\"><div class=\"kpi\"><div class=\"klabel\">Hours saved (estimate)</div><div class=\"kvalue\">{hours:#,0}</div></div>" +
-            $"<div class=\"kpi\"><div class=\"klabel\">Estimated value ({E(cur)})</div><div class=\"kvalue\">{worth:#,0}</div></div>" +
-            $"<div class=\"kpi\"><div class=\"klabel\">License cost in the period ({E(cur)})</div><div class=\"kvalue\">{(Licensing.Price.MonthsCharged(Ctx.Start, Ctx.End).Count > 0 ? cost.ToString("#,0") : "—")}</div></div>" +
-            $"<div class=\"kpi\"><div class=\"klabel\">Return on license cost</div><div class=\"kvalue\">{(cost > 0 ? $"{worth / cost:0.0}×" : "—")}</div></div></div>" +
+            $"<div class=\"kpis\"><div class=\"kpi\"><div class=\"klabel\">{TermLabel("Time saved (estimate)", "time-saved")} (hours)</div><div class=\"kvalue\">{hours:#,0}</div></div>" +
+            $"<div class=\"kpi\"><div class=\"klabel\">{TermLabel("Estimated value", "estimated-value")} ({E(cur)})</div><div class=\"kvalue\">{worth:#,0}</div></div>" +
+            $"<div class=\"kpi\"><div class=\"klabel\">{TermLabel("License cost in the period", "license-cost")} ({E(cur)})</div><div class=\"kvalue\">{(Licensing.Price.MonthsCharged(Ctx.Start, Ctx.End).Count > 0 ? cost.ToString("#,0") : "—")}</div></div>" +
+            $"<div class=\"kpi\"><div class=\"klabel\">{TermLabel("Return on license cost", "return-on-license-cost")}</div><div class=\"kvalue\">{(cost > 0 ? $"{worth / cost:0.0}×" : "—")}</div></div></div>" +
             (Open("/leadership/value") is { } vu ? $"<p class=\"sub no-print\"><a href=\"{E(vu)}\">Value and time saved</a> has it by app and by unit.</p>" : "")),
             $"At {v.DefaultMinutes:0.#} minutes an interaction unless set per app, and {v.HourlyCost:#,0.##} {cur} an hour: your organization's own assumptions (Admin › Targets and assumptions). " +
             "License cost: each calendar month whose last day falls in the period, at the license price for everyone who held one that month; a period under a month charges none.", "half"));
@@ -116,10 +111,10 @@ public sealed class BoardPackModel(PageServices s, Metrics metrics, OpsReports r
         var lt = new Table { Headers = ["Licenses", ""], Numeric = new HashSet<int> { 1 }, Sortable = false };
         var tenant = Ctx.Root is null ? "" : " (the whole tenant)";
         if (pool.Count > 0) { lt.Rows.Add(["Bought" + tenant, pool.Sum(x => x.Bought)]); lt.Rows.Add(["Assigned" + tenant, pool.Sum(x => x.Consumed)]); }
-        lt.Rows.Add(["Premium licenses held", t.LicensedNow]);
+        lt.Rows.Add(["Copilot licenses held", t.LicensedNow]);
         lt.Rows.Add(["Holders who used Copilot with it in the period", t.ActiveLicensed]);
-        lt.Rows.Add(["Unused for 30 days, to revoke", counts.GetValueOrDefault("revoke")]);
-        lt.Rows.Add(["Free Copilot Chat users ready to upgrade", counts.GetValueOrDefault("upgrade")]);
+        lt.Rows.Add(["Licenses to revoke", counts.GetValueOrDefault("revoke")]);
+        lt.Rows.Add(["People ready for a license", counts.GetValueOrDefault("upgrade")]);
         Panels.Add(new("Licenses", lt.Render(), $"At {price:#,0.##} {cur} a license a month, the unused licenses cost {counts.GetValueOrDefault("revoke") * price:#,0} {cur} a month.", "half"));
 
         var rp = rpTask is null ? null : await rpTask;
@@ -146,7 +141,7 @@ public sealed class BoardPackModel(PageServices s, Metrics metrics, OpsReports r
         var units = SmallGroups.Shown(u1All, u => u.People, Ctx.MinGroupSize).Where(u => u.Licensed >= Ctx.MinGroupSize).ToList();
         if (units.Count > 1)
             Panels.Add(new("Adoption by unit", Chart.Adoption(units.Select(u => new Chart.AdoptionGroup(u.Name, u.ActiveLicensed, u.Licensed)), Ctx.MinGroupSize, "Adoption by unit", 12),
-                $"The share of Premium license holders who used Copilot with the license in the period, for units with at least {Ctx.MinGroupSize} people and {Ctx.MinGroupSize} license holders.", "half"));
+                $"For units with at least {Ctx.MinGroupSize} people and {Ctx.MinGroupSize} license holders.", "half", Term: "adoption"));
 
         /* Each unit against the period before (the Scorecard's table). */
         if (!scorecard) return;
@@ -155,9 +150,10 @@ public sealed class BoardPackModel(PageServices s, Metrics metrics, OpsReports r
         var ut = new Table
         {
             Headers = split
-                ? ["Unit", "People", "Adoption", "Premium", "Premium change", "Free only", "Free-only change", "Active people", "Active change", "Interactions per active person", "Interactions change"]
+                ? ["Unit", "People", "Adoption", "Adoption change", "People using only Copilot Chat", "Active people", "Active change", "Interactions per active person", "Interactions change"]
                 : ["Unit", "People", "Adoption", "Adoption change", "Active people", "Active change", "Interactions per active person", "Interactions change"],
-            Numeric = Enumerable.Range(1, split ? 10 : 7).ToHashSet(),
+            Numeric = Enumerable.Range(1, split ? 8 : 7).ToHashSet(),
+            Terms = UnitTerms,
         };
         HtmlString Arrow(double? d, bool pct) => d is null ? new("<span class=\"muted\">—</span>")
             : new($"<span class=\"{(d > 0 ? "status-ok" : d < 0 ? "status-bad" : "muted")}\">{(d > 0 ? "▲" : d < 0 ? "▼" : "")} {(pct ? $"{Math.Abs(d.Value) * 100:0.0} pts" : $"{Math.Abs(d.Value):0%}")}</span>");
@@ -172,21 +168,37 @@ public sealed class BoardPackModel(PageServices s, Metrics metrics, OpsReports r
             var name = n.Drillable ? (object)new Link(n.Name, Ctx.Url(Request.Path, org: n.Unit)) : n.Name;
             var rest = new object?[] { n.Active, Arrow(b is { Active: > 0 } ? (n.Active - b.Active) / (double)b.Active : null, false),
                                        i1 is null ? null : Math.Round(i1.Value, 1), Arrow(i0 is > 0 ? (i1 - i0) / i0 : null, false) };
+            /* The count only where the unit has at least the minimum group size of license holders, as its Adoption. */
             if (split)
-            {
-                double? p1 = Share(n, x => x.PremiumLicensed), p0 = Share(b, x => x.PremiumLicensed);
-                double? f1 = Share(n, x => x.ActiveLicensed - x.PremiumLicensed), f0 = Share(b, x => x.ActiveLicensed - x.PremiumLicensed);
-                ut.Rows.Add([name, n.People, Pct(a1), Pct(p1), Arrow(p1 - p0, true), Pct(f1), Arrow(f1 - f0, true), .. rest]);
-            }
+                ut.Rows.Add([name, n.People, Pct(a1), Arrow(a1 - a0, true), Few(n) ? null : n.ActiveLicensed - n.PremiumLicensed, .. rest]);
             else
                 ut.Rows.Add([name, n.People, Pct(a1), Arrow(a1 - a0, true), .. rest]);
         }
         CsvTable = ut;
         Panels.Add(new("By unit, against the period before", ut.Render(),
             $"Each part of the organization one level below. Units under {Ctx.MinGroupSize} people are left out, and the next smallest too until those left out reach {Ctx.MinGroupSize} together, so no small unit can be worked out. "
-            + (split ? "Adoption is Premium plus free only: license holders who used a Premium feature, and those who used only free Copilot Chat or agents. " : "")
-            + $"Adoption is shown only for a unit of at least {Ctx.MinGroupSize} license holders. Active people: people who used Copilot in the period. Interactions count all use, including by people since disabled. Change in adoption is in percentage points; the others are relative."
-            + (full ? "" : $" The changes are left blank: {OpsReports.NotCovered(first)}."), "full", CsvUrl()));
+            + $"Adoption{(split ? " and People using only Copilot Chat are" : " is")} shown only for a unit of at least {Ctx.MinGroupSize} license holders. Change in adoption is in percentage points; the others are relative."
+            + (full ? "" : $" The changes are left blank: {OpsReports.NotCovered(first)}."), "full", CsvUrl(), Term: "period-before"));
+    }
+
+    /// <summary>
+    /// The license holders whose only Copilot use in the period was what needs no license (Copilot Chat on the web,
+    /// agents): those active with a license, less those with Premium use. A count, not a share of Adoption.
+    /// </summary>
+    public static long ChatOnly(Totals x) => Math.Max(0, x.ActiveLicensed - x.PremiumLicensed);
+
+    /// <summary>The unit table's columns that name their glossary term.</summary>
+    static readonly Dictionary<string, string> UnitTerms = new()
+    {
+        ["Adoption change"] = "adoption", ["Active change"] = "active-user",
+        ["Interactions per active person"] = "interaction", ["Interactions change"] = "interaction",
+    };
+
+    /// <summary>A label in the page's own markup with its glossary term's icon, as a figure's label has it.</summary>
+    static string TermLabel(string label, string key)
+    {
+        var term = Glossary.For(key, label);
+        return ((HtmlString)InfoTip.After(label, term?.Short, null, term?.Key)).Value ?? E(label);
     }
 
     /// <summary>
@@ -211,6 +223,7 @@ GROUP BY DATEFROMPARTS(YEAR([Day]), MONTH([Day]), 1), Service;", new { m0 });
         {
             Headers = ["Month", .. shown, .. (other ? new[] { "Other AI services" } : []), $"Total ({cur})"],
             Numeric = Enumerable.Range(1, shown.Count + (other ? 1 : 0) + 1).ToHashSet(), Sortable = false,
+            Terms = new Dictionary<string, string> { ["Microsoft 365 Copilot pay-as-you-go"] = "pay-as-you-go" },
         };
         foreach (var month in rows.Select(r => r.Month).Distinct().OrderBy(m => m))
         {
@@ -222,7 +235,7 @@ GROUP BY DATEFROMPARTS(YEAR([Day]), MONTH([Day]), 1), Service;", new { m0 });
             t.Rows.Add([.. cells]);
         }
         Panels.Add(new("AI spend in Azure, by month", t.Render(),
-            "Every AI service's amortized cost as Azure bills it: Foundry and Azure OpenAI, Copilot Studio, Microsoft 365 Copilot pay-as-you-go, AI Search and the rest. Licenses are not in it: they are under Licenses. AI spend across Azure has the detail.", "full"));
+            "Every AI service's amortized cost as Azure bills it: Foundry and Azure OpenAI, Copilot Studio, Microsoft 365 Copilot pay-as-you-go, AI Search and the rest. Licenses are not in it: they are under Licenses. AI spend across Azure has the detail.", "full", Term: "ai-spend"));
     }
 }
 
@@ -285,7 +298,7 @@ WHERE du.AccountEnabled = 1 GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no de
         Kpis.Add(new("Most common", ranked[0].UseCase, $"{Pct(Ratio(ranked[0].N, all))} of interactions"));
         Kpis.Add(new("Use cases seen", Num(ranked.Count), "by the rules in Admin › Classifications and events"));
         var agents = totals.Where(x => x.UseCase == "Working with an agent").Sum(x => x.N);
-        Kpis.Add(new("Interactions through an agent", Pct(Ratio(agents, all)), "of all interactions in the period"));
+        Kpis.Add(new("Through an agent", Pct(Ratio(agents, all)), "of all interactions in the period", Term: "agent-interaction", Metric: "agent-share"));
 
         /* Fixed colors per use case, by overall size (the chart shows at most eight). */
         var top = ranked.Take(7).Select(x => x.UseCase).ToList();
@@ -294,9 +307,13 @@ WHERE du.AccountEnabled = 1 GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no de
         var buckets = Buckets();
         Panels.Add(new("Interactions by use case", Chart.Columns(Labels(),
             names.Select((n, i) => new Series(n, buckets.Select(b => (double?)trend.Where(x => x.Bucket == b.Key && Key(x.UseCase) == n).Sum(x => x.N)).ToList(), i + 1)).ToList(),
-            Fmt.Count, "Interactions by use case"), TrendNote));
+            Fmt.Count, "Interactions by use case"), TrendNote, Term: "interaction"));
 
-        var t = new Table { Headers = ["Use case", "Interactions", "Share of interactions", "People", "Interactions per person"], Numeric = new HashSet<int> { 1, 2, 3, 4 } };
+        var t = new Table
+        {
+            Headers = ["Use case", "Interactions", "Share of interactions", "People", "Interactions per person"], Numeric = new HashSet<int> { 1, 2, 3, 4 },
+            Terms = new Dictionary<string, string> { ["Use case"] = "use-case", ["Share of interactions"] = "interaction", ["Interactions per person"] = "interaction" },
+        };
         foreach (var x in ranked) t.Rows.Add([x.UseCase, x.N, Pct(Ratio(x.N, all)), x.People, x.People > 0 ? Math.Round(x.N / (double)x.People, 1) : null]);
         Panels.Add(new("Use cases", t.Render(), "People: enabled accounts that used Copilot for this at least once in the period; one person counts under every use case they had. Interactions count all use, including by people since disabled.", "half"));
 
@@ -304,7 +321,7 @@ WHERE du.AccountEnabled = 1 GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no de
         var deptPeople = byDept.GroupBy(x => x.Department!).ToDictionary(g => g.Key, g => g.Sum(x => x.N));
         var big = SmallGroups.Shown(await deptsTask, d => d.People, Ctx.MinGroupSize)
             .Select(d => d.Dept).ToHashSet();
-        var mix = new Table { Headers = ["Department", .. names, "Interactions"], Numeric = new HashSet<int>(Enumerable.Range(1, names.Count + 1)) };
+        var mix = new Table { Headers = ["Department", .. names, "Interactions"], Numeric = new HashSet<int>(Enumerable.Range(1, names.Count + 1)), Terms = new Dictionary<string, string> { ["Working with an agent"] = "agent" } };
         foreach (var d in deptPeople.Where(d => big.Contains(d.Key)).OrderByDescending(d => d.Value).Take(25))
         {
             var row = new List<object?> { DepartmentCell(d.Key) };
@@ -313,6 +330,6 @@ WHERE du.AccountEnabled = 1 GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no de
             mix.Rows.Add([.. row]);
         }
         CsvTable = mix;
-        Panels.Add(new("Each department's mix", mix.Render(), "The share of each department's interactions per use case; the 25 busiest departments of at least the minimum group size.", "full", CsvUrl()));
+        Panels.Add(new("Each department's mix", mix.Render(), "The share of each department's interactions per use case; the 25 busiest departments of at least the minimum group size.", "full", CsvUrl(), Term: "department"));
     }
 }

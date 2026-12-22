@@ -44,7 +44,7 @@ public class FigureLinkTests
     public void Licenses_and_adoption_open_the_page_that_shows_them()
     {
         /* Licenses held today are on Licensing (License pool counts the add-on's seats, which is fewer). */
-        Assert.Contains("used Copilot with it in the period\", Href: Open(\"/licensing\")));", Page("Leadership", "BoardPack.cs"));
+        Assert.Contains("used Copilot with it in the period\", Href: Open(\"/licensing\"), Term: \"licensed\", Metric: \"copilot-licenses-held\"));", Page("Leadership", "BoardPack.cs"));
         Assert.Contains("more on disabled accounts\" : \"\"), Href: Open(\"/licensing\")));", Page("Forecasting", "Forecasting.cs"));
         /* Adoption is on Adoption; Usage by license counts enabled accounts only (80.6% against 80.4% in the demo). */
         Assert.DoesNotContain("Open(\"/adoption/by-license\")", Page("Leadership", "Leadership.cs"));

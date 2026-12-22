@@ -44,7 +44,8 @@ public class Release251Tests
         Assert.Contains("var adoptedTask = Ctx.Rollups ? null : m.AdoptedAsync(Ctx);", leadership);   // Read alongside the others, or with the trend's license days
         Assert.Contains("var trendTask = m.TrendAsync(Ctx, withAdopted: true);", leadership);
         Assert.Contains("Ratio(adopted.GetValueOrDefault(w.Bucket), w.Licensed)", leadership);
-        Assert.Contains("A rolling {Metrics.AdoptionDays} days, so weekends and holidays do not dip it", leadership);
+        Assert.Contains("var rolling = $\"Adoption, rolling {Metrics.AdoptionDays} days\";", leadership);   // named for its window
+        Assert.Contains("Rolling, so weekends and holidays do not dip it", leadership);
     }
 
     [Fact]

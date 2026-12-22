@@ -56,10 +56,10 @@ public sealed class CompareModel(PageServices s, Metrics m) : InsightsPage(s)
         }
         var (A, B) = (first.Side!, second.Side!);
 
-        Kpis.Add(new($"Adoption: {A.Name}", AdoptionOf(A), "Premium license holders in the team who used Copilot in the period"));
-        Kpis.Add(new($"Adoption: {B.Name}", AdoptionOf(B), "Premium license holders in the team who used Copilot in the period"));
-        Kpis.Add(new($"Using Copilot: {A.Name}", Pct(Ratio(A.T.Active, A.T.People)), $"{A.T.Active:#,0} of {A.T.People:#,0} people used Copilot in the period"));
-        Kpis.Add(new($"Using Copilot: {B.Name}", Pct(Ratio(B.T.Active, B.T.People)), $"{B.T.Active:#,0} of {B.T.People:#,0} people used Copilot in the period"));
+        Kpis.Add(new($"Adoption: {A.Name}", AdoptionOf(A), $"{A.T.LicensedNow:#,0} license holders in the team", Term: "adoption", Metric: "adoption"));
+        Kpis.Add(new($"Adoption: {B.Name}", AdoptionOf(B), $"{B.T.LicensedNow:#,0} license holders in the team", Term: "adoption", Metric: "adoption"));
+        Kpis.Add(new($"Using Copilot: {A.Name}", Pct(Ratio(A.T.Active, A.T.People)), $"{A.T.Active:#,0} of {A.T.People:#,0} people", Term: "share-active", Metric: "share-of-people-using-copilot"));
+        Kpis.Add(new($"Using Copilot: {B.Name}", Pct(Ratio(B.T.Active, B.T.People)), $"{B.T.Active:#,0} of {B.T.People:#,0} people", Term: "share-active", Metric: "share-of-people-using-copilot"));
 
         var t = new Table { Headers = ["Measure", A.Name, B.Name, "Difference"], Numeric = new HashSet<int> { 1, 2, 3 }, Sortable = false };
         void Number(string measure, double? x, double? y, string format = "#,0")
@@ -71,13 +71,13 @@ public sealed class CompareModel(PageServices s, Metrics m) : InsightsPage(s)
             t.Rows.Add([measure, x is null ? null : Pct(x), y is null ? null : Pct(y), x is null || y is null ? null : Points(x.Value - y.Value)]);
 
         Number("People", A.T.People, B.T.People);
-        Number("Premium license holders", A.T.LicensedNow, B.T.LicensedNow);
-        Share("Share of people with a Premium license", Ratio(A.T.LicensedNow, A.T.People), Ratio(B.T.LicensedNow, B.T.People));
+        Number("Copilot licenses held", A.T.LicensedNow, B.T.LicensedNow);
+        Share("Share of people with a Copilot license", Ratio(A.T.LicensedNow, A.T.People), Ratio(B.T.LicensedNow, B.T.People));
         Number("People who used Copilot", A.T.Active, B.T.Active);
         Share("Share of people who used Copilot", Ratio(A.T.Active, A.T.People), Ratio(B.T.Active, B.T.People));
-        Share("Adoption (license holders who used Copilot)", AdoptionRatio(A), AdoptionRatio(B));
-        Share("Share of people active in the period's last 7 days", Ratio(A.T.ActiveLast7, A.T.People), Ratio(B.T.ActiveLast7, B.T.People));
-        Share("Active license holders who used what the license pays for", Ratio(A.T.PremiumLicensed, A.T.ActiveLicensed), Ratio(B.T.PremiumLicensed, B.T.ActiveLicensed));
+        Share("Adoption", AdoptionRatio(A), AdoptionRatio(B));
+        Share("Share of people active, last 7 days", Ratio(A.T.ActiveLast7, A.T.People), Ratio(B.T.ActiveLast7, B.T.People));
+        Share("Active license holders with Premium use", Ratio(A.T.PremiumLicensed, A.T.ActiveLicensed), Ratio(B.T.PremiumLicensed, B.T.ActiveLicensed));
         Number("Interactions", A.T.Interactions, B.T.Interactions);
         Number("Interactions per active person", Ratio(A.T.Interactions, A.T.Active), Ratio(B.T.Interactions, B.T.Active), "#,0.0");
         Number("Days active per active person", Ratio(A.T.ActiveDays, A.T.Active), Ratio(B.T.ActiveDays, B.T.Active), "#,0.0");
@@ -94,13 +94,13 @@ public sealed class CompareModel(PageServices s, Metrics m) : InsightsPage(s)
                 new Series(A.Name, A.Trend.Select(w => Ratio(w.Active, A.T.People)).ToList(), 1),
                 new Series(B.Name, B.Trend.Select(w => Ratio(w.Active, B.T.People)).ToList(), 2),
             ], Fmt.Percent, "Share of each team's people who used Copilot"),
-            $"Of each team's enabled people, the share who used Copilot at each point, so teams of different sizes can be compared. {TrendNote}", "half"));
+            $"Of each team's enabled people, the share who used Copilot at each point, so teams of different sizes can be compared. {TrendNote}", "half", Term: "share-active"));
         Panels.Add(new("Interactions per person in the team",
             Chart.Line(x, [
                 new Series(A.Name, A.Trend.Select(w => Ratio(w.Interactions, A.T.People)).ToList(), 1),
                 new Series(B.Name, B.Trend.Select(w => Ratio(w.Interactions, B.T.People)).ToList(), 2),
             ], Fmt.Decimal1, "Interactions per person in each team"),
-            $"Each team's interactions at each point divided by all its enabled people, whether they used Copilot or not. Interactions include use by people since disabled. {TrendNote}", "half"));
+            $"Each team's interactions at each point divided by all its enabled people, whether they used Copilot or not. Interactions include use by people since disabled. {TrendNote}", "half", Term: "interaction"));
 
         /* Where each team uses Copilot: each app's share of the team's interactions, the busiest apps of the two together. */
         var ((appsA, keysA), (appsB, keysB)) = await Queries(AppsAsync(A.Ctx), AppsAsync(B.Ctx));

@@ -24,7 +24,7 @@ public sealed partial class ReservationsModel(PageServices s, ReservationData da
     public override string Persona => "Leadership";
     public override string? OwnWindow => "today's licenses";
     public override bool UsesFilters => false;
-    public override string Intro => _seats.On ? LinesOfBusinessIntro : "Each leader's organization in the register (a leader and everyone under them in the directory; a line of business, in Copilot Seat Management, is a funding owner and its tracking group), with its reserved Microsoft 365 Copilot licenses against the add-on licenses its people hold, and what that bills: reserved, allocated, unused, over, billable and the monthly obligation, by organization.";
+    public override string Intro => _seats.On ? LinesOfBusinessIntro : "Each leader's organization in the register (a leader and everyone under them in the directory; a line of business, in Copilot Seat Management, is a funding owner and its tracking group), with its reserved Microsoft 365 Copilot licenses against the add-on licenses its people hold, and what that bills: reserved, held, reserved and not held, over, billable and the monthly obligation, by organization.";
 
     static string H(string? s) => WebUtility.HtmlEncode(s ?? "");
 
@@ -55,8 +55,8 @@ public sealed partial class ReservationsModel(PageServices s, ReservationData da
            a fault; it is the register still to be filled. Said first, for the whole organization's view of today. */
         if (whole && !v.IsSnapshot && v.Orgs.Count == 0)
             Notice = "No organization is in the reservation register yet, so every Microsoft 365 Copilot holder shows under no listed leader. " +
-                     (Viewer.IsAdmin ? "Add each line of business, its leader and its reserved seats in Reservation register below; then Finance's rate in Rate and purchase gate."
-                                                    : "An administrator adds each line of business, its leader and its reserved seats here.");
+                     (Viewer.IsAdmin ? "Add each organization, its leader and its reserved licenses in Reservation register below; then Finance's rate in Rate and purchase gate."
+                                                    : "An administrator adds each organization, its leader and its reserved licenses here.");
         var cur = v.Currency;
         string M(decimal? x) => x is { } d ? CostRules.Money(Math.Round(d, MidpointRounding.AwayFromZero), cur) : "Pending Finance Decision";
         var holders = Open("/licensing/reservation-holders");
@@ -70,13 +70,13 @@ public sealed partial class ReservationsModel(PageServices s, ReservationData da
             "Certification, adjustments and the December close follow in a later release; until then no figure here is a certified financial result.", "full"));
 
         Kpis.Add(new("Reserved licenses", Num(v.Reserved), $"{Count(v.Orgs.Count, "organization")} in the register"));
-        Kpis.Add(new("Licenses held (allocated)", Num(v.Allocated), "Microsoft 365 Copilot add-on licenses the organizations' people hold in Entra"));
-        Kpis.Add(new("Unused reserved capacity", Num(v.Unused), "reserved seats nobody holds, for each organization, added up", v.Unused > 0 ? "warn" : null));
-        Kpis.Add(new("Allocation over reservation", Num(v.Over), "licenses held beyond each organization's reservation, added up", v.Over > 0 ? "warn" : null));
-        Kpis.Add(new("Billable licenses", Num(v.Billable), "reserved plus allocation over reservation; pending Finance confirmation"));
-        Kpis.Add(new($"Monthly obligation ({cur})", M(v.Monthly), v.Rate is { } rt ? $"at {CostRules.Money(rt, cur)} a license a month" : "no rate in force",
-            Why: await WhyAsync($"Billable licenses ({v.Billable:#,0}: for each organization, its reserved licenses plus its allocation over them) × the rate in force" + (v.Rate is { } r1 ? $" ({CostRules.Money(r1, cur)})." : ", none yet."), "ReservationRate")));
-        Kpis.Add(new($"Remaining obligation ({cur})", M(v.Remaining), $"{Count(ReservationRules.MonthsLeft(v.AsOf), "month")} after this one, to December",
+        Kpis.Add(new("Licenses held against reservations", Num(v.Allocated), "Copilot licenses the organizations' people hold in Entra", Term: "reservation", Metric: "licenses-held-against-reservations"));
+        Kpis.Add(new("Reserved, not held", Num(v.Unused), "for each organization, added up", v.Unused > 0 ? "warn" : null, Metric: "reserved-not-held"));
+        Kpis.Add(new("Licenses over reservation", Num(v.Over), "for each organization, added up", v.Over > 0 ? "warn" : null, Metric: "licenses-over-reservation"));
+        Kpis.Add(new("Billable licenses", Num(v.Billable), "reserved plus licenses over reservation; pending Finance confirmation"));
+        Kpis.Add(new($"Monthly obligation ({cur})", M(v.Monthly), v.Rate is { } rt ? $"at {CostRules.Money(rt, cur)} a license a month" : "no rate in force", Term: "monthly-obligation", Metric: "monthly-obligation",
+            Why: await WhyAsync($"Billable licenses ({v.Billable:#,0}: for each organization, its reserved licenses plus its licenses over reservation) × the rate in force" + (v.Rate is { } r1 ? $" ({CostRules.Money(r1, cur)})." : ", none yet."), "ReservationRate")));
+        Kpis.Add(new($"Remaining obligation ({cur})", M(v.Remaining), $"{Count(ReservationRules.MonthsLeft(v.AsOf), "month")} after this one, to December", Term: "monthly-obligation", Metric: "remaining-obligation",
             Why: await WhyAsync($"The monthly obligation × the months left in the year after this one ({ReservationRules.MonthsLeft(v.AsOf)}).", "ReservationRate")));
         if (whole)
         {
@@ -89,7 +89,8 @@ public sealed partial class ReservationsModel(PageServices s, ReservationData da
         /* One row for each organization, then the two pools that are no organization's. */
         var t = new Table
         {
-            Headers = ["Organization", "Org ID", "Leader", "Cost center", "Reserved", "Allocated", "Unused reserved", "Over reservation", "Billable", "Utilization", "Status", $"Monthly obligation ({cur})"],
+            Headers = ["Organization", "Org ID", "Leader", "Cost center", "Reserved", "Licenses held", "Reserved, not held", "Over reservation", "Billable", "Utilization", "Status", $"Monthly obligation ({cur})"],
+            Terms = new Dictionary<string, string> { ["Reserved"] = "reservation", ["Licenses held"] = "licensed", ["Over reservation"] = "allocation-over-reservation", ["Billable"] = "billable-licenses", [$"Monthly obligation ({cur})"] = "monthly-obligation" },
             Numeric = new HashSet<int> { 4, 5, 6, 7, 8, 9, 11 },
             EmptyText = whole || Ctx.Root is null ? "No reservations are in the register yet: an administrator adds them below." : "No reservation is led from inside this part of the organization.",
         };
@@ -114,8 +115,8 @@ public sealed partial class ReservationsModel(PageServices s, ReservationData da
             ReservationRules.Utilization(v.Reserved, v.Allocated) is { } tu ? Pct(tu) : "N/A", "", M(v.Monthly)]);
         CsvTable = t;
         Panels.Add(new(v.IsSnapshot ? $"Organizations on {v.AsOf:d MMM yyyy}" : "Organizations", t.Render(),
-            "Allocated: Microsoft 365 Copilot add-on licenses held by the organization's people, everyone under its leader in the org chart; under two listed leaders, a person counts with the nearer one. " +
-            "Copilot held only inside a suite (E7) and Technology-funded accounts are not counted. Utilization is allocated over reserved; with nothing reserved it is N/A. " +
+            "Licenses held: Copilot add-on licenses held by the organization's people, everyone under its leader in the org chart; under two listed leaders, a person counts with the nearer one. " +
+            "Copilot held only inside a suite (E7) and Technology-funded accounts are not counted. Utilization is licenses held over reserved; with nothing reserved it is N/A. " +
             "The organizations total is the sum of the rows: an organization under its reservation never offsets one over it. Copilot Credits are charged to the same organizations on Leadership › Credit chargeback." +
             (holders is null ? "" : " Select an organization for its people."), "full", CsvUrl()));
 
@@ -155,11 +156,11 @@ public sealed partial class ReservationsModel(PageServices s, ReservationData da
             $"<div><span class=\"fl\">Add-on licenses bought</span><b>{bought:#,0}</b><p>{assigned:#,0} assigned in Entra, {unassigned:#,0} unassigned</p></div>" +
             $"<div><span class=\"fl\">Held, as counted here</span><b>{counted:#,0}</b><p>{v.Allocated:#,0} by organizations, {v.Unmapped:#,0} under no leader, {v.Technology:#,0} Technology-funded</p></div>" +
             $"<div><span class=\"fl\">Difference to reconcile</span><b>{assigned - counted:+#,0;-#,0;0}</b><p>{(assigned == counted ? "the license pool and the license holders agree" : "the license pool's assigned count against the holders read for each person: a refresh or an assignment in flight")}</p></div>" +
-            $"<div><span class=\"fl\">Unused reserved capacity</span><b>{v.Unused:#,0}</b><p>reserved and not allocated: not the same as unassigned inventory</p></div>" +
+            $"<div><span class=\"fl\">Reserved, not held</span><b>{v.Unused:#,0}</b><p>not the same as unassigned inventory</p></div>" +
             /* What the organizations are charged against what is bought. */
-            $"<div><span class=\"fl\">Billable against bought</span><b>{v.Billable - bought:+#,0;-#,0;0}</b><p>{v.Billable:#,0} billable to the organizations, {bought:#,0} bought: reserved seats nobody holds are charged, and seats held over a reservation are billed beyond it</p></div>" +
+            $"<div><span class=\"fl\">Billable against bought</span><b>{v.Billable - bought:+#,0;-#,0;0}</b><p>{v.Billable:#,0} billable to the organizations, {bought:#,0} bought: reserved licenses nobody holds are charged, and licenses held over a reservation are billed beyond it</p></div>" +
             "</div>" + $"<p class=\"sub\"><b>Purchase gate.</b> {H(gate)}</p>"),
-            "From the license pool (Graph's subscribed SKUs) and the licenses read for each person. The policy and the proposal name different pools for the 95% gate; until Finance decides, the gate counts unassigned inventory and the unused reserved capacity is shown beside it. The gate decides whether more licenses are bought; it is not the spare seats Costs and savings keeps for joiners, which decide what is a saving.", "half"));
+            "From the license pool (Graph's subscribed SKUs) and the licenses read for each person. The policy and the proposal name different pools for the 95% gate; until Finance decides, the gate counts unassigned inventory and the reserved licenses no one holds are shown beside it. The gate decides whether more licenses are bought; it is not the spare licenses Costs and savings keeps for joiners, which decide what is a saving.", "half"));
     }
 
     /* What needs someone's attention before the figures can be relied on. */
@@ -200,7 +201,7 @@ public sealed partial class ReservationsModel(PageServices s, ReservationData da
 
     void SnapshotsPanel(List<(DateTime Date, DateTime Taken, List<ReservationOrg> Orgs, decimal? Rate)> snaps, string cur, DateTime? shown)
     {
-        var t = new Table { Headers = ["Month end", "Kept on", "Reserved", "Allocated", "Billable", $"Monthly obligation ({cur})", ""], Numeric = new HashSet<int> { 2, 3, 4, 5 }, Sortable = false,
+        var t = new Table { Headers = ["Month end", "Kept on", "Reserved", "Licenses held", "Billable", $"Monthly obligation ({cur})", ""], Numeric = new HashSet<int> { 2, 3, 4, 5 }, Sortable = false,
             EmptyText = "No month-end snapshot yet: the nightly run keeps one for each month once the register has rows." };
         foreach (var s in snaps)
         {
@@ -274,7 +275,7 @@ public sealed partial class ReservationsModel(PageServices s, ReservationData da
             Input("upn", "Account's sign-in", null, 26) + Select("category", "Category", TechCategories, "Service") + Input("owner", "Accountable owner", null, 22) +
             Input("approval", "Approval reference", null, 12) + Input("from", "From", DateTime.Today.ToString("yyyy-MM-dd"), 10, "date") +
             Input("review", "Review by", DateTime.Today.AddMonths(6).ToString("yyyy-MM-dd"), 10, "date") + Input("note", "Note", null, 20) + Button("Approve"))),
-            "Executive, service, test, shared, migration and exception accounts whose license the Technology pool funds: never charged to a line of business, and counted once there.", "half"));
+            "Executive, service, test, shared, migration and exception accounts whose license the Technology pool funds: never charged to an organization, and counted once there.", "half"));
     }
 
     /// <summary>A sign-in as the person's name, opening their record, where the directory has them; else the sign-in as it is.</summary>

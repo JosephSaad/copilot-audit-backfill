@@ -45,10 +45,11 @@ FROM dash.Agent WHERE AgentSource <> N'(no agent)' AND FirstSeenUtc >= @b0 AND F
         string Change(double a, double? b) => b is not double x ? "no full week before to compare" : x == 0 ? "none the week before" : $"{a / x - 1:+0%;-0%;0%} on the week before";
         string? Tone(double a, double? b) => b is double x && x > 0 ? (a / x - 1 >= 0.02 ? "good" : a / x - 1 <= -0.05 ? "warn" : null) : null;
 
-        Kpis.Add(new("People using Copilot this week", Num(now.Active), $"{Change(now.Active, prev?.Active)}; 7 days to {end:d MMM}", Tone(now.Active, prev?.Active), Href: Open("/adoption")));
-        Kpis.Add(new("Interactions this week", Num(now.Interactions), Change(now.Interactions, prev?.Interactions), Tone(now.Interactions, prev?.Interactions), Href: Open("/leadership", null, true, 7)));
-        Kpis.Add(new("Adoption", Pct(Ratio(now.ActiveLicensed, now.LicensedNow)), $"of {now.LicensedNow:#,0} Premium license holders used it with the license this week", Href: Open("/leadership", null, true, 7)));
-        Kpis.Add(new("New agents this week", Num(newAgents), newBefore > 0 || full ? $"{newBefore:#,0} the week before" : "first used in the 7 days", newAgents > newBefore ? "good" : null, Href: Open("/agents")));
+        Kpis.Add(new("Active users, last 7 days", Num(now.Active), $"{Change(now.Active, prev?.Active)}; 7 days to {end:d MMM}", Tone(now.Active, prev?.Active), Href: Open("/adoption"), Term: "active-user", Metric: "active-users-last-7-days"));
+        Kpis.Add(new("Interactions, last 7 days", Num(now.Interactions), Change(now.Interactions, prev?.Interactions), Tone(now.Interactions, prev?.Interactions), Href: Open("/leadership", null, true, 7), Term: "interaction", Metric: "interactions-last-7-days"));
+        /* Adoption over the last 7 days, not the period's Adoption: named for its window. */
+        Kpis.Add(new("Adoption this week", Pct(Ratio(now.ActiveLicensed, now.LicensedNow)), $"{now.ActiveLicensed:#,0} of {now.LicensedNow:#,0} license holders", Href: Open("/leadership", null, true, 7), Term: "adoption-this-week", Metric: "adoption-this-week"));
+        Kpis.Add(new("New agents, last 7 days", Num(newAgents), newBefore > 0 || full ? $"{newBefore:#,0} the week before" : "first used in the 7 days", newAgents > newBefore ? "good" : null, Href: Open("/agents"), Term: "new-agent", Metric: "new-agents-last-7-days"));
 
         var lines = new List<string>();
         if (costTask is not null)
@@ -56,9 +57,9 @@ FROM dash.Agent WHERE AgentSource <> N'(no agent)' AND FirstSeenUtc >= @b0 AND F
             var v = await costTask;
             if (v.Areas.Count > 0)
             {
-                Kpis.Add(new($"AI spend a month ({v.Currency})", StartFigures.Money(v.Spend, v.Currency), $"across {Count(v.Areas.Count, "area")}: licenses held and the other sources' last 30 days", "accent", Href: Open("/leadership/costs")));
+                Kpis.Add(new($"AI spend a month ({v.Currency})", StartFigures.Money(v.Spend, v.Currency), $"across {Count(v.Areas.Count, "area")}: licenses held and the other sources' last 30 days", "accent", Href: Open("/leadership/costs"), Term: "ai-spend", Metric: "ai-spend-a-month"));
                 if (v.Spend > 0 && v.Value > 0)
-                    Kpis.Add(new("Return on the spend", StartFigures.Times(v.Value / v.Spend), $"{StartFigures.Money(v.Value, v.Currency)} a month of time saved, at the hourly cost set in Admin", v.Value >= v.Spend ? "good" : "warn", Href: Open("/leadership/costs")));
+                    Kpis.Add(new("Return on AI spend", StartFigures.Times(v.Value / v.Spend), $"Estimated value {StartFigures.Money(v.Value, v.Currency)} a month", v.Value >= v.Spend ? "good" : "warn", Href: Open("/leadership/costs"), Term: "estimated-value", Metric: "return-on-ai-spend"));
                 foreach (var o in v.Opportunities.Where(o => o.Kind == OpportunityKind.Save && o.Saving > 0).OrderByDescending(o => o.Saving).Take(3))
                     lines.Add($"<li><b>{WebUtility.HtmlEncode(StartFigures.Money(o.Saving, v.Currency))} a month</b>: {WebUtility.HtmlEncode(o.Title)}. {WebUtility.HtmlEncode(o.Action)}"
                               + (o.Href is not null && Open(o.Href) is { } oh ? $" <a href=\"{WebUtility.HtmlEncode(oh)}\">Open</a>" : "") + "</li>");
@@ -72,11 +73,11 @@ FROM dash.Agent WHERE AgentSource <> N'(no agent)' AND FirstSeenUtc >= @b0 AND F
                 lines.Insert(0, $"<li><b>Budget {WebUtility.HtmlEncode(b.Budget)}</b> is forecast to reach {WebUtility.HtmlEncode(StartFigures.Money(b.Forecast, b.Currency ?? "USD"))} against "
                               + $"{WebUtility.HtmlEncode(StartFigures.Money(b.Amount, b.Currency ?? "USD"))}: find what is growing before the period ends. <a href=\"{WebUtility.HtmlEncode(spendUrl)}\">AI spend across Azure</a></li>");
         if (ledgerTask is not null && await ledgerTask is { } ledger && ledger.SavedToDate > 0)
-            Kpis.Add(new($"Saved to date ({ledger.Currency})", StartFigures.Money(ledger.SavedToDate, ledger.Currency), ledger.SavedSince is { } since ? $"since {since:MMM yyyy}, from savings acted on" : "from savings acted on", "good", Href: Open("/leadership/costs")));
+            Kpis.Add(new($"Saved to date ({ledger.Currency})", StartFigures.Money(ledger.SavedToDate, ledger.Currency), ledger.SavedSince is { } since ? $"since {since:MMM yyyy}, from savings acted on" : "from savings acted on", "good", Href: Open("/leadership/costs"), Term: "saved", Metric: "saved-to-date"));
         if (leaversTask is not null)
         {
             var n = (await leaversTask).Count;
-            Kpis.Add(new("Licenses on disabled accounts", Num(n), n > 0 ? "still paid for: take them back" : "none", n > 0 ? "crit" : "good", Href: Open("/licensing/leavers")));
+            Kpis.Add(new("Licenses on disabled accounts", Num(n), n > 0 ? "still paid for: reclaim them" : "none", n > 0 ? "crit" : "good", Href: Open("/licensing/leavers")));
         }
         if (await SeatsKpiAsync() is { } seatsKpi) Kpis.Add(seatsKpi);
 
@@ -92,7 +93,7 @@ FROM dash.Agent WHERE AgentSource <> N'(no agent)' AND FirstSeenUtc >= @b0 AND F
         }
         await SinceYesterdayAsync();
         Panels.Add(new("This week, act on", new HtmlString(lines.Count == 0 ? "<p class=\"muted\">Nothing waiting: no saving or action stands out this week.</p>" : "<ol class=\"tips\">" + string.Join("", lines) + "</ol>"),
-            "The largest savings Costs and savings finds, then the people What to act on lists, largest first.", "full", Email: true));
+            "The largest savings Costs and savings finds, then the people What to act on lists, largest first.", "full", Email: true, Term: "last-7-days"));
 
         var links = new List<string>();
         foreach (var (text, path) in new[] { ("AI spend across Azure", "/leadership/ai-spend"), ("Costs and savings", "/leadership/costs"), ("What to act on", "/leadership/act"), ("Agents in use", "/agents"),
@@ -147,9 +148,9 @@ FROM audit.AiCostDay WHERE CostType = 'Actual' AND [Day] BETWEEN DATEADD(DAY, -7
     /// <summary>What each of What to act on's lists asks, as a line after its count.</summary>
     static readonly Dictionary<string, string> Says = new()
     {
-        ["upgrade"] = "use the free Copilot Chat most days: ready for a Premium license.",
-        ["train"] = "hold a Premium license and barely use it: train them, then review.",
-        ["revoke"] = "hold a Premium license and have not used it: take it back.",
+        ["upgrade"] = "use Copilot Chat often without a license: ready for a Copilot license.",
+        ["train"] = "hold a Copilot license and barely use it: train them, then review.",
+        ["revoke"] = "hold a Copilot license and have not used what it gives: revoke it.",
     };
 
     /// <summary>This month's AI bill in Azure, billed so far and forecast, against the budgets set there: null before the wider bill is loaded.</summary>
@@ -174,7 +175,7 @@ FROM audit.AiCostDay WHERE CostType = 'Actual' AND [Day] BETWEEN DATEADD(DAY, -7
             var note = $"{v.Month:MMMM} so far: {(over.Count == 0 ? "no line of business over its reservation" : $"{over.Count} over their reservation, {StartFigures.Money(over.Sum(l => l.Overage), v.Currency)} overage")}"
                        + $"; {v.DaysMeasured} of {v.DaysExpected} days measured";
             return new($"Copilot seats charged ({v.Currency})", StartFigures.Money(v.ChargedToLobs, v.Currency), note,
-                over.Count > 0 || v.DaysMeasured < v.DaysExpected ? "warn" : "good",
+                over.Count > 0 || v.DaysMeasured < v.DaysExpected ? "warn" : "good", Term: "month-charge", Metric: "copilot-seats-charged",
                 /* No link where Reservation summary is turned off, or in beta and not open to this person. */
                 Href: global::Governance.Web.Infrastructure.SeatPagesShown.Off(HiddenReports, "/workbench/Reports/ReservationSummary") is null ? "/workbench/Reports/ReservationSummary" : null);
         }
@@ -204,6 +205,6 @@ SELECT (SELECT SUM(Cost) FROM audit.AiCostDay WHERE CostType = 'Actual' AND [Day
         var over = r.Budget > 0 && month > r.Budget;
         return new($"AI bill this month ({cur})", StartFigures.Money(month, cur),
             (r.Ahead is null ? "billed so far" : $"{StartFigures.Money(r.Billed ?? 0, cur)} billed, the rest forecast") + (r.Budget > 0 ? $"; monthly budgets {StartFigures.Money(r.Budget.Value, cur)}" : ""),
-            over ? "crit" : r.Budget > 0 ? "good" : null, Href: href);
+            over ? "crit" : r.Budget > 0 ? "good" : null, Href: href, Term: "ai-spend", Metric: "ai-bill-this-month");
     }
 }
