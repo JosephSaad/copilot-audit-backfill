@@ -114,6 +114,16 @@ GO
       TableJson   its second (the table), a JSON array, one object per row.
       WeeksJson   its third (the weeks), a JSON array, oldest first.
     Each object is named by the result set's own columns; dates are yyyy-MM-dd.
+    What the email said in words, kept as it said it, so the page shows those words rather than writing them again:
+      LineText      the one line under the table.
+      NotesJson     the workbook's Notes sheet, a JSON array of {"Label", "Text"}, in its order.
+      WarningsJson  the notices above the table (the data not yet complete), a JSON array of text; [] for none.
+      StoriesJson   the success stories the email quoted, a JSON array of {"Quote", "Who", "Detail"}; [] for none,
+                    NULL when not known (a copy taken from a workbook whose email could have quoted some).
+      Source        Sent: kept by the send itself. Workbook: taken afterwards from the workbook the send kept in
+                    reports\<week>\ (Send-CopilotWeeklyReport.ps1 -ImportKept), for a week sent before copies were kept.
+    Each is NULL in a copy kept before it was added: the page then writes those words from the result sets, as the
+    email did.
 */
 IF OBJECT_ID(N'audit.WeeklyReportSnapshot', N'U') IS NULL
     CREATE TABLE audit.WeeklyReportSnapshot
@@ -124,8 +134,29 @@ IF OBJECT_ID(N'audit.WeeklyReportSnapshot', N'U') IS NULL
         WeekJson     NVARCHAR(MAX)  NOT NULL CONSTRAINT CK_WeeklyReportSnapshot_WeekJson CHECK (ISJSON(WeekJson) = 1),
         TableJson    NVARCHAR(MAX)  NOT NULL CONSTRAINT CK_WeeklyReportSnapshot_TableJson CHECK (ISJSON(TableJson) = 1),
         WeeksJson    NVARCHAR(MAX)  NOT NULL CONSTRAINT CK_WeeklyReportSnapshot_WeeksJson CHECK (ISJSON(WeeksJson) = 1),
-        StoredUtc    DATETIME2(0)   NOT NULL CONSTRAINT DF_WeeklyReportSnapshot_Stored DEFAULT (SYSUTCDATETIME())
+        StoredUtc    DATETIME2(0)   NOT NULL CONSTRAINT DF_WeeklyReportSnapshot_Stored DEFAULT (SYSUTCDATETIME()),
+        LineText     NVARCHAR(1000) NULL,
+        NotesJson    NVARCHAR(MAX)  NULL CONSTRAINT CK_WeeklyReportSnapshot_NotesJson CHECK (NotesJson IS NULL OR ISJSON(NotesJson) = 1),
+        WarningsJson NVARCHAR(MAX)  NULL CONSTRAINT CK_WeeklyReportSnapshot_WarningsJson CHECK (WarningsJson IS NULL OR ISJSON(WarningsJson) = 1),
+        StoriesJson  NVARCHAR(MAX)  NULL CONSTRAINT CK_WeeklyReportSnapshot_StoriesJson CHECK (StoriesJson IS NULL OR ISJSON(StoriesJson) = 1),
+        Source       VARCHAR(16)    NULL
     );
+GO
+
+/* The email's words, on a database that has the table from before they were kept: added, each nullable. */
+IF COL_LENGTH(N'audit.WeeklyReportSnapshot', N'LineText') IS NULL
+    ALTER TABLE audit.WeeklyReportSnapshot ADD LineText NVARCHAR(1000) NULL;
+IF COL_LENGTH(N'audit.WeeklyReportSnapshot', N'NotesJson') IS NULL
+    ALTER TABLE audit.WeeklyReportSnapshot ADD NotesJson NVARCHAR(MAX) NULL
+        CONSTRAINT CK_WeeklyReportSnapshot_NotesJson CHECK (NotesJson IS NULL OR ISJSON(NotesJson) = 1);
+IF COL_LENGTH(N'audit.WeeklyReportSnapshot', N'WarningsJson') IS NULL
+    ALTER TABLE audit.WeeklyReportSnapshot ADD WarningsJson NVARCHAR(MAX) NULL
+        CONSTRAINT CK_WeeklyReportSnapshot_WarningsJson CHECK (WarningsJson IS NULL OR ISJSON(WarningsJson) = 1);
+IF COL_LENGTH(N'audit.WeeklyReportSnapshot', N'StoriesJson') IS NULL
+    ALTER TABLE audit.WeeklyReportSnapshot ADD StoriesJson NVARCHAR(MAX) NULL
+        CONSTRAINT CK_WeeklyReportSnapshot_StoriesJson CHECK (StoriesJson IS NULL OR ISJSON(StoriesJson) = 1);
+IF COL_LENGTH(N'audit.WeeklyReportSnapshot', N'Source') IS NULL
+    ALTER TABLE audit.WeeklyReportSnapshot ADD Source VARCHAR(16) NULL;
 GO
 
 CREATE OR ALTER PROCEDURE bi.usp_WeeklyCopilotReport

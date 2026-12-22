@@ -67,12 +67,14 @@ Each night the AD load (`tools\Export-UsersWithHierarchy-ToSql.ps1`) reads both 
 
 **The figures come from the Copilot database and AD**, not the Microsoft 365 admin center, so they differ from its reports, which count activity their own way.
 
+**The dashboard shows the same email** (3.9.19): its *Weekly report* section shows any week as this email shows it, with the same table, line, notice, charts, notes and workbook cells, from the copy each send keeps (below). A week emailed before 3.9.19 has no copy until it is taken from its kept workbook (*Upgrading to 3.9.19*); until then, and for a week never sent, the page works the week out from today's data and says it may differ from the email.
+
 ## When it sends
 
 The task runs every hour. Each run checks whether the last complete week is due: on or after Tuesday 08:00 in the reporting time zone (`SendDay`, `SendTime`) and not yet sent. When it is:
 
 1. **It waits for the data.** Purview can deliver a record hours after the event, and the nightly run reloads the last 48 hours. The week is taken as complete once the data reaches the Monday after it. Until then the run waits, for up to `MaxWaitHours` (24) after the send time; after that it sends, with one line at the top saying the last days may be low.
-2. **It sends once.** Each week sent is recorded in `audit.WeeklyReportSend`. A week already sent is not sent again. Right after the send is recorded, the figures it was made from (the procedure's three result sets, the weeks in the charts and who the people rows counted) are kept in `audit.WeeklyReportSnapshot`, so the dashboard's **Weekly report** section shows that week as it was emailed (DASHBOARD.md). A send by hand keeps them too, and `-Force` replaces them; a preview and a send with `-To` keep nothing. A copy that cannot be kept is a warning in the log, and the week stays sent.
+2. **It sends once.** Each week sent is recorded in `audit.WeeklyReportSend`. A week already sent is not sent again. Right after the send is recorded, the figures it was made from (the procedure's three result sets, the weeks in the charts and who the people rows counted) are kept in `audit.WeeklyReportSnapshot`, so the dashboard's **Weekly report** section shows that week as it was emailed (DASHBOARD.md). With them go the words the email said: the line under the table, the notice above it when the data was not complete, the workbook's *Notes* rows and the stories it quoted (from 3.9.19). A send by hand keeps them too, and `-Force` replaces them; a preview and a send with `-To` keep nothing. A copy that cannot be kept is a warning in the log, and the week stays sent.
 3. **It tries again on failure.** A send the relay refuses is recorded as *Failed* and tried on the next hourly run, up to `MaxAttempts` (8) times.
 4. **It catches up.** If the server was down on Tuesday, the first run after it comes back sends the week.
 5. **It reminded the curators** (3.1.6; not from 3.9.14, when success stories stopped being offered). The day before the send day, from the send time, one email a week goes to `StoriesReminderTo` (dashboard setting; empty: none) when success stories wait for review or none is ticked for the report.
@@ -145,6 +147,27 @@ FROM audit.WeeklyReportSend ORDER BY WeekEnding DESC;
 ```
 
 The log is `logs\weekly-report.log`; each sent week's email, charts and workbook are kept under `reports\<week ending>` (`KeepCopies`).
+
+## Upgrading to 3.9.19: the weeks already emailed
+
+Before 3.9.19 a send kept nothing for the dashboard, so the weeks already emailed have no copy, and the Weekly report would work them out from today's data. Each of those sends left its workbook under `reports\<week ending>\` on the job server (`KeepCopies`, on by default). Once, on the job server, after the release is installed and the new `Send-CopilotWeeklyReport.ps1` is in `tools\`, as the account that runs the task (or any account that may write the Copilot database):
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Send-CopilotWeeklyReport.ps1 -ImportKept
+```
+
+It sends nothing. For each `reports\<yyyy-MM-dd>\Copilot weekly report <yyyy-MM-dd>.xlsx` it reads the workbook (no module needed), and keeps it as that week's copy when the week is recorded as sent in `audit.WeeklyReportSend` and has no copy yet; it never writes over a copy. It prints one line a workbook and a total, and writes them to `logs\weekly-report.log`:
+
+```
+2026-12-21 09:00:01 INFO  2026-12-04: kept as emailed, from D:\CopilotAudit\reports\2026-12-04\Copilot weekly report 2026-12-04.xlsx.
+2026-12-21 09:00:01 INFO  2026-12-11: kept as emailed, from D:\CopilotAudit\reports\2026-12-11\Copilot weekly report 2026-12-11.xlsx.
+2026-12-21 09:00:02 INFO  2026-12-18: kept as emailed, from D:\CopilotAudit\reports\2026-12-18\Copilot weekly report 2026-12-18.xlsx.
+2026-12-21 09:00:02 INFO  Kept 3 emailed weeks from their workbooks; 0 not.
+```
+
+Other lines: `<week>: not kept, a copy of this week is already kept.` (run again: nothing changes); `<week>: not kept, no send of this week is recorded (<file>).` (a preview's or a test's workbook); `Not kept from <file>: <why>` (a warning: not the weekly report's workbook, or not readable); `No workbook of an emailed week in <folder>: nothing to keep.` (`KeepCopies` was off, or the folder is elsewhere). `-Workbook <file>, <file>` takes those files instead of the folder, for copies kept somewhere else. Then open a week on the dashboard: it says *As emailed on* its day and shows what was sent. A week with no workbook stays worked out from today's data, and says it may differ from the email.
+
+The workbook holds everything the email showed: the table, the line (Summary), every week of the charts (Weekly), and the notes, with when the data reached and who was counted (Notes). Only one figure is not in it, and is not shown anywhere for that week: the number of M365 Copilot users outside the license group in a week whose users enabled was estimated.
 
 ## Running it by hand
 

@@ -49,12 +49,25 @@ public sealed class WeeklyPoint
     public bool M365Estimated { get; set; }
 }
 
+/// <summary>A success story as the email quoted it: its words, who said it, and the detail after them (app, use, minutes saved).</summary>
+public sealed record WeeklyStory(string Quote, string Who, string Detail);
+
+/// <summary>
+/// What the email said in words when it was sent, kept with its figures (audit.WeeklyReportSnapshot's LineText,
+/// NotesJson, WarningsJson, StoriesJson and Source): each null when the copy does not have it, and the page then writes
+/// it from the figures, as the email did. Stories null: not known.
+/// </summary>
+public sealed record WeeklyWords(string? Line, IReadOnlyList<(string Label, string Text)>? Notes, IReadOnlyList<string>? Warnings,
+                                 IReadOnlyList<WeeklyStory>? Stories, string? Source);
+
 /// <summary>
 /// One week of the weekly report, from one source only: the copy stored when it was emailed
-/// (audit.WeeklyReportSnapshot, <paramref name="StoredUtc"/> set), or worked out again from today's data by the procedure
-/// the email runs (<paramref name="StoredUtc"/> null). The two are never mixed.
+/// (audit.WeeklyReportSnapshot, <paramref name="StoredUtc"/> set, with the email's words in <paramref name="Words"/>), or
+/// worked out again from today's data by the procedure the email runs (<paramref name="StoredUtc"/> null). The two are
+/// never mixed.
 /// </summary>
-public sealed record WeeklyFigures(WeeklyMeta Meta, IReadOnlyList<WeeklyMetric> Table, IReadOnlyList<WeeklyPoint> Weeks, int WeeksShown, DateTime? StoredUtc)
+public sealed record WeeklyFigures(WeeklyMeta Meta, IReadOnlyList<WeeklyMetric> Table, IReadOnlyList<WeeklyPoint> Weeks, int WeeksShown, DateTime? StoredUtc,
+                                   WeeklyWords? Words = null)
 {
     public bool Stored => StoredUtc is not null;
 }
@@ -78,11 +91,29 @@ public static class WeeklyEmail
     public const string M365ChartTitle = "M365 Copilot Users Enabled vs. Active vs. Actions Taken";
     public const string WeekAxis = "Week of (Saturday)", UsersAxis = "Users", ActionsAxis = "Actions taken";
 
-    /// <summary>The line said beside a week shown from today's data, for a week that was emailed before copies were stored.</summary>
-    public const string WorkedOutSent = "Worked out again from today's data: this week was emailed before the report stored its figures.";
+    /// <summary>The line said above a week shown from today's data that was emailed before the report kept a copy of what it sent.</summary>
+    public const string WorkedOutSent = "Worked out from today's data, so it may differ from the email sent for this week.";
+
+    /// <summary>The information beside <see cref="WorkedOutSent"/>.</summary>
+    public const string WorkedOutSentTip = "This week was emailed before the report kept a copy of what it sent, so the page works the week out again, " +
+        "and records that arrived late or accounts that changed since can move its figures. Send-CopilotWeeklyReport.ps1 -ImportKept, run on the job server, " +
+        "keeps the copy from the workbook the send left in its reports folder, and the week is then shown as it was emailed.";
 
     /// <summary>The same for a week that was never emailed (not sent, or every try failed).</summary>
-    public const string WorkedOutNotSent = "Worked out again from today's data: this week was not emailed.";
+    public const string WorkedOutNotSent = "Worked out from today's data: this week was not emailed.";
+
+    /// <summary>The information beside <see cref="WorkedOutNotSent"/>.</summary>
+    public const string WorkedOutNotSentTip = "No send of this week is recorded, so these are the figures, line and notes the email would have if it went today.";
+
+    /// <summary>The line said above a week whose kept copy could not be read: it is worked out again instead.</summary>
+    public const string WorkedOutUnreadable = "Worked out from today's data, so it may differ from the email: the copy kept when this week was emailed could not be read.";
+
+    /// <summary>The information beside a week shown from its kept copy.</summary>
+    public const string KeptTip = "The figures, the line, the notices and the notes the report kept when it sent this week, shown as the email showed them, whatever has changed in the data since.";
+
+    /// <summary>The same, for a copy taken afterwards from the workbook the send kept (Source Workbook).</summary>
+    public const string KeptFromWorkbookTip = "The figures, the line and the notes of the workbook this week's send kept, taken into the report afterwards " +
+        "(Send-CopilotWeeklyReport.ps1 -ImportKept), shown as the email showed them, whatever has changed in the data since.";
 
     /// <summary>
     /// The week the script reports when none is named: the Friday before yesterday's date in the reporting time zone,
@@ -124,12 +155,8 @@ public static class WeeklyEmail
         return line;
     }
 
-    /// <summary>
-    /// What is estimated or not counted this week, and who is active but not in their column's group (Get-ReportNote).
-    /// The people outside their group are a count of people, so under <paramref name="min"/>, the minimum group size, the
-    /// note says fewer than it rather than the number; 0 gives the email's own words.
-    /// </summary>
-    public static IReadOnlyList<string> WeekNotes(WeeklyMeta m, IReadOnlyList<WeeklyPoint> weeks, int min)
+    /// <summary>What is estimated or not counted this week, and who is active but not in their column's group (Get-ReportNote).</summary>
+    public static IReadOnlyList<string> WeekNotes(WeeklyMeta m, IReadOnlyList<WeeklyPoint> weeks)
     {
         var notes = new List<string>();
         var est = weeks.Count(w => w.M365Estimated);
@@ -144,19 +171,14 @@ public static class WeeklyEmail
         {
             if (n is not > 0) continue;
             if (isM365 && Estimated(m)) continue;
-            if (HeldBack(n, min))
-            {
-                notes.Add($"Fewer than {min:#,0} people in {column}'s Active Users were not found among the members of {group}, so are not in its Users Enabled.");
-                continue;
-            }
             var one = n == 1;
             notes.Add($"{Count(n)} {(one ? "person" : "people")} in {column}'s Active Users {(one ? "was" : "were")} not found among the members of {group}, so {(one ? "is" : "are")} not in its Users Enabled.");
         }
         return notes;
     }
 
-    /// <summary>The workbook's Notes sheet, row by row: what each figure counts, then this week's notes (<paramref name="min"/> as <see cref="WeekNotes"/> takes it).</summary>
-    public static IReadOnlyList<(string Label, string Text)> Notes(WeeklyMeta m, IReadOnlyList<WeeklyPoint> weeks, int min)
+    /// <summary>The workbook's Notes sheet, row by row: what each figure counts, then this week's notes (Get-ReportNoteRow).</summary>
+    public static IReadOnlyList<(string Label, string Text)> Notes(WeeklyMeta m, IReadOnlyList<WeeklyPoint> weeks)
     {
         var all = CountsAll(m);
         var groupsDay = m.GroupsCounted is { } g ? "counted on " + Day(g) : "not counted this week";
@@ -181,7 +203,7 @@ public static class WeeklyEmail
             ("Data through", $"{through}. Data is complete when it reaches the Monday after the week: {(m.DataComplete ? "True" : "False")}."),
             ("Source", "bi.usp_WeeklyCopilotReport in the Copilot database."),
         };
-        rows.AddRange(WeekNotes(m, weeks, min).Select(n => ("This week", n)));
+        rows.AddRange(WeekNotes(m, weeks).Select(n => ("This week", n)));
         return rows;
     }
 
@@ -197,20 +219,40 @@ public static class WeeklyEmail
     /// <summary>Where a week's M365 Copilot users enabled comes from, as the Weekly sheet's last column says.</summary>
     public static string? EnabledFrom(WeeklyPoint w) => w.M365Enabled is null ? null : w.M365Estimated ? "Estimated from licenses" : "AD group";
 
-    /// <summary>
-    /// A count of people as the page shows it: a number, or, for fewer people than the minimum group size and more than
-    /// none, nothing (null). The table, the charts and the files hold it back the same way.
-    /// </summary>
-    public static long? AtMin(long? people, int min) => people is > 0 && people < min ? null : people;
+    /* ---- The email's words for a week: kept with its copy, else written from its figures as the email writes them -- */
 
-    /// <summary>Whether a count of people was held back for the minimum group size.</summary>
-    public static bool HeldBack(long? people, int min) => people is > 0 && people < min;
+    /// <summary>The line under the table: as the email said it, else <see cref="Line"/>.</summary>
+    public static string LineOf(WeeklyFigures f) => f.Words?.Line is { Length: > 0 } l ? l : Line(f.Meta, f.Table);
+
+    /// <summary>The Notes sheet's rows: as the email's workbook had them, else <see cref="Notes"/>.</summary>
+    public static IReadOnlyList<(string Label, string Text)> NotesOf(WeeklyFigures f) => f.Words?.Notes ?? Notes(f.Meta, f.Weeks);
+
+    /// <summary>The notices above the table: as the email had them, else <see cref="Warning"/>'s.</summary>
+    public static IReadOnlyList<string> WarningsOf(WeeklyFigures f) => f.Words?.Warnings ?? (Warning(f.Meta) is { } w ? [w] : []);
+
+    /// <summary>The success stories the email quoted (In their words): as kept; none for a week worked out again, or when not known.</summary>
+    public static IReadOnlyList<WeeklyStory> StoriesOf(WeeklyFigures f) => f.Words?.Stories ?? [];
+
+    /// <summary>A round axis top at or above a value, as the email's Get-NiceMax: 1, 2, 2.5, 5 or 10 times a power of ten; 10 for none.</summary>
+    public static double NiceMax(double value)
+    {
+        if (value <= 0) return 10;
+        var p = Math.Pow(10, Math.Floor(Math.Log10(value)));
+        foreach (var m in new[] { 1, 2, 2.5, 5, 10 }) if (m * p >= value) return m * p;
+        return 10 * p;
+    }
 
     /// <summary>
-    /// The table's rows that count people (Users Enabled, Active Users): the minimum group size applies to them. Actions
-    /// taken and Security Alerts count interactions and flags, not people, so they are shown whatever their size.
+    /// The email chart's two axes (New-WeeklyChartPng): the users axis's top is the round value at or above 1.12 times the
+    /// larger of the two lines' highest, the actions axis's at or above 1.55 times the area's highest, each in five steps.
     /// </summary>
-    public static bool CountsPeople(WeeklyMetric r) => r.SortOrder is 1 or 2;
+    public static (double Top, double Step, double Top2, double Step2) Scale(IEnumerable<double?> enabled, IEnumerable<double?> active, IEnumerable<double?> actions)
+    {
+        static double Max(IEnumerable<double?> v) => v.Where(x => x.HasValue).Select(x => x!.Value).DefaultIfEmpty(0).Max();
+        var top = NiceMax(Math.Max(Max(enabled), Max(active)) * 1.12);
+        var top2 = NiceMax(Max(actions) * 1.55);
+        return (top, top / 5, top2, top2 / 5);
+    }
 
     /* ---- The copy stored when the week was emailed ---------------------------------------------------------------- */
 
@@ -219,7 +261,7 @@ public static class WeeklyEmail
     /// shapes. Each JSON array holds objects named by the result set's columns, as Send-CopilotWeeklyReport.ps1 writes
     /// them (ConvertTo-ReportJson). Throws on a copy that is not a week.
     /// </summary>
-    public static WeeklyFigures FromSnapshot(string weekJson, string tableJson, string weeksJson, int weeksShown, DateTime storedUtc)
+    public static WeeklyFigures FromSnapshot(string weekJson, string tableJson, string weeksJson, int weeksShown, DateTime storedUtc, WeeklyWords? words = null)
     {
         using var w = JsonDocument.Parse(weekJson);
         using var t = JsonDocument.Parse(tableJson);
@@ -260,7 +302,36 @@ public static class WeeklyEmail
             ChatEnabled = Long(r, "ChatEnabled"), ChatActive = Long(r, "ChatActive"), ChatActions = Long(r, "ChatActions"), ChatSignals = Long(r, "ChatSignals"),
             M365Estimated = Bool(r, "M365Estimated") ?? false,
         }).OrderBy(r => r.WeekEnding).ToList();
-        return new(meta, table, weeks, weeksShown, storedUtc);
+        return new(meta, table, weeks, weeksShown, storedUtc, words);
+    }
+
+    /// <summary>
+    /// The email's words kept with a copy (LineText, NotesJson, WarningsJson, StoriesJson, Source), as
+    /// Send-CopilotWeeklyReport.ps1 writes them (Save-ReportSnapshot); null when the copy has none of them. Throws on JSON
+    /// that is not what the script writes.
+    /// </summary>
+    public static WeeklyWords? WordsFrom(string? line, string? notesJson, string? warningsJson, string? storiesJson, string? source)
+    {
+        if (line is null && notesJson is null && warningsJson is null && storiesJson is null && source is null) return null;
+        List<(string, string)>? notes = null;
+        if (notesJson is not null)
+        {
+            using var d = JsonDocument.Parse(notesJson);
+            notes = [.. d.RootElement.EnumerateArray().Select(n => (Text(n, "Label") ?? "", Text(n, "Text") ?? ""))];
+        }
+        List<string>? warnings = null;
+        if (warningsJson is not null)
+        {
+            using var d = JsonDocument.Parse(warningsJson);
+            warnings = [.. d.RootElement.EnumerateArray().Where(w => w.ValueKind == JsonValueKind.String).Select(w => w.GetString()!)];
+        }
+        List<WeeklyStory>? stories = null;
+        if (storiesJson is not null)
+        {
+            using var d = JsonDocument.Parse(storiesJson);
+            stories = [.. d.RootElement.EnumerateArray().Select(s => new WeeklyStory(Text(s, "Quote") ?? "", Text(s, "Who") ?? "", Text(s, "Detail") ?? ""))];
+        }
+        return new(line, notes, warnings, stories, source);
     }
 
     static JsonElement? Get(JsonElement o, string name)
