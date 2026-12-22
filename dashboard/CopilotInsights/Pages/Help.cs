@@ -54,6 +54,11 @@ public sealed class HelpModel(PageServices s) : InsightsPage(s)
         Panels.Add(new("Search Help", new HtmlString(Find(q, about?.Page.Path)),
             "Type a few words of what you want to do. Help searches the articles and the reports that are open to you."));
         if (q.Length > 0) Panels.Add(new("Results", new HtmlString(Results(library, reader, menu.Groups, q))));
+        /* A word of the reports finds its glossary term too: the meaning in a line, and the way to the rest. */
+        if (q.Length > 0 && Glossary.Current.Search(q, 5) is { Count: > 0 } terms)
+            Panels.Add(new("Terms", new HtmlString("<ul class=\"harts\">" + string.Concat(terms.Select(t =>
+                $"<li><a href=\"{GlossaryModel.Address}/{E(t.Section)}#term-{E(t.Key)}\"><b>{E(t.Name)}</b></a> <span class=\"what\">{E(t.Short)}</span></li>")) + "</ul>"),
+                "What these words mean on the reports, from the glossary."));
         if (about is { } a) Panels.Add(new($"About {a.Page.Title}", new HtmlString(About(library, reader, a.Group, a.Page))));
         var guides = library.For(reader);
         if (guides.Count == 0)

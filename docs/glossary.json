@@ -1,0 +1,294 @@
+{
+  "sections": [
+    {
+      "key": "usage",
+      "name": "Copilot use",
+      "what": "How much people use Copilot: interactions, sessions, active people and how often they come back."
+    },
+    {
+      "key": "people",
+      "name": "People and teams",
+      "what": "Who is counted, and how a team or the organization is drawn."
+    },
+    {
+      "key": "time",
+      "name": "Periods and dates",
+      "what": "Which days a figure covers, and when it was last updated."
+    },
+    {
+      "key": "licenses",
+      "name": "Licenses",
+      "what": "Who holds a Copilot license, who uses it, and which licenses sit unused."
+    },
+    {
+      "key": "cost",
+      "name": "Cost and savings",
+      "what": "What licenses cost, and what taking back unused ones saves."
+    },
+    {
+      "key": "agents",
+      "name": "Agents",
+      "what": "Copilot agents: who made them, who they are shared with, and who uses them."
+    },
+    {
+      "key": "seats",
+      "name": "Seat Management",
+      "what": "Seats reserved and held for each line of business, and the weekly certification."
+    },
+    {
+      "key": "security",
+      "name": "Security and compliance",
+      "what": "Interactions that a policy blocked or flagged, and sensitive content."
+    },
+    {
+      "key": "platforms",
+      "name": "Other AI tools",
+      "what": "GitHub Copilot, Azure AI Foundry and other AI tools beside Microsoft 365 Copilot."
+    }
+  ],
+  "terms": [
+    {
+      "key": "period",
+      "name": "Period",
+      "section": "time",
+      "short": "The days a page covers, such as the last 30 days. Every figure on the page uses the same days.",
+      "more": "A period counts whole days only, in the reporting time zone, and ends on the last day that has complete data, which is usually two days ago because Microsoft's audit records arrive late. You choose the period at the top of a report.",
+      "examples": [
+        "On 22 December, \"Last 30 days\" covers 21 November to 20 December: the last 30 complete days."
+      ],
+      "words": [
+        "Period"
+      ],
+      "alsoCalled": [
+        "date range",
+        "timeframe"
+      ],
+      "notSameAs": [],
+      "status": "agreed"
+    },
+    {
+      "key": "interaction",
+      "name": "Interaction",
+      "section": "usage",
+      "short": "One question or request to Copilot and its answer. It is the basic unit every usage figure counts.",
+      "more": "Microsoft records each prompt a person sends to Copilot, in any app, in its audit log; each record is one interaction. Asking a follow-up question in the same chat is a second interaction.",
+      "examples": [
+        "Dana asks Copilot in Teams to summarize a meeting, then asks it to draft a reply: 2 interactions."
+      ],
+      "words": [
+        "Interactions",
+        "Interaction count",
+        "Copilot interactions"
+      ],
+      "alsoCalled": [
+        "prompt",
+        "query",
+        "event"
+      ],
+      "notSameAs": [
+        "session"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "session",
+      "name": "Session",
+      "section": "usage",
+      "short": "One sitting with Copilot: a person's interactions with less than an hour between them, on the same day.",
+      "more": "A new session starts when a person comes back to Copilot after an hour or more, or on a new day. Sessions show how often people return to Copilot; interactions show how much they ask once there.",
+      "examples": [
+        "Dana asks Copilot 3 things between 9:00 and 9:20, then 1 more at 14:00: 2 sessions and 4 interactions."
+      ],
+      "words": [
+        "Sessions"
+      ],
+      "alsoCalled": [
+        "conversation",
+        "chat",
+        "visit"
+      ],
+      "notSameAs": [
+        "interaction",
+        "multi-turn-session"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "multi-turn-session",
+      "name": "Multi-turn session",
+      "section": "usage",
+      "short": "A session with more than one interaction: the person asked a follow-up instead of stopping at one answer.",
+      "more": "Follow-ups are a sign that people work with Copilot rather than try it once, so a higher share of multi-turn sessions usually means deeper use.",
+      "examples": [
+        "Dana asks for a summary, then asks Copilot to shorten it: one multi-turn session."
+      ],
+      "words": [
+        "Multi-turn sessions",
+        "Sessions of several turns"
+      ],
+      "alsoCalled": [
+        "conversation"
+      ],
+      "notSameAs": [
+        "session"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "active-user",
+      "name": "Active user",
+      "section": "usage",
+      "short": "A person with at least one Copilot interaction in the period, whether or not they hold a license.",
+      "more": "Only people whose account is enabled in the directory are counted. Someone who only used free Copilot Chat counts too. To see licensed people who used their license, see Adoption.",
+      "examples": [
+        "Dana used Copilot once on 2 December and not again: Dana is an active user for the last 30 days."
+      ],
+      "words": [
+        "Active users",
+        "People active",
+        "Active people",
+        "Users active"
+      ],
+      "alsoCalled": [
+        "engaged user",
+        "user"
+      ],
+      "notSameAs": [
+        "adoption",
+        "licensed"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "licensed",
+      "name": "Licensed",
+      "section": "licenses",
+      "short": "Holds a Microsoft 365 Copilot license on the last day of the period, as Microsoft's license records show.",
+      "more": "A license given on the last day counts; one taken away before it does not. Copilot included in a suite license counts as licensed too. Only accounts enabled in the directory are counted.",
+      "examples": [
+        "Dana's license was assigned on 15 December: for the last 30 days ending 20 December, Dana is licensed."
+      ],
+      "words": [
+        "Licensed",
+        "Licensed people",
+        "Licensed users",
+        "License holders",
+        "Licensed today"
+      ],
+      "alsoCalled": [
+        "seat holder",
+        "assigned"
+      ],
+      "notSameAs": [
+        "seat",
+        "active-user"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "adoption",
+      "name": "Adoption",
+      "section": "licenses",
+      "short": "Of the people who hold a Copilot license, the share who used Copilot at least once in the period.",
+      "more": "It answers whether the licenses bought are being used. People without a license are left out of both sides of the share.",
+      "examples": [
+        "200 people hold a license and 150 of them used Copilot in the last 30 days: adoption is 75%."
+      ],
+      "words": [
+        "Adoption",
+        "Adoption rate",
+        "License adoption"
+      ],
+      "alsoCalled": [
+        "utilization",
+        "uptake"
+      ],
+      "notSameAs": [
+        "active-user"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "unused-license",
+      "name": "Unused license",
+      "section": "licenses",
+      "short": "A Copilot license whose holder has not used Copilot for 28 days or more, and has held it at least that long.",
+      "more": "The number of days is a setting (Admin, unused after), 28 unless changed. A license given recently is not unused yet, however little it is used. These licenses are the candidates to take back.",
+      "examples": [
+        "Dana has held a license since June and last used Copilot on 10 November: on 20 December the license is unused."
+      ],
+      "words": [
+        "Unused licenses"
+      ],
+      "alsoCalled": [
+        "idle license",
+        "inactive license",
+        "wasted license"
+      ],
+      "notSameAs": [
+        "licensed"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "heavy-user",
+      "name": "Heavy user",
+      "section": "usage",
+      "short": "A person who used Copilot on 6 or more of the last 30 days.",
+      "more": "Heavy users are the people for whom Copilot is part of the working week. The number of days is a setting, 6 unless changed.",
+      "examples": [
+        "Dana used Copilot on 8 different days in the last 30: Dana is a heavy user."
+      ],
+      "words": [
+        "Heavy users"
+      ],
+      "alsoCalled": [
+        "power user",
+        "champion"
+      ],
+      "notSameAs": [
+        "active-user"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "agent",
+      "name": "Agent",
+      "section": "agents",
+      "short": "A Copilot assistant made for a task, with its own instructions and knowledge, that people use inside Copilot.",
+      "more": "Agents are listed from the agent inventory your administrators load, and from what Microsoft's audit log has seen people use.",
+      "examples": [
+        "An HR policy agent that answers questions from the HR handbook."
+      ],
+      "words": [
+        "Agents"
+      ],
+      "alsoCalled": [
+        "bot",
+        "custom Copilot"
+      ],
+      "notSameAs": [
+        "shared-agent"
+      ],
+      "status": "agreed"
+    },
+    {
+      "key": "shared-agent",
+      "name": "Shared agent",
+      "section": "agents",
+      "short": "An agent its maker has shared with at least one other person or group, to use or to edit.",
+      "more": "Sharing with a group counts as shared whatever the group's size. Being shared is not the same as being over the onboarding threshold, which asks for 5 or more people.",
+      "examples": [
+        "Dana shares her agent with one colleague: the agent is shared."
+      ],
+      "words": [
+        "Shared agents"
+      ],
+      "alsoCalled": [],
+      "notSameAs": [
+        "agent"
+      ],
+      "status": "proposed"
+    }
+  ]
+}

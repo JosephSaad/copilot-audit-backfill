@@ -13,7 +13,11 @@ namespace CopilotInsights.Pages;
 /// What the figure is, behind its information icon, where the note must stay on the card beside it (a measure's
 /// definition, and its numerator and denominator on the card). Null: the note goes behind the icon when it is words.
 /// </param>
-public sealed record Kpi(string Label, string Value, string? Note = null, string? Tone = null, string? Href = null, KpiWhy? Why = null, string? Tip = null);
+/// <param name="Term">
+/// The glossary term the figure is (<see cref="Glossary"/>): its icon shows the term's meaning, then the figure's own
+/// tip. Null: the term whose word the label is, if any; <see cref="Glossary.None"/>: none.
+/// </param>
+public sealed record Kpi(string Label, string Value, string? Note = null, string? Tone = null, string? Href = null, KpiWhy? Why = null, string? Tip = null, string? Term = null);
 
 /// <summary>
 /// How a figure is worked out: its formula with the values in it, and the assumptions it rests on, each with its
@@ -36,7 +40,7 @@ public sealed record WhyInput(string Label, string Value, string? Href, string? 
 /// A panel of a few sentences that names no one (3.4.0): sent in a subscription's email as its text, without its
 /// links. Tables and lists of people are never sent, whatever this says; only the page that writes the sentences sets it.
 /// </param>
-public sealed record Panel(string Title, IHtmlContent Body, string? Sub = null, string Size = "full", string? Csv = null, bool Email = false)
+public sealed record Panel(string Title, IHtmlContent Body, string? Sub = null, string Size = "full", string? Csv = null, bool Email = false, string? Term = null)
 {
     /// <summary>
     /// The panel's id on the page, where its title is not a steady name for it (a title with a count in it); else the
@@ -83,12 +87,23 @@ public sealed class Table
     public IReadOnlyDictionary<string, string>? Tips { get; init; }
 
     /// <summary>
+    /// The glossary term a column is, by its heading, where the heading is not itself one of the term's words
+    /// (<see cref="Glossary.For"/>). Its icon shows the term's meaning first, then the column's own tip.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? Terms { get; init; }
+
+    /// <summary>
     /// A wide list of people: its first column (the name) stays in view while the table scrolls sideways, on a phone
     /// above all, so each row's figures can still be told apart.
     /// </summary>
     public bool KeepFirstColumn { get; init; }
 
-    string Tip(int i) => Tips is { } tips && tips.TryGetValue(Headers[i], out var tip) ? ((HtmlString)InfoTip.Column(tip, Header(i))).Value ?? "" : "";
+    string Tip(int i)
+    {
+        var term = Glossary.For(Terms is { } terms && terms.TryGetValue(Headers[i], out var key) ? key : null, Headers[i]);
+        var text = Glossary.Tip(term, Tips is { } tips && tips.TryGetValue(Headers[i], out var tip) ? tip : null);
+        return ((HtmlString)InfoTip.Column(text, Header(i), term?.Key)).Value ?? "";
+    }
 
     bool InZone(int i) => Zone is not null && i < Headers.Count && Headers[i].EndsWith("(UTC)", StringComparison.Ordinal);
     string Header(int i) => InZone(i) ? Headers[i][..^"(UTC)".Length] + $"({CopilotInsights.Data.Zones.Label(Zone!)})" : Headers[i];

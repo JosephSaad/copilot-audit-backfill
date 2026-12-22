@@ -80,6 +80,13 @@ details.pop { position: relative; }
 details.pop > summary { list-style: none; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none;
   border: 1px solid var(--rule); border-radius: 6px; padding: 2px 8px; color: var(--muted); }
 details.pop > summary::-webkit-details-marker { display: none; }
+/* The glossary's link in the top bar, drawn as the Help and Admin buttons beside it. */
+a.toplink { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--rule); border-radius: 6px; padding: 2px 8px;
+  color: var(--muted); text-decoration: none; font-size: inherit; white-space: nowrap; }
+a.toplink > span[aria-hidden] { font-size: 11px; font-weight: 700; letter-spacing: .02em; }
+a.toplink:hover, a.toplink:focus-visible { color: var(--accent); border-color: var(--accent); }
+a.toplink.here { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-soft); font-weight: 600; }
+@media print { a.toplink { display: none; } }
 details.pop > summary:hover, details.pop[open] > summary { color: var(--accent); border-color: var(--accent); }
 details.pop > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 details.pop.here > summary { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-soft); font-weight: 600; }
@@ -495,7 +502,47 @@ table.keep-first tr:hover td:first-child { background: var(--ground); }
 .flag { color: var(--crit); font-weight: 600; white-space: nowrap; }
 
 #tip { position: fixed; z-index: 10; pointer-events: none; background: var(--ink); color: var(--surface); padding: 5px 8px;
-  border-radius: 6px; font-size: 12px; line-height: 1.45; max-width: min(360px, calc(100vw - 16px)); }
+  border-radius: 6px; font-size: 12px; line-height: 1.45; max-width: min(360px, calc(100vw - 16px)); white-space: pre-line; }
+
+/* The glossary: "Terms on this page", a panel at the side that keeps the report in view, and the glossary's own page. */
+.terms-open { margin-left: 12px; font: inherit; font-size: 13px; color: var(--accent); background: var(--accent-soft);
+  border: 1px solid transparent; border-radius: 999px; padding: 3px 12px; cursor: pointer; white-space: nowrap; vertical-align: middle; }
+.terms-open:hover, .terms-open:focus-visible { border-color: var(--accent); }
+.terms { position: fixed; z-index: 20; top: calc(var(--top-bar) + var(--pin)); right: 0; bottom: 0; width: min(420px, 100vw);
+  background: var(--surface); color: var(--ink); border-left: 1px solid var(--rule); box-shadow: -8px 0 24px rgba(0,0,0,.12);
+  display: flex; flex-direction: column; padding: 14px 16px; gap: 10px; }
+.terms[hidden] { display: none; }
+.terms-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.terms-head h2 { margin: 0; font-size: 17px; }
+.terms-x { font: inherit; font-size: 22px; line-height: 1; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 6px; }
+.terms-q { font: inherit; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--ink); }
+.terms-list { overflow-y: auto; flex: 1; }
+.terms-list details.term { border-bottom: 1px solid var(--rule); padding: 8px 0; }
+.terms-list summary { cursor: pointer; list-style: none; }
+.terms-list summary::-webkit-details-marker { display: none; }
+.terms-list summary b { display: block; }
+.terms-list .tshort { display: block; color: var(--muted); font-size: 13.5px; margin-top: 2px; }
+.terms-list details p { margin: 8px 0 0; font-size: 13.5px; line-height: 1.5; }
+.terms-list .texl, .gex .gexl { font-weight: 600; }
+.terms-list .tother { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--faint); margin: 14px 0 0; }
+.terms-list .tnote { color: var(--warn); }
+.terms-foot { margin: 0; font-size: 13px; }
+.proposed { display: inline-block; margin-left: 8px; font-size: 11px; font-weight: 600; color: var(--warn); background: var(--warn-soft);
+  border-radius: 999px; padding: 1px 8px; vertical-align: middle; }
+.linkish { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+.gterms dt { font-weight: 700; font-size: 16px; margin-top: 18px; scroll-margin-top: calc(var(--top-bar) + 12px); }
+.gterms dd { margin: 4px 0 0; }
+.gterms dd p { margin: 6px 0 0; line-height: 1.55; }
+.gterms .gshort { font-size: 15px; }
+.gterms .gex { margin: 6px 0 0; padding-left: 18px; }
+.gterms .gnot, .gterms .galso { color: var(--muted); font-size: 13.5px; }
+.gsections { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.gsections a { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 8px; text-decoration: none; color: var(--ink); }
+.gsections a:hover { border-color: var(--accent); }
+.gsections .what { color: var(--muted); font-size: 13.5px; }
+.gsections .n { color: var(--faint); font-size: 12.5px; }
+.gtools { margin-top: 18px; }
+@media print { .terms, .terms-open, .gtools { display: none !important; } }
 
 /* What a report is for and what to do, and the information icons that hold the longer text. */
 /* The heading in two lines: the title with who it is for beside it, then what it helps with and what to do. */

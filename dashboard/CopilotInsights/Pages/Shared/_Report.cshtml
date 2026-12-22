@@ -205,9 +205,11 @@
         {
             /* A short note with a figure in it ("995 used in the period") stays on the card; words go behind the icon. */
             var figure = k.Note is { Length: <= 40 } kn && kn.Any(char.IsDigit);
+            /* Its glossary term's meaning first (Glossary), then what the card adds. */
+            var kterm = Glossary.For(k.Term, k.Label);
             <div class="kpi @(k.Tone)">
                 @* Every card has its icon: its own tip, else its note (a short figure note also stays on the card), unless "How it is worked out" already explains it. *@
-                <div class="klabel">@InfoTip.After(k.Label, k.Tip ?? (guide is not null && (!figure || k.Why is null) ? k.Note : null))</div>
+                <div class="klabel">@InfoTip.After(k.Label, Glossary.Tip(kterm, k.Tip ?? (guide is not null && (!figure || k.Why is null) ? k.Note : null)), null, kterm?.Key)</div>
                 @if (k.Href is not null)
                 {
                     @* The figure leads to the report with its detail. *@
@@ -249,9 +251,10 @@
         /* A panel's explanation: behind the title's icon on a report, and on an Admin page when it is a line or two.
            A longer one on an Admin page folds under the title, to be opened by whoever wants it. */
         var tip = guide is not null || (Model.AdminOnly && p.Sub is { Length: <= 220 });
+        var pterm = Glossary.For(p.Term, p.Title);
         <section class="panel @p.Size" id="@id">
             <div class="phead">
-                <h2>@InfoTip.After(p.Title, tip ? p.Sub : null)</h2>
+                <h2>@InfoTip.After(p.Title, Glossary.Tip(pterm, tip ? p.Sub : null), null, pterm?.Key)</h2>
                 @if (p.Csv is not null)
                 {
                     <a class="csv" href="@p.Csv">Download CSV</a>

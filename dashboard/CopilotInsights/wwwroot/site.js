@@ -28,15 +28,19 @@
       }
     }
     // An information icon's text sits under the icon, not under the pointer.
-    if (t && t.classList.contains('infob')) { if (tip.hidden || tip.textContent !== t.getAttribute('data-tip')) showAt(t); }
+    if (t && t.classList.contains('infob')) { if (tip.hidden || tip.textContent !== tipText(t)) showAt(t); }
     else if (t) show(e, t.getAttribute('data-tip'));
     else if (!(e.target.closest && e.target.closest('nav.side [data-what]'))) tip.hidden = true;   // the navigation shows its own
   });
   document.addEventListener('mouseleave', function () { tip.hidden = true; });
 
   // Information icons: the same tip on keyboard focus or a tap, under the icon and inside the window.
+  // A glossary term's icon says, under the meaning, that selecting it gives the longer explanation and an example.
+  function tipText(b) {
+    return b.getAttribute('data-tip') + (b.hasAttribute('data-term') ? '\nSelect the icon for more and an example.' : '');
+  }
   function showAt(b) {
-    tip.textContent = b.getAttribute('data-tip');
+    tip.textContent = tipText(b);
     tip.hidden = false;
     var r = b.getBoundingClientRect(), t = tip.getBoundingClientRect();
     var x = Math.max(8, Math.min(r.left, window.innerWidth - t.width - 8));
@@ -608,5 +612,123 @@
       window.addEventListener('keydown', stop, { once: true });
       window.addEventListener('load', function () { if (!moved) { put(); setTimeout(function () { if (!moved) put(); }, 0); } });
     }
+  })();
+  // ---- Terms on this page ----------------------------------------------------------------------
+  // An information icon with a glossary term (data-term) shows the term's meaning on hover or focus; selecting it
+  // opens the term in the panel, with its longer explanation and examples. The panel lists the terms of this page's
+  // icons and no others, so a reader is never handed the whole glossary; typing finds any other term.
+  (function () {
+    var panel = document.getElementById('terms');
+    if (!panel) return;
+    var list = document.getElementById('terms-list'), box = document.getElementById('terms-q'), csv = document.getElementById('terms-csv');
+    var data = null, byKey = {}, opener = null;
+    var keys = [];
+    document.querySelectorAll('main [data-term]').forEach(function (b) {
+      var k = b.getAttribute('data-term');
+      if (keys.indexOf(k) < 0) keys.push(k);
+    });
+    if (csv) csv.href = csv.getAttribute('href').split('&')[0] + '&keys=' + encodeURIComponent(keys.join(','));
+    var head = document.querySelector('.page-head .ph-title') || document.querySelector('.page-head') || document.querySelector('main h1');
+    if (keys.length && head) {
+      var open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'terms-open';
+      open.textContent = 'Terms on this page';
+      open.setAttribute('aria-controls', 'terms');
+      open.addEventListener('click', function () { show(null, open); });
+      head.appendChild(open);
+    }
+
+    function load(done) {
+      if (data) { done(); return; }
+      list.textContent = 'Reading the glossary...';
+      fetch(panel.getAttribute('data-src'), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+        .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+        .then(function (d) { data = d; (d.terms || []).forEach(function (t) { byKey[t.key] = t; }); done(); })
+        .catch(function () { list.textContent = 'The glossary could not be read. The information icons still show each term.'; });
+    }
+    function el(tag, cls, text) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text != null) e.textContent = text;
+      return e;
+    }
+    function item(t, openIt) {
+      var d = el('details', 'term');
+      d.id = 'gt-' + t.key;
+      if (openIt) d.open = true;
+      var s = el('summary');
+      s.appendChild(el('b', null, t.name));
+      if (t.proposed) s.appendChild(el('span', 'proposed', 'Proposed'));
+      s.appendChild(el('span', 'tshort', t.short));
+      d.appendChild(s);
+      if (t.more) d.appendChild(el('p', null, t.more));
+      (t.examples || []).forEach(function (x) {
+        var p = el('p', 'tex');
+        p.appendChild(el('span', 'texl', 'Example: '));
+        p.appendChild(document.createTextNode(x));
+        d.appendChild(p);
+      });
+      if (t.notSameAs && t.notSameAs.length) {
+        var n = el('p', 'tnot', 'Not the same as ');
+        t.notSameAs.forEach(function (o, i) {
+          if (i) n.appendChild(document.createTextNode(', '));
+          var b = el('button', 'linkish', o.name);
+          b.type = 'button';
+          b.addEventListener('click', function () { show(o.key); });
+          n.appendChild(b);
+        });
+        n.appendChild(document.createTextNode('.'));
+        d.appendChild(n);
+      }
+      if (t.proposed) d.appendChild(el('p', 'tnote', 'Proposed: this is today\'s rule, waiting for the business owner\'s decision.'));
+      return d;
+    }
+    function render(focus) {
+      list.textContent = '';
+      var q = (box.value || '').trim().toLowerCase();
+      var shown = keys.filter(function (k) { return byKey[k]; }).map(function (k) { return byKey[k]; });
+      if (focus && byKey[focus] && keys.indexOf(focus) < 0) shown.unshift(byKey[focus]);
+      function has(t) {
+        return t.name.toLowerCase().indexOf(q) >= 0 || t.short.toLowerCase().indexOf(q) >= 0 ||
+          (t.alsoCalled || []).some(function (a) { return a.toLowerCase().indexOf(q) >= 0; });
+      }
+      if (q.length) shown = shown.filter(has);
+      shown.forEach(function (t) { list.appendChild(item(t, t.key === focus)); });
+      if (q.length >= 2) {
+        var more = (data.terms || []).filter(function (t) { return keys.indexOf(t.key) < 0 && t.key !== focus && has(t); }).slice(0, 8);
+        if (more.length) {
+          list.appendChild(el('h3', 'tother', 'Other terms'));
+          more.forEach(function (t) { list.appendChild(item(t, false)); });
+        }
+      }
+      if (!list.firstChild) list.appendChild(el('p', 'tnone', 'No term has that word.'));
+      if (focus) {
+        var at = document.getElementById('gt-' + focus);
+        if (at) at.scrollIntoView({ block: 'nearest' });
+      }
+    }
+    function show(focus, from) {
+      opener = from || document.activeElement;
+      tip.hidden = true;
+      panel.hidden = false;
+      document.documentElement.classList.add('terms-on');
+      load(function () { render(focus); });
+      if (!focus) box.focus();
+      else { var x = panel.querySelector('.terms-x'); if (x) x.focus(); }
+    }
+    function hide() {
+      panel.hidden = true;
+      document.documentElement.classList.remove('terms-on');
+      if (opener && opener.focus) opener.focus();
+    }
+    panel.querySelector('.terms-x').addEventListener('click', hide);
+    panel.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
+    box.addEventListener('input', function () { if (data) render(null); });
+    // A term's icon opens the term (its hover and focus still show the meaning).
+    document.querySelectorAll('button.infob[data-term]').forEach(function (b) {
+      b.addEventListener('click', function (e) { e.stopImmediatePropagation(); show(b.getAttribute('data-term'), b); }, true);
+    });
+    if (location.hash === '#terms' && keys.length) show(null);
   })();
 })();
