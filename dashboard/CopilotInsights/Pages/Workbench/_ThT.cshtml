@@ -1,0 +1,13 @@
+@* A column heading whose (i) explains a glossary term: the term's meaning first, then the column's own text. *@
+@model (string Key, string Label, string Help, string Term)
+@{
+    var req = ViewContext.HttpContext.Request;
+}
+<th scope="col" data-label="@Model.Label"><span class="th-inner">@if (string.IsNullOrEmpty(Model.Key))
+{
+    <span>@Model.Label</span>
+}
+else
+{
+    <a href="@Ui.SortHref(req, Model.Key)">@(Model.Label)@(Ui.SortMark(req, Model.Key))</a>
+}<help label="About @Model.Label" term="@Model.Term">@Model.Help</help></span></th>

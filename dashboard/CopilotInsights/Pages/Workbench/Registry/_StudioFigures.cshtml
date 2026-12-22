@@ -35,7 +35,7 @@
         <table class="stack">
             <thead><tr>
                 <th scope="col">Employee type <help>Each figure split by the person's employee type, as the directory writes it (for example employees and contractors), so a question such as "how many employees use Copilot Studio" is one row. Click a type, or a figure in its row, to list its people.</help></th>
-                <th scope="col" class="num">People in the LOB <help>Everyone of this type in the line of business's tracking group, seat or not.</help></th>
+                <th scope="col" class="num">People in the line of business <help>Everyone of this type in the line of business's tracking group, seat or not.</help></th>
                 @if (s.MakersKnown) { <th scope="col" class="num">Studio makers <help>Of this type, provisioned to build (@(s.ByEnvironment ? "a personal environment" : "both Copilot Studio groups")).</help></th> }
                 <th scope="col" class="num">Active makers <help>Of this type, built in Copilot Studio in @period.</help></th>
                 <th scope="col" class="num">Active consumers <help>Of this type, used an agent built in Copilot Studio in @period.</help></th>
@@ -46,7 +46,7 @@
                 var th = href + "&type=" + Uri.EscapeDataString(t.Type);
                 <tr>
                     <td data-label="Employee type"><a href="@(th)&amp;show=all">@t.Type</a></td>
-                    <td data-label="People in the LOB" class="num">@Ui.Num(t.Members)</td>
+                    <td data-label="People in the line of business" class="num">@Ui.Num(t.Members)</td>
                     @if (s.MakersKnown) { <td data-label="Studio makers" class="num"><a href="@(th)&amp;show=makers">@Ui.Num(t.Makers)</a></td> }
                     <td data-label="Active makers" class="num"><a href="@(th)&amp;show=building">@Ui.Num(t.ActiveMakers)</a></td>
                     <td data-label="Active consumers" class="num"><a href="@(th)&amp;show=using">@Ui.Num(t.ActiveConsumers)</a></td>
@@ -67,7 +67,7 @@
         <a href="@(href)&amp;show=adnoenv">@Ui.Num(s.AdNoEnvironment) in both groups, no environment</a> <help>In both Copilot Studio groups (license and access) but with no personal environment on the list: provisioned in AD, with nowhere approved to build yet.</help><span> · </span>
         <a href="@(href)&amp;show=envnoad">@Ui.Num(s.EnvironmentNoAd) with an environment, not both groups</a> <help>With a personal environment but not in both Copilot Studio groups: they may not be able to reach Copilot Studio, or their license comes another way.</help><span> · </span>
     }
-    <span>Everyone in the LOB's tracking group, seat or not, in @period.</span>
+    <span>Everyone in the line of business's tracking group, seat or not, in @period.</span>
     @if (s.NoSignIn > 0) { <span>@Ui.Num(s.NoSignIn) without a sign-in in the directory cannot be matched.</span> }
     @if (s.Coverage.EnvironmentsLoadedUtc is DateTime el) { <span>Environments list loaded @Ui.Date(el).</span> }
     @if (!s.Coverage.Building) { <span>No Copilot Studio building records yet (they come with the license events load).</span> }

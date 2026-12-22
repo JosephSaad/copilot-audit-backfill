@@ -35,7 +35,7 @@
     }
     <form method="post" asp-antiforgery="true" action="/workbench/Operations/SyncRun?handler=Seats" class="card">
         <idem />
-        <h2>Copilot seats (X13) <help k="sync.seats">Subscribed Copilot SKUs, the license and LOB tracking groups, each person's license state and the Copilot usage report, read from Microsoft Graph with the Worker's app permissions. Then seat findings, reclaim proposals and the draft monthly chargeback. The worker runs it daily; this runs it now. Two runs every five minutes for each person: opening or refreshing this page does not count. The read can take several minutes: wait for the page to come back rather than pressing again.</help></h2>
+        <h2>Copilot seats (X13) <help k="sync.seats">Subscribed Copilot SKUs, the license and line-of-business tracking groups, each person's license state and the Copilot usage report, read from Microsoft Graph with the Worker's app permissions. Then seat findings, reclaim proposals and the draft monthly chargeback. The worker runs it daily; this runs it now. Two runs every five minutes for each person: opening or refreshing this page does not count. The read can take several minutes: wait for the page to come back rather than pressing again.</help></h2>
         <p class="small muted">Read-only: seats change only through OIM roles and ServiceNow.</p>
         <button class="btn btn-ghost" type="submit" disabled="@(!Model.HasSeats)">Read seats now</button>
     </form>

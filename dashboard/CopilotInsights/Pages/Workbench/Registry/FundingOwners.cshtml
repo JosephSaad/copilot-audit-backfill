@@ -26,8 +26,8 @@
     <table class="stack">
         <thead>
         <tr>
-            <partial name="_Th" model='("name", "Name", "The LOB or Enterprise Shared unit.")' />
-            <partial name="_Th" model='("type", "Type", "LOB: a division with its own budget. Enterprise Shared: a centrally funded service used across LOBs.")' />
+            <partial name="_Th" model='("name", "Name", "The line of business or Enterprise Shared unit.")' />
+            <partial name="_Th" model='("type", "Type", "LOB: a division with its own budget. Enterprise Shared: a centrally funded service used across lines of business.")' />
             <partial name="_Th" model='("", "Business owner", "The one person accountable for the business case, funding and continuity.")' />
             @if (!Model.SeatsOnly)
             {
@@ -43,7 +43,7 @@
         {
             <tr>
                 <td><a href="/workbench/Registry/FundingOwners/@f.PublicId"><strong>@f.Name</strong></a><div class="small muted">@f.Code</div></td>
-                <td>@(f.OwnerType == "LOB" ? "LOB" : "Enterprise Shared")</td>
+                <td>@(f.OwnerType == "LOB" ? "Line of business" : "Enterprise Shared")</td>
                 <td>@(f.BusinessOwnerName ?? "Not named")@if (Model.SeatsOnly && Model.PageShown("/workbench/Registry/Seats")) { <div><a class="small" href="/workbench/Registry/Seats/@f.PublicId#admins">@(f.BusinessOwnerName is null ? "Name one" : "Change")</a></div> }</td>
                 @if (!Model.SeatsOnly)
                 {

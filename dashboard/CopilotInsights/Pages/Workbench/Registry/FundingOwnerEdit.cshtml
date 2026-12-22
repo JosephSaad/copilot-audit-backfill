@@ -24,7 +24,7 @@
         }
         else
         {
-        <div class="field"><label asp-for="Input.OwnerType">Type <help>LOB: a division with its own budget authority. Enterprise Shared: centrally funded and used across LOBs, with a shared-service owner.</help></label>
+        <div class="field"><label asp-for="Input.OwnerType">Type <help>Line of business: a division with its own budget authority. Enterprise Shared: centrally funded and used across lines of business, with a shared-service owner.</help></label>
             <select asp-for="Input.OwnerType"><option value="LOB">Line of business</option><option value="ENTERPRISE_SHARED">Enterprise Shared</option></select></div>
         }
         <div class="field"><label asp-for="Input.ParentFundingOwnerId">Part of <help>Optional, for roll-ups.</help></label>
@@ -40,7 +40,7 @@
         <div class="field"><label asp-for="Input.EffectiveFrom">Effective from <help>The first day this applies. History is kept, so earlier days still show the earlier value.</help></label><input asp-for="Input.EffectiveFrom" type="date" /></div>
         @if (!Model.SeatsOnly)
         {
-        <div class="field full"><label class="check"><input type="checkbox" asp-for="Input.IsCriticalShared" /> Critical shared service <help>Its funding must not depend on discretionary LOB envelopes (F9); continuity acceptance applies at production (D5).</help></label></div>
+        <div class="field full"><label class="check"><input type="checkbox" asp-for="Input.IsCriticalShared" /> Critical shared service <help>Its funding must not depend on discretionary line-of-business envelopes (F9); continuity acceptance applies at production (D5).</help></label></div>
         }
     </div>
     <button class="btn mt" type="submit">Save</button>

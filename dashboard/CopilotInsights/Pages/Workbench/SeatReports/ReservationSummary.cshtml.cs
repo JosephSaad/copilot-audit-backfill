@@ -119,7 +119,7 @@ public class ReservationSummaryModel(SeatQueries seats, SeatCommands commands, S
         if (View is { Status: not "NOT_TRACKED" } v)
             return Csv(MonthLines.Select(l => new
             {
-                Month = v.Month.ToString("yyyy-MM"), v.Status, Lob = l.Name, l.TrackingGroup, Kind = l.IsNoLob ? "No LOB" : l.IsCentralCost ? "Central cost" : "Charged",
+                Month = v.Month.ToString("yyyy-MM"), v.Status, Lob = l.Name, l.TrackingGroup, Kind = l.IsNoLob ? "No line of business" : l.IsCentralCost ? "Central cost" : "Charged",
                 ReservedLicenses = l.Reserved, PeakSeats = l.PeakSeats, LowSeats = l.LowSeats, AverageSeats = l.AvgSeats, MonthEndSeats = l.MonthEndSeats,
                 ChargedSeats = l.ChargeSeats, MonthlyCharge = l.Charge, Overage = l.Overage, CumulativeOverage = l.CumulativeOverage, Adjustments = l.Adjustments,
                 DaysMeasured = l.DaysMeasured, v.Rate, v.Currency,

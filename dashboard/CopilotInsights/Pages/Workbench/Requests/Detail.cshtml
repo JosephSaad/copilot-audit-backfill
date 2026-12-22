@@ -112,7 +112,7 @@
     <div class="card">
         <h2>Summary</h2>
         <dl class="facts">
-            <dt>Funding owner <help>The LOB or Enterprise Shared unit that pays; its business owner is accountable for the business case.</help></dt>
+            <dt>Funding owner <help>The line of business or Enterprise Shared unit that pays; its business owner is accountable for the business case.</help></dt>
             <dd><a href="/workbench/Registry/FundingOwners/@d.FundingOwnerPublicId">@d.FundingOwnerName</a></dd>
             <dt>Requester <help>Who submitted the request. A requester never decides their own request (SoD1).</help></dt><dd>@d.RequesterName</dd>
             <dt>Sponsor <help>Owns the purpose and the outcome claims.</help></dt><dd>@(d.SponsorName ?? "None")</dd>
@@ -133,7 +133,7 @@
             @if (r.JourneyCode == Journeys.SeatReservation)
             {
                 var kind = Model.Seat?.Kind ?? Model.Payload.SeatChangeKind;
-                <dt>Seat change <help>J9: the LOB's whole Copilot seat reservation before and after, in seats (never credits). The reservation in effect is taken by the Workbench, not typed by the requester.</help></dt>
+                <dt>Seat change <help>J9: the line of business's whole Copilot seat reservation before and after, in seats (never credits). The reservation in effect is taken by the Workbench, not typed by the requester.</help></dt>
                 <dd>@(Model.Seat?.CurrentSeats ?? Model.Payload.CurrentSeats ?? 0) → @(Model.Payload.RequestedSeats?.ToString() ?? "not given") seats@(kind is null ? "" : " (" + Ui.Words(kind) + ")")</dd>
                 @if (!string.IsNullOrEmpty(Model.Payload.SeatDemand))
                 {
@@ -141,14 +141,14 @@
                 }
                 @if (Model.Seat is { } st)
                 {
-                    <dt>Would take effect <help>An increase takes effect on the decision date or the next month, as Finance set it (Section 6.10). A decrease takes effect at the EA anniversary; until then the LOB pays its full reservation (FIN-05).</help></dt>
+                    <dt>Would take effect <help>An increase takes effect on the decision date or the next month, as Finance set it (Section 6.10). A decrease takes effect at the EA anniversary; until then the line of business pays its full reservation (FIN-05).</help></dt>
                     <dd>@st.EffectiveOn.ToString("d MMMM yyyy")</dd>
                     @if (st.IsDecrease)
                     {
                         <dt>Decrease window <help>A decrease can be approved only from the window's opening up to the EA anniversary (CAL-04). Outside it the request is held and the reservation does not change.</help></dt>
                         <dd>@(st.WindowOpen ? $"Open now, until {st.Anniversary:d MMMM yyyy}." : $"Closed: opens {st.WindowOpens:d MMMM yyyy}, before the EA anniversary on {st.Anniversary:d MMMM yyyy}.")</dd>
                     }
-                    <dt>Assigned today <help>People in the LOB's tracking group who hold a Copilot seat at the last read-back. Seats above the reservation are billed on top (FIN-06).</help></dt>
+                    <dt>Seats held today <help term="seat">People in the line of business's tracking group who hold a Copilot seat at the last read-back. Seats above the reservation are billed on top (FIN-06).</help></dt>
                     <dd>@st.AssignedSeats seats@(st.BelowAssigned ? $": the new total is {st.AssignedSeats - st.RequestedSeats} below what is assigned, so those seats would be billed on top until people are removed." : "")</dd>
                 }
                 @if (!string.IsNullOrEmpty(Model.Payload.FlexPoolReview))
@@ -296,12 +296,12 @@
                     {
                         <div class="field full"><span class="small"><strong>Seats:</strong>
                             @(seat.Purchased is int pu ? $"{pu:N0} purchased" : "purchased seats not read yet")
-                            · @seat.ReservedTotal.ToString("N0") reserved across LOBs · @seat.BufferSeats.ToString("N0") operational buffer · @seat.PendingIncrease.ToString("N0") approved or asked for and not yet in effect
+                            · @seat.ReservedTotal.ToString("N0") reserved across lines of business · @seat.BufferSeats.ToString("N0") operational buffer · @seat.PendingIncrease.ToString("N0") approved or asked for and not yet in effect
                             · <strong>@(seat.Unallocated is int un ? $"{un:N0} unallocated" : "unallocated not known")</strong>.
-                            This request changes the LOB by @(seat.Delta > 0 ? "+" : "")@seat.Delta.ToString("N0").
+                            This request changes the line of business by @(seat.Delta > 0 ? "+" : "")@seat.Delta.ToString("N0").
                             @if (seat.Shortfall > 0) { <strong>It needs @seat.Shortfall.ToString("N0") more than are unallocated: approve only with a condition stating the purchase need; a commercial decision (J8) follows.</strong> }
                             @if (seat.IsDecrease && !seat.WindowOpen) { <strong>The decrease window opens @seat.WindowOpens.ToString("d MMMM yyyy"): hold or decline it until then.</strong> }
-                            @if (seat.BelowAssigned) { <strong>The new total is below the @seat.AssignedSeats seats assigned today.</strong> }
+                            @if (seat.BelowAssigned) { <strong>The new total is below the @seat.AssignedSeats seats held today.</strong> }
                         </span></div>
                         <div class="field full" data-show-when="outcome=APPROVED|APPROVED_WITH_CONDITIONS"><label for="fp-@t.PublicId" class="req">Flex-pool review <help>Required to approve (CAL-06): what you checked with Digital Workplace, the unallocated seats, approved pending demand and the operational buffer. It is recorded with the new reservation.</help></label><textarea id="fp-@t.PublicId" name="flexPoolReview" maxlength="1000"></textarea></div>
                     }

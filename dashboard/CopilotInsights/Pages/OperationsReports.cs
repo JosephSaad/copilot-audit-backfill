@@ -50,10 +50,10 @@ namespace CopilotInsights.Pages.Adoption
         public static string Label(string metric) => metric switch { "Adoption" => "Adoption", "ActiveShare" => "Share of people active", _ => "People active" };
     }
 
-    /// <summary>New joiners: how long from getting a license (or joining) to first using Copilot.</summary>
+    /// <summary>New license holders: how long from getting a license (or joining) to first using Copilot.</summary>
     public sealed class OnboardingModel(PageServices s) : InsightsPage(s)
     {
-        public override string Title => "New joiners";
+        public override string Title => "New license holders";
         public override string Persona => "Adoption";
         public override string Intro => "People licensed in the period, and people hired in it where Entra has a hire date: how many days until they first used Copilot, and how many have not yet.";
 

@@ -7,7 +7,7 @@
 <div class="page-head">
     <div>
         <div class="crumbs">@await Model.CrumbAsync()</div>
-        <h1>@ViewData["Title"] <help>The groups behind Copilot seats. One shared license group gives the license; each LOB's tracking group says whose seat it is. The groups live in on-premises AD and are provisioned by OIM roles through ServiceNow: the Workbench only reads them. <help>The seat read finds each group by its name in Entra, or in on-premises AD when Microsoft Graph's group permission is not granted (Seats.GroupMembersFrom, below), reads its members, and reports whether it nests other groups (group-based licensing ignores members of nested groups).</help></help></h1>
+        <h1>@ViewData["Title"] <help>The groups behind Copilot seats. One shared license group gives the license; each line of business's tracking group says whose seat it is. The groups live in on-premises AD and are provisioned by OIM roles through ServiceNow: the Workbench only reads them. <help>The seat read finds each group by its name in Entra, or in on-premises AD when Microsoft Graph's group permission is not granted (Seats.GroupMembersFrom, below), reads its members, and reports whether it nests other groups (group-based licensing ignores members of nested groups).</help></help></h1>
         <p class="lead">The groups behind Copilot seats, the Copilot Studio environments, the SKUs that count and the seat settings, a part at a time.</p>
     </div>
 </div>
@@ -19,19 +19,19 @@
             <thead><tr>
                 <partial name="_Th" model='("", "Group", "The group name as it shows in Entra, and the OIM role that fills it.")' />
                 <partial name="_Th" model='("", "Purpose", "What the Workbench uses the group for. Unconfirmed purposes raise no findings.")' />
-                <partial name="_Th" model='("", "LOB", "For a tracking group: the LOB its members belong to.")' />
+                <partial name="_Th" model='("", "Line of business", "For a tracking group: the line of business its members belong to.")' />
                 <partial name="_Th" model='("", "Last read", "Found in Entra, synced from AD, members and nested groups, from the latest license read. A Microsoft group for reporting: its members and when the job server last read them, in its nightly run.")' />
                 <th scope="col"><span class="sr-only">Actions</span></th>
             </tr></thead>
             <tbody>
-            @if (Model.Groups.Count == 0) { <tr><td colspan="5" class="muted">No seat group mapped yet. Start with the shared license group, then one tracking group per LOB.</td></tr> }
+            @if (Model.Groups.Count == 0) { <tr><td colspan="5" class="muted">No seat group mapped yet. Start with the shared license group, then one tracking group per line of business.</td></tr> }
             @foreach (var g in Model.Groups)
             {
                 var purpose = Governance.Web.Pages.Admin.SeatGroupsModel.Purposes.TryGetValue(g.Purpose, out var pp) ? pp.Label : g.Purpose;
                 <tr>
                     <td data-label="Group"><strong class="mono">@g.DisplayName</strong>@if (g.OimRoleName is not null) { <div class="small muted">OIM role: @g.OimRoleName</div> }@if (g.Notes is not null) { <div class="small">@g.Notes</div> }</td>
                     <td data-label="Purpose">@purpose @if (!g.PurposeConfirmed) { <span class="pill pill-warn">To confirm</span> } <div class="small muted">@(g.Source == "ON_PREM_AD" ? "On-premises AD" : "Cloud")</div></td>
-                    <td data-label="LOB">@g.LobName</td>
+                    <td data-label="Line of business">@g.LobName</td>
                     <td data-label="Last read">
                         @if (g.Purpose == Governance.Web.Infrastructure.MicrosoftGroupReads.Purpose)
                         {
@@ -75,9 +75,9 @@
             <h2>@(e is null ? "Add a group" : "Change " + e.DisplayName)</h2>
             <div class="form-grid">
                 <div class="field"><label for="gn" class="req">Group name <help>The group's name, for example SG-Copilot-RetailTracking: its AD account name when the seat read takes members from AD (Seats.GroupMembersFrom), else its name in Entra. A DOMAIN\ in front is left out.</help></label><input id="gn" name="displayName" value="@e?.DisplayName" maxlength="256" required /></div>
-                <div class="field"><label for="gp" class="req">Purpose <help>License: gives the seat. LOB tracking: says whose seat it is. Exclusion: people who must not hold a seat. The others are for reference.</help></label>
+                <div class="field"><label for="gp" class="req">Purpose <help>License: gives the seat. Line-of-business tracking: says whose seat it is. Exclusion: people who must not hold a seat. The others are for reference.</help></label>
                     <select id="gp" name="purpose" required>@foreach (var kv in Governance.Web.Pages.Admin.SeatGroupsModel.Purposes) { <option value="@kv.Key" selected="@((e?.Purpose ?? "LOB_TRACKING") == kv.Key)">@kv.Value.Label</option> }</select></div>
-                <div class="field"><label for="gl">LOB <help>Only for a tracking group: the LOB its members are charged to. One tracking group per LOB.</help></label>
+                <div class="field"><label for="gl">Line of business <help>Only for a tracking group: the line of business its members are charged to. One tracking group per line of business.</help></label>
                     <select id="gl" name="fundingOwnerId"><option value="">None</option>@foreach (var o in Model.Lobs) { <option value="@o.Value" selected="@(e?.FundingOwnerId?.ToString() == o.Value)">@o.Text</option> }</select></div>
                 <div class="field"><label for="go">OIM role <help>The OIM role that puts people in this group, for example "Retail Copilot license role". Reclaim tasks name it.</help></label><input id="go" name="oimRoleName" value="@e?.OimRoleName" maxlength="300" /></div>
                 <div class="field"><label for="gs" class="req">Source <help>On-premises AD groups are synced to Entra and can only be changed in AD.</help></label>
@@ -105,7 +105,7 @@
                 <table class="stack">
                     <thead><tr>
                         <partial name="_Th" model='("", "Organization", "The organization and its Org ID in the AI Insights reservation register.")' />
-                        <partial name="_Th" model='("", "Reserved", "Its reserved seats in effect today, as Insights recorded them.")' />
+                        <partial name="_Th" model='("", "Reserved", "Its reserved licenses in effect today, as Insights recorded them.")' />
                         <partial name="_Th" model='("", "From", "The date its reservation took effect: the first reservation starts on it.")' />
                         <partial name="_Th" model='("", "Funding owner", "The line of business that takes this reservation. Leave out: not copied.")' />
                     </tr></thead>
@@ -164,7 +164,7 @@
 
 @if (Model.OnTab("skus"))
 {
-    <h2 class="mt">Copilot SKUs <help>Which Microsoft 365 SKUs count. The add-on is the paid seat reserved per LOB. Suites that already include Copilot (for example E7) let the Workbench spot people who pay twice.</help></h2>
+    <h2 class="mt">Copilot SKUs <help>Which Microsoft 365 SKUs count. The add-on is the paid seat reserved per line of business. Suites that already include Copilot (for example E7) let the Workbench spot people who pay twice.</help></h2>
     <div class="table-wrap">
         <table class="stack">
             <thead><tr>
