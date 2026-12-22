@@ -264,6 +264,7 @@ A viewer can look inside any part of their own scope, one level at a time. The b
 | Compliance | The Compliance section; in it, named people who worked with labeled content, personal OneDrive site names, and one person's record |
 | Agents | The Agents section; in it, the named users of an agent |
 | Weekly report (3.9.19) | The Weekly report section and nothing else: the weekly Copilot email's figures for any week, company-wide totals with no names. Full administrators have it without the role |
+| Glossary manager (4.0.0) | The Glossary review (`/glossary-review`, reached from the Glossary page): readers' questions, suggestions and votes on the glossary, proposed and approved changes, and the approved changes downloaded for the next release. **No usage data.** Nobody changes a definition in the dashboard. Full administrators have it without the role |
 | Enablement | The Enablement section; in it, named people by engagement segment |
 | Governance, GovernanceOperator, GovernanceAuditor | Governance Workbench pages (3.0.0), when it is on: [Governance Workbench pages](#governance-workbench-pages). **No usage data,** and they do not let anyone past the level limit |
 

@@ -80,7 +80,7 @@ public class Release3919WeeklyReportTests
         /* Known everywhere a role or a section must be: the database's checks, the conversion of older grants, the task that grants roles. */
         Assert.Contains("'WeeklyReport'", Repo("sql", "Create-CopilotDashboardSchema.sql"));
         Assert.Contains("(16, 'weekly-report', NULL)", Repo("sql", "Create-CopilotDashboardProcedure.sql"));
-        Assert.Contains("'AdhocReporting', 'WeeklyReport')][string] $Role", Repo("tools", "Invoke-CopilotMaintenance.ps1"));
+        Assert.Contains("'AdhocReporting', 'WeeklyReport', 'GlossaryManager')][string] $Role", Repo("tools", "Invoke-CopilotMaintenance.ps1"));
         Assert.Contains("offered.Add(Roles.WeeklyReport);", Repo("dashboard", "CopilotInsights", "Pages", "Admin", "Admin.cs"));
         Assert.Contains("editable.Add(Roles.WeeklyReport);", Repo("dashboard", "CopilotInsights", "Pages", "Admin", "Admin.cs"));
         Assert.Contains("r == Roles.AdhocReporting || current.Any(c => c.Role == r) || r == Roles.WeeklyReport)", Repo("dashboard", "CopilotInsights", "Pages", "Admin", "Profiles.cs"));

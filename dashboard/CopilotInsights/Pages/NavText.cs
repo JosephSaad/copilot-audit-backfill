@@ -159,7 +159,6 @@ public static class NavText
         ["/admin/assumptions"] = ("Adoption targets, minutes saved per interaction, costs, and the licensing group.", null),
         ["/admin/privacy"] = ("Privacy mode, how long logs and stored records are kept, and the data API.", null),
         ["/admin/agent-tracker"] = ("How the onboarding tracker is read: its columns, review columns and rules.", null),
-        ["/admin/glossary-feedback"] = ("Questions, suggestions and votes on the glossary's definitions, to answer and act on.", null),
         ["/admin/reference"] = ("Agent names and owners, label names, chat apps, and accounts that are not a person.", null),
         ["/admin/values"] = ("Readable names for the codes the audit log records.", null),
         ["/admin/classifications"] = ("Job-family rules, use-case rules, and the events drawn on trend charts.", null),

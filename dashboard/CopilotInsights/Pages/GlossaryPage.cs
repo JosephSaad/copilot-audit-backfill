@@ -63,6 +63,7 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
                 : Terms(g, found, Under))));
         }
         YourFeedback(g, null);
+        ReviewPanel();
         Panels.Add(new("Sections", new HtmlString("<ul class=\"gsections\">" + string.Concat(g.Sections.Select(x =>
             $"<li><a href=\"{Address}/{E(x.Key)}\"><b>{E(x.Name)}</b><span class=\"what\">{E(x.What)}</span><span class=\"n\">{g.In(x.Key).Count():#,0} terms</span></a></li>")) + "</ul>"),
             "Each section's terms on one page, to read, print or download for someone you give the figures to."));
@@ -74,6 +75,7 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
     List<GlossaryNote> _mine = [];
     (string Entry, string Text)? _said;
     (string Entry, string Kind, string Text)? _ask;
+    (int New, int Proposed, int Approved)? _review;
 
     /// <summary>
     /// The reader's own votes and questions, read from the database each time (never kept: an answer shows at once),
@@ -91,6 +93,11 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
             {
                 _votes = await GlossaryFeedback.VotesOfAsync(Db, upn);
                 _mine = await GlossaryFeedback.MineAsync(Db, upn);
+                /* A Glossary manager is told what waits on the Glossary review. */
+                if (Viewer.ManagesGlossary && await Db.ScalarAsync<int?>("SELECT OBJECT_ID(N'dash.GlossaryProposal', N'U');") is not null)
+                    _review = (await Db.QueryAsync<(int, int, int)>(@"
+SELECT (SELECT COUNT(*) FROM dash.GlossaryFeedback WHERE Status = 'New'), (SELECT COUNT(*) FROM dash.GlossaryProposal WHERE Status = 'Proposed'),
+       (SELECT COUNT(*) FROM dash.GlossaryProposal WHERE Status = 'Approved');")).Single();
             }
         }
         catch (Microsoft.Data.SqlClient.SqlException ex)
@@ -98,6 +105,19 @@ public sealed class GlossaryModel(PageServices s) : InsightsPage(s)
             /* Before the tables are installed: the entries are shown, and the forms still say where they would go. */
             HttpContext.RequestServices.GetRequiredService<ILogger<GlossaryModel>>().LogWarning(ex, "The glossary feedback could not be read.");
         }
+    }
+
+    /// <summary>
+    /// For a Glossary manager (and a full administrator): the way to the Glossary review, with what waits there. Nobody
+    /// changes a definition in the dashboard; there they answer readers, propose and approve changes for a release.
+    /// </summary>
+    void ReviewPanel()
+    {
+        if (!Viewer.ManagesGlossary || ForEmail) return;
+        var (n, p, a) = _review ?? (0, 0, 0);
+        var waiting = _review is null ? "" : $" Waiting: {Count(n, "new question or suggestion", "new questions and suggestions")}, {Count(p, "proposed change", "proposed changes")} to decide, {Count(a, "approved change", "approved changes")} for the next release.";
+        Panels.Add(new("Glossary review", new HtmlString($"<p><a href=\"{GlossaryReviewModel.Address}\">Open the Glossary review</a>.{E(waiting)}</p>"),
+            "For Glossary managers: answer readers' questions and suggestions, propose and approve new wording, and download the approved changes for the next release.") { Id = "glossary-review" });
     }
 
     /// <summary>Under a term: see <see cref="Under(string, string)"/>.</summary>

@@ -25,7 +25,7 @@ Every table and view copilot-audit-backfill 2.3.0 creates in SQL Server, column 
 - [bi: dimensions](#bi-dimensions): [`bi.DimDate`](#bidimdate), [`bi.DimUser`](#bidimuser), [`bi.DimApp`](#bidimapp), [`bi.DimAgent`](#bidimagent), [`bi.DimModel`](#bidimmodel), [`bi.DimSku`](#bidimsku), [`bi.DimLicenseStatus`](#bidimlicensestatus), [`bi.DimLicenseType`](#bidimlicensetype), [`bi.DimSensitivityLabel`](#bidimsensitivitylabel), [`bi.DimFileType`](#bidimfiletype), [`bi.DimResourceType`](#bidimresourcetype), [`bi.DimResourceAction`](#bidimresourceaction), [`bi.DimSite`](#bidimsite)
 - [bi: facts and refresh log](#bi-facts-and-refresh-log): [`bi.FactInteraction`](#bifactinteraction), [`bi.FactSession`](#bifactsession), [`bi.FactLicenseChange`](#bifactlicensechange), [`bi.FactLicensedDay`](#bifactlicensedday), [`bi.FactAccessedResource`](#bifactaccessedresource), [`bi.FactAgentEvent`](#bifactagentevent), [`bi.RebuildInProgress`](#birebuildinprogress), [`bi.RefreshRun`](#birefreshrun)
 - [bi: views Power BI imports](#bi-views-power-bi-imports): [`bi.Interactions`](#biinteractions), [`bi.Sessions`](#bisessions), [`bi.LicenseChanges`](#bilicensechanges), [`bi.LicensedDays`](#bilicenseddays), [`bi.Calendar`](#bicalendar), [`bi.Users`](#biusers), [`bi.Apps`](#biapps), [`bi.Agents`](#biagents), [`bi.Models`](#bimodels), [`bi.Skus`](#biskus), [`bi.LicenseStatuses`](#bilicensestatuses), [`bi.AccessedResources`](#biaccessedresources), [`bi.LicenseTypes`](#bilicensetypes), [`bi.SensitivityLabels`](#bisensitivitylabels), [`bi.ResourceTypes`](#biresourcetypes), [`bi.FileTypes`](#bifiletypes), [`bi.ResourceActions`](#biresourceactions), [`bi.Sites`](#bisites), [`bi.AgentEvents`](#biagentevents), [`bi.OrgSecurity`](#biorgsecurity), [`bi.ValueNames`](#bivaluenames), [`bi.LicensePool`](#bilicensepool), [`bi.DepartmentWeek`](#bidepartmentweek), [`bi.UseCases`](#biusecases), [`bi.JobFamilies`](#bijobfamilies), [`bi.EventMarkers`](#bieventmarkers)
-- [dash: the Copilot Insights dashboard](#dash-the-copilot-insights-dashboard): [`dash.Setting`](#dashsetting), [`dash.CostPrice`](#dashcostprice), [`dash.CostSuite`](#dashcostsuite), [`dash.SkuName`](#dashskuname), [`dash.CopilotSuiteOnly`](#dashcopilotsuiteonly), [`dash.CopilotSuiteHolder`](#dashcopilotsuiteholder), [`dash.WorkbenchDirectory`](#dashworkbenchdirectory), [`dash.RoleGrant`](#dashrolegrant), [`dash.AccessProfile`](#dashaccessprofile), [`dash.AccessProfileRole`](#dashaccessprofilerole), [`dash.ProfileGrant`](#dashprofilegrant), [`dash.RoleConversion`](#dashroleconversion), [`dash.AgentAlias`](#dashagentalias), [`dash.SensitivityLabel`](#dashsensitivitylabel), [`dash.AuditLog`](#dashauditlog), [`dash.Person`](#dashperson), [`dash.OrgClosure`](#dashorgclosure), [`dash.PersonHistory`](#dashpersonhistory), [`dash.DirectoryDay`](#dashdirectoryday), [`dash.DirectoryChange`](#dashdirectorychange), [`dash.UserDay`](#dashuserday), [`dash.FlaggedInteraction`](#dashflaggedinteraction), [`dash.FlaggedItem`](#dashflaggeditem), [`dash.ResourceDay`](#dashresourceday), [`dash.AgentUse`](#dashagentuse), [`dash.UserWeek`](#dashuserweek), [`dash.UserPeriod`](#dashuserperiod), [`dash.AdoptionDay`](#dashadoptionday), [`dash.UserActivity`](#dashuseractivity), [`dash.UserItemDay`](#dashuseritemday), [`dash.UserItemWeek`](#dashuseritemweek), [`dash.UserItemPeriod`](#dashuseritemperiod), [`dash.SitePerson`](#dashsiteperson), [`dash.HeldDay`](#dashheldday), [`dash.CreditUseDay`](#dashcredituseday), [`dash.CreditUsePeriod`](#dashcredituseperiod), [`dash.ReadMix`](#dashreadmix), [`dash.ReadMixPeriod`](#dashreadmixperiod), [`dash.ResourceItem`](#dashresourceitem), [`dash.ResourcePeriod`](#dashresourceperiod), [`dash.SiteReader`](#dashsitereader), [`dash.SessionSpan`](#dashsessionspan), [`dash.SuccessStory`](#dashsuccessstory), [`dash.SuccessStorySend`](#dashsuccessstorysend), [`dash.ReportSubscription`](#dashreportsubscription), [`dash.ReportSubscriptionSend`](#dashreportsubscriptionsend), [`dash.RefreshRun`](#dashrefreshrun), [`dash.AgentInventory`](#dashagentinventory), [`dash.AgentSharingMonth`](#dashagentsharingmonth), [`dash.AgentChildLink`](#dashagentchildlink), [`dash.AgentInventoryRun`](#dashagentinventoryrun), [`dash.Agent`](#dashagent), [`dash.AgentTracker`](#dashagenttracker), [`dash.AgentTrackerAgent`](#dashagenttrackeragent), [`dash.AgentTrackerControl`](#dashagenttrackercontrol), [`dash.AgentReuseAsset`](#dashagentreuseasset), [`dash.AgentTrackerLoad`](#dashagenttrackerload), [`dash.AgentTrackerColumn`](#dashagenttrackercolumn), [`dash.AgentTrackerControlColumn`](#dashagenttrackercontrolcolumn), [`dash.OrgDelegation`](#dashorgdelegation), [`dash.GlossaryFeedback`](#dashglossaryfeedback), [`dash.GlossaryRating`](#dashglossaryrating)
+- [dash: the Copilot Insights dashboard](#dash-the-copilot-insights-dashboard): [`dash.Setting`](#dashsetting), [`dash.CostPrice`](#dashcostprice), [`dash.CostSuite`](#dashcostsuite), [`dash.SkuName`](#dashskuname), [`dash.CopilotSuiteOnly`](#dashcopilotsuiteonly), [`dash.CopilotSuiteHolder`](#dashcopilotsuiteholder), [`dash.WorkbenchDirectory`](#dashworkbenchdirectory), [`dash.RoleGrant`](#dashrolegrant), [`dash.AccessProfile`](#dashaccessprofile), [`dash.AccessProfileRole`](#dashaccessprofilerole), [`dash.ProfileGrant`](#dashprofilegrant), [`dash.RoleConversion`](#dashroleconversion), [`dash.AgentAlias`](#dashagentalias), [`dash.SensitivityLabel`](#dashsensitivitylabel), [`dash.AuditLog`](#dashauditlog), [`dash.Person`](#dashperson), [`dash.OrgClosure`](#dashorgclosure), [`dash.PersonHistory`](#dashpersonhistory), [`dash.DirectoryDay`](#dashdirectoryday), [`dash.DirectoryChange`](#dashdirectorychange), [`dash.UserDay`](#dashuserday), [`dash.FlaggedInteraction`](#dashflaggedinteraction), [`dash.FlaggedItem`](#dashflaggeditem), [`dash.ResourceDay`](#dashresourceday), [`dash.AgentUse`](#dashagentuse), [`dash.UserWeek`](#dashuserweek), [`dash.UserPeriod`](#dashuserperiod), [`dash.AdoptionDay`](#dashadoptionday), [`dash.UserActivity`](#dashuseractivity), [`dash.UserItemDay`](#dashuseritemday), [`dash.UserItemWeek`](#dashuseritemweek), [`dash.UserItemPeriod`](#dashuseritemperiod), [`dash.SitePerson`](#dashsiteperson), [`dash.HeldDay`](#dashheldday), [`dash.CreditUseDay`](#dashcredituseday), [`dash.CreditUsePeriod`](#dashcredituseperiod), [`dash.ReadMix`](#dashreadmix), [`dash.ReadMixPeriod`](#dashreadmixperiod), [`dash.ResourceItem`](#dashresourceitem), [`dash.ResourcePeriod`](#dashresourceperiod), [`dash.SiteReader`](#dashsitereader), [`dash.SessionSpan`](#dashsessionspan), [`dash.SuccessStory`](#dashsuccessstory), [`dash.SuccessStorySend`](#dashsuccessstorysend), [`dash.ReportSubscription`](#dashreportsubscription), [`dash.ReportSubscriptionSend`](#dashreportsubscriptionsend), [`dash.RefreshRun`](#dashrefreshrun), [`dash.AgentInventory`](#dashagentinventory), [`dash.AgentSharingMonth`](#dashagentsharingmonth), [`dash.AgentChildLink`](#dashagentchildlink), [`dash.AgentInventoryRun`](#dashagentinventoryrun), [`dash.Agent`](#dashagent), [`dash.AgentTracker`](#dashagenttracker), [`dash.AgentTrackerAgent`](#dashagenttrackeragent), [`dash.AgentTrackerControl`](#dashagenttrackercontrol), [`dash.AgentReuseAsset`](#dashagentreuseasset), [`dash.AgentTrackerLoad`](#dashagenttrackerload), [`dash.AgentTrackerColumn`](#dashagenttrackercolumn), [`dash.AgentTrackerControlColumn`](#dashagenttrackercontrolcolumn), [`dash.OrgDelegation`](#dashorgdelegation), [`dash.GlossaryFeedback`](#dashglossaryfeedback), [`dash.GlossaryRating`](#dashglossaryrating), [`dash.GlossaryProposal`](#dashglossaryproposal)
 - [dash: operations (2.3.0)](#dash-operations-230): [`dash.Secret`](#dashsecret), [`dash.Subscription`](#dashsubscription), [`dash.NotificationLog`](#dashnotificationlog), [`dash.AlertState`](#dashalertstate), [`dash.Target`](#dashtarget), [`dash.TimeSaving`](#dashtimesaving), [`dash.TrainingAttendance`](#dashtrainingattendance), [`dash.ValueName`](#dashvaluename), [`dash.FlagCase`](#dashflagcase), [`dash.DigestPreference`](#dashdigestpreference), [`dash.DigestSend`](#dashdigestsend), [`dash.LicenseAction`](#dashlicenseaction), [`dash.LicenseContract`](#dashlicensecontract), [`dash.SavedView`](#dashsavedview), [`dash.NonHumanException`](#dashnonhumanexception), [`dash.Reservation`](#dashreservation), [`dash.ReservationRate`](#dashreservationrate), [`dash.TechnologyAllocation`](#dashtechnologyallocation), [`dash.ReservationSnapshot`](#dashreservationsnapshot), [`dash.CreditRoute`](#dashcreditroute), [`dash.CreditChargeSnapshot`](#dashcreditchargesnapshot), [`dash.CreditCommitment`](#dashcreditcommitment), [`dash.TokenRoute`](#dashtokenroute), [`dash.SpendLimit`](#dashspendlimit), [`dash.SpendLimitSnapshot`](#dashspendlimitsnapshot), [`dash.AgentPolicyRule`](#dashagentpolicyrule), [`dash.AgentAction`](#dashagentaction), [`dash.JobFamilyRule`](#dashjobfamilyrule), [`dash.UseCaseRule`](#dashusecaserule), [`dash.EventMarker`](#dasheventmarker), [`dash.Extract`](#dashextract), [`dash.SavingLedger`](#dashsavingledger), [`dash.GitHubIdentityMap`](#dashgithubidentitymap), [`dash.WebNode`](#dashwebnode)
 - [Left over from 1.x](#left-over-from-1x)
 
@@ -4654,7 +4654,7 @@ Indexes and constraints:
 
 ### dash.GlossaryFeedback
 
-*Table.* What readers ask and suggest about the glossary (4.0.0): a question, a better definition, more explanation or an example, about one term, metric or data source, sent by anyone signed in from the entry in *Terms on this page* or on the Glossary page. An administrator answers each on Admin › Glossary feedback; the sender sees where it stands and the reply on the Glossary page. A person may send 20 a day. Rows are never deleted by the dashboard.
+*Table.* What readers ask and suggest about the glossary (4.0.0): a question, a better definition, more explanation or an example, about one term, metric or data source, sent by anyone signed in from the entry in *Terms on this page* or on the Glossary page. A Glossary manager answers, rejects or proposes a change for each on the Glossary review page; the sender sees where it stands and the reply on the Glossary page. A person may send 20 a day. Rows are never deleted by the dashboard.
 
 **Script** `Create-CopilotDashboardSchema.sql` · **In** Copilot database
 
@@ -4668,11 +4668,12 @@ Indexes and constraints:
 | 6 | `PagePath` | nvarchar(400) | yes |  | the page they were reading |
 | 7 | `Upn` | nvarchar(256) | **no** |  | who sent it (their sign-in); hidden on the page in privacy mode |
 | 8 | `CreatedUtc` | datetime2(0) | **no** | `sysutcdatetime` |  |
-| 9 | `Status` | varchar(12) | **no** | `'New'` | New \| Reviewing \| WillChange \| Answered \| Declined (kept as it is) \| Done (changed) |
-| 10 | `Reply` | nvarchar(2000) | yes |  | the administrator's answer, which the sender reads |
-| 11 | `ReviewedBy` | nvarchar(256) | yes |  | who last answered it |
+| 9 | `Status` | varchar(12) | **no** | `'New'` | New \| Proposed (a change answers it) \| Approved (its change is approved) \| Rejected \| Answered \| Done (changed in the release named) |
+| 10 | `Reply` | nvarchar(2000) | yes |  | the Glossary manager's answer, or why it is rejected, which the sender reads |
+| 11 | `ReviewedBy` | nvarchar(256) | yes |  | who last reviewed it |
 | 12 | `ReviewedUtc` | datetime2(0) | yes |  |  |
 | 13 | `ChangedInRelease` | nvarchar(20) | yes |  | the release a definition changed in (4.0.1) |
+| 14 | `ProposalId` | int | yes |  | the change ([`dash.GlossaryProposal`](#dashglossaryproposal)) that answers it |
 
 Indexes and constraints:
 
@@ -4686,7 +4687,7 @@ Indexes and constraints:
 
 ### dash.GlossaryRating
 
-*Table.* Whether a reader found a glossary entry's meaning clear (4.0.0): one vote a person a term, metric or data source, Useful, Not useful or Vague, changed by voting again and taken back by voting the same again. Admin › Glossary feedback shows the counts, never who voted.
+*Table.* Whether a reader found a glossary entry's meaning clear (4.0.0): one vote a person a term, metric or data source, Useful, Not useful or Vague, changed by voting again and taken back by voting the same again. The Glossary review shows the counts, never who voted.
 
 **Script** `Create-CopilotDashboardSchema.sql` · **In** Copilot database
 
@@ -4705,6 +4706,40 @@ Indexes and constraints:
 - `CK_DashGlossaryRating_Subject`, `CK_DashGlossaryRating_Rating`: the values above
 
 `CopilotInsightsApp` may insert, update and delete here.
+
+### dash.GlossaryProposal
+
+*Table.* A new wording for one field of a glossary entry (4.0.0), proposed by a Glossary manager on the Glossary review page (or taken from a reader's suggestion), then approved or rejected by a Glossary manager. Nobody changes a definition in the dashboard: the approved changes are listed under *Approved changes*, downloaded (*Download for Claude*), made in the product's files (`docs\glossary.json`, `docs\metrics.json`, `docs\sources.json`) with `tools\dev\glossary\apply_changes.py`, and marked Done in the release that carried them. Rows are never deleted by the dashboard.
+
+**Script** `Create-CopilotDashboardSchema.sql` · **In** Copilot database
+
+| # | Column | Type | Null | Default / key | Notes |
+|--:|---|---|---|---|---|
+| 1 | `ProposalId` | int | **no** | **PK** identity | the change's number: the export's `id`, and what *Mark done* takes |
+| 2 | `Subject` | varchar(8) | **no** |  | Term \| Metric \| Source |
+| 3 | `EntryKey` | nvarchar(80) | **no** |  | the entry's key in the glossary's files |
+| 4 | `Field` | varchar(12) | **no** |  | Short \| More \| Examples \| Status (a term); Short \| Calculation \| Counted \| Days \| Examples \| Status (a metric); Short \| Captured \| From \| Refresh \| History \| Detail \| Kept \| Limits (a data source) |
+| 5 | `Proposed` | nvarchar(4000) | **no** |  | the new wording; Examples one a line; Status agreed or proposed |
+| 6 | `NowText` | nvarchar(4000) | yes |  | what the product said when it was proposed |
+| 7 | `Why` | nvarchar(2000) | **no** |  | why it should change |
+| 8 | `Status` | varchar(10) | **no** | `'Proposed'` | Proposed \| Approved \| Rejected \| Done |
+| 9 | `ProposedBy` | nvarchar(256) | **no** |  | who proposed it |
+| 10 | `ProposedUtc` | datetime2(0) | **no** | `sysutcdatetime` |  |
+| 11 | `DecidedBy` | nvarchar(256) | yes |  | who approved or rejected it |
+| 12 | `DecidedUtc` | datetime2(0) | yes |  |  |
+| 13 | `Reason` | nvarchar(2000) | yes |  | why it was rejected, or a note with the approval |
+| 14 | `DoneInRelease` | nvarchar(20) | yes |  | the release that carried it (4.0.1) |
+| 15 | `DoneBy` | nvarchar(256) | yes |  | who marked it done |
+| 16 | `DoneUtc` | datetime2(0) | yes |  |  |
+
+Indexes and constraints:
+
+- `PK_DashGlossaryProposal`: primary key, clustered (ProposalId)
+- `IX_DashGlossaryProposal_Status`: nonclustered (Status, ProposedUtc)
+- `IX_DashGlossaryProposal_Entry`: nonclustered (Subject, EntryKey)
+- `CK_DashGlossaryProposal_Subject`, `CK_DashGlossaryProposal_Field`, `CK_DashGlossaryProposal_Status`: the values above
+
+`CopilotInsightsApp` may insert and update here (no delete).
 
 ## dash: operations (2.3.0)
 
