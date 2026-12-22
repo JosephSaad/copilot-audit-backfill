@@ -1,4 +1,4 @@
-# release 3.9.18
+# release 3.9.19
 # The shape of the schema this release installs: with the dashboard, the first load's tables and a reporting account.
 # The next release must stay compatible with it; tests/SchemaCompatibility.ps1 has the rules and the columns.
 # Written by tools/dev/schema/Update-SchemaBaseline.ps1. Do not edit it by hand.
@@ -782,6 +782,13 @@ C	copilot	audit.WeeklyReportSend	U	6	SentUtc	datetime2(0)	1
 C	copilot	audit.WeeklyReportSend	U	7	Recipients	nvarchar(4000)	1	
 C	copilot	audit.WeeklyReportSend	U	8	DataComplete	bit	1	
 C	copilot	audit.WeeklyReportSend	U	9	Detail	nvarchar(4000)	1	
+C	copilot	audit.WeeklyReportSnapshot	U	1	WeekEnding	date	0	
+C	copilot	audit.WeeklyReportSnapshot	U	2	GroupCount	varchar(8)	0	
+C	copilot	audit.WeeklyReportSnapshot	U	3	Weeks	int	0	
+C	copilot	audit.WeeklyReportSnapshot	U	4	WeekJson	nvarchar(max)	0	
+C	copilot	audit.WeeklyReportSnapshot	U	5	TableJson	nvarchar(max)	0	
+C	copilot	audit.WeeklyReportSnapshot	U	6	WeeksJson	nvarchar(max)	0	
+C	copilot	audit.WeeklyReportSnapshot	U	7	StoredUtc	datetime2(0)	0	D
 C	copilot	audit.fnAIAppResourceGuess	IF	1	Environment	varchar(11)	0	
 C	copilot	audit.fnAIAppResourceGuess	IF	2	LineOfBusiness	nvarchar(max)	1	
 C	copilot	audit.fnShredCopilotInteraction	IF	1	JsonUserId	nvarchar(512)	1	
@@ -1652,6 +1659,19 @@ C	copilot	dash.OrgClosure	U	2	DescendantUpn	nvarchar(256)	0
 C	copilot	dash.OrgClosure	U	3	Depth	tinyint	0	
 C	copilot	dash.OrgClosure	U	4	DescendantKey	int	1	
 C	copilot	dash.OrgClosure	U	5	DescendantEnabled	bit	1	
+C	copilot	dash.OrgDelegation	U	1	DelegationId	int	0	I
+C	copilot	dash.OrgDelegation	U	10	RenewedUtc	datetime2(0)	1	
+C	copilot	dash.OrgDelegation	U	11	RenewedByUpn	nvarchar(256)	1	
+C	copilot	dash.OrgDelegation	U	12	EndedUtc	datetime2(0)	1	
+C	copilot	dash.OrgDelegation	U	13	EndedByUpn	nvarchar(256)	1	
+C	copilot	dash.OrgDelegation	U	2	LeaderUpn	nvarchar(256)	0	
+C	copilot	dash.OrgDelegation	U	3	DelegateUpn	nvarchar(256)	0	
+C	copilot	dash.OrgDelegation	U	4	GivenByUpn	nvarchar(256)	0	
+C	copilot	dash.OrgDelegation	U	5	GivenAs	varchar(10)	0	
+C	copilot	dash.OrgDelegation	U	6	LeaderSignIn	nvarchar(256)	1	
+C	copilot	dash.OrgDelegation	U	7	Reason	nvarchar(400)	1	
+C	copilot	dash.OrgDelegation	U	8	GivenUtc	datetime2(0)	0	D
+C	copilot	dash.OrgDelegation	U	9	EndsUtc	datetime2(0)	0	
 C	copilot	dash.Person	U	1	Upn	nvarchar(256)	0	
 C	copilot	dash.Person	U	10	ObjectId	uniqueidentifier	1	
 C	copilot	dash.Person	U	2	DisplayName	nvarchar(256)	1	
@@ -2403,6 +2423,7 @@ G	copilot	CopilotInsightsApp	DELETE	dash.UseCaseRule
 G	copilot	CopilotInsightsApp	DELETE	dash.ValueName
 G	copilot	CopilotInsightsApp	DELETE	dash.WebNode
 G	copilot	CopilotInsightsApp	EXECUTE	audit.ReportingTimeZone
+G	copilot	CopilotInsightsApp	EXECUTE	bi.usp_WeeklyCopilotReport
 G	copilot	CopilotInsightsApp	EXECUTE	dash.fnValueName
 G	copilot	CopilotInsightsApp	EXECUTE	dash.usp_ApplyRetention
 G	copilot	CopilotInsightsApp	EXECUTE	dash.usp_GetSecret
@@ -2433,6 +2454,7 @@ G	copilot	CopilotInsightsApp	INSERT	dash.LicenseContract
 G	copilot	CopilotInsightsApp	INSERT	dash.LineOfBusinessName
 G	copilot	CopilotInsightsApp	INSERT	dash.NonHumanException
 G	copilot	CopilotInsightsApp	INSERT	dash.NotificationLog
+G	copilot	CopilotInsightsApp	INSERT	dash.OrgDelegation
 G	copilot	CopilotInsightsApp	INSERT	dash.ProfileGrant
 G	copilot	CopilotInsightsApp	INSERT	dash.QueryCacheShared
 G	copilot	CopilotInsightsApp	INSERT	dash.Reservation
@@ -2500,12 +2522,15 @@ G	copilot	CopilotInsightsApp	SELECT	audit.PowerPlatformCapacityDay
 G	copilot	CopilotInsightsApp	SELECT	audit.PowerPlatformCreditDay
 G	copilot	CopilotInsightsApp	SELECT	audit.PowerPlatformUserActivity
 G	copilot	CopilotInsightsApp	SELECT	audit.ReportGroupDay
+G	copilot	CopilotInsightsApp	SELECT	audit.ReportGroupMember
 G	copilot	CopilotInsightsApp	SELECT	audit.SessionAppCategory
 G	copilot	CopilotInsightsApp	SELECT	audit.SpendLimitSource
 G	copilot	CopilotInsightsApp	SELECT	audit.UserDirectory
 G	copilot	CopilotInsightsApp	SELECT	audit.UserLicenseSku
 G	copilot	CopilotInsightsApp	SELECT	audit.ValueCatalog
 G	copilot	CopilotInsightsApp	SELECT	audit.ValueCatalogColumn
+G	copilot	CopilotInsightsApp	SELECT	audit.WeeklyReportSend
+G	copilot	CopilotInsightsApp	SELECT	audit.WeeklyReportSnapshot
 G	copilot	CopilotInsightsApp	UPDATE	audit.AIAppResource
 G	copilot	CopilotInsightsApp	UPDATE	audit.SessionAppCategory
 G	copilot	CopilotInsightsApp	UPDATE	dash.AccessProfile
@@ -2530,6 +2555,7 @@ G	copilot	CopilotInsightsApp	UPDATE	dash.LicenseAction
 G	copilot	CopilotInsightsApp	UPDATE	dash.LicenseContract
 G	copilot	CopilotInsightsApp	UPDATE	dash.LineOfBusinessName
 G	copilot	CopilotInsightsApp	UPDATE	dash.NonHumanException
+G	copilot	CopilotInsightsApp	UPDATE	dash.OrgDelegation
 G	copilot	CopilotInsightsApp	UPDATE	dash.ProfileGrant
 G	copilot	CopilotInsightsApp	UPDATE	dash.QueryCacheShared
 G	copilot	CopilotInsightsApp	UPDATE	dash.Reservation
@@ -2646,6 +2672,7 @@ O	copilot	audit.UserLicenseSku	U
 O	copilot	audit.ValueCatalog	U
 O	copilot	audit.ValueCatalogColumn	U
 O	copilot	audit.WeeklyReportSend	U
+O	copilot	audit.WeeklyReportSnapshot	U
 O	copilot	audit.fnAIAppResourceGuess	IF
 O	copilot	audit.fnShredCopilotInteraction	IF
 O	copilot	audit.usp_BackfillAgentNames	P
@@ -2766,6 +2793,7 @@ O	copilot	dash.LineOfBusinessName	U
 O	copilot	dash.NonHumanException	U
 O	copilot	dash.NotificationLog	U
 O	copilot	dash.OrgClosure	U
+O	copilot	dash.OrgDelegation	U
 O	copilot	dash.Person	U
 O	copilot	dash.PersonHistory	U
 O	copilot	dash.ProfileGrant	U
