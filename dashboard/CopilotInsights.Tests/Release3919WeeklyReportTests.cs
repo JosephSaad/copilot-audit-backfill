@@ -122,7 +122,7 @@ public class Release3919WeeklyReportTests
         Assert.False(InMenu(v));
         Assert.False(Nav.SectionOpen(Nav.WeeklyReport, v));
         /* So the page refuses it, as every section page does, naming the section. */
-        Assert.Contains("else if (!Nav.SectionOpen(Request.Path, Viewer, HiddenReports) && Nav.SectionOf(Request.Path) is { Key: not null } g)", Repo("dashboard", "CopilotInsights", "Pages", "InsightsPage.cs"));
+        Assert.Contains("if (!shared && !Nav.SectionOpen(Request.Path, Viewer, HiddenReports) && Nav.SectionOf(Request.Path) is { Key: not null } g)", Repo("dashboard", "CopilotInsights", "Pages", "InsightsPage.cs"));
         Assert.Equal(Sections.WeeklyReport, Nav.SectionOf(Nav.WeeklyReport)?.Key);
         /* Turned off in Admin › Reports shown, it is gone even with the role. */
         var holder = V(5, true, Role(Roles.WeeklyReport));
