@@ -20,8 +20,11 @@ public class Release3919UiBasicsTests
     {
         var css = Source("wwwroot", "site.css");
         Assert.Contains(":root { --top-bar: 64px; --pin: 0px; }", css);
-        Assert.Contains("@media screen and (min-width: 901px) {\n  :root { --pin: var(--top-bar); }\n  html { scroll-padding-top: var(--pin); }", css.Replace("\r\n", "\n"));
-        Assert.Contains("@media screen and (min-width: 901px) { header.top { position: sticky; top: 0; z-index: 8; } }", css);
+        Assert.Contains("@media screen and (min-width: 901px) {\n  :root.bar-pinned { --pin: var(--top-bar); }\n  html.bar-pinned { scroll-padding-top: var(--pin); }", css.Replace("\r\n", "\n"));
+        Assert.Contains("@media screen and (min-width: 901px) { .bar-pinned header.top { position: sticky; top: 0; z-index: 8; } }", css);
+        /* Pinned only once script has measured the bar: without it, a bar that wraps taller than the default would cover the menu's top. */
+        Assert.DoesNotContain(":root { --pin: var(--top-bar); }", css);
+        Assert.Contains("root.style.setProperty('--top-bar', h + 'px'); root.classList.add('bar-pinned');", Source("wwwroot", "site.js"));
         /* Not pinned in any rule that would reach a narrow window or print. */
         Assert.Single(Regex.Matches(css, @"header\.top \{ position: sticky"));
         /* The bar sits under the section panel (9) and the help tip (10); its own menus open over the page from inside it. */
@@ -114,8 +117,10 @@ public class Release3919UiBasicsTests
     public static TheoryData<string[]> PeopleLists => new()
     {
         new[] { "Pages", "Admin", "Directory.cs" }, new[] { "Pages", "Agents", "Agents.cs" }, new[] { "Pages", "Compliance", "Compliance.cs" },
-        new[] { "Pages", "Enablement", "Enablement.cs" }, new[] { "Pages", "Forecasting", "Planning.cs" }, new[] { "Pages", "Licensing", "Agent365.cs" },
-        new[] { "Pages", "Licensing", "CreditUse.cs" }, new[] { "Pages", "Licensing", "Fading.cs" }, new[] { "Pages", "Licensing", "LicenseForCredits.cs" },
+        new[] { "Pages", "Enablement", "Enablement.cs" }, new[] { "Pages", "Licensing", "Agent365.cs" },
+        new[] { "Pages", "Licensing", "CreditUse.cs" }, new[] { "Pages", "Licensing", "Fading.cs" }, new[] { "Pages", "Licensing", "Departures.cs" },
+        new[] { "Pages", "Licensing", "Operations.cs" }, new[] { "Pages", "Licensing", "PayAsYouGo.cs" }, new[] { "Pages", "Licensing", "ReservationHolders.cs" },
+        new[] { "Pages", "Licensing", "Swap.cs" }, new[] { "Pages", "Adoption", "Adoption.cs" }, new[] { "Pages", "Forecasting", "Actions.cs" },
         new[] { "Pages", "Licensing", "Licensing.cs" }, new[] { "Pages", "Licensing", "NonPerson.cs" }, new[] { "Pages", "Licensing", "Overlap.cs" },
         new[] { "Pages", "Licensing", "Ranking.cs" }, new[] { "Pages", "Licensing", "Suites.cs" }, new[] { "Pages", "OperationsReports.cs" },
         new[] { "Pages", "PeopleReports.cs" },
@@ -123,11 +128,76 @@ public class Release3919UiBasicsTests
 
     [Theory]
     [MemberData(nameof(PeopleLists))]
-    public void Each_list_of_people_shows_licensed_since_with_its_help(string[] file)
+    public void Each_list_of_people_shows_licensed_since_with_its_icon(string[] file)
     {
         var src = Source(file);
         Assert.Contains("\"Licensed since\"", src);
-        Assert.Contains("LicensedSinceHelp", src);
+        /* The column's own information icon, not a sentence appended to the panel's help. */
+        Assert.Matches(@"Tips = SinceTips, Headers = (admin \? )?\[[^\]]*""Licensed since""", src);
+        Assert.DoesNotContain("+ LicensedSinceHelp", src);
+    }
+
+    [Theory]
+    [InlineData("Licensing", "Licensing.cs", "SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, du.ManagerUpn, a.D AS ActiveDays")]
+    [InlineData("Licensing", "LicenseForCredits.cs", null)]
+    [InlineData("Forecasting", "Planning.cs", null)]
+    public void A_list_of_people_without_a_license_has_no_licensed_since(string folder, string file, string? select)
+    {
+        var src = Source("Pages", folder, file);
+        if (select is null) Assert.DoesNotContain("Licensed since", src);
+        else
+        {
+            Assert.Contains(select, src);   // Demand's list: the column is the other list's on the same page only
+            Assert.Contains("Headers = [\"Name\", \"Sign-in\", \"Department\", \"Manager\", \"Days active\", \"Interactions\"]", src);
+        }
+    }
+
+    [Theory]
+    [InlineData("Licensing", "Licensing.cs", "[\"since\"] = SinceOrder(\"du.LicensedSinceUtc\", \"du.DisplayName\"),")]
+    [InlineData("Licensing", "Departures.cs", "[\"since\"] = SinceOrder(\"x.LicensedSinceUtc\", \"x.DisplayName\"),")]
+    [InlineData("Licensing", "NonPerson.cs", "[\"since\"] = SinceOrder(\"x.LicensedSinceUtc\", \"x.DisplayName\"),")]
+    [InlineData("Licensing", "Operations.cs", "[\"since\"] = SinceOrder(\"u.LicensedSinceUtc\", \"u.DisplayName\"),")]
+    [InlineData("Licensing", "PayAsYouGo.cs", "[\"since\"] = SinceOrder(\"x.LicensedSinceUtc\", \"x.DisplayName\"),")]
+    [InlineData("Licensing", "ReservationHolders.cs", "[\"since\"] = SinceOrder(\"u.LicensedSinceUtc\", \"u.DisplayName\"),")]
+    [InlineData("Adoption", "Adoption.cs", "[\"since\"] = SinceOrder(\"du.LicensedSinceUtc\", \"du.DisplayName\"),")]
+    [InlineData("Forecasting", "Actions.cs", "[\"since\"] = SinceOrder(\"LicensedSinceUtc\", \"DisplayName, UserPrincipalName\"),")]
+    public void The_older_lists_sort_licensed_since_with_blanks_last_too(string folder, string file, string sort) =>
+        Assert.Contains(sort, Source("Pages", folder, file));
+
+    [Fact]
+    public void The_workbench_meaning_has_its_own_icon_on_the_holders_list()
+    {
+        var src = Source("Pages", "Licensing", "ReservationHolders.Workbench.cs");
+        Assert.Contains("Tips = new Dictionary<string, string> { [\"Licensed since\"] = SeatSinceHelp },", src);
+        Assert.DoesNotContain("\" Licensed since: since when", src);
+    }
+
+    [Fact]
+    public void A_column_icon_has_a_short_label_and_prints_no_note()
+    {
+        var html = ((Microsoft.AspNetCore.Html.HtmlString)CopilotInsights.Infrastructure.InfoTip.Column("Since when & why.", "Licensed since")).Value;
+        Assert.Equal("<button type=\"button\" class=\"infob\" data-tip=\"Since when &amp; why.\" aria-label=\"About Licensed since\" aria-describedby=\"tip\">i</button>", html);
+        Assert.DoesNotContain("print-note", html);
+        Assert.Contains("InfoTip.Column(tip, Header(i))", Source("Pages", "InsightsPage.cs"));
+        Assert.Contains("@media print { th .print-note { display: none !important; } }", Source("wwwroot", "site.css"));
+    }
+
+    [Fact]
+    public void A_fold_prints_open_in_every_browser()
+    {
+        var js = Source("wwwroot", "site.js");
+        Assert.Contains("window.addEventListener('beforeprint', function () {", js);
+        Assert.Contains("document.querySelectorAll('details.fold:not([open])').forEach(function (d) { d.open = true; opened.push(d); });", js);
+        Assert.Contains("window.addEventListener('afterprint', function () {", js);
+        Assert.Contains("opened.forEach(function (d) { d.open = false; });", js);
+    }
+
+    [Fact]
+    public void Paging_says_what_kept_and_reverse_do_each_once()
+    {
+        var src = Source("Infrastructure", "Paging.cs").Replace("\r\n", "\n");
+        Assert.Contains("\n\n    /// <summary>Marks an ORDER BY term that <see cref=\"Reverse\"/> leaves as it is, such as blanks last whichever way the list runs.</summary>\n    public const string Kept = \"/* kept */\";\n\n    /// <summary>\n    /// An ORDER BY list turned the other way", src);
+        Assert.Contains("    /// The keys are the page's own, never input.\n    /// </summary>\n    public static string Reverse(string orderBy)", src);
     }
 
     [Fact]
@@ -137,7 +207,8 @@ public class Release3919UiBasicsTests
         /* Turned the other way, the newest first, and the blanks still last. */
         Assert.Equal("CASE WHEN x.S IS NULL THEN 1 ELSE 0 END /* kept */, x.S DESC, x.N DESC", CopilotInsights.Infrastructure.Paging.Reverse(InsightsPage.SinceOrder("x.S", "x.N")));
         Assert.Equal("a DESC, b, c DESC", CopilotInsights.Infrastructure.Paging.Reverse("a, b DESC, c ASC"));
-        Assert.StartsWith("Licensed since: since when the person has held the Microsoft 365 Copilot license they hold today", InsightsPage.LicensedSinceHelp);
+        Assert.StartsWith("Since when the person has held the Microsoft 365 Copilot license they hold today", InsightsPage.LicensedSinceHelp);
+        Assert.Equal(InsightsPage.LicensedSinceHelp, InsightsPage.SinceTips["Licensed since"]);
         /* Sorted on the server where the list pages there; the date is the record's own column, read in the same query. */
         foreach (var (file, sort) in new[]
                  {
@@ -150,7 +221,6 @@ public class Release3919UiBasicsTests
     [Theory]
     [InlineData("Licensing", "CreditUse.cs", "if (since is not null && pg.Reversed) ordered = [.. ordered.Where(p => since.GetValueOrDefault(p.UserKey) is not null), .. ordered.Where(p => since.GetValueOrDefault(p.UserKey) is null)];")]
     [InlineData("Licensing", "Suites.cs", "if (pg.SortKey == \"since\" && pg.Reversed) ordered = [.. ordered.Where(r => r.Holder.CopilotSince is not null), .. ordered.Where(r => r.Holder.CopilotSince is null)];")]
-    [InlineData("Licensing", "LicenseForCredits.cs", "if (pg.SortKey == \"since\" && pg.Reversed) ordered = [.. ordered.Where(r => r.LicensedSinceUtc is not null), .. ordered.Where(r => r.LicensedSinceUtc is null)];")]
     public void A_list_sorted_in_memory_keeps_the_blanks_last_both_ways(string folder, string file, string line) =>
         Assert.Contains(line, Source("Pages", folder, file));
 

@@ -300,7 +300,7 @@ ORDER BY {pg.OrderBy};", WithRanks(Ctx.Args(new { q = pg.Like, label })));
         pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
         var t = new Table
         {
-            Headers = ["Name", "Sign-in", "Department", "Licensed since", "Labeled interactions", "Days with labeled content", "Most sensitive label", "Sites reached", "Times blocked"],
+            Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Licensed since", "Labeled interactions", "Days with labeled content", "Most sensitive label", "Sites reached", "Times blocked"],
             Numeric = new HashSet<int> { 4, 5, 7, 8 }, EmptyText = "Nobody read labeled content through Copilot in the period.",
             Server = new(pg, Request, ["name", "upn", "dept", "since", "most", "days", "sens", "sites", "blocked"], new HashSet<int> { 4, 5, 6, 7, 8 }),
         };
@@ -311,6 +311,6 @@ ORDER BY {pg.OrderBy};", WithRanks(Ctx.Args(new { q = pg.Like, label })));
             string.Concat(labels.OrderBy(x => x.Name).Select(x =>
                 $" · <a href=\"{System.Net.WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: "label=" + Uri.EscapeDataString(x.Id)))}\"{(x.Id == label ? " class=\"on\"" : "")}>{System.Net.WebUtility.HtmlEncode(x.Name)}</a>"));
         Panels.Add(new("People", new HtmlString($"<p class=\"sub\">Label: {choices}</p>" + pg.Controls(Request, SortLabels).Value + t.Render().Value),
-            "Labeled interactions: interactions that read content with a label (or the label chosen). Sites reached: the sites of that labeled content. Times blocked: interactions where a Purview policy stopped Copilot reading content. A name opens the person's record for the period, where you may open Person record (the Compliance or Ad hoc reporting role). " + LicensedSinceHelp, "full", CsvUrl()));
+            "Labeled interactions: interactions that read content with a label (or the label chosen). Sites reached: the sites of that labeled content. Times blocked: interactions where a Purview policy stopped Copilot reading content. A name opens the person's record for the period, where you may open Person record (the Compliance or Ad hoc reporting role).", "full", CsvUrl()));
     }
 }

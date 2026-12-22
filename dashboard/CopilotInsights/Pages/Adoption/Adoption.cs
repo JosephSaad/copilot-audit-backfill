@@ -325,7 +325,7 @@ WHERE EXISTS (SELECT 1 FROM bi.FactLicensedDay AS hl WHERE hl.UserKey = du.UserK
 
     static readonly Dictionary<string, string> Sorts = new()
     {
-        ["since"] = "du.LicensedSinceUtc, du.DisplayName", ["name"] = "du.DisplayName, du.UserPrincipalName",
+        ["since"] = SinceOrder("du.LicensedSinceUtc", "du.DisplayName"), ["name"] = "du.DisplayName, du.UserPrincipalName",
         ["dept"] = "du.Department, du.DisplayName", ["manager"] = "du.ManagerName, du.DisplayName",
         ["upn"] = "du.UserPrincipalName", ["title"] = "du.JobTitle, du.DisplayName, du.UserPrincipalName",
     };
@@ -357,7 +357,7 @@ SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.JobTitle, du.Mana
         pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
         var t = new Table
         {
-            Headers = ["Name", "Sign-in", "Department", "Job title", "Manager", "Licensed since", "Days licensed"],
+            Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Job title", "Manager", "Licensed since", "Days licensed"],
             Numeric = new HashSet<int> { 6 }, EmptyText = "Everyone licensed for 14 days or more has started.",
             /* Days licensed sorts by the same key as Licensed since: longest first. */
             Server = new(pg, Request, ["name", "upn", "dept", "title", "manager", "since", "since"], new HashSet<int> { 6 }),

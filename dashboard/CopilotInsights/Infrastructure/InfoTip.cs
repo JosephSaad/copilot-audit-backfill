@@ -29,6 +29,17 @@ public static class InfoTip
         return new HtmlString($"{l[..cut]}<span class=\"nb\">{l[cut..]}{Button(t, about ?? label)}</span>{Note(t)}");
     }
 
+    /// <summary>
+    /// A column heading's icon: its label is short ("About" and the column), so a screen reader that repeats the
+    /// heading for each cell does not repeat the help; the help is the icon's description, shown under it on hover,
+    /// focus or a tap. It has no printed note: a page with many columns would print a paragraph in every heading.
+    /// </summary>
+    public static IHtmlContent Column(string? text, string column)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return HtmlString.Empty;
+        return new HtmlString($"<button type=\"button\" class=\"infob\" data-tip=\"{WebUtility.HtmlEncode(text)}\" aria-label=\"About {WebUtility.HtmlEncode(column)}\" aria-describedby=\"tip\">i</button>");
+    }
+
     static string Button(string t, string about) =>
         $"<button type=\"button\" class=\"infob\" data-tip=\"{t}\" aria-label=\"{WebUtility.HtmlEncode(about)}: {t}\">i</button>";
 

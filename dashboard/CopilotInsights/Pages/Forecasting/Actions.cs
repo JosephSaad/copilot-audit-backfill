@@ -130,7 +130,7 @@ LEFT JOIN bi.DimLicenseType AS t ON t.LicenseTypeKey = rec.LicenseTypeKey;";
         ["strength"] = "Strength DESC, DisplayName", ["name"] = "DisplayName", ["dept"] = "Department, DisplayName", ["manager"] = "ManagerName, DisplayName",
         /* Bare column names: the page is read in this order from the people the rule picked (#b). */
         ["upn"] = "UserPrincipalName", ["days"] = "Days DESC, DisplayName, UserPrincipalName", ["premium"] = "PremiumDays DESC, DisplayName, UserPrincipalName",
-        ["inter"] = "Interactions DESC, DisplayName, UserPrincipalName", ["since"] = "LicensedSinceUtc, DisplayName, UserPrincipalName",
+        ["inter"] = "Interactions DESC, DisplayName, UserPrincipalName", ["since"] = SinceOrder("LicensedSinceUtc", "DisplayName, UserPrincipalName"),
     };
     static readonly Dictionary<string, string> SortLabels = new() { ["strength"] = "Strongest case first", ["name"] = "Name", ["dept"] = "Department", ["manager"] = "Manager" };
 
@@ -235,7 +235,7 @@ LEFT JOIN bi.DimLicenseType AS t ON t.LicenseTypeKey = rec.LicenseTypeKey;", new
 
         var t = new Table
         {
-            Headers = ["Name", "Sign-in", "Department", "Manager", "Recommendation", "Days used, last 30 days", "Days with Premium use, last 30 days", "Interactions, last 30 days", "Last used", "Licensed since", "License type Copilot recorded", "Why"],
+            Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Manager", "Recommendation", "Days used, last 30 days", "Days with Premium use, last 30 days", "Interactions, last 30 days", "Last used", "Licensed since", "License type Copilot recorded", "Why"],
             Numeric = new HashSet<int> { 5, 6, 7 },
             EmptyText = pg.Total == 0 ? "No one fits this recommendation." : $"Nobody on this page: the list ends on page {pg.Pages:#,0}.",
             /* Last used and the recorded license are looked up after the page query, so they do not sort. */

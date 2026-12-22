@@ -100,7 +100,7 @@ WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.D
 
         var t = new Table
         {
-            Headers = ["Name", "Sign-in", "Department", "Manager", "Licensed since", "Days of use a month before", "Days of use, last 30 days", "Change",
+            Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Manager", "Licensed since", "Days of use a month before", "Days of use, last 30 days", "Change",
                        "Interactions a month before", "Interactions, last 30 days", "Days with Premium use, last 30 days", "Last used"],
             Numeric = new HashSet<int> { 5, 6, 7, 8, 9, 10 },
             EmptyText = "Nobody's use is falling away.",
@@ -114,6 +114,6 @@ WHERE (@q IS NULL OR x.DisplayName LIKE @q OR x.UserPrincipalName LIKE @q OR x.D
             $"<a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: $"drop={x}"))}\"{(x == drop ? " class=\"on\"" : "")}>Down {x}% or more</a>"));
         Panels.Add(new("People", new HtmlString($"<p class=\"sub\">Show: {choices}</p>" + await ProtectedNoteAsync() + pg.Controls(Request, SortLabels).Value + t.Render().Value),
             $"License holders for at least 90 days who used Copilot on at least {MinDaysBefore} days a month over the 60 days before the last 30, and on at least one of the last 30. " +
-            "\"A month before\" is those 60 days halved. Premium use: Copilot used with the Microsoft 365 Copilot license, not Copilot Chat. People who stopped altogether are on Unused licenses. " + LicensedSinceHelp, "full", CsvUrl()));
+            "\"A month before\" is those 60 days halved. Premium use: Copilot used with the Microsoft 365 Copilot license, not Copilot Chat. People who stopped altogether are on Unused licenses.", "full", CsvUrl()));
     }
 }

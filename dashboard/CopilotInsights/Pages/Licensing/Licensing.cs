@@ -154,7 +154,7 @@ public sealed class UnusedModel(PageServices s) : InsightsPage(s)
     static readonly Dictionary<string, string> Sorts = new()
     {
         ["idle"] = "CASE WHEN x.LastKey IS NULL THEN 0 ELSE 1 END, x.LastKey, du.DisplayName",
-        ["since"] = "du.LicensedSinceUtc, du.DisplayName", ["name"] = "du.DisplayName, du.UserPrincipalName",
+        ["since"] = SinceOrder("du.LicensedSinceUtc", "du.DisplayName"), ["name"] = "du.DisplayName, du.UserPrincipalName",
         ["dept"] = "du.Department, du.DisplayName", ["manager"] = "du.ManagerName, du.DisplayName",
         ["upn"] = "du.UserPrincipalName", ["sku"] = "du.CopilotSku, du.DisplayName", ["recent"] = "x.LastKey DESC, du.DisplayName, du.UserPrincipalName",
     };
@@ -201,7 +201,7 @@ WHERE ld.DateKey = @k1 AND (x.LastKey IS NULL OR x.LastKey < @idleKey)
 
         var t = new Table
         {
-            Headers = ["Name", "Sign-in", "Department", "Manager", "License", "Licensed since", "Last used", "Days since last use"],
+            Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Manager", "License", "Licensed since", "Last used", "Days since last use"],
             Numeric = new HashSet<int> { 7 }, EmptyText = "Every license is in use.",
             /* Idle longest puts the most days since last use first: never used, then the oldest. */
             Server = new(pg, Request, ["name", "upn", "dept", "manager", "sku", "since", "recent", "idle"], new HashSet<int> { 6, 7 }),
@@ -234,7 +234,6 @@ public sealed class DemandModel(PageServices s, Metrics m) : InsightsPage(s)
         public string? Department { get; set; }
         public string? ManagerName { get; set; }
         public string? ManagerUpn { get; set; }
-        public DateTime? LicensedSinceUtc { get; set; }
         public int ActiveDays { get; set; }
         public int Interactions { get; set; }
         public int TotalRows { get; set; }
@@ -244,7 +243,6 @@ public sealed class DemandModel(PageServices s, Metrics m) : InsightsPage(s)
     {
         ["days"] = "a.D DESC, a.I DESC", ["use"] = "a.I DESC", ["name"] = "du.DisplayName", ["dept"] = "du.Department, du.DisplayName",
         ["upn"] = "du.UserPrincipalName", ["manager"] = "du.ManagerName, du.DisplayName",
-        ["since"] = SinceOrder("du.LicensedSinceUtc", "du.DisplayName, du.UserPrincipalName"),
     };
     static readonly Dictionary<string, string> SortLabels = new()
     {
@@ -306,7 +304,7 @@ GROUP BY l.LicenseType;", Ctx.Args()));
         var pg = new Paging(Request, Sorts, "days");
         var rows = await Db.QueryAsync<Row>($@"
 WITH {Unlicensed}
-SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, du.ManagerUpn, du.LicensedSinceUtc, a.D AS ActiveDays, a.I AS Interactions, COUNT(*) OVER () AS TotalRows
+SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.ManagerName, du.ManagerUpn, a.D AS ActiveDays, a.I AS Interactions, COUNT(*) OVER () AS TotalRows
 FROM a JOIN bi.DimUser AS du ON du.UserKey = a.UserKey {Ctx.Scope("a.UserKey")}
 WHERE NOT EXISTS (SELECT 1 FROM bi.FactLicensedDay AS hl WHERE hl.UserKey = du.UserKey AND hl.DateKey = @k1) AND du.AccountEnabled = 1
   AND (@q IS NULL OR du.DisplayName LIKE @q OR du.UserPrincipalName LIKE @q OR du.Department LIKE @q)
@@ -314,14 +312,13 @@ WHERE NOT EXISTS (SELECT 1 FROM bi.FactLicensedDay AS hl WHERE hl.UserKey = du.U
         pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
         var t = new Table
         {
-            Headers = ["Name", "Sign-in", "Department", "Manager", "Licensed since", "Days active", "Interactions"], Numeric = new HashSet<int> { 5, 6 },
-            Server = new(pg, Request, ["name", "upn", "dept", "manager", "since", "days", "use"], new HashSet<int> { 5, 6 }),
+            Headers = ["Name", "Sign-in", "Department", "Manager", "Days active", "Interactions"], Numeric = new HashSet<int> { 4, 5 },
+            Server = new(pg, Request, ["name", "upn", "dept", "manager", "days", "use"], new HashSet<int> { 4, 5 }),
         };
-        foreach (var r in rows) t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), r.LicensedSinceUtc?.Date, r.ActiveDays, r.Interactions]);
+        foreach (var r in rows) t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), r.ActiveDays, r.Interactions]);
         CsvTable = t;
         Panels.Add(new("People without a license using Copilot Chat", new HtmlString(pg.Controls(Request, SortLabels).Value + t.Render().Value),
-            $"People with an enabled account and no Copilot license held on {Ctx.End:d MMM yyyy} who used Copilot in the period, none of it under a license. " + LicensedSinceHelp +
-            " Here it is blank but for someone given a license after that day.", "full", CsvUrl()) { Id = "p-people" });
+            $"People with an enabled account and no Copilot license held on {Ctx.End:d MMM yyyy} who used Copilot in the period, none of it under a license.", "full", CsvUrl()) { Id = "p-people" });
     }
 
     int Heavy => Ctx.HeavyDays;

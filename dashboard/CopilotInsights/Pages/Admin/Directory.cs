@@ -175,13 +175,13 @@ WHERE {check.Where} AND (@q IS NULL OR p.DisplayName LIKE @q OR p.Upn LIKE @q OR
             pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
             var lt = new Table
             {
-                Headers = ["Name", "Sign-in", "Department", "Job title", "Manager (UPN in AD)", "Licensed since", "Direct reports"], Numeric = new HashSet<int> { 6 },
+                Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Job title", "Manager (UPN in AD)", "Licensed since", "Direct reports"], Numeric = new HashSet<int> { 6 },
                 Server = new(pg, Request, ["name", "upn", "dept", "title", "manager", "since", "reports"], new HashSet<int> { 6 }),
             };
             foreach (var r in rows) lt.Rows.Add([r.DisplayName, r.Upn, r.Department, r.JobTitle, r.ManagerUpn, r.LicensedSinceUtc?.Date, r.DirectReports]);
             CsvTable = lt;
             Panels.Add(new(check.Label, new HtmlString(pg.Controls(Request, new Dictionary<string, string> { ["name"] = "Name", ["dept"] = "Department" }).Value + lt.Render().Value),
-                check.Why + " Download the list for the AD team. " + LicensedSinceHelp, "full", CsvUrl()));
+                check.Why + " Download the list for the AD team.", "full", CsvUrl()));
         }
     }
 }

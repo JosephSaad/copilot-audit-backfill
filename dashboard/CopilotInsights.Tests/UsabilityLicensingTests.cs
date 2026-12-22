@@ -27,7 +27,7 @@ public class UsabilityLicensingTests
 
     [Theory]
     [InlineData("Licensing.cs", "t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), names.Name(r.CopilotSku),")]
-    [InlineData("Licensing.cs", "t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), r.LicensedSinceUtc?.Date, r.ActiveDays, r.Interactions]);")]
+    [InlineData("Licensing.cs", "t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), r.ActiveDays, r.Interactions]);")]
     [InlineData("PayAsYouGo.cs", "t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, PersonCell(r.ManagerName, r.ManagerUpn), names.Name(r.CopilotSku),")]
     [InlineData("Ranking.cs", "r.RankPremium, PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department,")]
     [InlineData("Swap.cs", "t.Rows.Add([r.Unit, PersonCell(r.GiveName, r.GiveUpn), r.GiveUpn,")]
@@ -51,7 +51,7 @@ public class UsabilityLicensingTests
 
     [Theory]
     [InlineData("Licensing.cs", "du.ManagerName, du.ManagerUpn, du.CopilotSku", "[\"manager\"] = \"du.ManagerName, du.DisplayName\"")]
-    [InlineData("Licensing.cs", "du.ManagerName, du.ManagerUpn, du.LicensedSinceUtc, a.D AS ActiveDays", "[\"manager\"] = \"du.ManagerName, du.DisplayName\"")]
+    [InlineData("Licensing.cs", "du.ManagerName, du.ManagerUpn, a.D AS ActiveDays", "[\"manager\"] = \"du.ManagerName, du.DisplayName\"")]
     [InlineData("PayAsYouGo.cs", "du.ManagerName, du.ManagerUpn, du.CopilotSku", "[\"manager\"] = \"x.ManagerName, x.DisplayName\"")]
     [InlineData("Fading.cs", "du.ManagerName, du.ManagerUpn, du.LicensedSinceUtc, a.PD", "[\"manager\"] = \"x.ManagerName, x.DisplayName\"")]
     [InlineData("Departures.cs", "du.ManagerName, du.ManagerUpn, du.LicensedSinceUtc", "[\"manager\"] = \"x.ManagerName, x.DisplayName\"")]

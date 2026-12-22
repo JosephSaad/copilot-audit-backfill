@@ -25,7 +25,7 @@ public sealed class PayAsYouGoModel(PageServices s) : InsightsPage(s)
         ["saving"] = "x.Metered, x.DisplayName", ["share"] = "x.Share, x.DisplayName",
         ["name"] = "x.DisplayName, x.UserPrincipalName", ["dept"] = "x.Department, x.DisplayName",
         ["upn"] = "x.UserPrincipalName", ["manager"] = "x.ManagerName, x.DisplayName", ["sku"] = "x.CopilotSku, x.DisplayName",
-        ["since"] = "x.LicensedSinceUtc, x.DisplayName", ["use"] = "x.I DESC, x.DisplayName, x.UserPrincipalName", ["premium"] = "x.P DESC, x.DisplayName, x.UserPrincipalName",
+        ["since"] = SinceOrder("x.LicensedSinceUtc", "x.DisplayName"), ["use"] = "x.I DESC, x.DisplayName, x.UserPrincipalName", ["premium"] = "x.P DESC, x.DisplayName, x.UserPrincipalName",
         ["agent"] = "x.A DESC, x.DisplayName, x.UserPrincipalName", ["days"] = "x.Days DESC, x.DisplayName, x.UserPrincipalName",
         ["pdays"] = "x.PremiumDays DESC, x.DisplayName, x.UserPrincipalName", ["recent"] = "x.LastUsed DESC, x.DisplayName, x.UserPrincipalName",
         ["credits"] = "x.Metered DESC, x.DisplayName, x.UserPrincipalName",
@@ -103,7 +103,7 @@ SELECT COUNT(*), ISNULL(SUM(x.Metered), 0) FROM #x AS x;", Ctx.Args(new { q = pg
         var names = await SkuNames.LoadAsync(Db);   // Product names, not part numbers
         var t = new Table
         {
-            Headers = ["Name", "Sign-in", "Department", "Manager", "License", "Licensed since", "Interactions", "Premium", "Premium share", "Agent",
+            Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Manager", "License", "Licensed since", "Interactions", "Premium", "Premium share", "Agent",
                        "Days used", "Days with Premium use", "Last used", $"Credits a month ({cur})", $"Saving a month ({cur})"],
             Numeric = new HashSet<int> { 6, 7, 8, 9, 10, 11, 13, 14 },
             EmptyText = "No license holder here has Premium use this low.",

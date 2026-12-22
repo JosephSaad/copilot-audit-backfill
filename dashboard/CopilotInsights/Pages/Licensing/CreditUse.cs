@@ -190,7 +190,7 @@ WHERE Product = 'Copilot Studio' AND [Day] > DATEADD(DAY, -30, (SELECT D FROM la
         since ??= await CopilotInsights.Data.LicensedSince.ByKeyAsync(Db, page.Select(p => p.UserKey));
         var t = new Table
         {
-            Headers = ["Name", "Sign-in", "Department", "Licensed", "Licensed since", "Interactions a month", "Billed agent answers a month", "Credits a month", $"Cost a month ({cur})", "Tokens a month (rough)", $"Over a cap of {cap:#,0}"],
+            Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Licensed", "Licensed since", "Interactions a month", "Billed agent answers a month", "Credits a month", $"Cost a month ({cur})", "Tokens a month (rough)", $"Over a cap of {cap:#,0}"],
             Numeric = new HashSet<int> { 5, 6, 7, 8 },
             EmptyText = "Nobody's use billed credits in the period.",
             Server = new(pg, Request, ["name", "upn", "dept", null, "since", "inter", null, "credits", "credits", "tokens", null], new HashSet<int> { 5, 7, 8, 9 }),
@@ -201,6 +201,6 @@ WHERE Product = 'Copilot Studio' AND [Day] > DATEADD(DAY, -30, (SELECT D FROM la
         CsvTable = t;
         Panels.Add(new(dept is null ? "People" : $"People in {dept}", new HtmlString((dept is null ? "" : $"<p class=\"sub\"><a href=\"{WebUtility.HtmlEncode(Ctx.Url(Request.Path))}\">Every department</a></p>") + pg.Controls(Request, SortLabels).Value + t.Render().Value),
             $"Each person with an enabled account whose use billed credits, most first, brought to a month from the {v.Days} days the data covers. Tokens: every interaction at {r.TokensPerTurn:#,0} a turn, {r.TokensPerResource:#,0} a resource read and {r.TokensPerAnswer:#,0} an answer (Admin), a rough figure for sizing. " +
-            "Sort by tokens to see everyone, billed or not. Disabled and departed people are not listed; their credits stay in the totals above. " + LicensedSinceHelp, "full", CsvUrl()) { Id = "p-people" });
+            "Sort by tokens to see everyone, billed or not. Disabled and departed people are not listed; their credits stay in the totals above.", "full", CsvUrl()) { Id = "p-people" });
     }
 }

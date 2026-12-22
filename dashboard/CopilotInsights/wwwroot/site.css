@@ -31,13 +31,14 @@
 }
 
 /* The top bar stays at the top of the window where the list of reports sits beside the page (above 900 px wide):
-   --top-bar is its height, measured by site.js as it wraps (what it is without script), and --pin is how far down the
-   window what sticks or jumps starts, so nothing the bar covers is hidden under it. On a narrower window the bar
-   scrolls away as the page does, and --pin is 0. On paper nothing is pinned. */
+   --top-bar is its height, measured by site.js as it wraps, and --pin is how far down the window what sticks or jumps
+   starts, so nothing the bar covers is hidden under it. The bar is pinned only once it has been measured (site.js
+   marks the page bar-pinned): without script its height is not known, so it scrolls away as it always did. On a
+   narrower window it scrolls away too, and --pin is 0. On paper nothing is pinned. */
 :root { --top-bar: 64px; --pin: 0px; }
 @media screen and (min-width: 901px) {
-  :root { --pin: var(--top-bar); }
-  html { scroll-padding-top: var(--pin); }
+  :root.bar-pinned { --pin: var(--top-bar); }
+  html.bar-pinned { scroll-padding-top: var(--pin); }
 }
 
 * { box-sizing: border-box; }
@@ -52,7 +53,7 @@ a.skip:focus { transform: none; }
 main:focus { outline: none; }
 header.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
   padding: 10px 20px; background: var(--surface); border-bottom: 1px solid var(--rule); }
-@media screen and (min-width: 901px) { header.top { position: sticky; top: 0; z-index: 8; } }
+@media screen and (min-width: 901px) { .bar-pinned header.top { position: sticky; top: 0; z-index: 8; } }
 .brand { font-weight: 700; font-size: 16px; color: var(--ink); text-decoration: none; letter-spacing: -0.01em; }
 .brand-wrap { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .tagline { font-size: 12px; color: var(--muted); }
@@ -497,6 +498,7 @@ button.infob { display: inline-flex; align-items: center; justify-content: cente
 button.infob:hover, button.infob:focus-visible { color: var(--accent); border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px var(--accent-soft); }
 h1 button.infob { width: 18px; height: 18px; font-size: 12px; vertical-align: 5px; }
 .print-note { font-size: 11px; font-weight: 400; color: #333; margin-top: 2px; }
+@media print { th .print-note { display: none !important; } }   /* a column's help is not printed in its heading */
 
 form.admin { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 8px 0; }
 form.admin label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 2px; }
