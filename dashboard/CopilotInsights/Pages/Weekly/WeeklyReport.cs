@@ -245,7 +245,8 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
                 new { week, shown, counted, setting }, async r =>
                 {
                     var meta = (await r.ReadAsync<WeeklyMeta>()).Single();
-                    var table = (await r.ReadAsync<WeeklyMetric>()).OrderBy(x => x.SortOrder).ToList();
+                    /* Named in the email's words now, as a send today names them, whatever the procedure calls them. */
+                    var table = WeeklyEmail.Named((await r.ReadAsync<WeeklyMetric>()).OrderBy(x => x.SortOrder)).ToList();
                     var points = (await r.ReadAsync<WeeklyPoint>()).OrderBy(x => x.WeekEnding).ToList();
                     return new WeeklyFigures(meta, table, points, shown, null);
                 }, timeout: 300);
@@ -269,7 +270,7 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
             if (l.Asked is not null) only.Append($"<p class=\"notice\" role=\"status\">{E(l.Asked)}</p>");
             only.Append($"<p><a class=\"csv\" href=\"{E(FileUrl("email"))}\">Open the email on its own</a></p>");
             only.Append($"<iframe class=\"weekly-frame\" sandbox src=\"{E(FileUrl("email"))}\" title=\"{E("The email for the week of " + Label(l.Week) + ", as it went")}\"></iframe>");
-            Panels.Add(new(WeeklyEmail.Title, new HtmlString(only.ToString()),
+            Panels.Add(new("The email, as it went", new HtmlString(only.ToString()),
                 "The email for the week chosen, as it went, with its charts: kept from the copy its send left on the job server. Its workbook is laid out as it was then, " +
                 "so its figures are not read back, and there are no downloads of them here. Nothing in the email runs or loads from anywhere.", "full"));
             AddWeeks(l);
@@ -294,24 +295,27 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
         if (l.Workbook) links.Add($"<a class=\"csv\" href=\"{E(FileUrl("xlsx"))}\">Download for Excel</a> <a class=\"csv\" href=\"{E(FileUrl("csv", "of=weeks"))}\">Download CSV of the weeks</a>");
         if (l.Emails.Contains(l.Week)) links.Add($"<a class=\"csv\" href=\"{E(FileUrl("email"))}\">Open the email as it went</a>");
         if (links.Count > 0) sb.Append($"<p>{string.Join(" ", links)}</p>");
-        Panels.Add(new(WeeklyEmail.Title, new HtmlString(sb.ToString()),
-            "The email for the week chosen: its table and the line under it, in its words and with its numbers. M365 Copilot is use made with a Microsoft 365 Copilot license at the time; Copilot Chat is use without one. " +
+        /* A week kept when it was emailed is shown in the words it went in; any other in the email's words now. */
+        var words = WeeklyEmail.WordingOf(f);
+        Panels.Add(new(words.Title, new HtmlString(sb.ToString()),
+            "The email for the week chosen: its table and the line under it, in its words and with its numbers. " +
             "The download for Excel has the email workbook's three sheets, Summary, Weekly and Notes, with the same cells; it has no charts, which the email's workbook draws in Excel. " +
-            "As emailed: the copy kept when the week was sent. Worked out from today's data: a week without a copy, which can differ from what was sent as late records arrive and people's accounts change."));
+            "As emailed: the copy kept when the week was sent, in the words it went in. Worked out from today's data: a week without a copy, which can differ from what was sent as late records arrive and people's accounts change.",
+            Term: Glossary.None));
 
-        /* ---- the two charts, as the email draws them: users on the left, actions taken on the right ---------- */
+        /* ---- the two charts, as the email draws them: people on the left, interactions on the right ---------- */
         var x = f.Weeks.Select(w => w.WeekLabel).ToList();
         static double? D(long? v) => v is { } n ? n : null;
-        HtmlString Combo(string title, Func<WeeklyPoint, long?> enabled, Func<WeeklyPoint, long?> active, Func<WeeklyPoint, long?> actions, string en, string an, string xn) =>
-            Chart.EmailCombo(x, new(en, f.Weeks.Select(w => D(enabled(w))).ToList(), 1), new(an, f.Weeks.Select(w => D(active(w))).ToList(), 2),
-                new(xn, f.Weeks.Select(w => D(actions(w))).ToList(), 3), title, WeeklyEmail.UsersAxis, WeeklyEmail.ActionsAxis, WeeklyEmail.WeekAxis);
-        var weeksNote = $"The {f.Weeks.Count:#,0} {(f.Weeks.Count == 1 ? "week" : "weeks")} up to the week chosen, each labeled by its Saturday, as the email draws them. Users enabled and users active on the left axis, actions taken on the right; each point carries its value, the week chosen in bold.";
+        HtmlString Combo(string title, Func<WeeklyPoint, long?> enabled, Func<WeeklyPoint, long?> active, Func<WeeklyPoint, long?> actions, IReadOnlyList<string> names) =>
+            Chart.EmailCombo(x, new(names[0], f.Weeks.Select(w => D(enabled(w))).ToList(), 1), new(names[1], f.Weeks.Select(w => D(active(w))).ToList(), 2),
+                new(names[2], f.Weeks.Select(w => D(actions(w))).ToList(), 3), title, words.UsersAxis, words.ActionsAxis, WeeklyEmail.WeekAxis);
+        var weeksNote = $"The {f.Weeks.Count:#,0} {(f.Weeks.Count == 1 ? "week" : "weeks")} up to the week chosen, each labeled by its Saturday, as the email draws them. People given Copilot and active users on the left axis, interactions on the right; each point carries its value, the week chosen in bold.";
         if (l.Charts)
         {
-            Panels.Add(new(WeeklyEmail.ChatChartTitle, Combo(WeeklyEmail.ChatChartTitle, w => w.ChatEnabled, w => w.ChatActive, w => w.ChatActions, "Chat Users Enabled", "Chat Users Active", "Chat Actions Taken"),
-                weeksNote + " Copilot Chat users enabled is blank for a week before the Copilot Chat group was counted.", "full"));
-            Panels.Add(new(WeeklyEmail.M365ChartTitle, Combo(WeeklyEmail.M365ChartTitle, w => w.M365Enabled, w => w.M365Active, w => w.M365Actions, "M365 Copilot Users Enabled", "M365 Copilot Users Active", "M365 Copilot Actions Taken"),
-                weeksNote + " M365 Copilot users enabled is the license holders for a week before the AD groups were counted.", "full"));
+            Panels.Add(new(words.ChatChartTitle, Combo(words.ChatChartTitle, w => w.ChatEnabled, w => w.ChatActive, w => w.ChatActions, words.ChatSeries),
+                weeksNote + " People given Copilot without a license is blank for a week before its group was counted.", "full", Term: WeeklyEmail.ChatTerm));
+            Panels.Add(new(words.M365ChartTitle, Combo(words.M365ChartTitle, w => w.M365Enabled, w => w.M365Active, w => w.M365Actions, words.M365Series),
+                weeksNote + " People given Copilot with a license is the license holders for a week before the directory groups were counted.", "full", Term: WeeklyEmail.M365Term));
         }
 
         /* ---- the success stories the email quoted, as it quoted them ------------------------------------------- */
@@ -331,8 +335,8 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
             var wt = WeeklyTable(f);
             if (Request.Query["of"] != "sends") CsvTable = wt;
             Panels.Add(new("The weeks in the charts", wt.Render(),
-                "The email workbook's Weekly sheet: one row a week, oldest first. Users enabled counts the members of each column's AD group, active users the people who used Copilot, " +
-                "actions taken the interactions, security alerts the flags; the last column says whether M365 Copilot users enabled came from the AD group or was estimated from licenses.",
+                "The email workbook's Weekly sheet: one row a week, oldest first, each figure with a license and without one; the last column says whether people given Copilot " +
+                "with a license came from the directory group or was estimated from licenses.",
                 "full", FileUrl("csv", "of=weeks")));
 
             /* ---- how the figures are counted: the workbook's Notes sheet --------------------------------------- */
@@ -396,31 +400,49 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
         Request.Path + "?handler=" + handler + (_loaded is { } l ? "&week=" + l.Week.ToString("yyyy-MM-dd", Inv) : "") + (extra is null ? "" : "&" + extra) + TenantQuery;
 
     /// <summary>
-    /// The email's table: an empty corner, the week over its two columns, M365 Copilot and Copilot Chat, and a row for
-    /// each figure with the email's numbers (Format-Count). The information beside each heading is the Notes sheet's. Pure, for the tests.
+    /// The email's table: an empty corner, the week over its two columns, with a license and without one, and a row for
+    /// each figure with the email's numbers (Format-Count), in the words the week went in. The information beside each
+    /// heading is the Notes sheet's, and each row and column carries its glossary term. Pure, for the tests.
     /// </summary>
     public static string EmailTable(WeeklyFigures f)
     {
+        var words = WeeklyEmail.WordingOf(f);
         var notes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (label, text) in WeeklyEmail.NotesOf(f)) notes.TryAdd(label, text);
-        string Tip(string label, string key) => notes.TryGetValue(key, out var t) ? Beside(label, t) : E(label);
+        /* The heading, its icon with the Notes sheet's text (else the term's meaning), and the term it is. */
+        string Head(string label, string noteKey, string termKey)
+        {
+            var term = Glossary.For(termKey, label);
+            var tip = notes.TryGetValue(noteKey, out var t) ? t : term?.Short;
+            return $"<span class=\"lt\">{((HtmlString)InfoTip.After(label, tip, null, term?.Key)).Value}</span>";
+        }
         var sb = new StringBuilder("<div class=\"table-wrap\"><table class=\"weekly-email\"><thead>");
         sb.Append($"<tr><th scope=\"col\" rowspan=\"2\" aria-label=\"Figure\">{InfoTip.Column("The four figures the email reports for the week, for each kind of use.", "the figures")}</th>" +
-                  $"<th scope=\"colgroup\" colspan=\"2\" class=\"num\">Week of {E(f.Meta.WeekLabel)}</th></tr>");
-        sb.Append($"<tr><th scope=\"col\" class=\"num\">{Tip(WeeklyEmail.M365, "M365 Copilot")}</th><th scope=\"col\" class=\"num\">{Tip(WeeklyEmail.Chat, "Copilot Chat")}</th></tr></thead><tbody>");
+                  $"<th scope=\"colgroup\" colspan=\"2\" class=\"num\">{Head("Week of " + f.Meta.WeekLabel, "Week", "week")}</th></tr>");
+        sb.Append($"<tr><th scope=\"col\" class=\"num\">{Head(words.M365, words.M365, WeeklyEmail.M365Term)}</th><th scope=\"col\" class=\"num\">{Head(words.Chat, words.Chat, WeeklyEmail.ChatTerm)}</th></tr></thead><tbody>");
         foreach (var r in f.Table.OrderBy(r => r.SortOrder))
         {
-            var key = r.SortOrder switch { 1 => "Users Enabled", 2 => "Active Users", 3 => "Actions taken", _ => "Security Alerts" };
-            sb.Append($"<tr><th scope=\"row\">{Tip(r.Metric, key)}</th><td class=\"num\">{E(WeeklyEmail.Count(r.WeekM365))}</td><td class=\"num\">{E(WeeklyEmail.Count(r.WeekChat))}</td></tr>");
+            var i = Math.Clamp(r.SortOrder, 1, 4) - 1;
+            sb.Append($"<tr><th scope=\"row\">{Head(r.Metric, words.NoteLabels[i], WeeklyEmail.RowTerms[i])}</th><td class=\"num\">{E(WeeklyEmail.Count(r.WeekM365))}</td><td class=\"num\">{E(WeeklyEmail.Count(r.WeekChat))}</td></tr>");
         }
         sb.Append("</tbody></table></div>");
         return sb.ToString();
     }
 
+    /// <summary>The Weekly sheet's headings and the glossary term each figure's column is: a row's term, with or without a license.</summary>
+    static Dictionary<string, string> WeeklyTerms(WeeklyEmail.Wording words)
+    {
+        var terms = new Dictionary<string, string>();
+        for (var c = 3; c <= 10; c++) terms[words.WeeklyHeaders[c]] = WeeklyEmail.RowTerms[(c - 3) % 4];
+        terms[words.WeeklyHeaders[11]] = WeeklyEmail.RowTerms[0];
+        return terms;
+    }
+
     /// <summary>The Weekly sheet as a table: the workbook's columns and values, oldest week first.</summary>
     static Table WeeklyTable(WeeklyFigures f)
     {
-        var t = new Table { Headers = WeeklyEmail.WeeklyHeaders, Numeric = new HashSet<int>(Enumerable.Range(3, 8)), Sortable = false, EmptyText = "No weeks to show." };
+        var words = WeeklyEmail.WordingOf(f);
+        var t = new Table { Headers = words.WeeklyHeaders, Terms = WeeklyTerms(words), Numeric = new HashSet<int>(Enumerable.Range(3, 8)), Sortable = false, EmptyText = "No weeks to show." };
         foreach (var w in f.Weeks)
             t.Rows.Add([w.WeekLabel, w.WeekStart, w.WeekEnding, w.M365Enabled, w.M365Active, w.M365Actions, w.M365Signals,
                         w.ChatEnabled, w.ChatActive, w.ChatActions, w.ChatSignals, WeeklyEmail.EnabledFrom(w)]);
@@ -464,18 +486,19 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
         return Content(html, "text/html; charset=utf-8");
     }
 
-    /// <summary>The workbook's bytes, with the email workbook's cells. Pure, for the tests.</summary>
+    /// <summary>The workbook's bytes, with the email workbook's cells, in the words the week went in. Pure, for the tests.</summary>
     public static byte[] Workbook(WeeklyFigures f, DateTime createdUtc)
     {
         var m = f.Meta;
+        var words = WeeklyEmail.WordingOf(f);
         /* Summary: the table, as in the email, and its line. */
         var summary = new XlsxSheet("Summary") { GridLines = false };
         summary.Widths[1] = 2; summary.Widths[2] = 30; summary.Widths[3] = 34; summary.Widths[4] = 34;
-        summary.Set(2, 2, WeeklyEmail.Title, XlsxStyle.Title);
+        summary.Set(2, 2, words.Title, XlsxStyle.Title);
         summary.Set(3, 2, $"Week of {m.WeekLabel}", XlsxStyle.Muted);
         summary.Set(5, 2, null, XlsxStyle.HeadDark).Set(6, 2, null, XlsxStyle.HeadDark);
         summary.Set(5, 3, $"Week of {m.WeekLabel}", XlsxStyle.HeadDark).Set(5, 4, null, XlsxStyle.HeadDark);
-        summary.Set(6, 3, WeeklyEmail.M365, XlsxStyle.SubHead).Set(6, 4, WeeklyEmail.Chat, XlsxStyle.SubHead);
+        summary.Set(6, 3, words.M365, XlsxStyle.SubHead).Set(6, 4, words.Chat, XlsxStyle.SubHead);
         summary.Merges.Add("C5:D5"); summary.Merges.Add("B5:B6");
         var row = 7;
         foreach (var r in f.Table.OrderBy(r => r.SortOrder))
@@ -493,7 +516,7 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
 
         /* Weekly: one row a week. */
         var weekly = new XlsxSheet("Weekly") { Freeze = (2, 2) };
-        for (var c = 0; c < WeeklyEmail.WeeklyHeaders.Count; c++) weekly.Set(1, c + 1, WeeklyEmail.WeeklyHeaders[c], XlsxStyle.Header);
+        for (var c = 0; c < words.WeeklyHeaders.Count; c++) weekly.Set(1, c + 1, words.WeeklyHeaders[c], XlsxStyle.Header);
         weekly.Heights[1] = 32;
         weekly.Widths[1] = 14; weekly.Widths[2] = 12; weekly.Widths[3] = 12;
         for (var c = 4; c <= 11; c++) weekly.Widths[c] = 17;
@@ -514,6 +537,6 @@ public sealed class WeeklyReportModel(PageServices s) : InsightsPage(s)
         notes.Set(1, 1, "How the figures are counted", XlsxStyle.Bold);
         var nr = 3;
         foreach (var (label, text) in WeeklyEmail.NotesOf(f)) notes.Set(nr, 1, label, XlsxStyle.BoldWrap).Set(nr++, 2, text, XlsxStyle.Wrap);
-        return Xlsx.Write([summary, weekly, notes], $"{WeeklyEmail.Title}: week of {m.WeekLabel}", createdUtc);
+        return Xlsx.Write([summary, weekly, notes], $"{words.Title}: week of {m.WeekLabel}", createdUtc);
     }
 }

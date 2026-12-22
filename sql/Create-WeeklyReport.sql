@@ -18,17 +18,17 @@
     From 3.1.3 the report is the eight figures of a week (Saturday 00:00 to
     Friday 23:59:59.9999 in the reporting time zone, the days bi.Calendar and
     every report use), in two columns:
-      M365 Copilot   use made with a Copilot license at the time
-                     (LicenseStatusKey = 1).
-      Copilot Chat   use made without one (Not licensed, and Unknown: a license
-                     the history could not place).
+      With a license     use made with a Copilot license at the time
+                         (LicenseStatusKey = 1); the M365 columns.
+      Without a license  use made without one (Not licensed, and Unknown: a
+                         license the history could not place); the Chat columns.
     People are counted only while their AD account is enabled (bi.DimUser
     AccountEnabled = 1), unless @GroupCount is 'All': accounts since disabled
-    and people who have left are not among Users Enabled or Active Users. What
-    they did always counts: actions taken and security alerts are every
-    interaction of the week (3.1.3).
+    and people who have left are not among People given Copilot or Active
+    users. What they did always counts: interactions and security flags are
+    every interaction of the week.
 
-      Number of Users Enabled  the members of the AD group named for each
+      People given Copilot     the members of the AD group named for each
                                column (CopilotLicenseGroup, CopilotChatGroup
                                in copilot-audit.settings.psd1), as the nightly
                                AD load counted them on the last day it ran in
@@ -36,13 +36,13 @@
                                accounts only, or every member, disabled
                                included, as @GroupCount says. NULL for a week
                                before the groups were counted.
-      Active Users             people who used Copilot in the week, with a
+      Active users             people who used Copilot in the week, with a
                                license or without one: with an account
                                enabled today, or everyone, as @GroupCount
                                says.
-      Number of actions taken  interactions: one per Copilot audit record,
+      Interactions             one per Copilot audit record,
                                whoever made it.
-      Security Alerts          one per flag: jailbreak attempts, plus prompt
+      Security flags           one per flag: jailbreak attempts, plus prompt
                                injections (XPIA) in content Copilot read, plus
                                resources a Purview policy blocked (an outcome
                                other than None), each an interaction with the
@@ -54,13 +54,13 @@
     each interaction is in one only.
 
     @GroupCount (3.1.3): which people the two people rows count. 'Enabled':
-    Users Enabled counts the groups' enabled accounts and Active Users people
+    People given Copilot counts the groups' enabled accounts and Active users people
     whose account is enabled today. 'All': every member and everyone who used
     Copilot, disabled accounts and people who have left included. NULL takes the dashboard's
     setting WeeklyReportGroupCount (Admin › Alerts and digests), or 'Enabled'
     when there is none.
 
-    @ChatEnabled is read no more (3.1.3): Users Enabled comes from the groups.
+    @ChatEnabled is read no more (3.1.3): People given Copilot comes from the groups.
     It is kept so a caller that passes it still runs.
 
     Result sets:
@@ -70,7 +70,7 @@
          groups' count was taken, or NULL), GroupCount ('Enabled' or 'All',
          the count used), M365Group and ChatGroup (the groups' names that
          day, or NULL), M365Estimated (1: the week is before the groups were
-         first counted, and M365 Copilot's Users Enabled is the license
+         first counted, and People given Copilot with a license is the license
          holders on its last day), GroupsFirstCounted, ReportingTimeZone,
          and the
          footnote's two counts: M365OutsideGroup (people who used Copilot with
@@ -449,10 +449,10 @@ BEGIN
     SELECT m.SortOrder, m.Metric, m.WeekM365, m.WeekChat
     FROM #wk AS w
     CROSS APPLY (VALUES
-        (1, N'Number of Users Enabled', CAST(w.M365Enabled AS BIGINT), CAST(w.ChatEnabled AS BIGINT)),
-        (2, N'Active Users',            CAST(w.M365Active AS BIGINT),  CAST(w.ChatActive AS BIGINT)),
-        (3, N'Number of actions taken', w.M365Actions,                 w.ChatActions),
-        (4, N'Security Alerts',         w.M365Signals,                 w.ChatSignals)
+        (1, N'People given Copilot',    CAST(w.M365Enabled AS BIGINT), CAST(w.ChatEnabled AS BIGINT)),
+        (2, N'Active users',            CAST(w.M365Active AS BIGINT),  CAST(w.ChatActive AS BIGINT)),
+        (3, N'Interactions',            w.M365Actions,                 w.ChatActions),
+        (4, N'Security flags',          w.M365Signals,                 w.ChatSignals)
     ) AS m (SortOrder, Metric, WeekM365, WeekChat)
     WHERE w.WeekEnding = @WeekEnding
     ORDER BY m.SortOrder;

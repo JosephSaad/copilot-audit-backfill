@@ -16,11 +16,12 @@
          be kept is a warning that leaves the week sent.
       4. The email of one week (tests/WeeklyEmail.fixture.json): from its three result sets the script writes the
          week, the notice, the table, the line, the notes and the charts' axes and legend that the fixture's Expected
-         holds, which is what the email showed. Release3919WeeklyReportTests renders the dashboard's Weekly report
+         holds, in the glossary's words (docs/glossary.json), with one link to what they mean when the dashboard's
+         address is set. Release3919WeeklyReportTests renders the dashboard's Weekly report
          from the same result sets and holds it to the same Expected, so the page and the email cannot drift apart.
       5. A week emailed before copies were kept: the workbook its send left (tests/WeeklyEmail.fixture.xlsx, saved by
          Excel) is read back, with no module, into the same three result sets, line, notes and notice (-ImportKept),
-         and the copy is never written over one already kept.
+         in the words that email went in (ExpectedBefore), and the copy is never written over one already kept.
       6. The scheduled send alone: which files and which saved email (.eml) are the scheduled send's (by its line in
          the log, the files' times, the email's Date, recipients and run header), what a test or a resend writes and
          records, the email kept with its images in it, how a send counted, and the workbook reader's limits.
@@ -42,6 +43,7 @@ $ast = [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [r
 Assert-That ($parseErrors.Count -eq 0) "the script parses ($($parseErrors.Count) error(s))"
 foreach ($name in 'Test-SnapshotWanted', 'ConvertTo-JsonText', 'ConvertTo-JsonValue', 'ConvertTo-ReportJson', 'ConvertTo-TextListJson', 'ConvertTo-NoteJson',
                   'Format-Count', 'ConvertTo-Html5Text', 'Test-GroupCountAll', 'Get-MetaText', 'Get-ReportLine', 'Test-M365Estimated', 'Get-ReportNote',
+                  'Get-ReportWord', 'Set-ReportMetricName', 'Get-ReportTermsUrl', 'New-ReportText',
                   'Get-ReportNoteRow', 'Get-StoryDetail', 'New-ReportHtml', 'Get-NiceMax', 'Read-XlsxPart', 'Read-XlsxSheet', 'Get-XlsxModifiedUtc',
                   'Test-KeptWorkbookLayout', 'ConvertFrom-KeptWorkbook', 'Write-ReportLog', 'Get-KeptGroupCount', 'ConvertTo-InlineEmail', 'Get-ScheduledSend',
                   'Test-KeptFileTime', 'ConvertFrom-EncodedWord', 'ConvertFrom-QuotedPrintable', 'ConvertFrom-MimePart', 'Read-KeptEml') {
@@ -145,6 +147,11 @@ $ds = New-Object System.Data.DataSet
 $ds.Tables.Add((ConvertTo-FixtureTable $fixture.WeekJson 'Week')); $ds.Tables.Add((ConvertTo-FixtureTable $fixture.TableJson 'Table')); $ds.Tables.Add((ConvertTo-FixtureTable $fixture.WeeksJson 'Weeks'))
 $meta = $ds.Tables[0].Rows[0]; $tbl = $ds.Tables[1]; $wks = $ds.Tables[2]
 Assert-That ((ConvertTo-ReportJson $ds.Tables[2]) -eq ($fixture.WeeksJson | ConvertTo-Json -Depth 4 -Compress -EscapeHandling EscapeNonAscii)) 'the fixture''s result sets are the procedure''s, as the copy keeps them'
+# The rows in the email's words, whatever the procedure called them, before the email is written and its copy kept.
+Set-ReportMetricName $tbl
+Assert-That ((@($tbl.Rows | ForEach-Object { $_.Metric }) -join '|') -eq 'People given Copilot|Active users|Interactions|Security flags') 'the rows are named in the email''s words'
+$set = $text.IndexOf('Set-ReportMetricName $table'); $keep = $text.IndexOf('$kept = Save-ReportSnapshot')
+Assert-That ($set -gt 0 -and $set -lt $text.IndexOf('$html = New-ReportHtml -Meta $meta') -and $set -lt $keep) 'the send names them so before it writes the email and keeps its copy'
 
 # The notice above the table, as the send writes it when the data has not reached the Monday after the week.
 $through = ([datetime] $meta.DataThrough).ToString('M/d/yyyy', [Globalization.CultureInfo]::InvariantCulture)
@@ -178,6 +185,31 @@ for ($i = 0; $i -lt [math]::Min($notes.Count, @($expected.Notes).Count); $i++) {
 }
 Assert-That ($text.Contains('$notes = Get-ReportNoteRow $Meta $Weeks')) 'the workbook''s Notes sheet is those rows'
 
+# Each figure's note starts with its glossary term's meaning (docs/glossary.json): the email and the dashboard say the same.
+$glossary = Get-Content -Raw (Join-Path $root 'docs' 'glossary.json') | ConvertFrom-Json
+$short = @{}; foreach ($t in $glossary.terms) { $short[$t.key] = $t.short }
+foreach ($pair in @(@('With a license', 'use-with-a-license'), @('Without a license', 'use-without-a-license'), @('People given Copilot', 'people-given-copilot'),
+                    @('Active users', 'active-user'), @('Interactions', 'interaction'), @('Security flags', 'flag'))) {
+    $s = [string] $short[$pair[1]]
+    if ($s.StartsWith('In the weekly email: ')) { $s = $s.Substring(21, 1).ToUpperInvariant() + $s.Substring(22) }
+    $row = @($notes | Where-Object { $_[0] -eq $pair[0] })
+    Assert-That ($s -and $row.Count -eq 1 -and ([string] $row[0][1]).StartsWith($s, [StringComparison]::Ordinal)) "the note on $($pair[0]) starts with the term $($pair[1])'s meaning"
+    $words = @(@($glossary.terms | Where-Object { $_.key -eq $pair[1] })[0].words)
+    Assert-That ($words -contains $pair[0]) "$($pair[0]) is a word of the term $($pair[1])"
+}
+
+# One link to what the words mean, to the dashboard's Weekly report, only when the dashboard's address is set.
+Assert-That ($html -notmatch '<a ' -and $html -notmatch 'What these words mean') 'no dashboard address, no link'
+Assert-That ($null -eq (Get-ReportTermsUrl '') -and $null -eq (Get-ReportTermsUrl 'not an address') -and $null -eq (Get-ReportTermsUrl 'ftp://insights.contoso.com')) 'no link without a web address'
+$url = Get-ReportTermsUrl 'https://insights.contoso.com/CopilotDashboard/'
+Assert-That ($url -eq 'https://insights.contoso.com/CopilotDashboard/weekly-report#terms') "the link opens the Weekly report's terms ($url)"
+$linked = New-ReportHtml -Meta $meta -Table $tbl -Images @{} -Warnings $warnings -Stories @() -HasWorkbook $true -TermsUrl $url
+Assert-That (([regex]::Matches($linked, '<a ')).Count -eq 1 -and $linked.Contains('<a href="https://insights.contoso.com/CopilotDashboard/weekly-report#terms"') -and $linked.Contains('>What these words mean</a>')) 'the email has one link, What these words mean'
+Assert-That ($linked -match '<div style="[^"]*padding:4px 0 0 0;"><a href="[^"]+"[^>]*>What these words mean</a></div></td></tr></table></body></html>$') 'the link is a line of its own, the email''s last'
+$plainText = New-ReportText -Meta $meta -Table $tbl -Warnings $warnings -HasWorkbook $true -TermsUrl $url
+Assert-That ($plainText.EndsWith("What these words mean: $url") -and (New-ReportText -Meta $meta -Table $tbl -Warnings $warnings) -notmatch 'What these words mean') 'the plain-text email has it too, and only then'
+Assert-That ($text.Contains('$termsUrl = Get-ReportTermsUrl (Get-DashboardUrl $conn)') -and $text.Contains('-HasWorkbook ([bool] $workbook) -TermsUrl $termsUrl')) 'the send links to the dashboard''s address when it is set'
+
 # The charts' axes and legend, as New-WeeklyChartPng draws them.
 $chart = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'New-WeeklyChartPng' }, $true).Extent.Text
 $k1 = [double] [regex]::Match($chart, 'Get-NiceMax \(\[math\]::Max\(\$enabledMax, \$activeMax\) \* ([\d.]+)\)').Groups[1].Value
@@ -205,9 +237,12 @@ foreach ($i in 0, 1, 2) {
     $got = ConvertTo-ReportJson $book.Data.Tables[$i]
     Assert-That ($got -eq $want) "the $name read back is the one the send kept"
 }
-Assert-That ($book.Line -eq $expected.Line) 'the line read back'
-Assert-That ((ConvertTo-NoteJson $book.Notes) -eq (ConvertTo-NoteJson @($expected.Notes | ForEach-Object { , @($_.Label, $_.Text) }))) 'the notes read back'
-Assert-That ((@($book.Warnings) -join '|') -eq (@($expected.Warnings) -join '|')) 'the notice read back'
+# That week went in the words the email used then, and is read back in them: its history is not rewritten.
+$before = $fixture.ExpectedBefore
+Assert-That ($book.Line -eq $before.Line) 'the line read back, in the words it went in'
+Assert-That ((ConvertTo-NoteJson $book.Notes) -eq (ConvertTo-NoteJson @($before.Notes | ForEach-Object { , @($_.Label, $_.Text) }))) 'the notes read back, in the words they went in'
+Assert-That ((@($book.Warnings) -join '|') -eq (@($before.Warnings) -join '|')) 'the notice read back'
+Assert-That ((@($book.Data.Tables[1].Rows | ForEach-Object { $_.Metric }) -join '|') -eq 'Number of Users Enabled|Active Users|Number of actions taken|Security Alerts') 'the table''s rows keep the names they went with'
 Assert-That ($null -ne $book.Stories -and @($book.Stories).Count -eq 0) 'no Stories sheet: no stories quoted'
 $import = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Import-KeptReport' }, $true).Extent.Text
 Assert-That ($import.Contains("[string] `$record.Status -ne 'Sent'") -and $import.Contains("-Source 'Workbook' ``") -and ([regex]::Matches($import, '-KeepExisting')).Count -eq 3) 'only a week recorded as sent, and never over a copy already kept (figures, files, .eml)'
@@ -233,6 +268,13 @@ try {
     $copy.Summary['B12'] = $sheets['Summary']['B12']
     foreach ($k in @($copy.Notes.Keys)) { if ([string] $copy.Notes[$k] -like '*(M365 Copilot: *') { $copy.Notes[$k] = 'Members of the two groups.' } }
     Assert-That ((Test-KeptWorkbookLayout $copy) -eq 'its Notes sheet is in an earlier layout') 'an earlier Users Enabled note is refused'
+    # A workbook in the email's words now is read as well as one in the words it used before.
+    $now = @{ Summary = $sheets['Summary'].Clone(); Notes = $sheets['Notes'].Clone() }
+    foreach ($k in @($now.Notes.Keys)) {
+        if ([string] $now.Notes[$k] -eq 'Users Enabled') { $now.Notes[$k] = 'People given Copilot' }
+        elseif ([string] $now.Notes[$k] -like '*(M365 Copilot: *') { $now.Notes[$k] = ([string] $now.Notes[$k]).Replace('(M365 Copilot: ', '(With a license: ').Replace('; Copilot Chat: ', '; Without a license: ') }
+    }
+    Assert-That ($null -eq (Test-KeptWorkbookLayout $now)) 'a workbook in the words the email uses now is laid out as the email''s'
 
     # The reader: no DTD, nothing resolved, and a string's text without its phonetic guide.
     $make = {
