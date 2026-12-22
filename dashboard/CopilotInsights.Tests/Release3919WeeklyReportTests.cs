@@ -387,6 +387,27 @@ public class Release3919WeeklyReportTests
     }
 
     [Fact]
+    public void The_procedure_reads_the_interactions_once_and_keeps_no_table_of_everyones_weeks()
+    {
+        /* The page works a week out with the procedure the email runs, so it stays set-based: the trend's weeks summed
+           in one statement, the license holders read with one pass over the people, and the reported week's people
+           kept only when a group's members are listed for the footnote. */
+        var sql = Repo("sql", "Create-WeeklyReport.sql");
+        var proc = sql[sql.IndexOf("CREATE OR ALTER PROCEDURE bi.usp_WeeklyCopilotReport", StringComparison.Ordinal)..];
+        Assert.DoesNotContain("#use", proc);
+        Assert.Equal(2, Regex.Matches(proc, @"FROM bi\.FactInteraction AS f").Count);
+        Assert.Contains("WHERE DateKey >= @rangeKey);", proc);
+        Assert.Contains("GROUP BY p.WeekEnding, p.IsLic;", proc);
+        Assert.Contains("LEFT JOIN #act AS l ON l.WeekEnding = w.WeekEnding AND l.IsLic = 1", proc);
+        Assert.Contains("INNER LOOP JOIN bi.FactLicensedDay AS ld ON ld.DateKey = k.DateKey", proc);
+        Assert.Contains("LEFT HASH JOIN bi.DimUser AS u ON u.UserKey = ld.UserKey", proc);
+        Assert.Contains("IF @m365Listed = 1 OR @chatListed = 1", proc);
+        Assert.Contains("WHERE f.DateKey BETWEEN @startKey AND @endKey", proc);
+        /* No per-week subquery over a temporary table. */
+        Assert.DoesNotMatch(@"\(SELECT COUNT\(\*\) FROM #\w+ AS u WHERE u\.WeekEnding = w\.WeekEnding", proc);
+    }
+
+    [Fact]
     public void The_copy_has_its_table_and_the_dashboard_may_read_it()
     {
         var sql = Repo("sql", "Create-WeeklyReport.sql");

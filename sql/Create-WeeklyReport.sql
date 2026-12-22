@@ -176,35 +176,11 @@ BEGIN
     DECLARE @rangeKey INT = CONVERT(INT, CONVERT(CHAR(8), @rangeStart, 112));
     DECLARE @mondayKey INT = CONVERT(INT, CONVERT(CHAR(8), DATEADD(DAY, 3, @WeekEnding), 112));
 
-    DECLARE @lastKey INT = (SELECT MAX(DateKey) FROM bi.FactInteraction);
+    /* The last day loaded. The trend's own days first: the columnstore skips every segment before them, and only
+       when none is loaded from them on does it look further back. */
+    DECLARE @lastKey INT = (SELECT MAX(DateKey) FROM bi.FactInteraction WHERE DateKey >= @rangeKey);
+    IF @lastKey IS NULL SET @lastKey = (SELECT MAX(DateKey) FROM bi.FactInteraction);
     DECLARE @hasGroups BIT = CASE WHEN OBJECT_ID(N'audit.ReportGroupDay', N'U') IS NULL THEN 0 ELSE 1 END;
-
-    /* ---- one pass over the trend's weeks: everyone's interactions, and whose account is enabled now */
-
-    CREATE TABLE #use
-    (
-        WeekEnding   DATE    NOT NULL,
-        UserKey      INT     NOT NULL,
-        IsLic        BIT     NOT NULL,
-        Enabled      BIT     NOT NULL,
-        Interactions BIGINT  NOT NULL,
-        Signals      BIGINT  NOT NULL,
-        PRIMARY KEY (WeekEnding, UserKey, IsLic)
-    );
-
-    INSERT INTO #use (WeekEnding, UserKey, IsLic, Enabled, Interactions, Signals)
-    SELECT d.WeekEnding,
-           f.UserKey,
-           CASE WHEN f.LicenseStatusKey = 1 THEN 1 ELSE 0 END,
-           MAX(CASE WHEN u.AccountEnabled = 1 THEN 1 ELSE 0 END),
-           COUNT_BIG(*),
-           SUM(CAST(f.JailbreakDetected AS BIGINT) + CAST(f.PromptInjectionDetected AS BIGINT)
-               + CAST(f.HasBlockedResource AS BIGINT))
-    FROM bi.FactInteraction AS f
-    JOIN bi.DimDate AS d ON d.DateKey = f.DateKey
-    JOIN bi.DimUser AS u ON u.UserKey = f.UserKey
-    WHERE f.DateKey BETWEEN @rangeKey AND @endKey
-    GROUP BY d.WeekEnding, f.UserKey, CASE WHEN f.LicenseStatusKey = 1 THEN 1 ELSE 0 END;
 
     /* ---- the weeks ---------------------------------------------------- */
 
@@ -229,14 +205,50 @@ BEGIN
     FROM bi.DimDate AS d
     WHERE d.WeekEnding BETWEEN @firstWeekEnd AND @WeekEnding;
 
+    /* ---- one pass over the trend's weeks: each week's people, actions and alerts, with a license and without ----
+       The interactions are summed by week, person and license, then by week and license, in one statement: a
+       person is active in a column once, counted when their account is enabled now (or always, @GroupCount 'All').
+       No table of every person's weeks is kept: only the reported week's people are, below, for the footnote. */
+    CREATE TABLE #act
+    (
+        WeekEnding   DATE    NOT NULL,
+        IsLic        BIT     NOT NULL,
+        Active       INT     NOT NULL,
+        Interactions BIGINT  NOT NULL,
+        Signals      BIGINT  NOT NULL,
+        PRIMARY KEY (WeekEnding, IsLic)
+    );
+
+    INSERT INTO #act (WeekEnding, IsLic, Active, Interactions, Signals)
+    SELECT p.WeekEnding, p.IsLic,
+           SUM(CASE WHEN @GroupCount = 'All' OR p.Enabled = 1 THEN 1 ELSE 0 END),
+           SUM(p.Interactions),
+           SUM(p.Signals)
+    FROM (SELECT d.WeekEnding,
+                 f.UserKey,
+                 CASE WHEN f.LicenseStatusKey = 1 THEN 1 ELSE 0 END AS IsLic,
+                 MAX(CASE WHEN u.AccountEnabled = 1 THEN 1 ELSE 0 END) AS Enabled,
+                 COUNT_BIG(*) AS Interactions,
+                 SUM(CAST(f.JailbreakDetected AS BIGINT) + CAST(f.PromptInjectionDetected AS BIGINT)
+                     + CAST(f.HasBlockedResource AS BIGINT)) AS Signals
+          FROM bi.FactInteraction AS f
+          JOIN bi.DimDate AS d ON d.DateKey = f.DateKey
+          JOIN bi.DimUser AS u ON u.UserKey = f.UserKey
+          WHERE f.DateKey BETWEEN @rangeKey AND @endKey
+          GROUP BY d.WeekEnding, f.UserKey, CASE WHEN f.LicenseStatusKey = 1 THEN 1 ELSE 0 END) AS p
+    GROUP BY p.WeekEnding, p.IsLic;
+
+    /* A week with no use has none: no one active, no actions, no alerts. */
     UPDATE w SET
-        M365Active  = (SELECT COUNT(*) FROM #use AS u WHERE u.WeekEnding = w.WeekEnding AND u.IsLic = 1 AND (@GroupCount = 'All' OR u.Enabled = 1)),
-        M365Actions = (SELECT ISNULL(SUM(u.Interactions), 0) FROM #use AS u WHERE u.WeekEnding = w.WeekEnding AND u.IsLic = 1),
-        M365Signals = (SELECT ISNULL(SUM(u.Signals), 0) FROM #use AS u WHERE u.WeekEnding = w.WeekEnding AND u.IsLic = 1),
-        ChatActive  = (SELECT COUNT(*) FROM #use AS u WHERE u.WeekEnding = w.WeekEnding AND u.IsLic = 0 AND (@GroupCount = 'All' OR u.Enabled = 1)),
-        ChatActions = (SELECT ISNULL(SUM(u.Interactions), 0) FROM #use AS u WHERE u.WeekEnding = w.WeekEnding AND u.IsLic = 0),
-        ChatSignals = (SELECT ISNULL(SUM(u.Signals), 0) FROM #use AS u WHERE u.WeekEnding = w.WeekEnding AND u.IsLic = 0)
-    FROM #wk AS w;
+        M365Active  = ISNULL(l.Active, 0),
+        M365Actions = ISNULL(l.Interactions, 0),
+        M365Signals = ISNULL(l.Signals, 0),
+        ChatActive  = ISNULL(c.Active, 0),
+        ChatActions = ISNULL(c.Interactions, 0),
+        ChatSignals = ISNULL(c.Signals, 0)
+    FROM #wk AS w
+    LEFT JOIN #act AS l ON l.WeekEnding = w.WeekEnding AND l.IsLic = 1
+    LEFT JOIN #act AS c ON c.WeekEnding = w.WeekEnding AND c.IsLic = 0;
 
     /* Users Enabled: the groups' count on the last day the nightly AD load ran in the week. A load in the small
        hours of a Saturday counts the week that ended on the Friday, so the day after the week counts too.
@@ -264,21 +276,26 @@ BEGIN
        group's members. M365 Copilot's is estimated for those weeks (3.1.3) from the people holding a Microsoft 365
        Copilot license on the week's last day (bi.FactLicensedDay), which the license group gives: enabled accounts
        only, or every holder, as @GroupCount says. Marked M365Estimated. Copilot Chat has no such history: it stays
-       NULL. A week after the first count that has none (a night the load did not run) is not estimated. */
+       NULL. A week after the first count that has none (a night the load did not run) is not estimated.
+       The weeks' last days in one pass: a seek on each day's rows, then one read of the people (the join order is
+       fixed: left to the optimizer it read the people once for each day). */
     DECLARE @firstCounted DATE;
     IF @hasGroups = 1
         EXEC sys.sp_executesql N'SELECT @f = MIN(SnapshotDate) FROM audit.ReportGroupDay WHERE Role = ''CopilotLicense'';',
             N'@f DATE OUTPUT', @f = @firstCounted OUTPUT;
     UPDATE w SET
-        M365Enabled   = (SELECT COUNT(*) FROM bi.FactLicensedDay AS ld
-                         JOIN bi.DimUser AS u ON u.UserKey = ld.UserKey
-                         WHERE ld.DateKey = CONVERT(INT, CONVERT(CHAR(8), w.WeekEnding, 112))
-                           AND (@GroupCount = 'All' OR u.AccountEnabled = 1)),
+        M365Enabled   = h.Holders,
         M365Estimated = 1
     FROM #wk AS w
+    JOIN (SELECT ld.DateKey,
+                 SUM(CASE WHEN u.UserKey IS NOT NULL AND (@GroupCount = 'All' OR u.AccountEnabled = 1) THEN 1 ELSE 0 END) AS Holders
+          FROM (SELECT CONVERT(INT, CONVERT(CHAR(8), x.WeekEnding, 112)) AS DateKey FROM #wk AS x
+                WHERE x.GroupsCounted IS NULL AND (@firstCounted IS NULL OR x.WeekEnding < @firstCounted)) AS k
+          INNER LOOP JOIN bi.FactLicensedDay AS ld ON ld.DateKey = k.DateKey      -- a seek on each last day's rows
+          LEFT HASH JOIN bi.DimUser AS u ON u.UserKey = ld.UserKey                -- then one read of the people
+          GROUP BY ld.DateKey) AS h ON h.DateKey = CONVERT(INT, CONVERT(CHAR(8), w.WeekEnding, 112))
     WHERE w.GroupsCounted IS NULL
-      AND (@firstCounted IS NULL OR w.WeekEnding < @firstCounted)
-      AND EXISTS (SELECT 1 FROM bi.FactLicensedDay AS x WHERE x.DateKey = CONVERT(INT, CONVERT(CHAR(8), w.WeekEnding, 112)));
+      AND (@firstCounted IS NULL OR w.WeekEnding < @firstCounted);
 
     /* ---- the footnote: who used Copilot outside the group of their column ---- */
 
@@ -291,20 +308,46 @@ BEGIN
                @c = (SELECT GroupName FROM audit.ReportGroupDay WHERE SnapshotDate = @d AND Role = ''CopilotChat'');',
             N'@d DATE, @m NVARCHAR(256) OUTPUT, @c NVARCHAR(256) OUTPUT', @d = @groupsDay, @m = @m365Group OUTPUT, @c = @chatGroup OUTPUT;
 
-    DECLARE @m365Outside INT, @chatOutside INT;
+    /* Counted only when a group's members are listed (audit.ReportGroupMember): from the reported week's people
+       alone, read again for that week (a seventh of the trend's rows, or less). */
+    DECLARE @m365Outside INT, @chatOutside INT, @m365Listed BIT = 0, @chatListed BIT = 0;
     IF @hasGroups = 1
         EXEC sys.sp_executesql N'
-        SELECT @m = CASE WHEN EXISTS (SELECT 1 FROM audit.ReportGroupMember WHERE Role = ''CopilotLicense'') THEN
-                        (SELECT COUNT(*) FROM #use AS x JOIN bi.DimUser AS u ON u.UserKey = x.UserKey
-                         WHERE x.WeekEnding = @w AND x.IsLic = 1 AND (@g = ''All'' OR x.Enabled = 1)
+        SELECT @m = CASE WHEN EXISTS (SELECT 1 FROM audit.ReportGroupMember WHERE Role = ''CopilotLicense'') THEN 1 ELSE 0 END,
+               @c = CASE WHEN EXISTS (SELECT 1 FROM audit.ReportGroupMember WHERE Role = ''CopilotChat'') THEN 1 ELSE 0 END;',
+            N'@m BIT OUTPUT, @c BIT OUTPUT', @m = @m365Listed OUTPUT, @c = @chatListed OUTPUT;
+    IF @m365Listed = 1 OR @chatListed = 1
+    BEGIN
+        CREATE TABLE #weekUse
+        (
+            UserKey  INT  NOT NULL,
+            IsLic    BIT  NOT NULL,
+            Enabled  BIT  NOT NULL,
+            PRIMARY KEY (UserKey, IsLic)
+        );
+        INSERT INTO #weekUse (UserKey, IsLic, Enabled)
+        SELECT f.UserKey,
+               CASE WHEN f.LicenseStatusKey = 1 THEN 1 ELSE 0 END,
+               MAX(CASE WHEN u.AccountEnabled = 1 THEN 1 ELSE 0 END)
+        FROM bi.FactInteraction AS f
+        JOIN bi.DimUser AS u ON u.UserKey = f.UserKey
+        WHERE f.DateKey BETWEEN @startKey AND @endKey
+        GROUP BY f.UserKey, CASE WHEN f.LicenseStatusKey = 1 THEN 1 ELSE 0 END;
+
+        EXEC sys.sp_executesql N'
+        SELECT @m = CASE WHEN @ml = 1 THEN
+                        (SELECT COUNT(*) FROM #weekUse AS x JOIN bi.DimUser AS u ON u.UserKey = x.UserKey
+                         WHERE x.IsLic = 1 AND (@g = ''All'' OR x.Enabled = 1)
                            AND NOT EXISTS (SELECT 1 FROM audit.ReportGroupMember AS g
                                            WHERE g.Role = ''CopilotLicense'' AND g.UserPrincipalName = u.UserPrincipalName)) END,
-               @c = CASE WHEN EXISTS (SELECT 1 FROM audit.ReportGroupMember WHERE Role = ''CopilotChat'') THEN
-                        (SELECT COUNT(*) FROM #use AS x JOIN bi.DimUser AS u ON u.UserKey = x.UserKey
-                         WHERE x.WeekEnding = @w AND x.IsLic = 0 AND (@g = ''All'' OR x.Enabled = 1)
+               @c = CASE WHEN @cl = 1 THEN
+                        (SELECT COUNT(*) FROM #weekUse AS x JOIN bi.DimUser AS u ON u.UserKey = x.UserKey
+                         WHERE x.IsLic = 0 AND (@g = ''All'' OR x.Enabled = 1)
                            AND NOT EXISTS (SELECT 1 FROM audit.ReportGroupMember AS g
                                            WHERE g.Role = ''CopilotChat'' AND g.UserPrincipalName = u.UserPrincipalName)) END;',
-            N'@w DATE, @g VARCHAR(8), @m INT OUTPUT, @c INT OUTPUT', @w = @WeekEnding, @g = @GroupCount, @m = @m365Outside OUTPUT, @c = @chatOutside OUTPUT;
+            N'@g VARCHAR(8), @ml BIT, @cl BIT, @m INT OUTPUT, @c INT OUTPUT',
+            @g = @GroupCount, @ml = @m365Listed, @cl = @chatListed, @m = @m365Outside OUTPUT, @c = @chatOutside OUTPUT;
+    END;
 
     /* ---- 1. the week -------------------------------------------------- */
 
