@@ -8,25 +8,31 @@ namespace CopilotInsights.Pages.Enablement;
 /// <summary>
 /// Engagement segments, by the days a person used Copilot against the working days in the period:
 /// Power (half or more), Regular (a fifth or more, at least two), Occasional (two or more), One-off (one day),
-/// Not started (licensed, no use in the period).
+/// No use in the period (licensed, no use).
 /// </summary>
 static class Segments
 {
-    public static readonly string[] Order = ["Power", "Regular", "Occasional", "One-off", "Not started"];
+    /// <summary>The segment of license holders with no use in the period (it was called Not started, which is Adoption's word for never used).</summary>
+    public const string NoUse = "No use in the period";
+
+    /// <summary>The segment's old name, which links made before it was renamed still carry.</summary>
+    public const string OldNoUse = "Not started";
+
+    public static readonly string[] Order = ["Power", "Regular", "Occasional", "One-off", NoUse];
     public static readonly int[] Slots = [3, 1, 4, 2, 8];
 
     /// <summary>
-    /// The two segments Engagement's *Need a nudge* counts together, one-off and not started, listed as one on People
+    /// The two segments Engagement's *Need a nudge* counts together, one-off and no use, listed as one on People
     /// by engagement so the figure and its list agree. Not a segment of its own: nobody is in it and in another.
     /// </summary>
     public const string Nudge = "Need a nudge";
 
     public static string Sql(string days) => $@"CASE WHEN {days} >= CEILING(@w * 0.5) AND {days} >= 3 THEN N'Power'
                   WHEN {days} >= CEILING(@w * 0.2) AND {days} >= 2 THEN N'Regular'
-                  WHEN {days} >= 2 THEN N'Occasional' WHEN {days} = 1 THEN N'One-off' ELSE N'Not started' END";
+                  WHEN {days} >= 2 THEN N'Occasional' WHEN {days} = 1 THEN N'One-off' ELSE N'{NoUse}' END";
 
     /// <summary>
-    /// Everyone licensed today or active in the period, with their active days: people, so enabled accounts only (3.1.3).
+    /// Everyone licensed at the period's end or active in the period, with their active days: people, so enabled accounts only (3.1.3).
     /// Each person's days and sums are the nightly totals' (Ctx.PerPerson): one row a person, where every person's days
     /// of the period were summed on each first visit, 2 to 18 seconds at two years.
     /// </summary>
@@ -56,9 +62,7 @@ pop AS (SELECT du.UserKey, ISNULL(a.D, 0) AS D, ISNULL(a.I, 0) AS I, ISNULL(a.S,
 /// </summary>
 public static class FollowUp
 {
-    public const string Kpi = "of sessions had more than one prompt: prompts less than an hour apart on one day, in any app";
-
-    public const string Panel = "Sessions with a follow-up (more than one prompt, each less than an hour after the last, on one day, in any app), as a share of all sessions. " +
+    public const string Panel = "Sessions with a follow-up, as a share of all sessions. " +
         "A rising line suggests people are going back to Copilot within a task instead of asking once. Two separate questions within the hour count too.";
 }
 
@@ -66,7 +70,7 @@ public sealed class IndexModel(PageServices s, Metrics m) : InsightsPage(s)
 {
     public override string Title => "Engagement";
     public override string Persona => "Enablement";
-    public override string Intro => "How deeply people use Copilot: habit, conversation rather than one-off questions, and breadth across apps. Use it to aim training.";
+    public override string Intro => "How deeply people use Copilot: habit, sessions with a follow-up rather than one-off questions, and breadth across apps. Use it to aim training.";
 
     protected override async Task BuildAsync()
     {
@@ -99,18 +103,18 @@ GROUP BY a.App, vn.Name;", Ctx.Args());
         var t = await tTask;
         var tr = await trTask;
 
-        Kpis.Add(new("Power users", Num(Seg("Power")), $"used it on half or more of the {w} working days", Href: Open("/enablement/people", extra: "seg=Power")));
+        Kpis.Add(new("Power users", Num(Seg("Power")), $"of {w} working days in the period", Href: Open("/enablement/people", extra: "seg=Power"), Metric: "power-users"));
         /* What is counted, not what it may mean: it said "the person replied to Copilot", but a session is a
            person's prompts less than an hour apart on one day, in any app, so two separate questions count too. */
-        Kpis.Add(new("Sessions with a follow-up", Pct(Ratio(t.MultiTurn, t.Sessions)), FollowUp.Kpi));
-        Kpis.Add(new("Prompts per session", t.Sessions > 0 ? (t.Prompts / (double)t.Sessions).ToString("0.0") : "—", "a session: prompts less than an hour apart, on one day"));
-        var nudge = units.Where(x => x.Segment is "One-off" or "Not started").Sum(x => x.Open);
-        Kpis.Add(new(Segments.Nudge, Num(nudge), "licensed today or active in the period, but used Copilot on one day or none", Href: Open("/enablement/people", extra: "seg=" + Uri.EscapeDataString(Segments.Nudge))));
+        Kpis.Add(new("Sessions with a follow-up", Pct(Ratio(t.MultiTurn, t.Sessions)), $"of {t.Sessions:#,0} sessions in the period", Metric: "sessions-with-a-follow-up"));
+        Kpis.Add(new("Prompts per session", t.Sessions > 0 ? (t.Prompts / (double)t.Sessions).ToString("0.0") : "—", $"{t.Prompts:#,0} prompts in {t.Sessions:#,0} sessions", Metric: "prompts-per-session"));
+        var nudge = units.Where(x => x.Segment is "One-off" or Segments.NoUse).Sum(x => x.Open);
+        Kpis.Add(new(Segments.Nudge, Num(nudge), "the protected levels left out, as in the list", Href: Open("/enablement/people", extra: "seg=" + Uri.EscapeDataString(Segments.Nudge)), Metric: "need-a-nudge-count"));
 
         Panels.Add(new("Engagement segments",
             Chart.Bars(Segments.Order.Select((name, i) => new Bar(name, Seg(name), Viewer.Has(Roles.Enablement) ? Ctx.Url("/enablement/people", extra: "seg=" + name) : null, Slot: Segments.Slots[i])).ToList(), Fmt.Count, "People by segment"),
-            $"Everyone with an enabled account licensed today or active in the period, by the days they used Copilot out of {w} working days. " +
-            "Power: half or more (at least 3). Regular: a fifth or more (at least 2). Occasional: two days or more. One-off: one day. Not started: licensed, no use in the period.", "half"));
+            $"Everyone with an enabled account licensed at the period's end or active in the period, by the days they used Copilot out of {w} working days. " +
+            "Power: half or more (at least 3). Regular: a fifth or more (at least 2). Occasional: two days or more. One-off: one day. No use in the period: licensed, no use.", "half"));
 
         var depts = units.GroupBy(u => u.Unit).Select(g => (Dept: g.Key, People: g.Sum(x => x.N))).ToList();
         var big = SmallGroups.Shown(depts, d => d.People, Ctx.MinGroupSize).OrderByDescending(d => d.People).Take(12).Select(d => d.Dept).ToList();
@@ -121,9 +125,9 @@ GROUP BY a.App, vn.Name;", Ctx.Args());
             tbl.Rows.Add([DepartmentCell(d), n, .. Segments.Order.Select(sg => (object?)Pct(Ratio(units.Where(u => u.Unit == d && u.Segment == sg).Sum(u => u.N), n)))]);
         }
         CsvTable = tbl;
-        Panels.Add(new("Segments by department", tbl.Render(), $"The twelve largest departments, as a share of each one's people. Departments under {Ctx.MinGroupSize} people are left out.", "half", CsvUrl()));
+        Panels.Add(new("Segments by department", tbl.Render(), $"The twelve largest departments, as a share of each one's people. Departments under {Ctx.MinGroupSize} people are left out.", "half", CsvUrl(), Term: "engagement-level"));
 
-        Panels.Add(new("Conversations, not one-off questions",
+        Panels.Add(new("Sessions with a follow-up",
             Chart.Line(Labels(), [new Series("With a follow-up", tr.Select(x => Ratio(x.MultiTurn, x.Sessions)).ToList(), 1)], Fmt.Percent, "Share of sessions with a follow-up"),
             FollowUp.Panel, "half"));
         Panels.Add(new("Prompts per session",
@@ -133,11 +137,11 @@ GROUP BY a.App, vn.Name;", Ctx.Args());
         var breadth = await breadthTask;
         Panels.Add(new("Breadth: apps used per person",
             Chart.Bars(breadth.Select(b => new Bar(b.Apps == 5 ? "5 or more apps" : b.Apps == 1 ? "1 app" : $"{b.Apps} apps", b.N)).ToList(), Fmt.Count, "Apps per active person"),
-            "People using Copilot in the period, by how many Microsoft 365 apps they used it in. One app often means Copilot Chat only.", "half"));
+            "People using Copilot in the period, by how many Microsoft 365 apps they used it in. One app often means Copilot Chat only.", "half", Term: "app"));
 
         var apps = await appsTask;
         Panels.Add(new("People per app", Chart.Bars(apps.OrderByDescending(a => a.People).Select(a => new Bar(a.App, Ratio(a.People, t.Active), Open("/apps/detail", $"app={a.AppKey}"), $"{a.People:#,0} people")).ToList(), Fmt.Percent, "Share of active people per app", 1),
-            "Of the people using Copilot in the period, the share who used it in each app. Low shares for Excel or PowerPoint suggest where training would help.", "half"));
+            "Of the people using Copilot in the period, the share who used it in each app. Low shares for Excel or PowerPoint suggest where training would help.", "half", Term: "app"));
     }
 }
 
@@ -146,7 +150,7 @@ public sealed class PeopleModel(PageServices s) : InsightsPage(s)
     public override string Title => "People by engagement";
     public override string Persona => "Enablement";
     public override string? RequiredRole => Roles.Enablement;
-    public override string Intro => "Named people by engagement segment: power users to recruit as champions, and one-off or not-started people to invite to training.";
+    public override string Intro => "Named people by engagement segment: power users to recruit as champions, and one-off people or those with no use in the period to invite to training.";
 
     static readonly Dictionary<string, string> Sorts = new()
     {
@@ -183,8 +187,9 @@ public sealed class PeopleModel(PageServices s) : InsightsPage(s)
     {
         var w = await Segments.WorkdaysAsync(Db, Ctx);
         var segParam = Request.Query["seg"].FirstOrDefault();
+        if (segParam == Segments.OldNoUse) segParam = Segments.NoUse;
         var seg = segParam is not null && (Segments.Order.Contains(segParam) || segParam == Segments.Nudge) ? segParam : "Power";
-        var nudged = seg is "One-off" or "Not started" or Segments.Nudge;   // the segments the protected levels are kept out of
+        var nudged = seg is "One-off" or Segments.NoUse or Segments.Nudge;   // the segments the protected levels are kept out of
         var pg = new Paging(Request, Sorts, seg is "Power" or "Regular" ? "days" : "dept");
         var rows = await Db.QueryAsync<Row>($@"
 WITH {Segments.People(Ctx)}
@@ -192,7 +197,7 @@ SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.JobTitle, du.Mana
        dl.[Date] AS Last, COUNT(*) OVER () AS TotalRows
 FROM pop AS p JOIN bi.DimUser AS du ON du.UserKey = p.UserKey
 LEFT JOIN bi.DimDate AS dl ON dl.DateKey = p.LastKey
-WHERE (p.Segment = @seg OR (@seg = @nudge AND p.Segment IN (N'One-off', N'Not started')))
+WHERE (p.Segment = @seg OR (@seg = @nudge AND p.Segment IN (N'One-off', N'{Segments.NoUse}')))
   AND (@nudged = 0 OR {CopilotInsights.Data.ProtectedLevels.Not("du.UserPrincipalName")})
   AND (@q IS NULL OR du.DisplayName LIKE @q OR du.UserPrincipalName LIKE @q OR du.Department LIKE @q)
 {pg.OrderAndPage()};", Ctx.Args(new { w, seg, q = pg.Like, nudge = Segments.Nudge, nudged = nudged ? 1 : 0 }));
@@ -206,10 +211,10 @@ WHERE (p.Segment = @seg OR (@seg = @nudge AND p.Segment IN (N'One-off', N'Not st
         foreach (var r in rows)
             t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.JobTitle, r.ManagerName is null ? null : PersonCell(r.ManagerName, r.ManagerUpn), r.LicensedSinceUtc?.Date, r.D, r.I, Pct(Ratio(r.MT, r.S)), r.Last]);
         CsvTable = t;
-        Kpis.Add(new(seg, Num(pg.Total), $"people in this segment; segments count the days used out of the period's {w} working days"));
+        Kpis.Add(new(seg, Num(pg.Total), $"people in this segment; segments count the days used out of the period's {w} working days", Term: seg == "Power" ? "power-user" : null, Metric: "people-in-engagement-level"));
         var tabs = string.Join(" · ", Segments.Order.Append(Segments.Nudge).Select(sg =>
             $"<a href=\"{System.Net.WebUtility.HtmlEncode(Ctx.Url(Request.Path, extra: "seg=" + Uri.EscapeDataString(sg)))}\"{(sg == seg ? " class=\"on\"" : "")}>{sg}</a>"));
         Panels.Add(new("People", new HtmlString($"<p class=\"sub\">Segment: {tabs}</p>" + (nudged ? await ProtectedNoteAsync() : "") + pg.Controls(Request, SortLabels).Value + t.Render().Value),
-            "Segments are defined on the Engagement page. Need a nudge: one-off and not started together, as Engagement counts them.", "full", CsvUrl()));
+            "Segments are defined on the Engagement page. Need a nudge: one-off and no use in the period together, as Engagement counts them.", "full", CsvUrl(), Term: "engagement-level"));
     }
 }

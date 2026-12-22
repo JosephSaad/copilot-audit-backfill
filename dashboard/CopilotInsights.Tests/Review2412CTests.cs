@@ -317,8 +317,11 @@ public class Review2412CTests
     [Fact]
     public void A_follow_up_is_described_as_what_is_counted()
     {
-        Assert.Contains("in any app", Pages.Enablement.FollowUp.Kpi);
-        Assert.Contains("less than an hour", Pages.Enablement.FollowUp.Panel);
+        /* What a session is, its glossary term says once for every page; the panel adds what the line suggests. */
+        var session = CopilotInsights.Infrastructure.Glossary.For("session", null)!.Short;
+        Assert.Contains("in any app", session);
+        Assert.Contains("less than an hour", session);
+        Assert.Contains("within the hour", Pages.Enablement.FollowUp.Panel);
         foreach (var page in new[] { Source("CopilotInsights", "Pages", "Enablement", "Enablement.cs"), Source("CopilotInsights", "Pages", "Adoption", "Adoption.cs") })
         {
             Assert.DoesNotContain("replied to Copilot at least once", page);

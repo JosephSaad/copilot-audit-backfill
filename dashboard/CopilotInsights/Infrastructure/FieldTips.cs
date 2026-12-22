@@ -149,11 +149,11 @@ public static partial class FieldTips
         ["/leadership/my-agents|from"] = "A first day of your own, in place of the period. With To empty, from that day to the latest day loaded.",
         ["/leadership/my-agents|to"] = "A last day of your own, included, in place of the period. With From empty, everything up to that day.",
         ["/leadership/my-people|usage"] = "Everyone in your organization, only the people who used Copilot between the dates, or only those who did not.",
-        ["/leadership/my-people|license"] = "Whether the person holds a Microsoft 365 Copilot license on the latest day loaded.",
+        ["/leadership/my-people|license"] = "Whether the person holds a Copilot license on the last day of the period or of your dates, with the account enabled.",
         /* Weekly report: the week shown. */
         ["/weekly-report|week"] = "The week to show, Saturday to Friday, named by its days: every week with Copilot use loaded, and every week the email was sent. Sent or failed says how its email went.",
         ["/adhoc/user-usage|usage"] = "Everyone in the scope, only the people who used Copilot between the dates, or only those who did not.",
-        ["/adhoc/user-usage|license"] = "Whether the person holds a Microsoft 365 Copilot license on the latest day loaded.",
+        ["/adhoc/user-usage|license"] = "Whether the person holds a Copilot license on the last day of the dates, with the account enabled.",
         ["/leadership/my-people|trend"] = "Active days in the second half of the time range against the first half: New (none, then some), Rising (up 25% or more), Steady, Falling (down 25% or more) or Stopped (some, then none). New or rising: those picking Copilot up; falling or stopped: those dropping off.",
         ["/adhoc/user-usage|trend"] = "Active days in the second half of the dates against the first half: New (none, then some), Rising (up 25% or more), Steady, Falling (down 25% or more) or Stopped (some, then none). New or rising: those picking Copilot up; falling or stopped: those dropping off.",
         ["/leadership/my-agents|rel"] = "Which agents to list: those your people created or own (as the agent workbook names them), those your people used over the time range wherever they were built, either, or both.",

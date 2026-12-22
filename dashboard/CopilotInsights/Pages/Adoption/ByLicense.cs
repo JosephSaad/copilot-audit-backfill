@@ -17,13 +17,13 @@ public sealed class ByLicenseModel(PageServices s) : InsightsPage(s)
     public override string Persona => "Adoption";
     public override string? RequiredRole => Roles.Adoption;
     public override string Intro => "How the people of one license type use Copilot: who is active, in which apps, for how long and on how many days. " +
-        "Choose the license type on the page and the part of the organization in the filter bar. People are enabled accounts in the directory; licensed means holding a Premium (Microsoft 365 Copilot) license on the last day of the period.";
+        "Choose the license type on the page and the part of the organization in the filter bar. People are enabled accounts in the directory.";
 
     /// <summary>The most sessions a download holds: a year of a large organization runs to millions.</summary>
     const int ExportMax = 100_000;
     const int Top = 15;
 
-    public static readonly IReadOnlyList<(string Key, string Name)> Licenses = [("licensed", "Licensed"), ("unlicensed", "Unlicensed"), ("all", "All")];
+    public static readonly IReadOnlyList<(string Key, string Name)> Licenses = [("licensed", "Licensed"), ("unlicensed", "Not licensed"), ("all", "All")];
 
     /// <summary>The license type asked for (lic=licensed|unlicensed|all), licensed when it is anything else.</summary>
     public static string License(string? lic) => Licenses.Any(l => l.Key == lic) ? lic! : "licensed";
@@ -97,6 +97,8 @@ public sealed class ByLicenseModel(PageServices s) : InsightsPage(s)
         var lic = License(Request.Query["lic"].FirstOrDefault());
         var licName = Licenses.First(l => l.Key == lic).Name;
         var licSql = LicenseSql(lic);
+        /* The people of the type, in the page's words: each a glossary word. */
+        var who = lic switch { "licensed" => "licensed people", "unlicensed" => "people without a license", _ => "people" };
         /* The people of the license type in the viewer's scope: every query below starts from them, so the scope holds throughout. */
         var pop = $@"p AS (SELECT du.UserKey FROM bi.DimUser AS du {Ctx.Scope("du.UserKey")}
            WHERE du.AccountEnabled = 1{licSql})";
@@ -225,17 +227,17 @@ SELECT (SELECT MAX(EndedUtc) FROM dash.RefreshRun), @latest;", Ctx.Args());
         Panels.Add(new("License type", new HtmlString(
             $"<p class=\"sub\">License: {choices}</p>" +
             $"<p class=\"sub\">Last database update: {E(When(facts.Refreshed))} · Latest audit record: {E(When(facts.Latest))}</p>"),
-            "Licensed: holding a Premium (Microsoft 365 Copilot) license on the last day of the period. Unlicensed: not holding one that day. " +
-            "Last database update: when the dashboard's figures were last rebuilt. Latest audit record: the newest Copilot interaction loaded."));
+            "Licensed: licensed at the period's end. Not licensed: no Copilot license that day. " +
+            "Last database update: when the dashboard's figures were last rebuilt. Latest audit record: the newest Copilot interaction loaded.", Term: "licensed"));
 
         /* KPIs: the people of the type, and how many used Copilot in the period. */
         var total = days.Sum(d => d.People);
         var active = days.Where(d => d.Days > 0).Sum(d => d.People);
-        Kpis.Add(new(lic == "all" ? "People" : $"{licName} people", Num(total), $"enabled accounts in {Here}"));
-        Kpis.Add(new("Share active", Pct(Ratio(active, total)), $"{active:#,0} used Copilot in the period"));
-        Kpis.Add(new("Share inactive", Pct(Ratio(total - active, total)), $"{total - active:#,0} did not use it"));
-        Kpis.Add(new("Active people", Num(active), "at least one interaction in the period"));
-        Kpis.Add(new("Inactive people", Num(total - active), "no interaction in the period", total - active > 0 && lic == "licensed" ? "warn" : null));
+        Kpis.Add(new(lic switch { "licensed" => "Licensed people", "unlicensed" => "People without a license", _ => "People" }, Num(total), $"enabled accounts in {Here}", Metric: "people-holding-license-type"));
+        Kpis.Add(new("Share active", Pct(Ratio(active, total)), $"{active:#,0} used Copilot in the period", Metric: "share-active-by-license"));
+        Kpis.Add(new("Share inactive", Pct(Ratio(total - active, total)), $"{total - active:#,0} did not use it", Metric: "share-inactive-by-license"));
+        Kpis.Add(new("Active people", Num(active), $"of the {total:#,0} {who}", Metric: "active-people-by-license"));
+        Kpis.Add(new("Inactive people", Num(total - active), $"of the {total:#,0} {who}", total - active > 0 && lic == "licensed" ? "warn" : null, Metric: "inactive-people-by-license"));
 
         /* Apps: each one's share of the interactions. */
         var byApp = apps.GroupBy(a => a.App).Select(g => (App: g.Key, N: g.Sum(x => x.N))).OrderByDescending(a => a.N).ToList();
@@ -248,8 +250,8 @@ SELECT (SELECT MAX(EndedUtc) FROM dash.RefreshRun), @latest;", Ctx.Args());
         string? PersonHref(string? upn) => PersonCell(upn, upn) is Link l ? l.Href : null;
         Panels.Add(new("Copilot use by app",
             Chart.Bars(byApp.Select(a => new Bar(a.App, Ratio(a.N, interactions), AppHref(appKeys.GetValueOrDefault(a.App)), Note: $"{a.N:#,0} interactions", Shown: Num(a.N))).ToList(), Fmt.Percent, "Share of interactions by app"),
-            $"Each app's share of the {interactions:#,0} interactions of {licName.ToLowerInvariant()} people in the period, with the count beside it. " +
-            "Copilot Chat counts the Microsoft 365 app, Copilot Chat itself, its search answers and Edge.", "half"));
+            $"Each app's share of the {interactions:#,0} interactions of {who} in the period, with the count beside it. " +
+            "Copilot Chat counts the Microsoft 365 app, Copilot Chat itself, its search answers and Edge.", "half", Term: "app"));
 
         /* What Copilot read for them, by file type: the twelve most read, the rest together. */
         var read = sources.Sum(x => x.N);
@@ -267,26 +269,26 @@ SELECT (SELECT MAX(EndedUtc) FROM dash.RefreshRun), @latest;", Ctx.Args());
         static string Days(int d) => d == 1 ? "1 day" : $"{d:#,0} days";
         Panels.Add(new($"Most active people: {licName}",
             Chart.Bars(people.Where(p => p.Low == 0).Select(p => new Bar(Who(p), p.I, PersonHref(p.UserPrincipalName), Note: $"{p.UserPrincipalName} · {p.Department}", Shown: Days(p.D))).ToList(), Fmt.Count, "Most interactions by person"),
-            $"The {Top} people with the most interactions in the period, and the days they used Copilot.", "half"));
+            $"The {Top} people with the most interactions in the period, and the days they used Copilot.", "half", Term: "interaction"));
         Panels.Add(new($"Least active people: {licName}",
             Chart.Bars(people.Where(p => p.Low == 1).Select(p => new Bar(Who(p), p.I, PersonHref(p.UserPrincipalName), Note: $"{p.UserPrincipalName} · {p.Department}", Shown: Days(p.D))).ToList(), Fmt.Count, "Fewest interactions by person"),
-            $"The {Top} people with the fewest interactions in the period, those with none first, by name. The Inactive people figure counts everyone with none.", "half"));
+            $"The {Top} people with the fewest interactions in the period, those with none first, by name. The Inactive people figure counts everyone with none.", "half", Term: "interaction"));
 
-        /* Minutes: the span of each conversation, first prompt to last. */
-        const string minutesNote = "A conversation's minutes are its span from the first prompt to the last; a one-prompt conversation counts 0. " +
+        /* Minutes: the span of each session, first prompt to last. */
+        const string minutesNote = "A session's minutes are its span from the first prompt to the last; a one-prompt session counts 0. " +
             "So the minutes are a floor, not the time spent in the app.";
         static string Hours(decimal m) => $"{m / 60m:#,0.0} h";
         var topMinutes = minutes.Where(m => m.Kind == "u").OrderByDescending(m => m.Total).ToList();
-        Panels.Add(new("Most minutes in conversations",
+        Panels.Add(new("Most minutes in sessions",
             Chart.Bars(topMinutes.Select(m => new Bar(m.Name ?? m.Upn ?? "", (double)Math.Round(m.Total), PersonHref(m.Upn), Note: m.Upn, Shown: Hours(m.Total))).ToList(), Fmt.Count, "Most minutes by person"),
-            $"The {Top} people whose conversations ran longest in the period, in minutes, with hours beside them. {minutesNote}", "half"));
+            $"The {Top} people whose sessions ran longest in the period, in minutes, with hours beside them. {minutesNote}", "half", Term: "session"));
 
         var sb = new StringBuilder("<div class=\"kpis\">");
         for (var i = 0; i < CardApps.Length; i++)
         {
             var g = minutes.FirstOrDefault(m => m.Kind == "g" && m.Key == i + 1);
             var avg = g is null || g.People == 0 ? (decimal?)null : g.Total / g.People;
-            sb.Append($"<div class=\"kpi\"><div class=\"klabel\">Average hours used: {E(CardApps[i].Name)}</div>" +
+            sb.Append($"<div class=\"kpi\"><div class=\"klabel\">{((HtmlString)InfoTip.After($"Average hours used: {CardApps[i].Name}", Glossary.Tip(Glossary.For("session", null), $"The minutes of the sessions in {CardApps[i].Name}, divided by the people who had one there, in hours."), null, "session")).Value}</div>" +
                       $"<div class=\"kvalue\">{(avg is null ? "—" : E(Hours(avg.Value)))}</div>" +
                       $"<div class=\"knote\">{(avg is null ? "nobody in the period" : $"{avg.Value:#,0} min a person · {g!.People:#,0} people")}</div></div>");
         }
@@ -297,23 +299,23 @@ SELECT (SELECT MAX(EndedUtc) FROM dash.RefreshRun), @latest;", Ctx.Args());
         /* Drawn at a half panel's width, as _Report draws a chart that is a half panel's whole body. */
         sb.Append(Sized(appBars, 440));
         Panels.Add(new("Average minutes a person, by app", new HtmlString(sb.ToString()),
-            "For each app, the minutes of the conversations that started in it, divided by the people who had one there, in the period. " +
-            $"Copilot Chat counts the Microsoft 365 app, Copilot Chat itself, its search answers and Edge. {minutesNote}", "half"));
+            "For each app, the minutes of the sessions that started in it, divided by the people who had one there, in the period. " +
+            $"Copilot Chat counts the Microsoft 365 app, Copilot Chat itself, its search answers and Edge. {minutesNote}", "half", Term: "session"));
 
         pg.Total = (int)Math.Min(int.MaxValue, countTask.Result ?? minutes.Where(m => m.Kind == "a").Sum(m => m.Sessions));
         var t = new Table
         {
             Headers = ["Time spent (min)", "Prompts", "App", "Name", "Sign-in", "Started"],
             Numeric = new HashSet<int> { 0, 1 },
-            EmptyText = "No conversation of more than one prompt in the period.",
+            EmptyText = "No multi-turn session in the period.",
             Server = new(pg, Request, ["spent", "prompts", "app", "name", "upn", "started"], new HashSet<int> { 0, 1, 5 }),
         };
         foreach (var r in sessions)
             t.Rows.Add([Math.Round(r.SpanMinutes, 1), r.PromptCount, AppCell(r.App, r.AppKey), PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.SessionStart]);
         CsvTable = t;
-        Panels.Add(new("Conversations of more than one prompt", new HtmlString(pg.Controls(Request, SortLabels, Paging.PeopleHint).Value + t.Render().Value),
-            $"Each conversation of more than one prompt in the period, with the app of its first prompt; times are in {DataZone}. {minutesNote} " +
-            $"The download holds up to {ExportMax:#,0} conversations, in the order chosen.", "full", CsvUrl()));
+        Panels.Add(new("Multi-turn sessions", new HtmlString(pg.Controls(Request, SortLabels, Paging.PeopleHint).Value + t.Render().Value),
+            $"Each multi-turn session in the period, with the app of its first prompt; times are in {DataZone}. {minutesNote} " +
+            $"The download holds up to {ExportMax:#,0} sessions, in the order chosen.", "full", CsvUrl()));
 
         /* The trend: interactions by app over the period, with each app's lowest, highest and mean point. */
         var buckets = Buckets();
@@ -330,13 +332,13 @@ SELECT (SELECT MAX(EndedUtc) FROM dash.RefreshRun), @latest;", Ctx.Args());
         }
         Panels.Add(new("Interaction trends by app",
             new HtmlString(Sized(Chart.Line(Labels(), series, Fmt.Count, "Interactions by app over the period")) + legend.Render().Value),
-            $"Interactions of {licName.ToLowerInvariant()} people in each app; the busiest apps are drawn and the rest combined. " +
-            $"The table gives each line's lowest, highest and mean point. {TrendNote}"));
+            $"Interactions of {who} in each app; the busiest apps are drawn and the rest combined. " +
+            $"The table gives each line's lowest, highest and mean point. {TrendNote}", Term: "interaction"));
 
         /* Active days: how many people used Copilot on how many days of the period. */
         var bands = BandNames.Select((name, i) => (Name: name, People: days.Where(d => Band(d.Days) == i).Sum(d => d.People))).ToList();
         Panels.Add(new("Active days",
             Chart.Bars(bands.Select((b, i) => new Bar(b.Name, b.People, Slot: i == 0 ? 8 : 1, Shown: Pct(Ratio(b.People, total)))).ToList(), Fmt.Count, "People by days active"),
-            $"The {licName.ToLowerInvariant()} people by the number of days in the period on which they used Copilot, with their share of all {total:#,0}.", "half"));
+            $"The {who} by the number of days in the period on which they used Copilot, with their share of all {total:#,0}.", "half"));
     }
 }

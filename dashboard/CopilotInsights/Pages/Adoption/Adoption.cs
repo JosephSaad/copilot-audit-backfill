@@ -32,7 +32,7 @@ public sealed class IndexModel(PageServices s, Metrics m) : InsightsPage(s)
 {
     public override string Title => "Funnel and trend";
     public override string Persona => "Adoption";
-    public override string Intro => "From license to habit: how many Premium license holders (the paid Microsoft 365 Copilot license) have started, used Copilot in the period, and go beyond one-off questions.";
+    public override string Intro => "From license to habit: how many Copilot license holders have started, used Copilot in the period, and go beyond one-off questions.";
 
     protected override async Task BuildAsync()
     {
@@ -50,35 +50,35 @@ SELECT {Ctx.BucketSql("d")}, COUNT(*) FROM f {ReportContext.EnabledJoin("f.UserK
 WHERE f.FirstKey BETWEEN @k0 AND @k1 GROUP BY {Ctx.BucketSql("d")};", Ctx.Args()));
 
         /* The same names as Leadership › Overview: the license is the Premium one, and its use in the period is Adoption. */
-        Kpis.Add(new("Premium licenses", Num(t.LicensedNow), "people holding a Microsoft 365 Copilot license; " + LicensesAsOf(t)));
-        Kpis.Add(new("Have started", Pct(Ratio(started, t.LicensedNow)), $"{started:#,0} license holders have used Copilot at least once, at any time"));
+        Kpis.Add(new("Copilot licenses held", Num(t.LicensedNow), LicensesAsOf(t), Metric: "copilot-licenses-held"));
+        Kpis.Add(new("Have started", Pct(Ratio(started, t.LicensedNow)), $"{started:#,0} license holders", Metric: "have-started"));
         /* The list's own count leads to it; the share above is its complement, so it did not appear there. */
-        Kpis.Add(new("Licensed, not started", Num(notStarted), "licensed at least 14 days ago, never used Copilot", notStarted > 0 ? "warn" : null, Href: Open("/adoption/not-started")));
-        Kpis.Add(new("Adoption", Pct(Ratio(t.ActiveLicensed, t.LicensedNow)), $"{t.ActiveLicensed:#,0} license holders used Copilot with it in the period"));
-        Kpis.Add(new("People who followed up", Pct(Ratio(t.MultiTurnUsers, t.Active)), "of people using Copilot in the period had a session of more than one prompt (prompts less than an hour apart on one day, in any app)"));
+        Kpis.Add(new("Licensed, not started", Num(notStarted), null, notStarted > 0 ? "warn" : null, Href: Open("/adoption/not-started"), Metric: "licensed-not-started"));
+        Kpis.Add(new("Adoption", Pct(Ratio(t.ActiveLicensed, t.LicensedNow)), $"{t.ActiveLicensed:#,0} license holders used Copilot with it in the period", Metric: "adoption"));
+        Kpis.Add(new("People who followed up", Pct(Ratio(t.MultiTurnUsers, t.Active)), $"of the {t.Active:#,0} people using Copilot in the period", Metric: "people-who-followed-up"));
 
         var stages = new List<Bar>
         {
             new("People", t.People, Note: "enabled accounts in the directory"),
-            new("Premium license holders at the period's end", t.LicensedNow, Slot: 1),
+            new("Copilot license holders at the period's end", t.LicensedNow, Slot: 1),
             new("License holders who ever used Copilot", started, Slot: 1),
             new("License holders who used it in the period", t.ActiveLicensed, Slot: 1),
             new("Anyone using Copilot in the period's last 7 days", t.ActiveLast7, Slot: 1),
-            new("Anyone with a session of several prompts in the period", t.MultiTurnUsers, Slot: 1),
+            new("Anyone with a multi-turn session in the period", t.MultiTurnUsers, Slot: 1),
         };
         Panels.Add(new("Adoption funnel", Chart.Bars(stages, Fmt.Count, "Adoption funnel"),
-            "Each bar is a count of people with an enabled account. The first four narrow from everyone to the license holders who used Copilot in the period. The last two count anyone who used Copilot, with a license or on the free Copilot Chat."));
+            "Each bar is a count of people with an enabled account. The first four narrow from everyone to the license holders who used Copilot in the period. The last two count anyone who used Copilot, with a license or without one.", Term: "adoption"));
 
         var buckets = Buckets();
         Panels.Add(new("People using Copilot for the first time",
             Chart.Columns(Labels(), [new Series("First-time users", buckets.Select(b => (double?)firsts.Where(f => f.Bucket == b.Key).Sum(f => f.N)).ToList(), 3)], Fmt.Count, "First-time users"),
-            TrendNote, "half"));
-        Panels.Add(new("Premium license holders, and how many used Copilot",
+            TrendNote, "half", Term: "first-use"));
+        Panels.Add(new("Copilot license holders, and how many used Copilot",
             Chart.Line(Labels(), [
                 new Series("License holders", tr.Select(w => (double?)w.Licensed).ToList(), 1, ToEnd: true),
                 new Series("Used Copilot", tr.Select(w => (double?)w.ActiveLicensed).ToList(), 3),
             ], Fmt.Count, "Licensed and active"),
-            $"License holders: holding a Premium Copilot license at the end of the day or week. {ToEndNote} Used Copilot: license holders who used it with the license in the day or week. {TrendNote}", "half"));
+            $"License holders: licensed at the end of each day or week. {ToEndNote} Used Copilot: license holders who used it with the license in the day or week. {TrendNote}", "half", Term: "licensed"));
     }
 }
 
@@ -86,7 +86,7 @@ public sealed class CohortsModel(PageServices s) : InsightsPage(s)
 {
     public override string Title => "Retention by license month";
     public override string Persona => "Adoption";
-    public override string? OwnWindow => "the licenses held today (cohorts: those that began in the last 12 months)";
+    public override string? OwnWindow => "the licenses held at the period's end (cohorts: those that began in the last 12 months)";
     public override string Intro => "Do people keep using Copilot after they get it? Each row is the people licensed in one month; each column a week after their license.";
 
     protected override async Task BuildAsync()
@@ -124,7 +124,7 @@ GROUP BY c.Cohort, k.K;", Ctx.Args());
         Panels.Add(new("Share of each month's new license holders active, week by week",
             Chart.Heatmap(cohortsShown.Select(c => $"{c:MMM yyyy} ({rows.First(r => r.Cohort == c).Size:#,0})").ToList(),
                 Enumerable.Range(1, weeks).Select(k => $"Wk {k}").ToList(), grid, Fmt.Percent, "Cohort retention", 1, unit: "used Copilot that week", column: w => "week " + w[3..] + " after the license"),
-            $"People licensed today with an enabled account, by the month their current license began, over the last 12 months. Each row is one month's new license holders; each column a week after their license began. Empty cells are weeks that have not happened yet for enough of them. Months with fewer than {Ctx.MinGroupSize} people are left out."));
+            $"People licensed at the period's end, by the month their current license began, over the last 12 months. Each row is one month's new license holders; each column a week after their license began. Empty cells are weeks that have not happened yet for enough of them. Months with fewer than {Ctx.MinGroupSize} people are left out.", Term: "retention"));
 
         var ttf = await Db.QueryAsync<(string Bucket, int N)>($@"
 WITH f AS (SELECT du.UserKey, CAST(du.LicensedSinceUtc AS DATE) AS Since,
@@ -142,7 +142,7 @@ SELECT CHOOSE(B, N'Same day', N'1-7 days', N'8-14 days', N'15-30 days', N'31-60 
 FROM g GROUP BY B ORDER BY B;", Ctx.Args());
         Panels.Add(new("Time from license to first use",
             Chart.Bars(ttf.Select(t => new Bar(t.Bucket, t.N, Slot: t.Bucket == "Not yet" ? 2 : 1)).ToList(), Fmt.Count, "Time to first use"),
-            "People licensed today with an enabled account, by how long after their license they first used Copilot."));
+            "People licensed at the period's end, by how long after their license they first used Copilot.", Term: "first-use"));
     }
 }
 
@@ -150,7 +150,7 @@ public sealed class DepartmentsModel(PageServices s, Metrics metrics) : Insights
 {
     public override string Title => "Departments";
     public override string Persona => "Adoption";
-    public override string Intro => "Adoption by department, from Active Directory: the share of Premium license holders who used Copilot with the license in the period. Also every department, division, country or office ranked against the period before, with the most improved. Groups smaller than the minimum group size are combined, or left out of the ranking.";
+    public override string Intro => "Adoption by department, from Active Directory. Also every department, division, country or office ranked against the period before, with the most improved. Groups smaller than the minimum group size are combined, or left out of the ranking.";
 
     static readonly string[] RankBy = ["Department", "Division", "Country", "Office"];
 
@@ -187,13 +187,14 @@ public sealed class DepartmentsModel(PageServices s, Metrics metrics) : Insights
         var choices = string.Join(" · ", RankBy.Select(x => $"<a href=\"{E(Ctx.Url(Request.Path, extra: "by=" + x))}#ranking\"{(x == by ? " class=\"on\"" : "")}>{x}</a>"));
         if (ranked.Count == 0)
         {
-            after.Add(new("Ranking, against the period before", new HtmlString($"<p class=\"sub\" id=\"ranking\">Rank by: {choices}</p><p class=\"muted\">No {by.ToLowerInvariant()} in {Here} has at least {Ctx.MinGroupSize} people and {Ctx.MinGroupSize} licenses.</p>"), null, "full"));
+            after.Add(new("Ranking, against the period before", new HtmlString($"<p class=\"sub\" id=\"ranking\">Rank by: {choices}</p><p class=\"muted\">No {by.ToLowerInvariant()} in {Here} has at least {Ctx.MinGroupSize} people and {Ctx.MinGroupSize} licenses.</p>"), null, "full", Term: "period-before"));
             return (by, [], after);
         }
         var t = new Table
         {
             Headers = ["Rank", by, "People", "License holders", "Adoption", "Change (points)", "Share of its people using Copilot", "Interactions per active person", "Days active per person"],
             Numeric = new HashSet<int> { 0, 2, 3, 4, 5, 6, 7, 8 },
+            Terms = RankTerms,
         };
         var changes = new List<(string Name, double Points)>();
         for (var i = 0; i < ranked.Count; i++)
@@ -210,20 +211,27 @@ public sealed class DepartmentsModel(PageServices s, Metrics metrics) : Insights
         if (changes.Count > 0)
         {
             var best = changes.MaxBy(c => c.Points);
-            Kpis.Add(new($"Most improved {by.ToLowerInvariant()}", best.Name, $"{best.Points:+0.#;-0.#;0} points on the period before"));
+            Kpis.Add(new($"Most improved {by.ToLowerInvariant()}", best.Name, $"{best.Points:+0.#;-0.#;0} points of adoption on the period before", Term: "adoption"));
             after.Add(new("Most improved", Chart.Bars(changes.OrderByDescending(c => c.Points).Take(10).Select(c => new Bar(c.Name, c.Points, Note: $"{c.Points:+0.#;-0.#;0} points", Slot: c.Points >= 0 ? 3 : 8)).ToList(),
-                Fmt.Decimal1, "Change in adoption, points"), $"Adoption now, less adoption in the period before, in percentage points, by {by.ToLowerInvariant()}.", "half"));
+                Fmt.Decimal1, "Change in adoption, points"), $"Adoption now, less adoption in the period before, in percentage points, by {by.ToLowerInvariant()}.", "half", Term: "adoption"));
         }
         var changed = changes.GroupBy(c => c.Name).ToDictionary(g => g.Key, g => g.First().Points);
         if (by == "Department")
         {
-            after.Add(new("Ranking, against the period before", new HtmlString($"<p class=\"sub\" id=\"ranking\">Rank by: {choices}</p><p class=\"muted\">Departments are ranked in All departments above, with their change on the period before. Choose division, country or office to rank those instead.</p>"), null, "full"));
+            after.Add(new("Ranking, against the period before", new HtmlString($"<p class=\"sub\" id=\"ranking\">Rank by: {choices}</p><p class=\"muted\">Departments are ranked in All departments above, with their change on the period before. Choose division, country or office to rank those instead.</p>"), null, "full", Term: "period-before"));
             return (by, changed, after);
         }
         after.Add(new("Ranking, against the period before", new HtmlString($"<p class=\"sub\" id=\"ranking\">Rank by: {choices}</p>" + t.Render().Value),
-            "Adoption: of the people holding a license at the end of the period, the share who used Copilot while licensed. Interactions per active person counts all use, including by people since disabled. Ranked only where the group has at least the minimum group size of people and of licenses.", "full"));
+            "Interactions per active person counts all use, including by people since disabled. Ranked only where the group has at least the minimum group size of people and of licenses.", "full", Term: "period-before"));
         return (by, changed, after);
     }
+
+    /// <summary>The glossary term of each ranking or department column whose heading has more words than the term's own.</summary>
+    static readonly Dictionary<string, string> RankTerms = new()
+    {
+        ["Share of its people using Copilot"] = "share-active", ["Interactions per active person"] = "interaction", ["Days active per person"] = "active-day",
+        ["Share with a license"] = "licensed", ["Change (points)"] = "adoption",
+    };
 
     sealed class Row
     {
@@ -264,18 +272,18 @@ GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no department)');", Ctx.Args());
 
         /* The page had no headline: how many departments, and the two ends of adoption among those large enough to rank. */
         var ranked = shown.Where(r => r.Department != "Smaller departments" && r.Licensed >= Ctx.MinGroupSize).OrderByDescending(r => r.ActiveLicensed / (double)r.Licensed).ToList();
-        Kpis.Add(new("Departments", Num(rows.Count), $"in {Here}, from Active Directory"));
+        Kpis.Add(new("Departments", Num(rows.Count), $"in {Here}, from Active Directory", Metric: "departments"));
         /* A department's name opens this page on it, as choosing it below does. */
         string Only(Row r) => Ctx.Url(Request.Path, extra: "dept=" + Uri.EscapeDataString(r.Department));
         if (ranked.Count > 1)
         {
-            Kpis.Add(new("Department with the highest adoption", ranked[0].Department, $"{Pct(Ratio(ranked[0].ActiveLicensed, ranked[0].Licensed))} of its license holders used Copilot in the period", Href: Only(ranked[0])));
-            Kpis.Add(new("Department with the lowest adoption", ranked[^1].Department, $"{Pct(Ratio(ranked[^1].ActiveLicensed, ranked[^1].Licensed))} of its license holders used Copilot in the period", Href: Only(ranked[^1])));
+            Kpis.Add(new("Department with the highest adoption", ranked[0].Department, $"{Pct(Ratio(ranked[0].ActiveLicensed, ranked[0].Licensed))} of its license holders used Copilot in the period", Href: Only(ranked[0]), Term: "adoption"));
+            Kpis.Add(new("Department with the lowest adoption", ranked[^1].Department, $"{Pct(Ratio(ranked[^1].ActiveLicensed, ranked[^1].Licensed))} of its license holders used Copilot in the period", Href: Only(ranked[^1]), Term: "adoption"));
         }
 
         /* One department, or every one (the default). The departments offered are those shown, smaller ones combined. */
         var (dept, picker) = DepartmentFilter(shown.Select(r => r.Department));
-        Panels.Add(new("Choose a department", picker));
+        Panels.Add(new("Choose a department", picker, Term: "department"));
         /* A department asked for by a link from another list, but not offered here: say so, and show them all. */
         if (dept is null && Request.Query["dept"].ToString() is { Length: > 0 and <= 200 } asked)
             Notice ??= $"{asked} is not shown on its own here: it is combined with the smaller departments, or has no enabled accounts among the people you can see. Every department is listed.";
@@ -287,11 +295,12 @@ GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no department)');", Ctx.Args());
 
         Panels.Add(new("Adoption by department",
             Chart.Adoption(shown.Select(r => new Chart.AdoptionGroup(r.Department, r.ActiveLicensed, r.Licensed, Pick(r))), Ctx.MinGroupSize, "Adoption by department", 25),
-            $"Departments with at least {Ctx.MinGroupSize} license holders, highest first; the rest are combined in the last bar, so no bar rests on one or two people. The table has every department."));
+            $"Departments with at least {Ctx.MinGroupSize} license holders, highest first; the rest are combined in the last bar, so no bar rests on one or two people. The table has every department.", Term: "adoption"));
         var t = new Table
         {
             Headers = ["Department", "People", "License holders", "Share with a license", "Used Copilot", "Adoption", .. (withChange ? new[] { "Change (points)" } : []), "Days active per person", "Sessions with a follow-up"],
             Numeric = new HashSet<int>(Enumerable.Range(1, withChange ? 8 : 7)),
+            Terms = RankTerms,
         };
         foreach (var r in shown)
         {
@@ -303,7 +312,7 @@ GROUP BY ISNULL(NULLIF(du.Department, N''), N'(no department)');", Ctx.Args());
         CsvTable = t;
         Panels.Add(new("All departments", t.Render(),
             (folded > 0 ? FoldNote(folded, "department") + " " : "") + (withChange ? "Change (points): adoption now less adoption in the period before, where the department had the minimum group size of people and of licenses both times." : ""),
-            "full", CsvUrl()));
+            "full", CsvUrl(), Term: "department"));
         if (ranking.Panels is { } more) Panels.AddRange(more);
     }
 }
@@ -319,7 +328,7 @@ WHERE EXISTS (SELECT 1 FROM bi.FactLicensedDay AS hl WHERE hl.UserKey = du.UserK
 
     public override string Title => "Not started";
     public override string Persona => "Adoption";
-    public override string? OwnWindow => "today's licenses";
+    public override string? OwnWindow => "the licenses held at the period's end";
     public override string? RequiredRole => Roles.Adoption;
     public override string Intro => "People licensed for at least 14 days who have never used Copilot: who to invite to training or a champion session.";
 
@@ -358,6 +367,7 @@ SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.JobTitle, du.Mana
         var t = new Table
         {
             Tips = SinceTips, Headers = ["Name", "Sign-in", "Department", "Job title", "Manager", "Licensed since", "Days licensed"],
+            Terms = new Dictionary<string, string> { ["Days licensed"] = "licensed-since" },
             Numeric = new HashSet<int> { 6 }, EmptyText = "Everyone licensed for 14 days or more has started.",
             /* Days licensed sorts by the same key as Licensed since: longest first. */
             Server = new(pg, Request, ["name", "upn", "dept", "title", "manager", "since", "since"], new HashSet<int> { 6 }),
@@ -367,7 +377,7 @@ SELECT du.DisplayName, du.UserPrincipalName, du.Department, du.JobTitle, du.Mana
             t.Rows.Add([PersonCell(r.DisplayName, r.UserPrincipalName), r.UserPrincipalName, r.Department, r.JobTitle, r.ManagerName is null ? null : PersonCell(r.ManagerName, r.ManagerUpn), r.LicensedSinceUtc?.Date,
                         r.LicensedSinceUtc is null ? null : (Ctx.End - r.LicensedSinceUtc.Value.Date).Days]);
         CsvTable = t;
-        Kpis.Add(new("Licensed, not started", Num(pg.Total), "licensed at least 14 days ago, never used Copilot"));
+        Kpis.Add(new("Licensed, not started", Num(pg.Total), $"licensed on {Ctx.End:d MMM yyyy}", Metric: "licensed-not-started"));
         Panels.Add(new("People", new HtmlString(await ProtectedNoteAsync() + pg.Controls(Request, SortLabels).Value + t.Render().Value), null, "full", CsvUrl()));
     }
 }

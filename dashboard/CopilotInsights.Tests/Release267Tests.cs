@@ -16,11 +16,11 @@ public class FigureLinkTests
         Assert.Contains("Open(\"/enablement/people\", extra: \"seg=\" + Uri.EscapeDataString(Segments.Nudge))", page);
         Assert.DoesNotContain("Href: Open(\"/enablement/people\")));", page);
         Assert.Contains("segParam == Segments.Nudge", page);
-        /* The list takes one-off and not started together, with the protected levels kept out, as the figure counts them. */
-        Assert.Contains("@seg = @nudge AND p.Segment IN (N'One-off', N'Not started')", page);
+        /* The list takes one-off and no use in the period together, with the protected levels kept out, as the figure counts them. */
+        Assert.Contains("@seg = @nudge AND p.Segment IN (N'One-off', N'{Segments.NoUse}')", page);
         /* Counted in the one pass over the population, the protected levels still left out. */
         Assert.Contains("{CopilotInsights.Data.ProtectedLevels.Join(\"pl\", \"du.UserPrincipalName\")}", page);
-        Assert.Contains("var nudge = units.Where(x => x.Segment is \"One-off\" or \"Not started\").Sum(x => x.Open);", page);
+        Assert.Contains("var nudge = units.Where(x => x.Segment is \"One-off\" or Segments.NoUse).Sum(x => x.Open);", page);
         Assert.Contains("@nudged = 0 OR", page);
     }
 

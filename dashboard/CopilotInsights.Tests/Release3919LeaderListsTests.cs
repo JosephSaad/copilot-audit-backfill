@@ -254,13 +254,13 @@ public class Release3919LeaderListsTests
     public void Licensed_since_is_the_current_license_start_only_for_someone_licensed_today()
     {
         var page = Source("Pages", "Adhoc", "UserUsage.cs");
-        Assert.Contains("CASE WHEN ld.UserKey IS NOT NULL THEN du.LicensedSinceUtc END AS LicensedSince", page);
+        Assert.Contains("CASE WHEN ld.UserKey IS NOT NULL AND du.AccountEnabled = 1 THEN du.LicensedSinceUtc END AS LicensedSince", page);
         Assert.Contains("r.LicensedSince?.Date", page);
     }
 
     /* ---- The columns, their help, and the emails ------------------------------------------------------------ */
 
-    static readonly string[] Columns = ["Person", "Sign-in", "Department", "Manager", "Account", "Licensed today", "Licensed since", "Interactions", "Copilot Chat interactions",
+    static readonly string[] Columns = ["Person", "Sign-in", "Department", "Manager", "Account", "Licensed at period end", "Licensed since", "Interactions", "Copilot Chat interactions",
         "Premium interactions", "Sessions", "Multi-turn sessions", "Active days", "Weeks active", "Active days per week", "Interactions per active day", "Interactions per week",
         "Outlook", "Teams", "Word", "Excel", "PowerPoint", "Agent interactions", "Trend", "Heavy user", "First use", "Last use"];
 
@@ -268,8 +268,9 @@ public class Release3919LeaderListsTests
     public void Every_column_has_help_saying_what_it_counts()
     {
         var page = Source("Pages", "Adhoc", "UserUsage.cs");
+        /* Help is the column's own tip, or its glossary term's meaning where the term says it all. */
         foreach (var c in Columns.Except(UserUsageModel.AppColumns.Select(a => a.Name)))
-            Assert.Contains($"[\"{c}\"] = ", page);
+            Assert.True(page.Contains($"[\"{c}\"] = ") || CopilotInsights.Infrastructure.Glossary.For(null, c) is not null, c);
         Assert.Contains("foreach (var (name, apps) in AppColumns)\n            tips[name] = ", page);
         Assert.Contains("Tips = tips,", page);
         Assert.Contains("KeepFirstColumn = true,", page);
@@ -283,7 +284,7 @@ public class Release3919LeaderListsTests
     public void The_emails_stay_within_seven_columns_and_name_columns_the_lists_have()
     {
         var people = Model<MyPeopleModel>();
-        Assert.Equal(["Person", "Department", "Licensed today", "Licensed since", "Interactions", "Active days", "Last use"], people.EmailColumns);
+        Assert.Equal(["Person", "Department", "Licensed at period end", "Licensed since", "Interactions", "Active days", "Last use"], people.EmailColumns);
         Assert.All(people.EmailColumns, c => Assert.Contains(c, Columns));
         var agents = Model<MyAgentsModel>();
         Assert.Contains("Created or owned in your organization", agents.EmailColumns);
