@@ -50,7 +50,7 @@ public sealed class GitHubOverviewModel(PageServices s) : GitHubPage(s)
         }
         var (business, enterprise, idleDays) = await PricesAsync();
         var seatDay = await SeatDayAsync();
-        var args = Ctx.Args(new { idleDays, business, enterprise });
+        var args = Ctx.Args(new { idleDays, seatDay, business, enterprise });
         var seats = (await Db.QueryAsync<(int Seats, int Business, int Enterprise, int Active, int Idle, int Never, decimal IdleSpend)>($@"
 SELECT COUNT(*), SUM(CASE WHEN s.PlanType = 'enterprise' THEN 0 ELSE 1 END), SUM(CASE WHEN s.PlanType = 'enterprise' THEN 1 ELSE 0 END),
        SUM(CASE WHEN {IdleSql} THEN 0 ELSE 1 END), SUM(CASE WHEN {IdleSql} THEN 1 ELSE 0 END), SUM(CASE WHEN s.LastActivityUtc IS NULL THEN 1 ELSE 0 END),
@@ -76,10 +76,10 @@ FROM audit.GitHubCopilotSeat AS s;", args)).Single();
 WITH people AS (SELECT DISTINCT who.Upn, s.LastActivityUtc FROM audit.GitHubCopilotSeat AS s {await PersonJoinAsync()} WHERE who.Upn IS NOT NULL),
 lic AS (SELECT du.UserPrincipalName, du.UserKey FROM bi.FactLicensedDay AS ld JOIN bi.DimUser AS du ON du.UserKey = ld.UserKey
         WHERE ld.DateKey = (SELECT MAX(DateKey) FROM bi.FactLicensedDay)),
-flagged AS (SELECT CASE WHEN p.LastActivityUtc >= DATEADD(DAY, -@idleDays, {PlatformRules.SeatDaySql})
+flagged AS (SELECT CASE WHEN p.LastActivityUtc >= DATEADD(DAY, -@idleDays, @seatDay)
                          AND EXISTS (SELECT 1 FROM dash.UserDay AS u WHERE u.UserKey = lic.UserKey AND u.DateKey BETWEEN @kUsed AND @k1 AND u.Interactions > 0) THEN 1 ELSE 0 END AS UsingBoth
             FROM people AS p JOIN lic ON lic.UserPrincipalName = p.Upn)
-SELECT COUNT(*), ISNULL(SUM(UsingBoth), 0) FROM flagged;", Ctx.Args(new { idleDays, kUsed = ReportContext.Key(Ctx.End.AddDays(1 - idleDays)) }))).Single();
+SELECT COUNT(*), ISNULL(SUM(UsingBoth), 0) FROM flagged;", Ctx.Args(new { idleDays, seatDay, kUsed = ReportContext.Key(Ctx.End.AddDays(1 - idleDays)) }))).Single();
             Kpis.Add(new("Hold both Copilots", Num(both.Both), $"a GitHub Copilot seat and a Copilot license; {both.BothUsing:#,0} used both in the last {idleDays} days (GitHub Copilot to {seatDay:d MMM}, Microsoft 365 Copilot to {Ctx.End:d MMM})"));
         }
 
@@ -165,7 +165,7 @@ FROM audit.GitHubCopilotSeat AS s
 {join}
 WHERE 1 = 1 {scope} {(show is null ? "" : "AND " + Shows[show].Sql)}
   AND (@like IS NULL OR s.Login LIKE @like OR ud.FullName LIKE @like OR ud.Department LIKE @like OR s.Organization LIKE @like)
-{pg.OrderAndPage()};", Ctx.Args(new { idleDays, like = pg.Like, root = Ctx.Root }));
+{pg.OrderAndPage()};", Ctx.Args(new { idleDays, seatDay, like = pg.Like, root = Ctx.Root }));
         pg.Total = rows.FirstOrDefault()?.TotalRows ?? 0;
         Kpis.Add(new(show is null ? "Seats" : Shows[show].Label, Num(pg.Total), show switch
         {

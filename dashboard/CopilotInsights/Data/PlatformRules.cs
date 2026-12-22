@@ -71,10 +71,11 @@ public static class PlatformRules
     public const string SeatDaySql = "(SELECT MAX(sd.LoadedUtc) FROM audit.GitHubCopilotSeat AS sd)";
 
     /// <summary>
-    /// <see cref="IsIdleSeat"/> in SQL, for a seat aliased s, with @idleDays: every page and Costs and savings use it,
+    /// <see cref="IsIdleSeat"/> in SQL, for a seat aliased s, with @idleDays and @seatDay (read with <see cref="SeatDaySql"/>
+    /// first: a subquery here could not sit inside the SUM that counts the seats). Every page and Costs and savings use it,
     /// so the overview's figure, the seat list and the saving count the same seats.
     /// </summary>
-    public const string IdleSeatSql = "((s.LastActivityUtc IS NULL AND (s.CreatedUtc IS NULL OR s.CreatedUtc < DATEADD(DAY, -@idleDays, " + SeatDaySql + "))) OR s.LastActivityUtc < DATEADD(DAY, -@idleDays, " + SeatDaySql + "))";
+    public const string IdleSeatSql = "((s.LastActivityUtc IS NULL AND (s.CreatedUtc IS NULL OR s.CreatedUtc < DATEADD(DAY, -@idleDays, @seatDay))) OR s.LastActivityUtc < DATEADD(DAY, -@idleDays, @seatDay))";
 
     /// <summary>The setting GitHub recommends for an enterprise, where there is one; null for a setting that is a choice.</summary>
     public static string? Recommended(string policy) => policy switch

@@ -27,8 +27,8 @@ public class AgentsSecurityWordsTests
         Assert.True(PlatformRules.IsIdleSeat(null, seatDay.AddDays(-40), seatDay, 28));
         Assert.False(PlatformRules.IsIdleSeat(null, seatDay.AddDays(-5), seatDay, 28));
 
-        Assert.Contains(PlatformRules.SeatDaySql, PlatformRules.IdleSeatSql);
-        Assert.Contains("@idleDays", PlatformRules.IdleSeatSql);
+        Assert.Contains("DATEADD(DAY, -@idleDays, @seatDay)", PlatformRules.IdleSeatSql);
+        Assert.Contains("MAX(sd.LoadedUtc) FROM audit.GitHubCopilotSeat", PlatformRules.SeatDaySql);
         Assert.DoesNotContain("SYSUTCDATETIME", PlatformRules.IdleSeatSql);
 
         /* The pages and Costs and savings use the one rule, with no fixed 30 days and no clock. */
@@ -38,6 +38,8 @@ public class AgentsSecurityWordsTests
         Assert.DoesNotContain("DATEADD(DAY, -30", github);
         var cost = Source("Data", "CostData.cs");
         Assert.Contains("{PlatformRules.IdleSeatSql}", cost);
+        Assert.Contains("var seatDay = await db.ScalarAsync<DateTime?>($\"SELECT {PlatformRules.SeatDaySql};\");", cost);
+        Assert.Contains("var args = Ctx.Args(new { idleDays, seatDay, business, enterprise });", github);
         Assert.Contains("in the last 28 days", CostRules.IdleSeats(180, 36, 684, 28, "USD")!.Evidence);
     }
 
@@ -45,7 +47,7 @@ public class AgentsSecurityWordsTests
     public void Hold_both_Copilots_counts_both_products_over_the_unused_after_days_to_each_ones_last_day()
     {
         var github = Source("Pages", "Platforms", "GitHub.cs");
-        Assert.Contains("p.LastActivityUtc >= DATEADD(DAY, -@idleDays, {PlatformRules.SeatDaySql})", github);
+        Assert.Contains("p.LastActivityUtc >= DATEADD(DAY, -@idleDays, @seatDay)", github);
         Assert.Contains("u.DateKey BETWEEN @kUsed AND @k1", github);
         Assert.Contains("kUsed = ReportContext.Key(Ctx.End.AddDays(1 - idleDays))", github);
     }

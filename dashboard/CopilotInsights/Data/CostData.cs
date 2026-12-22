@@ -484,6 +484,7 @@ GROUP BY w.CapacityId;")
         if (await ops.HasAsync("audit.GitHubCopilotSeat"))
         {
             /* Idle as the GitHub pages count it: the unused-after days back from the day the seat list was read. */
+            var seatDay = await db.ScalarAsync<DateTime?>($"SELECT {PlatformRules.SeatDaySql};");
             var g = (await db.QueryAsync<(int Seats, int Idle, decimal IdleSpend, decimal SeatSpend, decimal Billed, int BilledDays)>($@"
 WITH x AS (SELECT CASE WHEN s.PlanType = 'enterprise' THEN @ent ELSE @bus END AS Price,
                   CASE WHEN {PlatformRules.IdleSeatSql} THEN 1 ELSE 0 END AS Idle
@@ -491,14 +492,14 @@ WITH x AS (SELECT CASE WHEN s.PlanType = 'enterprise' THEN @ent ELSE @bus END AS
 SELECT COUNT(*), ISNULL(SUM(Idle), 0), ISNULL(SUM(Idle * Price), 0), ISNULL(SUM(Price), 0),
        ISNULL((SELECT SUM(NetAmount) FROM audit.GitHubCopilotCost WHERE UsageDate > DATEADD(DAY, -30, (SELECT MAX(UsageDate) FROM audit.GitHubCopilotCost))), 0),
        ISNULL((SELECT COUNT(DISTINCT UsageDate) FROM audit.GitHubCopilotCost WHERE UsageDate > DATEADD(DAY, -30, (SELECT MAX(UsageDate) FROM audit.GitHubCopilotCost))), 0)
-FROM x;", new { ent = PriceOf("GITHUB_COPILOT_ENTERPRISE", 39), bus = PriceOf("GITHUB_COPILOT_BUSINESS", 19), idleDays })).Single();
+FROM x;", new { ent = PriceOf("GITHUB_COPILOT_ENTERPRISE", 39), bus = PriceOf("GITHUB_COPILOT_BUSINESS", 19), idleDays, seatDay })).Single();
             if (g.Seats > 0)
             {
                 sources.Add("GitHub Copilot: seats and the bill from GitHub's API");
                 if (CostRules.IdleSeats(g.Seats, g.Idle, g.IdleSpend, idleDays, cur) is { } o) opps.Add(o);
                 var plans = await db.QueryAsync<(string? Plan, int Seats, int Idle)>($@"
 SELECT s.PlanType, COUNT(*), SUM(CASE WHEN {PlatformRules.IdleSeatSql} THEN 1 ELSE 0 END)
-FROM audit.GitHubCopilotSeat AS s GROUP BY s.PlanType;", new { idleDays });
+FROM audit.GitHubCopilotSeat AS s GROUP BY s.PlanType;", new { idleDays, seatDay });
                 details.Add(new(CostAreas.GitHub, "Seats by plan", ["Plan", "Seats", "Idle", $"Price a seat ({cur})", $"Idle a month ({cur})"],
                     [.. plans.Select(p => { var price = p.Plan == "enterprise" ? PriceOf("GITHUB_COPILOT_ENTERPRISE", 39) : PriceOf("GITHUB_COPILOT_BUSINESS", 19);
                         return new object?[] { p.Plan ?? "(not given)", p.Seats, p.Idle, price, p.Idle * price }; })],
