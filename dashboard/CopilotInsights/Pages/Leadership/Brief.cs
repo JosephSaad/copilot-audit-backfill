@@ -48,7 +48,7 @@ FROM dash.Agent WHERE AgentSource <> N'(no agent)' AND FirstSeenUtc >= @b0 AND F
         Kpis.Add(new("Active users, last 7 days", Num(now.Active), $"{Change(now.Active, prev?.Active)}; 7 days to {end:d MMM}", Tone(now.Active, prev?.Active), Href: Open("/adoption"), Term: "active-user", Metric: "active-users-last-7-days"));
         Kpis.Add(new("Interactions, last 7 days", Num(now.Interactions), Change(now.Interactions, prev?.Interactions), Tone(now.Interactions, prev?.Interactions), Href: Open("/leadership", null, true, 7), Term: "interaction", Metric: "interactions-last-7-days"));
         /* Adoption over the last 7 days, not the period's Adoption: named for its window. */
-        Kpis.Add(new("Adoption this week", Pct(Ratio(now.ActiveLicensed, now.LicensedNow)), $"{now.ActiveLicensed:#,0} of {now.LicensedNow:#,0} license holders", Href: Open("/leadership", null, true, 7), Term: "adoption-this-week", Metric: "adoption-this-week"));
+        Kpis.Add(new("Adoption, last 7 days", Pct(Ratio(now.ActiveLicensed, now.LicensedNow)), $"{now.ActiveLicensed:#,0} of {now.LicensedNow:#,0} license holders", Href: Open("/leadership", null, true, 7), Term: "adoption-this-week", Metric: "adoption-this-week"));
         Kpis.Add(new("New agents, last 7 days", Num(newAgents), newBefore > 0 || full ? $"{newBefore:#,0} the week before" : "first used in the 7 days", newAgents > newBefore ? "good" : null, Href: Open("/agents"), Term: "new-agent", Metric: "new-agents-last-7-days"));
 
         var lines = new List<string>();

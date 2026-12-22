@@ -75,7 +75,7 @@ public sealed class ModelTokensModel(PageServices s, GatewayTokens data) : Insig
         var t = new Table
         {
             Headers = ["L2 executive", "L3 executive", "Prompt tokens", "Completion tokens", "Tokens", "Share", "Calls", "Models"],
-            Terms = new Dictionary<string, string> { ["Prompt tokens"] = "prompt", ["Completion tokens"] = "token" },
+            Terms = new Dictionary<string, string> { ["Prompt tokens"] = "prompt", ["Completion tokens"] = "token", ["Calls"] = Glossary.None },
             Numeric = new HashSet<int> { 2, 3, 4, 5, 6 }, EmptyText = "No tokens reached a business unit in the period.",
         };
         foreach (var u in units.OrderByDescending(g => g.Sum(l => l.Total)))

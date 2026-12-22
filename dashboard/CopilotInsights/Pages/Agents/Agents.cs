@@ -59,7 +59,7 @@ WHERE p.AgentInteractions > 0;", Ctx.Args()));
 
         Kpis.Add(new("Agents used", Num(rows.Count), $"{rows.Count(r => r.AgentSource == "Copilot Studio"):#,0} built in Copilot Studio", Metric: "agents-used"));
         Kpis.Add(new("New in the period", Num(rows.Count(isNew)), $"of {rows.Count:#,0} used", Metric: "new-agents"));
-        Kpis.Add(new("People using agents", Num(agentPeople), "in the period", Metric: "people-using-agents"));
+        Kpis.Add(new("People using agents", Num(agentPeople), "in the period", Term: Glossary.None, Metric: "people-using-agents"));
         Kpis.Add(new("Interactions through an agent", Num(rows.Sum(r => r.N)), "in the period", Metric: "agent-interactions"));
         if (book)
         {

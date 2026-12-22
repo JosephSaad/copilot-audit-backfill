@@ -73,7 +73,7 @@ public sealed class SpendLimitsModel(PageServices s, SpendLimitData data) : Insi
         var t = new Table
         {
             Headers = ["Limit", "Kind", "Applies to", "Business unit", "Limit a period", "Period", "Spent so far", "Share", "Projected at period end", "Reached on", "Suggested next quarter"],
-            Numeric = new HashSet<int> { 7 }, EmptyText = "No limit.", Terms = new Dictionary<string, string> { ["Limit"] = "spend-limit" },
+            Numeric = new HashSet<int> { 7 }, EmptyText = "No limit.", Terms = new Dictionary<string, string> { ["Limit"] = "spend-limit", ["Period"] = Glossary.None },
         };
         foreach (var m in live.OrderByDescending(m => m.Position?.Reached == true).ThenByDescending(m => m.Warn).ThenByDescending(m => m.Position?.Share ?? -1))
         {

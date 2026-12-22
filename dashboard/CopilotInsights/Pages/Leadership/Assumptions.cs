@@ -21,7 +21,7 @@ public sealed class AssumptionRegisterModel(PageServices s, AssumptionData regis
     public static readonly IReadOnlyList<(string Figure, string How, string Where)> Formulas =
     [
         ("Copilot license cost", "Licenses held × the Copilot license price a month.", "Chargeback, Licenses held"),
-        ("Unused spend", "(Licenses held − holders who used Copilot in the period) × the license price.", "Chargeback"),
+        ("Spend on licenses not used in the period", "(Licenses held − holders who used Copilot in the period) × the license price.", "Chargeback"),
         ("Cost per person using Copilot", "The licenses' monthly cost ÷ the holders who used Copilot in the period.", "Chargeback"),
         ("Licenses to reclaim", "Holders with no use for the unused-after days, or on disabled accounts, × the license price.", "License optimization, Licenses on disabled accounts, Costs and savings"),
         ("Pay-as-you-go saving", "Candidates × the license price, less their metered interactions × the pay-as-you-go cost of an interaction.", "Better on pay-as-you-go, Costs and savings"),

@@ -183,6 +183,7 @@ WHERE 1 = 1 {scope} {(show is null ? "" : "AND " + Shows[show].Sql)}
         var t = new Table
         {
             Headers = ["Login", "Person", "Department", "Organization", "Team", "Plan", "Last used", "Editor", "Status"], EmptyText = "No seat matches.",
+            Terms = new Dictionary<string, string> { ["Team"] = Glossary.None },   // the GitHub team that gave the seat, not the org chart's
             Server = new(pg, Request, ["login", "name", "dept", "org", null, "plan", "last", null, null], new HashSet<int> { 6 }),
         };
         foreach (var r in rows)

@@ -127,7 +127,8 @@ public sealed class EmailModel(PageServices s, Mailer mailer, SecretStore secret
                     : $"<h3>The last test, {E(When(last.AtUtc))}: {E(last.Status == "Sent" ? "sent" : "not sent")}</h3><pre class=\"log whole\">{E(last.Detail)}</pre>")),
                 "The password is never in a conversation, nor the message itself."));
 
-            var t = new Table { Zone = Zone, Headers = ["When (UTC)", "Kind", "Subject", "To", "Result", "Why not", "Conversation"], EmptyText = "Nothing sent yet." };
+            var t = new Table { Zone = Zone, Headers = ["When (UTC)", "Kind", "Subject", "To", "Result", "Why not", "Conversation"], EmptyText = "Nothing sent yet.",
+                Terms = new Dictionary<string, string> { ["Conversation"] = Glossary.None } };
             foreach (var l in log)
                 t.Rows.Add([l.AtUtc, l.Kind, l.Subject, l.Recipients, new HtmlString($"<span class=\"{(l.Status == "Sent" ? "status-ok" : "status-warn")}\">{E(l.Status)}</span>"), l.Error,
                     l.Detail is null ? null : new HtmlString($"<details><summary>show</summary><pre class=\"log\">{E(l.Detail)}</pre></details>")]);
@@ -1008,7 +1009,7 @@ public sealed class PrivacyModel(PageServices s) : AdminPage(s)
             Input("NotificationRetentionDays", "Keep the notification log (days; 0 keeps it)", V("NotificationRetentionDays"), 6, "number") +
             Input("JsonRetentionDays", "Clear the stored JSON of records older than (days; 0 keeps it; at least 200)", V("JsonRetentionDays"), 6, "number") +
             Button("Save")) + Form("apply", Button("Apply retention now", "Delete what is past retention now?", quiet: true))),
-            "Applied each night after a successful run. Clearing the JSON keeps every report working (the flattened table has the fields); it cannot be fetched again once Purview's own 180 days have passed, hence the 200-day floor. Defaults: audit log 730 days, notification log 365 days, JSON kept (0)."));
+            "Applied each night after a successful run. Clearing the JSON keeps every report working (the flattened table has the fields); it cannot be fetched again once Purview's own 180 days have passed, hence the 200-day floor. Defaults: audit log 730 days, notification log 365 days, JSON kept (0).", Term: Glossary.None));
 
         Panels.Add(new("Data API", new HtmlString(Form("api",
             $"<label><input type=\"checkbox\" name=\"ApiEnabled\" value=\"1\"{(V("ApiEnabled") != "0" ? " checked" : "")}/> Answer the read-only data API at /api/v1</label>" + Button("Save"))),

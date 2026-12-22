@@ -116,7 +116,8 @@ GROUP BY SnapshotDate ORDER BY SnapshotDate;".Replace("@suites", pool.Any(p => p
                 Fmt.Count, "Copilot licenses bought and assigned"), "One point per night the license tool ran.", "half", Term: "bought"));
 
         var names = await SkuNames.LoadAsync(Db);   // Product names, the part number beside them
-        var tb = new Table { Zone = Zone, Headers = ["License", "Part number", "Copilot", "Bought", "Assigned", "Available", "Expired, still usable", "Suspended", "Last read (UTC)"], Numeric = new HashSet<int> { 3, 4, 5, 6, 7 } };
+        var tb = new Table { Zone = Zone, Headers = ["License", "Part number", "Copilot", "Bought", "Assigned", "Available", "Expired, still usable", "Suspended", "Last read (UTC)"], Numeric = new HashSet<int> { 3, 4, 5, 6, 7 },
+            Terms = new Dictionary<string, string> { ["Bought"] = Glossary.None, ["Assigned"] = Glossary.None } };   // every product, not only Copilot
         foreach (var p in pool) tb.Rows.Add([names.Name(p.SkuPartNumber), p.SkuPartNumber, p.IsCopilot ? "Yes" : p.IsSuite ? "Inside the suite" : "", p.Bought, p.Consumed, p.Available, p.Warning, p.Suspended, p.CapturedUtc]);
         CsvTable = tb;
         Panels.Add(new("Every subscription in the tenant", tb.Render(), $"Copilot products' part numbers and ids, which the license export script uses: {string.Join(", ", copilot.Select(p => $"{p.SkuPartNumber} {p.SkuId}"))}.", "full", CsvUrl()));
@@ -146,7 +147,7 @@ public sealed class ChargebackModel(PageServices s, Metrics metrics) : InsightsP
            for and charged to no group (61 of 2,718 on the demo data). It is shown, not lost. */
         var unallocated = Math.Max(0, await heldTask - licensed);
         /* Named for what it counts; License optimization's Licenses held counts every license, these only the groups'. */
-        Kpis.Add(new("Licenses charged to groups", Num(licensed), $"{licensed * price:#,0} {cur} a month", Href: Open("/adoption/by-license"),
+        Kpis.Add(new("Licenses charged to groups", Num(licensed), $"{licensed * price:#,0} {cur} a month", Href: Open("/adoption/by-license"), Term: "licensed",
             Why: await WhyAsync($"Licenses held by the accounts enabled today, which the groups below are made of ({licensed:#,0}) × the Copilot license price ({price:#,0.##} {cur}) = {licensed * price:#,0} {cur} a month.", "LicenseMonthlyCost", "LicenseCurrency"), Metric: "licenses-charged-to-groups"));
         /* Named for what it counts; the agent pages' Used in the period counts agents. */
         Kpis.Add(new("Licenses used in the period", Num(used), licensed > 0 ? $"{Pct(Ratio(used, licensed))} of those charged to groups" : null, Metric: "licenses-used-in-period"));

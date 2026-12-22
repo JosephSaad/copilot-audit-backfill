@@ -62,7 +62,7 @@ public class Release400LeadershipTests
         Assert.Equal(28, Metrics.AdoptionDays);
 
         var brief = Page("Brief.cs");
-        Assert.Contains("Kpis.Add(new(\"Adoption this week\"", brief);
+        Assert.Contains("Kpis.Add(new(\"Adoption, last 7 days\"", brief);
         Assert.Contains("Metric: \"adoption-this-week\"", brief);
         Assert.DoesNotContain("Kpis.Add(new(\"Adoption\",", brief);
     }

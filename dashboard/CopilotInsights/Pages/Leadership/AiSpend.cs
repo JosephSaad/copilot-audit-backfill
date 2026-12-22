@@ -119,7 +119,8 @@ FROM audit.AiCostDay WHERE [Day] BETWEEN @d0 AND @d1 AND Service = @svc GROUP BY
 
         if (budgets.Count > 0)
         {
-            var bt = new Table { Headers = ["Budget", "Scope", "Period", $"Amount", "Spent", "Used", "Forecast", "Status"], Numeric = new HashSet<int> { 3, 4, 5, 6 } };
+            var bt = new Table { Headers = ["Budget", "Scope", "Period", $"Amount", "Spent", "Used", "Forecast", "Status"], Numeric = new HashSet<int> { 3, 4, 5, 6 },
+                Terms = new Dictionary<string, string> { ["Period"] = Glossary.None, ["Forecast"] = Glossary.None } };
             foreach (var b in budgets)
             {
                 var used = b.Amount > 0 ? (b.CurrentSpend ?? 0) / b.Amount : null;
@@ -144,7 +145,8 @@ HAVING SUM(CASE WHEN [Day] > @w0 THEN Cost ELSE 0 END) - SUM(CASE WHEN [Day] <= 
 ORDER BY SUM(CASE WHEN [Day] > @w0 THEN Cost ELSE 0 END) - SUM(CASE WHEN [Day] <= @w0 THEN Cost ELSE 0 END) DESC;", new { l, w0 = l.AddDays(-7), b0 = l.AddDays(-14), svc });
             if (moves.Count > 0)
             {
-                var gt = new Table { Headers = ["Service", "Resource", $"Last 7 days ({cur})", $"7 days before ({cur})", "Change"], Numeric = new HashSet<int> { 2, 3 } };
+                var gt = new Table { Headers = ["Service", "Resource", $"Last 7 days ({cur})", $"7 days before ({cur})", "Change"], Numeric = new HashSet<int> { 2, 3 },
+                    Terms = new Dictionary<string, string> { ["Resource"] = Glossary.None } };
                 foreach (var m in moves)
                     gt.Rows.Add([m.Service, m.Resource is null ? "(no resource)" : m.Service == "Foundry and Azure OpenAI" ? ResourceCell(m.Resource) : m.Resource, Math.Round(m.Now), Math.Round(m.Before),
                                  new HtmlString(m.Before > 0 ? $"<span class=\"tag {(m.Now / m.Before >= 1.5m ? "crit" : "warn")}\">{(double)(m.Now / m.Before - 1):+0%}</span>" : "<span class=\"tag info\">New</span>")]);
@@ -152,7 +154,8 @@ ORDER BY SUM(CASE WHEN [Day] > @w0 THEN Cost ELSE 0 END) - SUM(CASE WHEN [Day] <
             }
         }
 
-        var t = new Table { Headers = ["Service", "Resource", "Resource group", $"Actual ({cur})", $"Amortized ({cur})"], Numeric = new HashSet<int> { 3, 4 } };
+        var t = new Table { Headers = ["Service", "Resource", "Resource group", $"Actual ({cur})", $"Amortized ({cur})"], Numeric = new HashSet<int> { 3, 4 },
+            Terms = new Dictionary<string, string> { ["Resource"] = Glossary.None } };
         foreach (var r in top)
             t.Rows.Add([new Link(r.Service, Ctx.Url(Request.Path, extra: "service=" + Uri.EscapeDataString(r.Service))), r.Resource is null ? "(no resource)" : r.Service == "Foundry and Azure OpenAI" ? ResourceCell(r.Resource) : r.Resource,
                         r.Group, Math.Round(r.Actual), Math.Round(r.Amortized)]);

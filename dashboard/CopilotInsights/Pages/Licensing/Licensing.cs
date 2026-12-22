@@ -144,7 +144,7 @@ JOIN bi.FactLicensedDay AS ld ON ld.UserKey = du.UserKey AND ld.DateKey = @k1;",
 
 public sealed class UnusedModel(PageServices s) : InsightsPage(s)
 {
-    public override string? OwnWindow => "today's licenses";
+    public override string? OwnWindow => "the licenses on the data's last day";
     public override string Title => "Unused licenses";
     public override string Persona => "Licensing";
     public override string? RequiredRole => Roles.Licensing;
