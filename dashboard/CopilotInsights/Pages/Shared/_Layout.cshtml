@@ -322,7 +322,10 @@
 <div id="tip" role="tooltip" hidden></div>
 @* Terms on this page (site.js): the glossary terms of the page's information icons, and no others, with their longer
    explanations and examples. Built in the browser from the icons, so it always matches what the page shows. *@
-<aside id="terms" class="terms" hidden aria-labelledby="terms-h" data-src="@Url.Content("~/glossary-terms")" data-glossary="@Url.Content("~/glossary")">
+@* Under each term, "Was this clear?" and a question or suggestion for the glossary's owner, from anyone signed in:
+   site.js posts them to data-post with this form's token (GlossaryTermsModel). *@
+<aside id="terms" class="terms" hidden aria-labelledby="terms-h" data-src="@Url.Content("~/glossary-terms")" data-glossary="@Url.Content("~/glossary")" data-post="@(Url.Content("~/glossary-terms"))@(Tenants.FormQuery is { } tq ? "?" + tq : "")">
+    @Html.AntiForgeryToken()
     <div class="terms-head">
         <h2 id="terms-h">Terms on this page</h2>
         <button type="button" class="terms-x" aria-label="Close the terms">&times;</button>

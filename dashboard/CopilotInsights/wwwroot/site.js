@@ -655,9 +655,134 @@
           (d.terms || []).forEach(function (t) { terms[t.key] = t; });
           (d.metrics || []).forEach(function (m) { metrics[m.key] = m; });
           (d.sources || []).forEach(function (x) { sources[x.key] = x; });
-          done();
+          // The reader's own votes, so each entry shows the one they picked. The entries show without them if they cannot be read.
+          return fetch(panel.getAttribute('data-src') + '?mine=1', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .catch(function () { return null; });
         })
+        .then(function (m) { votes = (m && m.ratings) || {}; done(); })
         .catch(function () { list.textContent = 'The glossary could not be read. The information icons still show each term.'; });
+    }
+    // ---- What the reader tells the glossary's owner -------------------------------------------------------------
+    // Under each term: "Was this clear?" (one vote a person a term; the same vote again takes it back), and a question
+    // or suggestion. Both are sent with the page's form token to data-post (GlossaryTermsModel), which answers in words
+    // to show as they are. After Not useful or Vague the form opens, started at the kind that fits.
+    var post = panel.getAttribute('data-post') || panel.getAttribute('data-src');
+    var tokenBox = panel.querySelector('input[name="__RequestVerificationToken"]');
+    var votes = {};
+    var RATINGS = [['Useful', 'Useful'], ['NotUseful', 'Not useful'], ['Vague', 'Vague']];
+    var KINDS = [['Question', 'A question'], ['Definition', 'A better definition'], ['Explanation', 'More explanation'], ['Example', 'An example']];
+    var NOT_SENT = 'It was not sent. Try again in a minute.';
+    function send(handler, fields) {
+      var token = tokenBox ? tokenBox.value : '';
+      var body = new URLSearchParams();
+      Object.keys(fields).forEach(function (k) { body.append(k, fields[k]); });
+      body.append('__RequestVerificationToken', token);
+      return fetch(post + (post.indexOf('?') < 0 ? '?' : '&') + 'handler=' + handler, {
+        method: 'POST', credentials: 'same-origin', body: body,
+        headers: { 'Accept': 'application/json', 'RequestVerificationToken': token }
+      }).then(function (r) { return r.json().catch(function () { return { ok: false, message: NOT_SENT }; }); })
+        .catch(function () { return { ok: false, message: NOT_SENT }; });
+    }
+    function icon(label, text) {
+      var b = el('button', 'infob', 'i');
+      b.type = 'button';
+      b.setAttribute('data-tip', text);
+      b.setAttribute('aria-label', label + ': ' + text);
+      b.addEventListener('focus', function () { showAt(b); });
+      b.addEventListener('blur', function () { tip.hidden = true; });
+      b.addEventListener('click', function (e) { e.preventDefault(); if (tip.hidden) showAt(b); else tip.hidden = true; });
+      return b;
+    }
+    // subject: Term, Metric or Source (a data source); the same under each kind of entry.
+    function feedback(t, subject) {
+      subject = subject || 'Term';
+      var id = subject + ':' + t.key;
+      var box = el('div', 'tfb');
+      var row = el('div', 'tfb-rate');
+      row.appendChild(el('span', 'tfb-q', 'Was this clear?'));
+      var said = el('p', 'tfb-said');
+      said.setAttribute('role', 'status');
+      var buttons = [];
+      var ask = el('button', 'linkish tfb-ask', 'Ask a question or suggest a change');
+      ask.type = 'button';
+      var form = el('form', 'tfb-form');
+      form.hidden = true;
+      form.noValidate = true;
+      var kindLabel = el('label', null, 'What is it ');
+      kindLabel.appendChild(icon('What is it', 'What you are sending: a question about the term, a definition you find clearer, a request for more explanation, or an example from your own work.'));
+      var kind = el('select');
+      kind.name = 'kind';
+      KINDS.forEach(function (k) { var o = el('option', null, k[1]); o.value = k[0]; kind.appendChild(o); });
+      kindLabel.appendChild(kind);
+      var textLabel = el('label', null, 'Your words ');
+      textLabel.appendChild(icon('Your words', 'In your own words, 3 to 2,000 characters. The glossary\'s owner reads it and answers on the Glossary page, under Your questions and suggestions.'));
+      var area = el('textarea');
+      area.name = 'text';
+      area.rows = 4;
+      area.maxLength = 2000;
+      textLabel.appendChild(area);
+      var note = el('p', 'tfb-note');
+      note.setAttribute('role', 'alert');
+      var go = el('button', 'btn', 'Send');
+      go.type = 'submit';
+      var cancel = el('button', 'linkish', 'Cancel');
+      cancel.type = 'button';
+      var acts = el('div', 'tfb-acts');
+      acts.appendChild(go);
+      acts.appendChild(cancel);
+      form.appendChild(kindLabel);
+      form.appendChild(textLabel);
+      form.appendChild(note);
+      form.appendChild(acts);
+      function openForm(k) {
+        if (k) kind.value = k;
+        form.hidden = false;
+        ask.hidden = true;
+        note.textContent = '';
+        area.focus();
+      }
+      function closeForm() { form.hidden = true; ask.hidden = false; ask.focus(); }
+      RATINGS.forEach(function (r) {
+        var b = el('button', 'tfb-r', r[1]);
+        b.type = 'button';
+        b.setAttribute('data-r', r[0]);
+        b.setAttribute('aria-pressed', votes[id] === r[0] ? 'true' : 'false');
+        b.addEventListener('click', function () {
+          buttons.forEach(function (x) { x.disabled = true; });
+          send('rate', { subject: subject, key: t.key, rating: r[0], page: location.pathname }).then(function (d) {
+            buttons.forEach(function (x) { x.disabled = false; });
+            said.textContent = d.message || NOT_SENT;
+            if (!d.ok) return;
+            if (d.rating) votes[id] = d.rating; else delete votes[id];
+            buttons.forEach(function (x) { x.setAttribute('aria-pressed', x.getAttribute('data-r') === d.rating ? 'true' : 'false'); });
+            if (d.ask) openForm(d.ask);
+          });
+        });
+        buttons.push(b);
+        row.appendChild(b);
+      });
+      ask.addEventListener('click', function () { openForm(null); });
+      cancel.addEventListener('click', closeForm);
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var text = area.value.trim();
+        if (text.length < 3) { note.textContent = 'Write at least 3 characters.'; area.focus(); return; }
+        go.disabled = true;
+        send('ask', { subject: subject, key: t.key, kind: kind.value, text: text, page: location.pathname }).then(function (d) {
+          go.disabled = false;
+          if (!d.ok) { note.textContent = d.message || NOT_SENT; return; }
+          area.value = '';
+          form.hidden = true;
+          ask.hidden = false;
+          said.textContent = d.message;
+        });
+      });
+      box.appendChild(row);
+      box.appendChild(said);
+      box.appendChild(ask);
+      box.appendChild(form);
+      return box;
     }
     function el(tag, cls, text) {
       var e = document.createElement(tag);
@@ -717,6 +842,7 @@
         links(d, 'Data from:', t.sources, 'source');
       }
       if (t.proposed) d.appendChild(el('p', 'tnote', 'Proposed: this is today\'s rule, waiting for the business owner\'s decision.'));
+      d.appendChild(feedback(t, kind === 'term' ? 'Term' : kind === 'metric' ? 'Metric' : 'Source'));
       return d;
     }
     function has(q, t) {

@@ -547,7 +547,31 @@ button.kcalc { font: inherit; font-size: 12.5px; color: var(--accent); backgroun
 .gsections .what { color: var(--muted); font-size: 13.5px; }
 .gsections .n { color: var(--faint); font-size: 12.5px; }
 .gtools { margin-top: 18px; }
-@media print { .terms, .terms-open, .gtools { display: none !important; } }
+/* Under each term: "Was this clear?" and a question or suggestion for the glossary's owner, in the panel (tfb) and on the Glossary page (gfb). */
+.tfb, .gfb { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
+.tfb-rate, .grate { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
+.tfb-q, .gfb-q { color: var(--muted); margin-right: 2px; }
+.tfb-r, .gfb-r { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: 999px;
+  padding: 2px 10px; cursor: pointer; }
+.tfb-r:hover, .gfb-r:hover, .tfb-r:focus-visible, .gfb-r:focus-visible { border-color: var(--accent); color: var(--accent); }
+.tfb-r[aria-pressed="true"], .gfb-r[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.tfb-r:disabled { opacity: .6; cursor: wait; }
+.tfb-said, .gsaid { margin: 0; color: var(--accent); font-weight: 600; }
+.tfb-said:empty { display: none; }
+.tfb-ask { align-self: flex-start; font-size: 13.5px; }
+.tfb-form { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--ground); }
+.tfb-form[hidden] { display: none; }
+.tfb-form label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.tfb-form select, .tfb-form textarea, .gask textarea { font: inherit; font-weight: 400; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 6px;
+  background: var(--surface); color: var(--ink); }
+.tfb-form textarea, .gask textarea { resize: vertical; min-height: 80px; width: 100%; box-sizing: border-box; }
+.tfb-note { margin: 0; color: var(--crit); }
+.tfb-note:empty { display: none; }
+.tfb-acts { display: flex; align-items: center; gap: 12px; }
+.gask > summary { cursor: pointer; color: var(--accent); width: fit-content; }
+.gask form.admin { margin-top: 8px; }
+.gask label.wide { flex: 1 1 100%; }
+@media print { .terms, .terms-open, .gtools, .gfb { display: none !important; } }
 
 /* What a report is for and what to do, and the information icons that hold the longer text. */
 /* The heading in two lines: the title with who it is for beside it, then what it helps with and what to do. */
