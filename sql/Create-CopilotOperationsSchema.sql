@@ -1205,9 +1205,9 @@ DECLARE t CURSOR LOCAL FAST_FORWARD FOR
                              (N'ReportGroupDay'),
                              /* 3.5.0: the gateway's tokens and the limits read at their sources. */
                              (N'GatewayTokenDay'), (N'SpendLimitSource'),
-                             /* The Weekly report page: each week's send, the figures as emailed, and the group members
+                             /* The Weekly report page: each week's send, the figures and the email as emailed, and the group members
                                the weekly procedure reads in its dynamic SQL (which no ownership chain covers). */
-                             (N'WeeklyReportSend'), (N'WeeklyReportSnapshot'), (N'ReportGroupMember')) AS v (name)
+                             (N'WeeklyReportSend'), (N'WeeklyReportSnapshot'), (N'WeeklyReportEmail'), (N'ReportGroupMember')) AS v (name)
     WHERE OBJECT_ID(N'audit.' + name, N'U') IS NOT NULL;
 OPEN t;
 FETCH NEXT FROM t INTO @t;
