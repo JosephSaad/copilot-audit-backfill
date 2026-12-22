@@ -36,6 +36,8 @@ public sealed class IndexModel(PageServices s, CopilotInsights.Data.CostData cos
     {
         NoAccess = !Viewer.SeesAny && !Viewer.AnyAdmin && !Viewer.Roles.Any(Roles.IsWorkbench);
         if (NoAccess) Administrators = await AdministratorsAsync();
+        /* The leaders' organizations shared with them, as links: for someone a view lets in to those pages only, the way in. */
+        if (!Warming) await LoadSharedAsync();
         OrgTop = Ctx.OrgTopUpn;
         try
         {

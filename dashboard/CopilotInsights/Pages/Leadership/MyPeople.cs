@@ -7,9 +7,10 @@ namespace CopilotInsights.Pages.Leadership;
 /// time range and whether they hold a license today. The list Ad hoc reporting's User usage gives for a manager's
 /// organization, run by the same query, with whose organization fixed: the viewer's own, never one named in the
 /// address, and no line of business or group. Open with the Leadership section; privacy mode closes it. By email it
-/// comes with the list.
+/// comes with the list. A leader shares their organization from here (Who can see your organization), and someone a
+/// leader or an administrator shared one with opens it here for that leader (see <see cref="Delegation"/>).
 /// </summary>
-public sealed class MyPeopleModel(PageServices s) : Adhoc.UserUsageModel(s)
+public sealed partial class MyPeopleModel(PageServices s) : Adhoc.UserUsageModel(s)
 {
     public override string Title => "My people's usage";
     public override string Persona => "Leadership";
@@ -19,17 +20,20 @@ public sealed class MyPeopleModel(PageServices s) : Adhoc.UserUsageModel(s)
     public override bool UsesPeriod => true;
     public override bool EmailsList => true;
     public override IReadOnlyList<string> EmailColumns => ["Person", "Department", "Licensed today", "Interactions", "Sessions", "Active days", "Last use"];
-    public override CopilotInsights.Data.LookupKind Lookup => CopilotInsights.Data.LookupKind.None;
+    /// <summary>The name box of Who can see your organization: the viewer's own people only, never through a view shared with them.</summary>
+    public override CopilotInsights.Data.LookupKind Lookup => CopilotInsights.Data.LookupKind.OwnPeople;
     protected override bool OwnOrganization => true;
     protected override (DateTime? From, DateTime? To) Period => MyPeople.Period(Ctx);
+    public override bool Delegable => true;
 
     /// <summary>
     /// A person's name opens Person details, with the period, or the viewer's own dates where the list is shown with
     /// them, so the details cover the days of the row; where that page is open to the viewer (not turned off, nor in beta for them).
+    /// Through a view shared with the viewer, for the same leader.
     /// </summary>
     protected override object? PersonCell(string? name, string? upn) =>
         CopilotInsights.Pages.HiddenReports.IsOff(HiddenReports, PersonDetailsModel.PagePath, Viewer) ? name
-        : new Link(name ?? upn, Ctx.Url(PersonDetailsModel.PagePath, extra: "upn=" + Uri.EscapeDataString(upn) + OwnDatesQuery));
+        : new Link(name ?? upn, Ctx.Url(PersonDetailsModel.PagePath, extra: "upn=" + Uri.EscapeDataString(upn) + OwnDatesQuery + ForQuery));
 }
 
 /// <summary>What the two lists of a manager's own people share.</summary>
@@ -44,7 +48,7 @@ public static class MyPeople
 /// creator, owner, environment and created date, and how many of those people used it and how often. The list Ad hoc
 /// reporting's Agent usage gives for a manager's organization with "Created or owned", run by the same query, with whose
 /// organization fixed: the viewer's own, and no relationship to choose. Open with the Leadership section; privacy mode
-/// closes it. By email it comes with the list.
+/// closes it. By email it comes with the list. Open, for a leader's organization, through a view shared with the viewer.
 /// </summary>
 public sealed class MyAgentsModel(PageServices s) : Adhoc.AgentUsageModel(s)
 {
@@ -60,4 +64,5 @@ public sealed class MyAgentsModel(PageServices s) : Adhoc.AgentUsageModel(s)
     protected override bool OwnOrganization => true;
     protected override (DateTime? From, DateTime? To) Period => MyPeople.Period(Ctx);
     protected override bool OwnedOnly => true;
+    public override bool Delegable => true;
 }

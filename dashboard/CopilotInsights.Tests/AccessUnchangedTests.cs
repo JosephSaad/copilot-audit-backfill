@@ -285,11 +285,11 @@ public class AccessUnchangedTests
         var only = Assert.Single(profiles.Admin);
         Assert.Equal("Access", only.Entry.Title);
         Assert.Equal(["/admin/access?tab=profiles"], only.Items.Select(i => i.Href));
-        /* One limited to Access opens its other three tabs, and not Profiles. */
+        /* One limited to Access opens its other tabs (Organization views among them), and not Profiles. */
         var access = AdminMenu.Arrange(Nav.For(Admin(AccessModel.Address)));
-        Assert.Equal(["check", "people", "rules"], Assert.Single(access.Admin).Items.Select(i => i.Tab));   // by name, A to Z
+        Assert.Equal(["check", "views", "people", "rules"], Assert.Single(access.Admin).Items.Select(i => i.Tab));   // by label, A to Z
         Assert.Equal(AccessModel.ProfilesAddress, AccessModel.RightOf("profiles"));
-        Assert.All(new[] { "people", "rules", "check" }, t => Assert.Equal(AccessModel.Address, AccessModel.RightOf(t)));
+        Assert.All(new[] { "people", "rules", "check", "views" }, t => Assert.Equal(AccessModel.Address, AccessModel.RightOf(t)));
         /* The page itself: each tab by its right, a change to a profile by the Profiles right, any other by Access. */
         var page = Source.Read("Pages", "Admin", "Admin.cs");
         Assert.Contains("public override IReadOnlyList<PageTab> Tabs => Viewer is null ? Parts : [.. Parts.Where(t => Viewer.CanAdmin(RightOf(t.Key)))];", page);

@@ -55,7 +55,7 @@
                     }
                 </select>
             }
-            <span class="scope-pill">@(!viewer.Admitted ? (viewer.AnyAdmin ? "Admin pages only" : "No access") : viewer.OrgWide ? "Whole organization" : viewer.InDirectory ? (viewer.PeopleBelow > 0 ? $"You and {viewer.PeopleBelow:#,0} people under you" : "Your own use") : "Not in the directory")</span>
+            <span class="scope-pill">@(page?.ViewingFor is { } sharedView && page.Denied is null && !page.PrivacyMode ? $"Viewing {sharedView.Leader}'s organization" : !viewer.Admitted ? (viewer.AnyAdmin ? "Admin pages only" : "No access") : viewer.OrgWide ? "Whole organization" : viewer.InDirectory ? (viewer.PeopleBelow > 0 ? $"You and {viewer.PeopleBelow:#,0} people under you" : "Your own use") : "Not in the directory")</span>
             @* Help: a question mark at the top right, for everyone the dashboard lets in. It opens on what the page shown
                is for, with a search of the Help articles (/help) and their list. A disclosure with a form, so it works
                without script; the report it describes is one in this person's own menu. *@

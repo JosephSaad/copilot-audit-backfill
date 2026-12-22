@@ -102,7 +102,7 @@ public class MyPeopleReportsTests
 
         /* The page says no for itself too, and says what is needed; the sign-in carries the tick to the viewer. */
         var page = Source("Pages", "InsightsPage.cs");
-        Assert.Contains("else if (NamesPeople && RequiredRole is null && !Viewer.NamesIn(Nav.SectionOf(Request.Path)?.Key))", page);
+        Assert.Contains("if (!shared && NamesPeople && RequiredRole is null && !Viewer.NamesIn(Nav.SectionOf(Request.Path)?.Key))", page);
         Assert.Contains("NamedSectionKeys = access.NamedSections,", Source("Infrastructure", "Viewer.cs"));
         /* Subscribing is refused the same way, by the access the sender will find. */
         Assert.Contains("if (report.Named && !later.NamesIn(Nav.SectionOf(report.Path)?.Key))", Source("Pages", "Subscriptions.cs"));
@@ -153,7 +153,7 @@ public class MyPeopleReportsTests
 
         var start = adhoc.IndexOf("async Task<(string Sql, Dapper.DynamicParameters Args, string Label)?> OwnScopeAsync()", StringComparison.Ordinal);
         var scope = adhoc[start..adhoc.IndexOf("string OwnQuery(bool dates)", start, StringComparison.Ordinal)];
-        Assert.Contains("if (Viewer.Upn is not { } me)", scope);
+        Assert.Contains("if (OrgRoot is not { } me)", scope);
         Assert.Contains("FROM dash.OrgClosure WHERE AncestorUpn = @me AND Depth > 0", scope);
         Assert.Contains("Scope = new AdhocScope(AdhocScope.ByManager, me, false, null, null,", scope);
         /* The viewer is the manager, and is not in their own list: only the people under them. */
@@ -169,9 +169,11 @@ public class MyPeopleReportsTests
         /* The Leadership pages are the own-organization ones, with no name box to look anyone up. */
         var models = Source("Pages", "Leadership", "MyPeople.cs");
         Assert.Equal(2, Count(models, "protected override bool OwnOrganization => true;"));
-        Assert.Equal(2, Count(models, "public override CopilotInsights.Data.LookupKind Lookup => CopilotInsights.Data.LookupKind.None;"));
+        /* My people's agents has no name box; My people's usage's offers only the viewer's own people, for Who can see your organization. */
+        Assert.Equal(1, Count(models, "public override CopilotInsights.Data.LookupKind Lookup => CopilotInsights.Data.LookupKind.None;"));
+        Assert.Equal(1, Count(models, "public override CopilotInsights.Data.LookupKind Lookup => CopilotInsights.Data.LookupKind.OwnPeople;"));
         Assert.Equal(2, Count(models, "public override string? RequiredRole => null;"));
-        Assert.Contains("public sealed class MyPeopleModel(PageServices s) : Adhoc.UserUsageModel(s)", models);
+        Assert.Contains("public sealed partial class MyPeopleModel(PageServices s) : Adhoc.UserUsageModel(s)", models);
         Assert.Contains("public sealed class MyAgentsModel(PageServices s) : Adhoc.AgentUsageModel(s)", models);
         /* The own-organization form offers no manager, line of business or group. */
         var form = adhoc[adhoc.IndexOf("string OwnForm()", StringComparison.Ordinal)..adhoc.IndexOf("string Form(Dictionary<string, string> lobs", StringComparison.Ordinal)];
@@ -292,10 +294,15 @@ public class MyPeopleReportsTests
         Assert.Contains("const string ManagerFill = \"INSERT INTO #people (Upn, UserKey) SELECT c.DescendantUpn, c.DescendantKey FROM dash.OrgClosure AS c WHERE c.AncestorUpn = @mgr AND (@self = 1 OR c.Depth > 0);\";", adhoc);
         Assert.Contains("IX_people_Key", adhoc);
         Assert.Equal(2, Count(adhoc, "(PeopleSql("));
-        /* The Leadership pages add no query of their own: they are the ad hoc pages' models. */
+        /* The Leadership pages add no query of their own: they are the ad hoc pages' models. The panel Who can see your
+           organization, in its own file, reads only the grants, through Delegation, after the list is built. */
         var models = Source("Pages", "Leadership", "MyPeople.cs");
         Assert.DoesNotContain("SELECT", models);
         Assert.DoesNotContain("BuildAsync", models);
+        var panel = Source("Pages", "Leadership", "WhoCanSee.cs");
+        Assert.DoesNotContain("SELECT", panel);
+        Assert.DoesNotContain("Db.Query", panel);
+        Assert.Contains("await base.BuildAsync();", panel);
     }
 
     [Fact]

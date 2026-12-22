@@ -10,8 +10,9 @@ namespace CopilotInsights.Pages.Leadership;
 /// labeled content, resources read, record ids). Open as the two lists of a manager's own people are: the Leadership
 /// section granted with the lists that name people, administrators too; privacy mode closes it. The person must report
 /// to the viewer, at any depth, in the directory as it stands today: the viewer is the signed-in person, never a value
-/// from the address, and no name box offers anyone. Every look and download is in the audit log, with the sign-in in
-/// the address it keeps. Not sent by email.
+/// from the address, and no name box offers anyone. Through a view of a leader's organization shared with the viewer,
+/// the person must report to that leader instead (<see cref="InsightsPage.OrgRoot"/>), checked on every request. Every
+/// look and download is in the audit log, with the sign-in in the address it keeps. Not sent by email.
 /// </summary>
 public sealed class PersonDetailsModel(PageServices s) : Compliance.PersonModel(s)
 {
@@ -25,16 +26,21 @@ public sealed class PersonDetailsModel(PageServices s) : Compliance.PersonModel(
     public override bool AllowedInPrivacyMode => false;
     public override CopilotInsights.Data.LookupKind Lookup => CopilotInsights.Data.LookupKind.None;
     protected override bool ComplianceItems => false;
+    public override bool Delegable => true;
 
     /// <summary>No box: the person comes from the link on My people's usage.</summary>
     protected override Panel? WhoseRecord(string? upn) => null;
 
-    /// <summary>The person, only when they report to the viewer, at any depth (the closure's rows below the viewer: not the viewer themself).</summary>
+    /// <summary>
+    /// The person, only when they report to the organization's root, at any depth (the closure's rows below it: not the
+    /// root themself): the viewer, or the leader of a view shared with them. The root is a parameter of the query, so it
+    /// is in the key of every cached answer.
+    /// </summary>
     protected override (string FromWhere, object Args)? WhoQuery(string upn) =>
-        Viewer.Upn is not { } me ? null
+        OrgRoot is not { } orgRoot ? null
         : (@"FROM bi.DimUser AS du
 WHERE du.UserPrincipalName = @upn
-  AND EXISTS (SELECT 1 FROM dash.OrgClosure AS c WHERE c.AncestorUpn = @me AND c.DescendantUpn = du.UserPrincipalName AND c.Depth > 0)", new { upn, me });
+  AND EXISTS (SELECT 1 FROM dash.OrgClosure AS c WHERE c.AncestorUpn = @orgRoot AND c.DescendantUpn = du.UserPrincipalName AND c.Depth > 0)", new { upn, orgRoot });
 
     /// <summary>
     /// The same refusal for someone outside the viewer's reporting line, a sign-in that does not exist and the viewer
@@ -42,23 +48,28 @@ WHERE du.UserPrincipalName = @upn
     /// </summary>
     protected override async Task<string> NotFoundAsync(string upn)
     {
-        if (Viewer.Upn is { } me && await Db.ScalarAsync<int>(
-                "SELECT COUNT(*) FROM dash.OrgClosure WHERE AncestorUpn = @me AND DescendantUpn = @upn AND Depth > 0;", new { me, upn }) > 0)
-            return $"{upn} reports to you and has no Copilot records yet: there is nothing to show beyond My people's usage.";
-        return Refusal(upn);
+        if (OrgRoot is { } orgRoot && await Db.ScalarAsync<int>(
+                "SELECT COUNT(*) FROM dash.OrgClosure WHERE AncestorUpn = @orgRoot AND DescendantUpn = @upn AND Depth > 0;", new { orgRoot, upn }) > 0)
+            return $"{upn} reports to {(ViewingFor is { } g ? g.Leader : "you")} and has no Copilot records yet: there is nothing to show beyond My people's usage.";
+        return ViewingFor is { } shared ? Refusal(upn, shared.Leader) : Refusal(upn);
     }
 
     /// <summary>What anyone but one of the viewer's own people is told: not whether the sign-in exists.</summary>
     public static string Refusal(string upn) =>
         $"{upn} does not report to you in the directory, so their details are not shown. Person details is only for the people who report to you, at any depth: open it from My people's usage.";
 
+    /// <summary>What anyone but one of the leader's people is told, through a view of the leader's organization: not whether the sign-in exists, nor the leader themself.</summary>
+    public static string Refusal(string upn, string leader) =>
+        $"{upn} does not report to {leader} in the directory, so their details are not shown. Through the view shared with you, Person details is only for the people who report to {leader}, at any depth: open it from My people's usage.";
+
     protected override async Task BuildAsync()
     {
         if (string.IsNullOrEmpty(Request.Query["upn"].FirstOrDefault()?.Trim()))
         {
             Panels.Add(new("Whose details", new HtmlString(
-                $"<p>Choose a person on <a href=\"{E(Ctx.Url("/leadership/my-people"))}\">My people's usage</a>: each name there opens their details here, with the period chosen.</p>"),
-                "Person details is only for the people who report to you, at any depth, in the directory as it stands today.", "half"));
+                $"<p>Choose a person on <a href=\"{E(Ctx.Url("/leadership/my-people", extra: ForQuery.Length == 0 ? null : ForQuery[1..]))}\">My people's usage</a>: each name there opens their details here, with the period chosen.</p>"),
+                ViewingFor is { } g ? $"Person details is only for the people who report to {g.Leader}, at any depth, in the directory as it stands today."
+                : "Person details is only for the people who report to you, at any depth, in the directory as it stands today.", "half"));
             return;
         }
         await base.BuildAsync();

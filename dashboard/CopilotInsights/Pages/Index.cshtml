@@ -24,6 +24,10 @@
         }
         <p>Every report shows only the people you may see.</p>
     </details>
+    @if (Model.SharedWithYou.Count > 0 && !Model.PrivacyMode)
+    {
+        <div class="notice shared-view">@Model.SharedLinks()</div>
+    }
     @* An administrator's own words, where they wrote some (Admin › Access › Rules); else the standard wording. *@
     var own = Model.NoAccess ? await NoAccessMessage.ForAsync(HttpContext) : NoAccessMessage.Message.Standard;
     @if (Model.NoAccess && own.Custom)
@@ -166,5 +170,6 @@ else
         {
             <p>Ask for it: @foreach (var (name, url) in Model.RequestAccess) { <a class="btn" href="@url" rel="noopener noreferrer" target="_blank">Request @name</a> }</p>
         }
+        @Model.SharedLinks()
     </div>
 }
