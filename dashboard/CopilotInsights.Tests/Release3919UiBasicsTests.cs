@@ -191,9 +191,9 @@ public class Release3919UiBasicsTests
     }
 
     [Fact]
-    public void The_lists_this_release_leaves_alone_are_as_they_were()
+    public void User_usage_and_My_people_s_usage_carry_it_too()
     {
-        Assert.DoesNotContain("Licensed since", Source("Pages", "Adhoc", "UserUsage.cs"));
-        Assert.DoesNotContain("Licensed since", Source("Pages", "Leadership", "MyPeople.cs"));
+        Assert.Contains("Licensed since", Source("Pages", "Adhoc", "UserUsage.cs"));
+        Assert.Contains("Licensed since", Source("Pages", "Leadership", "MyPeople.cs"));
     }
 }

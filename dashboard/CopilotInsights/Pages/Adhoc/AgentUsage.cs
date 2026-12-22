@@ -197,6 +197,21 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Creator LIKE @q OR En
         }
 
         var owners = await NamesAsync(rows.SelectMany(r => new[] { r.Owner, r.Creator }));
+        /* What each column counts, behind its information icon. */
+        var tips = new Dictionary<string, string>
+        {
+            ["Agent"] = "The agent's name, from the agent workbook where it lists the agent, else as the audit log names it.",
+            ["Type"] = "SharePoint and Copilot Studio Lite (made in Microsoft 365 Copilot) agents by their id, then Microsoft's own and Copilot Studio's by the audit log's source.",
+            ["Creator"] = "Who created the agent, as the agent workbook names them. Blank where the workbook does not say or does not list the agent.",
+            ["Owner"] = "Who owns the agent, as the agent workbook names them.",
+            ["Environment"] = "The Power Platform environment the agent is in, from the agent workbook.",
+            ["Created"] = "The day the agent was created, from the agent workbook.",
+            [$"Created or owned in {Who}"] = $"Yes: someone in {Who} created or owns the agent. No: they only used it.",
+            [$"Users in {Who}"] = $"People in {Who} who used the agent between the dates, whatever their account today.",
+            ["Interactions"] = $"Interactions with the agent by the people in {Who} between the dates.",
+            ["First use"] = $"The first day between the dates someone in {Who} used the agent.",
+            ["Last use"] = $"The last day between the dates someone in {Who} used the agent.",
+        };
         /* Created or owned in the scope: left out where every row is. */
         var t = OwnedOnly
             ? new Table
@@ -204,6 +219,7 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Creator LIKE @q OR En
                 Headers = ["Agent", "Type", "Creator", "Owner", "Environment", "Created", $"Users in {Who}", "Interactions", "First use", "Last use"],
                 Numeric = new HashSet<int> { 6, 7 },
                 EmptyText = "No agent here matches.",
+                Tips = tips,
                 Server = new(pg, Request, ["name", "type", null, "owner", "env", "created", "users", "n", "first", "last"], new HashSet<int> { 5, 6, 7, 9 }),
             }
             : new Table
@@ -211,6 +227,7 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Creator LIKE @q OR En
                 Headers = ["Agent", "Type", "Creator", "Owner", "Environment", "Created", $"Created or owned in {Who}", $"Users in {Who}", "Interactions", "First use", "Last use"],
                 Numeric = new HashSet<int> { 7, 8 },
                 EmptyText = "No agent here matches.",
+                Tips = tips,
                 Server = new(pg, Request, ["name", "type", null, "owner", "env", "created", null, "users", "n", "first", "last"], new HashSet<int> { 5, 7, 8, 10 }),
             };
         /* An agent's own page is in the Agents section: linked for those who have it. */
@@ -228,6 +245,7 @@ WHERE (@q IS NULL OR AgentName LIKE @q OR Owner LIKE @q OR Creator LIKE @q OR En
             (OwnedOnly ? $"The agents someone in {Who} created or owns, as the agent workbook names them, with {Whose} use of each {Scope.Dates}. " : "") +
             $"Use {Scope.Dates}, from the audit log's interactions of the people in {Who}. Creator, owner, environment and created date come from the agent workbook" +
             (creatorCol is null ? " (its sheet names no creator, so the creator is left blank)" : "") + (OwnedOnly ? ". " : "; an agent the workbook does not list shows only its use. ") +
+            (OwnedOnly ? "" : $"Used: someone in {Who} used the agent between the dates, wherever it was built and whoever owns it; created or owned: someone in {Who} created or owns it. ") +
             "Type: SharePoint agents and Copilot Studio Lite agents (made in Microsoft 365 Copilot) by their id, then Microsoft's own and Copilot Studio's by the audit log's source. " +
             $"Users counts everyone in {Who} who used the agent, whatever their account today.", "full", CsvUrl()));
     }

@@ -85,23 +85,24 @@ public class LeadershipPeopleTweaksTests
         Assert.DoesNotContain("Kpis", Source("Pages", "Leadership", "MyPeople.cs"));
     }
 
-    /* ---- My people's agents: created or owned only; Ad hoc Agent usage as it was --------------------- */
+    /* ---- My people's agents: the Agents choice of Ad hoc Agent usage, created, owned or used by default ---- */
 
     [Fact]
-    public void My_peoples_agents_has_no_relationship_box_and_ignores_rel_in_the_address()
+    public void My_peoples_agents_offers_the_agents_choice_with_created_owned_or_used_first()
     {
-        var mine = Model<CopilotInsights.Pages.Leadership.MyAgentsModel>("?rel=used&type=all");
-        Assert.Equal(true, Get(mine, "OwnedOnly"));
-        Assert.Equal("owned", Get(mine, "Rel"));
+        var mine = Model<CopilotInsights.Pages.Leadership.MyAgentsModel>("?type=all");
+        Assert.Equal(false, Get(mine, "OwnedOnly"));
+        Assert.Equal("either", Get(mine, "Rel"));
         var boxes = Call(mine, "OwnBoxes");
-        Assert.DoesNotContain("name=\"rel\"", boxes);
+        Assert.Contains("name=\"rel\"", boxes);
+        Assert.Contains("<option value=\"either\" selected>Created, owned or used</option>", boxes);
         Assert.Contains("name=\"type\"", boxes);
-        Assert.DoesNotContain("rel", (IReadOnlyList<string>)Get(mine, "OwnKeys")!);
-        /* Whatever rel is asked for, the list is the agents created or owned. */
-        foreach (var rel in new[] { "either", "used", "both", "idle", "nonsense" })
-            Assert.Equal("owned", Get(Model<CopilotInsights.Pages.Leadership.MyAgentsModel>($"?rel={rel}"), "Rel"));
-        Assert.Contains("protected override bool OwnedOnly => true;", Source("Pages", "Leadership", "MyPeople.cs"));
-        Assert.Equal(1, Count(Source("Pages", "Leadership", "MyPeople.cs"), "OwnedOnly"));
+        Assert.Contains("rel", (IReadOnlyList<string>)Get(mine, "OwnKeys")!);
+        /* Each choice in the address is taken, as on Ad hoc Agent usage; anything else is the default. */
+        foreach (var rel in new[] { "owned", "used", "both", "idle" })
+            Assert.Equal(rel, Get(Model<CopilotInsights.Pages.Leadership.MyAgentsModel>($"?rel={rel}"), "Rel"));
+        Assert.Equal("either", Get(Model<CopilotInsights.Pages.Leadership.MyAgentsModel>("?rel=nonsense"), "Rel"));
+        Assert.DoesNotContain("OwnedOnly", Source("Pages", "Leadership", "MyPeople.cs"));
     }
 
     [Fact]
@@ -127,9 +128,10 @@ public class LeadershipPeopleTweaksTests
         Assert.Contains("{(OwnedOnly ? \"\" : UsedOnlySql)}", page);
         /* The column that would say Yes on every row is left out of the Leadership list and its email. */
         Assert.Contains("if (OwnedOnly) cells.RemoveAt(6);", page);
-        Assert.DoesNotContain("Created or owned in your organization", Source("Pages", "Leadership", "MyPeople.cs"));
+        /* My people's agents lists agents only used too: its email says which are the people's own. */
+        Assert.Contains("\"Created or owned in your organization\"", Source("Pages", "Leadership", "MyPeople.cs"));
         var tips = Source("Infrastructure", "FieldTips.cs");
-        Assert.DoesNotContain("[\"/leadership/my-agents|rel\"]", tips);
+        Assert.Contains("[\"/leadership/my-agents|rel\"]", tips);
         Assert.Contains("[\"/adhoc/agent-usage|rel\"]", tips);
     }
 
@@ -372,7 +374,8 @@ public class LeadershipPeopleTweaksTests
     public void A_name_on_my_peoples_usage_opens_person_details_and_stays_text_in_the_CSV()
     {
         Assert.Contains("protected new virtual object? PersonCell(string? name, string? upn) =>", Source("Pages", "Adhoc", "UserUsage.cs"));
-        Assert.Contains("t.Rows.Add([PersonCell(r.Name, r.Upn), r.Upn,", Source("Pages", "Adhoc", "UserUsage.cs"));
+        Assert.Contains("object?[] cells = [PersonCell(r.Name, r.Upn), r.Upn,", Source("Pages", "Adhoc", "UserUsage.cs"));
+        Assert.Contains("t.Rows.Add(cells);", Source("Pages", "Adhoc", "UserUsage.cs"));
         var mine = Source("Pages", "Leadership", "MyPeople.cs");
         Assert.Contains(": new Link(name ?? upn, Ctx.Url(PersonDetailsModel.PagePath, extra: \"upn=\" + Uri.EscapeDataString(upn) + OwnDatesQuery + ForQuery));", mine);
         /* Only My people's usage overrides it, to Person details; Ad hoc User usage opens Person record. */

@@ -1,0 +1,309 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using CopilotInsights.Infrastructure;
+using CopilotInsights.Pages;
+using CopilotInsights.Pages.Adhoc;
+using CopilotInsights.Pages.Leadership;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Xunit;
+
+namespace CopilotInsights.Tests;
+
+/// <summary>
+/// My people's usage (and Ad hoc User usage, which runs the same query) gains the columns a leader coaches with: when
+/// a license started, weeks active, active days and interactions per week and per active day, use in Outlook, Teams,
+/// Word, Excel and PowerPoint and with agents, the trend from the first half of the dates to the second, and whether
+/// the person is a heavy user; the CSV a column per whole week. All from the summaries the refresh keeps, in the pass
+/// that already read each person's days. My people's agents gains Ad hoc Agent usage's Agents choice.
+/// </summary>
+public class Release3919LeaderListsTests
+{
+    static string Root()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
+            if (Directory.Exists(Path.Combine(d.FullName, "dashboard", "CopilotInsights", "Pages"))) return d.FullName;
+        throw new DirectoryNotFoundException("dashboard/CopilotInsights");
+    }
+
+    static string Source(params string[] path) => File.ReadAllText(Path.Combine([Root(), "dashboard", "CopilotInsights", .. path])).Replace("\r\n", "\n");
+
+    static string Doc(string name) => File.ReadAllText(Path.Combine(Root(), "docs", name)).Replace("\r\n", "\n");
+
+    static T Model<T>(string? query = null) where T : PageModel
+    {
+        var m = (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
+        var http = new DefaultHttpContext();
+        if (query is not null) http.Request.QueryString = new QueryString(query);
+        m.PageContext = new PageContext { HttpContext = http };
+        return m;
+    }
+
+    static object? Get(object o, string name)
+    {
+        for (var t = o.GetType(); t is not null; t = t.BaseType)
+            if (t.GetProperty(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly) is { } p) return p.GetValue(o);
+        throw new MissingMemberException(o.GetType().Name, name);
+    }
+
+    static string Call(object o, string name) =>
+        (string)o.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(o, null)!;
+
+    /* ---- Trend --------------------------------------------------------------------------------------------- */
+
+    [Theory]
+    [InlineData(0, 0, UserUsageModel.TrendNone)]
+    [InlineData(0, 1, UserUsageModel.TrendNew)]
+    [InlineData(5, 0, UserUsageModel.TrendStopped)]
+    [InlineData(4, 5, UserUsageModel.TrendRising)]     // up exactly 25%
+    [InlineData(100, 125, UserUsageModel.TrendRising)]
+    [InlineData(100, 124, UserUsageModel.TrendSteady)]
+    [InlineData(4, 4, UserUsageModel.TrendSteady)]
+    [InlineData(100, 76, UserUsageModel.TrendSteady)]
+    [InlineData(100, 75, UserUsageModel.TrendFalling)]  // down exactly 25%
+    [InlineData(4, 3, UserUsageModel.TrendFalling)]
+    [InlineData(1, 30, UserUsageModel.TrendRising)]
+    public void Trend_compares_the_second_half_with_the_first(int first, int second, int expected) =>
+        Assert.Equal(expected, UserUsageModel.Trend(first, second));
+
+    [Fact]
+    public void Trend_sql_is_the_same_rule_in_whole_numbers_and_sorts_picking_up_first()
+    {
+        var sql = UserUsageModel.TrendSql("f", "s");
+        Assert.Equal($"CASE WHEN f = 0 AND s = 0 THEN {UserUsageModel.TrendNone} WHEN f = 0 THEN {UserUsageModel.TrendNew} WHEN s = 0 THEN {UserUsageModel.TrendStopped} " +
+                     $"WHEN s * 4 >= f * 5 THEN {UserUsageModel.TrendRising} WHEN s * 4 <= f * 3 THEN {UserUsageModel.TrendFalling} ELSE {UserUsageModel.TrendSteady} END", sql);
+        /* New, Rising, Steady, Falling, Stopped, then the blank ones: the order the Trend sort and the box's ranges rely on. */
+        int[] order = [UserUsageModel.TrendNew, UserUsageModel.TrendRising, UserUsageModel.TrendSteady, UserUsageModel.TrendFalling, UserUsageModel.TrendStopped, UserUsageModel.TrendNone];
+        Assert.Equal(order.OrderBy(x => x), order);
+        Assert.Equal(["New", "Rising", "Steady", "Falling", "Stopped", null], order.Select(UserUsageModel.TrendName));
+    }
+
+    [Fact]
+    public void Trend_box_offers_each_trend_and_picking_up_or_dropping_off()
+    {
+        var choices = UserUsageModel.TrendChoices.ToDictionary(c => c.Key);
+        Assert.Equal((0, 99), (choices["all"].From, choices["all"].To));
+        Assert.Equal((UserUsageModel.TrendNew, UserUsageModel.TrendRising), (choices["up"].From, choices["up"].To));
+        Assert.Equal((UserUsageModel.TrendFalling, UserUsageModel.TrendStopped), (choices["down"].From, choices["down"].To));
+        foreach (var (key, code) in new[] { ("new", 1), ("rising", 2), ("steady", 3), ("falling", 4), ("stopped", 5) })
+            Assert.Equal((code, code), (choices[key].From, choices[key].To));
+
+        foreach (var page in new PageModel[] { Model<MyPeopleModel>("?trend=down"), Model<UserUsageModel>("?trend=down") })
+        {
+            var boxes = Call(page, "OwnBoxes");
+            Assert.Contains("name=\"trend\"", boxes);
+            Assert.Contains("<option value=\"down\" selected>Falling or stopped</option>", boxes);
+            Assert.Contains("trend", (IReadOnlyList<string>)Get(page, "OwnKeys")!);
+        }
+        Assert.Equal("all", Get(Model<MyPeopleModel>("?trend=sideways"), "TrendKey"));
+        var tips = Source("Infrastructure", "FieldTips.cs");
+        Assert.Contains("[\"/leadership/my-people|trend\"]", tips);
+        Assert.Contains("[\"/adhoc/user-usage|trend\"]", tips);
+        Assert.Contains("AND TrendCode BETWEEN @tlo AND @thi", Source("Pages", "Adhoc", "UserUsage.cs"));
+    }
+
+    /* ---- The days the weeks and the halves are counted over ---------------------------------------------- */
+
+    [Fact]
+    public void Ninety_days_to_a_thursday_hold_twelve_whole_weeks_and_two_halves_of_45_days()
+    {
+        var s = new UserUsageModel.Span(new DateTime(2026, 9, 5), new DateTime(2026, 12, 3));
+        Assert.Equal(90, s.Days);
+        Assert.Equal(new DateTime(2026, 9, 5), s.FirstSaturday);
+        Assert.Equal(DayOfWeek.Saturday, s.FirstSaturday.DayOfWeek);
+        Assert.Equal(new DateTime(2026, 11, 27), s.LastFriday);
+        Assert.Equal(DayOfWeek.Friday, s.LastFriday.DayOfWeek);
+        Assert.Equal(12, s.Weeks);
+        var h = s.Halves!.Value;
+        Assert.Equal((new DateTime(2026, 9, 5), new DateTime(2026, 10, 19), new DateTime(2026, 10, 20), new DateTime(2026, 12, 3)), h);
+    }
+
+    [Fact]
+    public void An_odd_day_in_the_middle_is_left_out_and_short_spans_have_no_week()
+    {
+        var odd = new UserUsageModel.Span(new DateTime(2026, 11, 1), new DateTime(2026, 11, 3));
+        Assert.Equal((new DateTime(2026, 11, 1), new DateTime(2026, 11, 1), new DateTime(2026, 11, 3), new DateTime(2026, 11, 3)), odd.Halves!.Value);
+        Assert.Equal(0, odd.Weeks);
+        /* Seven days from a Friday to a Thursday cut two weeks and hold none whole. */
+        Assert.Equal(0, new UserUsageModel.Span(new DateTime(2026, 11, 27), new DateTime(2026, 12, 3)).Weeks);
+        Assert.Equal(1, new UserUsageModel.Span(new DateTime(2026, 11, 21), new DateTime(2026, 11, 27)).Weeks);
+        Assert.Null(new UserUsageModel.Span(new DateTime(2026, 11, 1), new DateTime(2026, 11, 1)).Halves);
+        var none = new UserUsageModel.Span(new DateTime(2026, 12, 5), new DateTime(2026, 12, 3));
+        Assert.False(none.Any);
+        Assert.Equal(0, none.Weeks);
+        Assert.Null(none.Halves);
+        Assert.Empty(none.LastWeeks(UserUsageModel.CsvWeeks));
+    }
+
+    [Fact]
+    public void The_csv_has_the_last_26_whole_weeks_at_most_oldest_first()
+    {
+        var two = new UserUsageModel.Span(new DateTime(2024, 12, 4), new DateTime(2026, 12, 3));
+        Assert.Equal(103, two.Weeks);  // Saturday 7 Dec 2024 to Friday 27 Nov 2026
+        var weeks = two.LastWeeks(UserUsageModel.CsvWeeks);
+        Assert.Equal(26, UserUsageModel.CsvWeeks);
+        Assert.Equal(26, weeks.Count);
+        Assert.Equal(new DateTime(2026, 11, 27), weeks[^1]);
+        Assert.Equal(new DateTime(2026, 11, 27).AddDays(-7 * 25), weeks[0]);
+        Assert.All(weeks, w => Assert.Equal(DayOfWeek.Friday, w.DayOfWeek));
+        Assert.Equal(12, new UserUsageModel.Span(new DateTime(2026, 9, 5), new DateTime(2026, 12, 3)).LastWeeks(26).Count);
+        var page = Source("Pages", "Adhoc", "UserUsage.cs");
+        /* Headed by the day the week starts, in the CSV only; the help says the cap. */
+        Assert.Contains("\"Week from \" + f.AddDays(-6).ToString(\"yyyy-MM-dd\"", page);
+        Assert.Contains("var csvWeeks = pg.ForExport ? span.LastWeeks(CsvWeeks) : [];", page);
+        Assert.Contains("the last {CsvWeeks} at most", page);
+    }
+
+    [Fact]
+    public void The_csv_weeks_come_as_a_row_a_person_and_fill_the_weeks_without_use_with_nought()
+    {
+        Assert.Equal([0, 5, 0, 3], UserUsageModel.WeekDaysOf("1:5,3:3", 4));
+        Assert.Equal([0, 0], UserUsageModel.WeekDaysOf(null, 2));
+        /* Nothing out of range or malformed lands in a column. */
+        Assert.Equal([2, 0], UserUsageModel.WeekDaysOf("0:2,2:4,x:1,1", 2));
+        var page = Source("Pages", "Adhoc", "UserUsage.cs");
+        Assert.Contains("SELECT p.Upn, STRING_AGG(CONCAT(w.K, ':', w.D), ',') AS Weeks", page);
+        Assert.Contains("WHERE p.Upn IN (SELECT Upn FROM #x WHERE {matches})", page);
+    }
+
+    /* ---- Apps, agents, heavy users: the rules the other pages use ------------------------------------------ */
+
+    [Fact]
+    public void The_app_columns_group_apps_as_usage_by_license_does_and_add_word_excel_and_powerpoint()
+    {
+        var cols = UserUsageModel.AppColumns.ToDictionary(c => c.Name, c => c.Apps);
+        Assert.Equal(["Outlook", "Teams", "Word", "Excel", "PowerPoint"], UserUsageModel.AppColumns.Select(c => c.Name));
+        Assert.Equal(CopilotInsights.Pages.Adoption.ByLicenseModel.CardApps.First(c => c.Name == "Teams").Apps, cols["Teams"]);
+        Assert.Equal(CopilotInsights.Pages.Adoption.ByLicenseModel.CardApps.First(c => c.Name == "Outlook").Apps, cols["Outlook"]);
+        Assert.Contains("Microsoft Teams", cols["Teams"]);
+        var sql = UserUsageModel.AppSql();
+        Assert.Contains("LEFT JOIN dash.ValueName AS vn ON vn.ColumnId = 2 AND vn.Value = a.App", sql);
+        Assert.Contains("WHEN a.App IN (N'Teams', N'Microsoft Teams') OR vn.Name IN (N'Teams', N'Microsoft Teams') THEN 2", sql);
+        Assert.Contains("WHEN a.App IN (N'PowerPoint') OR vn.Name IN (N'PowerPoint') THEN 5", sql);
+        Assert.Contains("DELETE FROM #app WHERE G IS NULL;", sql);
+    }
+
+    [Fact]
+    public void Every_new_measure_comes_from_the_summaries_never_from_each_interaction()
+    {
+        var page = Source("Pages", "Adhoc", "UserUsage.cs");
+        /* One pass over each person's days carries the halves and the agents. */
+        Assert.Equal(1, Count(page, "FROM dash.UserDay AS d\nWHERE d.DateKey BETWEEN @a0 AND @a1"));
+        foreach (var part in new[] { "SUM(CAST(d.AgentInteractions AS BIGINT)) AS AgentInteractions", "COUNT(CASE WHEN d.DateKey BETWEEN @t0 AND @t1 THEN 1 END) AS FirstHalf",
+                                     "COUNT(CASE WHEN d.DateKey BETWEEN @u0 AND @u1 THEN 1 END) AS SecondHalf" })
+            Assert.Contains(part, page);
+        /* The whole weeks' active days and interactions come with the weeks active, from the weekly totals. */
+        Assert.Contains("SELECT uw.UserKey, COUNT(*) AS WeeksActive, SUM(CAST(uw.ActiveDays AS INT)) AS WeekDays, SUM(CAST(uw.Interactions AS BIGINT)) AS WeekInteractions", page);
+        Assert.DoesNotContain("BETWEEN @w0 AND @w1 THEN", page);
+        /* Weeks active from the weekly totals, the apps from the per-app period or days, a heavy user from the 30-day totals. */
+        Assert.Contains("FROM dash.UserWeek AS uw", page);
+        Assert.Contains("FROM dash.UserItemPeriod AS ip WHERE ip.EndKey = @k1 AND ip.Days = {c} AND ip.Kind = 'A'", page);
+        Assert.Contains("FROM dash.UserItemDay AS ui WHERE ui.Kind = 'A' AND ui.DateKey BETWEEN @a0 AND @a1", page);
+        /* Dates of one's own: the whole weeks from the weekly per-app totals, only the days either side from the days. */
+        Assert.Contains("FROM dash.UserItemWeek AS uw\n      WHERE uw.Kind = 'A' AND uw.WeekEnding BETWEEN", page);
+        Assert.Contains("ui.DateKey >= @a0 AND ui.DateKey < @w0", page);
+        Assert.Contains("ui.DateKey > @w1 AND ui.DateKey <= @a1", page);
+        Assert.Contains("LEFT JOIN {Ctx.PerPerson(30, \"@h0\")} AS hv ON hv.UserKey = p.UserKey", page);
+        Assert.Contains("scope.Args.Add(\"h0\", ReportContext.Key(Ctx.End.AddDays(-29)));", page);
+        Assert.Contains("scope.Args.Add(\"heavy\", Ctx.HeavyDays);", page);
+        /* The interactions are read only before the refresh has built the per-app totals, as every page falls back. */
+        Assert.Equal(1, Count(page, "FROM bi.FactInteraction"));
+        Assert.Contains("if (!Ctx.Rollups)\n            return \"SELECT f.UserKey, f.AppKey AS Item", page);
+        /* Weeks are bounded by date keys, not a datetime the date column would be converted to. */
+        Assert.DoesNotContain("@wf0", page);
+        /* The leader's organization is chosen as before: nothing here reads the closure or the viewer's sign-in. */
+        Assert.DoesNotContain("OrgClosure", page);
+        Assert.DoesNotContain("Viewer.Upn", page);
+    }
+
+    [Fact]
+    public void Licensed_since_is_the_current_license_start_only_for_someone_licensed_today()
+    {
+        var page = Source("Pages", "Adhoc", "UserUsage.cs");
+        Assert.Contains("CASE WHEN ld.UserKey IS NOT NULL THEN du.LicensedSinceUtc END AS LicensedSince", page);
+        Assert.Contains("r.LicensedSince?.Date", page);
+    }
+
+    /* ---- The columns, their help, and the emails ------------------------------------------------------------ */
+
+    static readonly string[] Columns = ["Person", "Sign-in", "Department", "Manager", "Account", "Licensed today", "Licensed since", "Interactions", "Copilot Chat interactions",
+        "Premium interactions", "Sessions", "Multi-turn sessions", "Active days", "Weeks active", "Active days per week", "Interactions per active day", "Interactions per week",
+        "Outlook", "Teams", "Word", "Excel", "PowerPoint", "Agent interactions", "Trend", "Heavy user", "First use", "Last use"];
+
+    [Fact]
+    public void Every_column_has_help_saying_what_it_counts()
+    {
+        var page = Source("Pages", "Adhoc", "UserUsage.cs");
+        foreach (var c in Columns.Except(UserUsageModel.AppColumns.Select(a => a.Name)))
+            Assert.Contains($"[\"{c}\"] = ", page);
+        Assert.Contains("foreach (var (name, apps) in AppColumns)\n            tips[name] = ", page);
+        Assert.Contains("Tips = tips,", page);
+        Assert.Contains("KeepFirstColumn = true,", page);
+        /* Headings in this order, the apps between Interactions per week and Agent interactions. */
+        var at = Columns.Where(c => !UserUsageModel.AppColumns.Any(a => a.Name == c)).Select(c => page.IndexOf($"\"{c}\"", page.IndexOf("string[] headers = ", StringComparison.Ordinal), StringComparison.Ordinal)).ToList();
+        Assert.All(at, i => Assert.True(i > 0));
+        Assert.Equal(at.OrderBy(i => i), at);
+    }
+
+    [Fact]
+    public void The_emails_stay_within_seven_columns_and_name_columns_the_lists_have()
+    {
+        var people = Model<MyPeopleModel>();
+        Assert.Equal(["Person", "Department", "Licensed today", "Licensed since", "Interactions", "Active days", "Last use"], people.EmailColumns);
+        Assert.All(people.EmailColumns, c => Assert.Contains(c, Columns));
+        var agents = Model<MyAgentsModel>();
+        Assert.Contains("Created or owned in your organization", agents.EmailColumns);
+        Assert.True(people.EmailColumns.Count <= ReportEmail.ListColumns);
+        Assert.True(agents.EmailColumns.Count <= ReportEmail.ListColumns);
+    }
+
+    [Fact]
+    public void A_column_tip_sits_beside_the_sort_link_and_the_csv_keeps_the_heading_alone()
+    {
+        var t = new Table { Headers = ["Name", "Trend"], Tips = new Dictionary<string, string> { ["Trend"] = "Up or down." }, KeepFirstColumn = true };
+        t.Rows.Add(["Avery Morgan", "Rising"]);
+        t.Rows.Add(["Jordan Lee", "Steady"]);
+        var html = t.Render().Value!;
+        Assert.Contains("class=\"sortable keep-first\"", html);
+        Assert.Contains("<button type=\"button\" class=\"sort\">Trend</button><button type=\"button\" class=\"infob\" data-tip=\"Up or down.\"", html);
+        Assert.Contains("<button type=\"button\" class=\"sort\">Name</button></th>", html);
+        Assert.StartsWith("\"Name\",\"Trend\"", t.ToCsv());
+        Assert.DoesNotContain("Up or down", t.ToCsv());
+        var css = Source("wwwroot", "site.css");
+        Assert.Contains("table.keep-first th:first-child, table.keep-first td:first-child { position: sticky; left: 0;", css);
+    }
+
+    /* ---- My people's agents --------------------------------------------------------------------------------- */
+
+    [Fact]
+    public void My_peoples_agents_lists_agents_built_elsewhere_that_the_people_used()
+    {
+        var mine = Model<MyAgentsModel>();
+        Assert.Equal("either", Get(mine, "Rel"));
+        Assert.Contains("used", mine.Intro);
+        Assert.Contains("wherever the agent was built", mine.Intro);
+        var usage = Source("Pages", "Adhoc", "AgentUsage.cs");
+        /* The agents only used are added for every page now that none is created or owned only. */
+        Assert.Contains("{(OwnedOnly ? \"\" : UsedOnlySql)}", usage);
+        /* Agent detail stays for viewers with the Agents section. */
+        Assert.Contains("var detail = !OwnOrganization || Viewer.Sees(Sections.Agents);", usage);
+        Assert.Contains("wherever it was built and whoever owns it", usage);
+        Assert.Contains("[$\"Created or owned in {Who}\"] = ", usage);
+    }
+
+    [Fact]
+    public void The_guide_describes_the_new_columns_and_the_agents_choice()
+    {
+        var doc = Doc("DASHBOARD.md");
+        foreach (var words in new[] { "Licensed since", "Weeks active", "Active days per week", "Interactions per active day", "Interactions per week",
+                                      "Agent interactions", "Heavy user", "Rising", "Falling", "Stopped", "26", "Created, owned or used" })
+            Assert.Contains(words, doc);
+    }
+
+    static int Count(string text, string part)
+    {
+        var n = 0;
+        for (var i = text.IndexOf(part, StringComparison.Ordinal); i >= 0; i = text.IndexOf(part, i + part.Length, StringComparison.Ordinal)) n++;
+        return n;
+    }
+}
