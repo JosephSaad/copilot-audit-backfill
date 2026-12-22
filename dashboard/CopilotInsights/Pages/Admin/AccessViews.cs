@@ -75,7 +75,7 @@ WHERE (@all = 1 OR (d.EndedUtc IS NULL AND d.EndsUtc > SYSUTCDATETIME()))
         var showLinks = $"<a href=\"{E(TabHref("views"))}\"{(all ? "" : " class=\"on\"")}>In force</a> · <a href=\"{E(TabHref("views") + "&show=all")}\"{(all ? " class=\"on\"" : "")}>All, ended and expired too</a>";
         Panels.Add(new("Views of leaders' organizations", new HtmlString($"<p class=\"sub\">Show: {showLinks}</p>" +
             pg.Controls(Request, new Dictionary<string, string> { ["ends"] = "Ending first", ["given"] = "Newest", ["leader"] = "Leader", ["person"] = "Person" }, "Search leader, person, giver or reason").Value + t.Render().Value),
-            "Every view of a leader's organization, given by the leader (to one of their own people) or by an administrator (to anyone, with a reason). Status: Active, Expired (past its end), Ended (ended early), or Moved out " +
+            "Every view of a leader's organization, given by the leader (to one of their own people) or by an administrator (to anyone, with a reason). Status: Active, Expired (past its end), Ended (ended early), Not in force: account disabled (the leader's or the person's account is disabled or gone from the directory), or Moved out " +
             "(a leader's view whose person no longer reports to them, so it no longer works). Renew sets a new end from today, at most 90 days ahead, for the views an administrator gave; the leader renews their own. End stops any view at once.",
             "full", CsvUrl()) { Id = "org-views" });
     }
