@@ -614,22 +614,28 @@
     }
   })();
   // ---- Terms on this page ----------------------------------------------------------------------
-  // An information icon with a glossary term (data-term) shows the term's meaning on hover or focus; selecting it
-  // opens the term in the panel, with its longer explanation and examples. The panel lists the terms of this page's
-  // icons and no others, so a reader is never handed the whole glossary; typing finds any other term.
+  // The page's glossary terms (its information icons with data-term) and its metrics (figures with data-metric), and no
+  // others, so a reader is never handed the whole glossary; typing finds any other term, metric or data source. A
+  // term's icon shows its meaning on hover or focus; selecting it, or a figure's "How it's calculated", opens the entry
+  // here, with its longer explanation, its examples and, for a metric, its calculation and the data it comes from.
   (function () {
     var panel = document.getElementById('terms');
     if (!panel) return;
     var list = document.getElementById('terms-list'), box = document.getElementById('terms-q'), csv = document.getElementById('terms-csv');
-    var data = null, byKey = {}, opener = null;
-    var keys = [];
-    document.querySelectorAll('main [data-term]').forEach(function (b) {
-      var k = b.getAttribute('data-term');
-      if (keys.indexOf(k) < 0) keys.push(k);
-    });
-    if (csv) csv.href = csv.getAttribute('href').split('&')[0] + '&keys=' + encodeURIComponent(keys.join(','));
+    var data = null, terms = {}, metrics = {}, sources = {}, opener = null;
+    function keysOf(attr) {
+      var out = [];
+      document.querySelectorAll('main [' + attr + ']').forEach(function (b) {
+        var k = b.getAttribute(attr);
+        if (out.indexOf(k) < 0) out.push(k);
+      });
+      return out;
+    }
+    var termKeys = keysOf('data-term'), metricKeys = keysOf('data-metric');
+    if (csv) csv.href = csv.getAttribute('href').split('&')[0] + '&keys=' + encodeURIComponent(termKeys.join(',')) +
+      '&metrics=' + encodeURIComponent(metricKeys.join(','));
     var head = document.querySelector('.page-head .ph-title') || document.querySelector('.page-head') || document.querySelector('main h1');
-    if (keys.length && head) {
+    if ((termKeys.length || metricKeys.length) && head) {
       var open = document.createElement('button');
       open.type = 'button';
       open.className = 'terms-open';
@@ -644,7 +650,13 @@
       list.textContent = 'Reading the glossary...';
       fetch(panel.getAttribute('data-src'), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
         .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
-        .then(function (d) { data = d; (d.terms || []).forEach(function (t) { byKey[t.key] = t; }); done(); })
+        .then(function (d) {
+          data = d;
+          (d.terms || []).forEach(function (t) { terms[t.key] = t; });
+          (d.metrics || []).forEach(function (m) { metrics[m.key] = m; });
+          (d.sources || []).forEach(function (x) { sources[x.key] = x; });
+          done();
+        })
         .catch(function () { list.textContent = 'The glossary could not be read. The information icons still show each term.'; });
     }
     function el(tag, cls, text) {
@@ -653,63 +665,102 @@
       if (text != null) e.textContent = text;
       return e;
     }
-    function item(t, openIt) {
-      var d = el('details', 'term');
-      d.id = 'gt-' + t.key;
+    function line(d, label, text) {
+      if (!text) return;
+      var p = el('p', 'tline');
+      p.appendChild(el('span', 'texl', label + ' '));
+      p.appendChild(document.createTextNode(text));
+      d.appendChild(p);
+    }
+    function links(d, label, items, kind) {
+      if (!items || !items.length) return;
+      var n = el('p', 'tnot', label + ' ');
+      items.forEach(function (o, i) {
+        if (i) n.appendChild(document.createTextNode(', '));
+        var b = el('button', 'linkish', o.name);
+        b.type = 'button';
+        b.addEventListener('click', function () { show({ kind: kind, key: o.key }); });
+        n.appendChild(b);
+      });
+      n.appendChild(document.createTextNode('.'));
+      d.appendChild(n);
+    }
+    function item(kind, t, openIt) {
+      var d = el('details', 'term ' + kind);
+      d.id = 'g' + kind[0] + '-' + t.key;
       if (openIt) d.open = true;
       var s = el('summary');
       s.appendChild(el('b', null, t.name));
       if (t.proposed) s.appendChild(el('span', 'proposed', 'Proposed'));
       s.appendChild(el('span', 'tshort', t.short));
       d.appendChild(s);
-      if (t.more) d.appendChild(el('p', null, t.more));
-      (t.examples || []).forEach(function (x) {
-        var p = el('p', 'tex');
-        p.appendChild(el('span', 'texl', 'Example: '));
-        p.appendChild(document.createTextNode(x));
-        d.appendChild(p);
-      });
-      if (t.notSameAs && t.notSameAs.length) {
-        var n = el('p', 'tnot', 'Not the same as ');
-        t.notSameAs.forEach(function (o, i) {
-          if (i) n.appendChild(document.createTextNode(', '));
-          var b = el('button', 'linkish', o.name);
-          b.type = 'button';
-          b.addEventListener('click', function () { show(o.key); });
-          n.appendChild(b);
-        });
-        n.appendChild(document.createTextNode('.'));
-        d.appendChild(n);
+      if (kind === 'term') {
+        if (t.more) d.appendChild(el('p', null, t.more));
+      } else if (kind === 'metric') {
+        line(d, "How it's calculated:", t.calculation);
+        line(d, 'Who is counted:', t.counted);
+        line(d, 'Days:', t.days);
+        line(d, 'Changed by:', t.setting);
+      } else {
+        line(d, 'How it is captured:', t.captured);
+        line(d, 'Comes from:', t.from);
+        line(d, 'How fresh:', t.refresh);
+        line(d, 'Goes back:', t.history);
+        line(d, 'One record is:', t.detail);
+        line(d, 'Kept:', t.kept);
+        line(d, 'What it cannot tell:', t.limits);
+      }
+      (t.examples || []).forEach(function (x) { line(d, 'Example:', x); });
+      if (kind === 'term') links(d, 'Not the same as', t.notSameAs, 'term');
+      if (kind === 'metric') {
+        links(d, 'Terms:', t.terms, 'term');
+        links(d, 'Data from:', t.sources, 'source');
       }
       if (t.proposed) d.appendChild(el('p', 'tnote', 'Proposed: this is today\'s rule, waiting for the business owner\'s decision.'));
       return d;
     }
+    function has(q, t) {
+      return t.name.toLowerCase().indexOf(q) >= 0 || (t.short || '').toLowerCase().indexOf(q) >= 0 ||
+        (t.alsoCalled || []).some(function (a) { return a.toLowerCase().indexOf(q) >= 0; });
+    }
+    function group(title, kind, entries, focus) {
+      if (!entries.length) return;
+      list.appendChild(el('h3', 'tother', title));
+      entries.forEach(function (t) { list.appendChild(item(kind, t, focus && focus.kind === kind && focus.key === t.key)); });
+    }
     function render(focus) {
       list.textContent = '';
       var q = (box.value || '').trim().toLowerCase();
-      var shown = keys.filter(function (k) { return byKey[k]; }).map(function (k) { return byKey[k]; });
-      if (focus && byKey[focus] && keys.indexOf(focus) < 0) shown.unshift(byKey[focus]);
-      function has(t) {
-        return t.name.toLowerCase().indexOf(q) >= 0 || t.short.toLowerCase().indexOf(q) >= 0 ||
-          (t.alsoCalled || []).some(function (a) { return a.toLowerCase().indexOf(q) >= 0; });
-      }
-      if (q.length) shown = shown.filter(has);
-      shown.forEach(function (t) { list.appendChild(item(t, t.key === focus)); });
-      if (q.length >= 2) {
-        var more = (data.terms || []).filter(function (t) { return keys.indexOf(t.key) < 0 && t.key !== focus && has(t); }).slice(0, 8);
-        if (more.length) {
-          list.appendChild(el('h3', 'tother', 'Other terms'));
-          more.forEach(function (t) { list.appendChild(item(t, false)); });
-        }
-      }
-      if (!list.firstChild) list.appendChild(el('p', 'tnone', 'No term has that word.'));
+      var pm = metricKeys.filter(function (k) { return metrics[k]; }).map(function (k) { return metrics[k]; });
+      var pt = termKeys.filter(function (k) { return terms[k]; }).map(function (k) { return terms[k]; });
+      var shown = {};
+      pm.concat(pt).forEach(function (t) { shown[t.key] = 1; });
+      var extra = [];
       if (focus) {
-        var at = document.getElementById('gt-' + focus);
+        var f = focus.kind === 'term' ? terms[focus.key] : focus.kind === 'metric' ? metrics[focus.key] : sources[focus.key];
+        if (f && !(focus.kind !== 'source' && shown[f.key])) extra.push(f);
+      }
+      if (q.length) { pm = pm.filter(function (t) { return has(q, t); }); pt = pt.filter(function (t) { return has(q, t); }); }
+      if (extra.length) group(focus.kind === 'source' ? 'Data source' : focus.kind === 'metric' ? 'Metric' : 'Term', focus.kind, extra, focus);
+      group('Metrics on this page', 'metric', pm, focus);
+      group('Terms on this page', 'term', pt, focus);
+      if (q.length >= 2) {
+        var other = function (all, kind) {
+          return Object.keys(all).map(function (k) { return all[k]; })
+            .filter(function (t) { return !shown[t.key] && has(q, t); }).slice(0, 6);
+        };
+        group('Other terms', 'term', other(terms, 'term'), null);
+        group('Other metrics', 'metric', other(metrics, 'metric'), null);
+        group('Data sources', 'source', other(sources, 'source'), null);
+      }
+      if (!list.firstChild) list.appendChild(el('p', 'tnone', 'Nothing in the glossary has that word.'));
+      if (focus) {
+        var at = document.getElementById('g' + focus.kind[0] + '-' + focus.key);
         if (at) at.scrollIntoView({ block: 'nearest' });
       }
     }
     function show(focus, from) {
-      opener = from || document.activeElement;
+      if (from !== undefined || panel.hidden) opener = from || document.activeElement;
       tip.hidden = true;
       panel.hidden = false;
       document.documentElement.classList.add('terms-on');
@@ -725,10 +776,13 @@
     panel.querySelector('.terms-x').addEventListener('click', hide);
     panel.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
     box.addEventListener('input', function () { if (data) render(null); });
-    // A term's icon opens the term (its hover and focus still show the meaning).
+    // A term's icon opens the term (its hover and focus still show the meaning); a figure's button opens its metric.
     document.querySelectorAll('button.infob[data-term]').forEach(function (b) {
-      b.addEventListener('click', function (e) { e.stopImmediatePropagation(); show(b.getAttribute('data-term'), b); }, true);
+      b.addEventListener('click', function (e) { e.stopImmediatePropagation(); show({ kind: 'term', key: b.getAttribute('data-term') }, b); }, true);
     });
-    if (location.hash === '#terms' && keys.length) show(null);
+    document.querySelectorAll('button.kcalc[data-metric]').forEach(function (b) {
+      b.addEventListener('click', function () { show({ kind: 'metric', key: b.getAttribute('data-metric') }, b); });
+    });
+    if (location.hash === '#terms' && (termKeys.length || metricKeys.length)) show(null);
   })();
 })();
